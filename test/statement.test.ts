@@ -52,6 +52,39 @@ function ledger(onFile = true) {
 const everything = (db: DB) => Object.fromEntries((db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all() as { name: string }[]).map((t) => [t.name, JSON.stringify(db.prepare(`SELECT * FROM "${t.name}"`).all())]));
 const nos = (l: readonly { no: string }[]) => l.map((i) => i.no);
 
+describe("what was found on 31 December 2026", () => {
+  it("a supplier that begins again at 1 each January: last year's paid invoice is not this year's, and nobody is told that this one was paid", async () => {
+    const { file, paid, look } = ledger();
+    const old = await file(bill("1001", "2026-01-05", 12100)); paid(old.id, "2026-01-20");
+    const s = await file(statement({ rows: [["1001", "2026-11-25", 12100]] })), v = await look(s.id);
+    expect(v.lists).toMatchObject({ paid_here: [], missing: [], not_there: [], questions: [{ why: "other_year", no: "1001", date: "2026-11-25", id: old.id, other: { no: "1001", date: "2026-01-05" } }] });
+    expect(v.draft!.body).toContain("- 1001 van 25 november 2026 op het overzicht, 1001 van 5 januari 2026 bij ons");
+    expect(v.draft!.body).not.toMatch(/betaald/);
+    for (const l of ["en", "nl"] as const) expect(STATEMENT_WORDS[l].other_year).toContain("{day}");
+  });
+  it("the one of this year wins from last year's, and a number whose day is not known still counts", () => {
+    const at = (id: string, date: string, state: Booked["state"]): Booked => ({ id, no: "1001", kind: "invoice", date, cents: 12100, currency: "EUR", state, paidOn: "" });
+    const on = (date: string, books: Booked[]) => compareStatement({ running: false, from: "" }, [{ at: 0, said: "121,00", no: "1001", date, kind: "invoice", cents: 12100, state: "open" }], books, "EUR", "2027-01-31");
+    expect(on("2027-01-05", [at("old", "2026-01-05", "paid"), at("new", "2027-01-05", "paid")]).paid_here).toMatchObject([{ id: "new" }]);
+    expect(on("2027-01-05", [at("old", "2026-01-05", "paid"), at("new", "2027-01-05", "refused")]).questions).toMatchObject([{ why: "refused", id: "new" }]);
+    expect(on("", [at("old", "2026-01-05", "paid")]).paid_here).toMatchObject([{ id: "old" }]);
+    expect(on("2027-01-05", [at("old", "2026-01-05", "refused")]).missing).toMatchObject([{ no: "1001" }]);
+  });
+  it("made at midnight in the Netherlands, it keeps its day, though UTC is still in the year before", () => {
+    const text = statement({ rows: [["TL-1", "2026-12-28", 12100]], day: "2027-01-01" });
+    expect(readStatement(text, undefined, new Date("2026-12-31T23:05:00Z")).asOf).toBe("2027-01-01");
+    expect(readStatement(text, undefined, new Date("2026-12-31T22:55:00Z")).asOf).toBe("");
+  });
+  it("a minus behind the amount makes a credit note, also of two amounts with one blank between them", () => {
+    const text = [SUPPLIER, "REKENINGOVERZICHT", "Factuurnummer Datum Bedrag Openstaand", "2026-1 01-12-2026 221,00 221,00", "2026-2 01-12-2026 121,00- 121,00-", "Totaal openstaand 100,00"].join("\n"), r = readStatement(text, undefined, now());
+    expect([r.check, r.lines.map((l) => [l.no, l.kind, l.cents, l.state])]).toEqual(["fits", [["2026-1", "invoice", 22100, "open"], ["2026-2", "credit", 12100, "open"]]]);
+  });
+  it("a long one is read to its last line and its total", () => {
+    const rows = Array.from({ length: 1_800 }, (_, i): Row => [`TL-${10_000 + i}`, "2026-11-03", 12100]), r = readStatement(statement({ rows }), undefined, now());
+    expect([r.lines.length, r.leftOut, r.check]).toEqual([1_800, 0, "fits"]);
+  });
+});
+
 describe("a statement is never something to pay", () => {
   it("a model that calls it an invoice, and reads one, does not make it payable: it is held with the question, and nothing pays it before a person's yes", async () => {
     const { db, file } = ledger();
