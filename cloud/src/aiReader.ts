@@ -24,13 +24,17 @@ export interface Elsewhere {
   own?: true;
   /** Pieces of page script on that computer (scripts/local/connect.ts): in the card "Connect your AI", after its forms and after a token was made, and at the end of the whole script. */
   connect?: { card: string; token: string; page: string };
-  /** A model on that computer that answers in Ask Purser (./ask/routes.ts), in Claude's place. */
+  /** A model of that host's that answers in Ask Purser (./ask/routes.ts), in Claude's place: on a person's own computer, or Azure's (src/azure/ask.ts). */
   ask?: AskModel | undefined;
+  /** A voice there that reads Purser's own answers out loud (../node-host/azure/speech.ts). It reads only what carries its seal. */
+  speaks?: Speaks;
   /** A sentence of ours with the right names in it. */
   named(text: string): string;
   /** What is true of copies there, for the row about backups. */
   backups: Record<"en" | "nl", Kept>;
 }
+/** `seal`: for the words on the screen, whole, and the company they were said to (null: a visitor). */
+export interface Speaks { seal(text: string, tenantId: string | null): Promise<string> }
 export interface Placed { ELSEWHERE?: (() => Elsewhere) | undefined }
 let from: Placed["ELSEWHERE"] | null = null, given: Elsewhere | null = null;
 

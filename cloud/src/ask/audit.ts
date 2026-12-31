@@ -26,8 +26,8 @@ export async function askPromptSha256(kind: "public" | "company"): Promise<strin
   return sha;
 }
 
-export async function askProvenance(kind: "public" | "company"): Promise<AskProvenance> {
-  return { model: ASK_MODEL, prompt_sha256: await askPromptSha256(kind) };
+export async function askProvenance(kind: "public" | "company", model: string = ASK_MODEL): Promise<AskProvenance> {
+  return { model, prompt_sha256: await askPromptSha256(kind) };
 }
 
 export interface AskAuditWho { sql: Sql; tenantId: string; actor: string; now: Date; questionSha256: string }

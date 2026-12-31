@@ -8,6 +8,7 @@
 // The button is a module any page of this origin (or of the site, which passes /ask through, worker/src/tryEngine.ts)
 // includes with <script type="module" src="/ask/button.js" nonce="…">: a floating "Ask Purser" button that opens the
 // chat in a dialog (a same-origin frame), closed with Escape or its close button, focus returned to the button.
+import { elsewhere, named } from "../aiReader.js";
 import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { header, TOKENS } from "../../../src/redesign/ui.js";
 import { ICON_LINKS } from "../brand.js";
@@ -910,7 +911,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   const live = o.live ?? false;
   const ctx = o.context ?? null;
   const app = !o.embed;
-  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__LINKS__", () => `const linkAllowed = ${linkAllowed.toString()};`).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: LINK_HOSTS }));
+  const talk = elsewhere()?.speaks ? { talk: "/v1/azure/ask" } : {}, script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__LINKS__", () => `const linkAllowed = ${linkAllowed.toString()};`).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ ...talk, embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: LINK_HOSTS }));
   // The status: "Claude connected · live" only when Claude answers here now; else docs-only mode, said as plainly.
   const bar = `<header class="bar">${app ? `<button class="ib menu-b" id="menu-b" type="button" aria-label="${esc(C.menu)}" aria-controls="side" aria-expanded="false">${icon("menu")}</button>` : ""}<span class="logo" aria-hidden="true">${icon("feather", 18)}</span><div class="grow"><h1>${esc(C.title)}</h1><p class="status"><span class="dot${live ? "" : " docs"}" id="sdot" aria-hidden="true"></span><span id="stext">${esc(live ? C.statusLive : C.statusDocs)}</span></p></div>`
     + `<button class="ib" id="tterm" type="button" aria-pressed="false" aria-controls="term" aria-label="${esc(C.termLabel)}" title="${esc(C.term)}">${icon("term", 18)}</button>`
@@ -1145,7 +1146,7 @@ export function askPageResponse(url: URL, live = false, waiting: number | null =
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(named(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin })), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */
