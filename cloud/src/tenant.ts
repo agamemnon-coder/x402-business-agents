@@ -61,6 +61,10 @@ const COLUMNS = {
   book_codes: ["kind", "theirs", "ours", "name", "updated_at", "updated_by"],
   book_export_codes: ["kind", "key", "name", "code", "updated_at", "updated_by"],
   book_exports: ["n", "at", "by_user", "format", "what", "scope", "from_day", "to_day", "bills", "credits", "entries", "sha256", "items_json", "left_json"],
+  // That a supplier was asked for a better invoice, the payment day, and what the company was told (31 Dec; ./questions.ts, ./payday.ts).
+  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id"],
+  payday_settings: ["weekday", "hour", "brief", "set_by", "set_at"],
+  told_messages: ["key", "at"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored

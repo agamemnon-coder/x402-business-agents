@@ -956,3 +956,10 @@ CREATE TABLE IF NOT EXISTS book_exports (tenant_id TEXT NOT NULL, n INTEGER NOT 
 -- What the company's bookkeeping package calls a journal and a supplier, asked once (30 Dec 2026, 0163_book_export_codes.sql;
 -- cloud/src/bookFiles.ts). A supplier's name can be a person's.
 CREATE TABLE IF NOT EXISTS book_export_codes (tenant_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('journal', 'supplier')), key TEXT NOT NULL, name TEXT NOT NULL, code TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL, PRIMARY KEY (tenant_id, kind, key));
+-- That a person asked a supplier for a better invoice (31 Dec 2026, 0164_supplier_questions.sql; cloud/src/questions.ts): for
+-- which findings, who, when and when to ask again; no text of a mail. Purser sends nothing.
+CREATE TABLE IF NOT EXISTS supplier_questions (tenant_id TEXT NOT NULL, invoice_id TEXT NOT NULL, n INTEGER NOT NULL CHECK (n IN (1, 2)), codes TEXT NOT NULL, lang TEXT NOT NULL CHECK (lang IN ('nl', 'en')), asked_by TEXT NOT NULL, asked_at TEXT NOT NULL, ask_again_on TEXT NOT NULL, closed_at TEXT, closed_by TEXT, closed_why TEXT CHECK (closed_why IN ('released', 'not_paid', 'paid', 'by_person')), answer_invoice_id TEXT, PRIMARY KEY (tenant_id, invoice_id, n), CHECK ((closed_at IS NULL) = (closed_why IS NULL)));
+-- The company's payment day, set by an owner, and what the company was told, so that no message goes out twice (31 Dec 2026,
+-- 0165_payday.sql; cloud/src/payday.ts). Neither files, approves or pays anything.
+CREATE TABLE IF NOT EXISTS payday_settings (tenant_id TEXT PRIMARY KEY, weekday INTEGER CHECK (weekday BETWEEN 1 AND 5), hour INTEGER NOT NULL CHECK (hour BETWEEN 7 AND 18), brief INTEGER NOT NULL CHECK (brief IN (0, 1)), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS told_messages (tenant_id TEXT NOT NULL, key TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
