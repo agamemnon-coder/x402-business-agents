@@ -108,16 +108,16 @@ describe("the figures", () => {
     const front = async () => { const r = await book(); return { r, front: text(r.sheets[0]!), sums: r.sheets[0]!.rows.flatMap((x, i) => x.flatMap((v, k) => (v && typeof v === "object" && "sum" in v ? [at(r.files, 1, `${"ABCDEFGHIJKLM"[k]!}${i + 1}`)] : []))) }; };
     const before = await front();
     expect(before.sums).toEqual(["0.00", "300.00", "645.00"]); expect(before.front).toContain("|2 stopped.|No money went out for what was stopped.");
-    expect(before.front).toContain("1 invoice may have been paid already, EUR 20.00. Purser got no answer: look at the bank first, and do not pay it again. It is in none of these figures.");
+    expect(before.front).toContain("1 invoice may have been paid already, EUR 20.00. Look at the bank first, and do not pay it again. It is in none of these figures.");
     // Of the held one a payment is at the bank: it leaves what was stopped, and then "no money went out" is said of the other alone.
     await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'T-1', ?, 'processing', 'x', 1, '{}', 'x')", [A.id, held]);
     const after = await front();
     expect(after.sums).toEqual(["0.00", "300.00", "40.00"]); expect(after.front).toContain("|1 stopped.|No money went out for what was stopped.");
-    expect(after.front).toContain("2 invoices may have been paid already, EUR 625.00. Purser got no answer: look at the bank first, and do not pay them again. They are in none of these figures.");
+    expect(after.front).toContain("2 invoices may have been paid already, EUR 625.00. Look at the bank first, and do not pay them again. They are in none of these figures.");
     expect(table(after.r.sheets[3]!).map((r) => [r[0], r[6], r[7]])).toEqual([["May have been paid", "20.00", "Look at the bank first, and do not pay it again"], ["May have been paid", "605.00", "Look at the bank first, and do not pay it again"], ["Stopped", "40.00", "Looks like an invoice you already have"], ["Still to pay", "300.00", "Every check passed"]]);
     expect(after.r.sheets[3]!.name).toBe("Not paid"); expect(text(after.r.sheets[3]!)).toContain("Every invoice that came in this month and is not known to be paid.");
     await c.env.sql.run("UPDATE tenants SET language = 'nl'");
-    expect((await front()).front).toContain("2 facturen kunnen al betaald zijn, EUR 625,00. Purser kreeg geen antwoord: kijk eerst bij de bank, en betaal ze niet nog een keer. Ze tellen in geen van deze cijfers mee.");
+    expect((await front()).front).toContain("2 facturen kunnen al betaald zijn, EUR 625,00. Kijk eerst bij de bank, en betaal ze niet nog een keer. Ze tellen in geen van deze cijfers mee.");
   });
 
   it("held for nothing and turned down are said, and are not among what was stopped", async () => {

@@ -72,7 +72,7 @@ describe("1b. a payment that was sent and got no answer may have been paid", () 
   });
   it("the bookkeeper: apart, and not as a bill that is simply open, or neither paid nor booked", async () => {
     const m = await make();
-    expect(m.books).toMatch(/Two, €1,200\.00, may have been paid already: Purser got no answer\. Look at the bank before they are paid again\./);
+    expect(m.books).toMatch(/Two, €1,200\.00, may have been paid already\. Look at the bank before they are paid again\./);
     expect(m.books).not.toMatch(/€1,400\.00|Three invoices/);
   });
   it("the monthly report and its mail: counted apart with the sum, and not among what is held", async () => {
