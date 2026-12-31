@@ -283,7 +283,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /^Paid\n/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {

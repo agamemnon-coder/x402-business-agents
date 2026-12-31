@@ -23,8 +23,9 @@ datatable(place: long, part: string, does: string)[
   10, 'shield', '@@p_shield@@',
   11, 'fraudlab', '@@p_fraudlab@@',
   12, 'about', '@@p_about@@',
-  13, 'auditCopy', '@@p_auditCopy@@',
-  14, 'evidence', '@@p_evidence@@'
+  13, 'live', '@@p_live@@',
+  14, 'auditCopy', '@@p_auditCopy@@',
+  15, 'evidence', '@@p_evidence@@'
 ]
 | extend sign = case(running == '', '@@s_unknown@@', running !contains strcat(' ', part, ' '), '@@s_off@@', part == failed, '@@s_act@@', '@@s_on@@')
 | project place, part, does, sign
