@@ -114,7 +114,9 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 
 With `readers` on, set `costCents` too, and expect an AI to read about two nights in all ([What it costs](#what-it-costs)).
 
-A new key: put it in the vault under the same name and deploy again. Give the lab a new company with it once a year: at the end of a night the job reads the whole list of the company's invoices, and that list only grows.
+A new key: put it in the vault under the same name and deploy again. 
+**Give the lab a new company every 150 nights**, and let the old one's owner close it (`POST /v1/close`). Its papers are never deleted while it is open: 20 a night, and [the nightly backup](backup.md) takes 5,000 files of all companies together. With 20 a night and nothing else that is full after 250 nights,
+and from then on there is no backup of any company; `backup_nearly_full` says so from 3,500 on, after 175. A closed company is purged after 30 days, its papers with it. The list that the job reads at the end of a night grows as well.
 
 | In the job's log | |
 |---|---|
