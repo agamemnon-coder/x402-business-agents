@@ -17,7 +17,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, boundProof, listedSession, ORIGIN, RP } from "./support/cloud.js";
-import { billText, paydayWorld, type PaydayWorld } from "./support/paydayWorld.js";
+import { billText, paydayWorld } from "./support/paydayWorld.js";
 
 interface Ball { who: string; role?: string; since?: string }
 interface Asked { since: string; turn: "supplier" | "person"; next: string }

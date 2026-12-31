@@ -41,7 +41,7 @@ const server = createServer(async (req, res) => {
   res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
-const browser = await chromium.launch(), errors: string[] = [];
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), errors: string[] = [];
 
 const SEEN = [["nl", "light", 1280], ["en", "light", 1280], ["nl", "dark", 1280], ["nl", "light", 390], ["en", "dark", 390]] as const, only = process.env["SAID_ONLY"];
 for (const [lang, scheme, width] of SEEN) {

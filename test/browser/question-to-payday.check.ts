@@ -4,6 +4,7 @@
 // the payment day all say that the supplier has it; the right one beside the old one; the one press; an owner carries on with
 // the passkey; the payment day, one batch, one signature, paid once. After every step the words of the screens are held
 // against each other. The ways it goes wrong: test/question-to-payday.test.ts. Practice invoices, test money.
+// With FILM_DIR it keeps the frames of a short film (scripts/film/walk.ts makes it).
 // Run: npx tsx test/browser/question-to-payday.check.ts [screenshot dir] [nl|en] [390 or 1280] [light|dark] (CHECK_SLOW=2 on a busy machine)
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -26,7 +27,7 @@ let said = ""; for (const s of [child.stdout, child.stderr]) s.on("data", (b: Bu
 const link = await (async () => { for (const t = Date.now(); Date.now() - t < 90_000 * SLOW && child.exitCode === null;) { const m = /this computer: (\S+)/.exec(said); if (m) return m[1]!; await new Promise((r) => setTimeout(r, 100)); } throw new Error(`it did not start:\n${said}`); })();
 
 const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
-const ctx = await browser.newContext({ viewport: { width, height: small ? 664 : 760 }, locale: nl ? "nl-NL" : "en-GB", timezoneId: "Europe/Amsterdam", colorScheme: scheme, isMobile: small, hasTouch: small, reducedMotion: "reduce", deviceScaleFactor: shots ? 2 : 1 }), page = await ctx.newPage(), elsewhere = new Set<string>();
+const ctx = await browser.newContext({ viewport: { width, height: small ? 664 : 760 }, locale: nl ? "nl-NL" : "en-GB", timezoneId: "Europe/Amsterdam", colorScheme: scheme, isMobile: small, hasTouch: small, reducedMotion: "reduce", deviceScaleFactor: shots || process.env.FILM_DIR ? 2 : 1 }), page = await ctx.newPage(), elsewhere = new Set<string>();
 page.setDefaultTimeout(25_000 * SLOW); page.on("pageerror", (e) => errors.push(String(e))); page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
 page.on("request", (r) => { const u = new URL(r.url()); if (/^https?:$/.test(u.protocol) && u.host !== `localhost:${PORT}`) elsewhere.add(u.host); });
 const cdp = await ctx.newCDPSession(page); await cdp.send("WebAuthn.enable"); await cdp.send("WebAuthn.addVirtualAuthenticator", { options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
@@ -78,10 +79,10 @@ try {
   await reel.scroll(".whos"); await shot("1-said", ".whos"); ok((await all(".whos li")).some((l) => l.includes(say("De bedragen kloppen niet.", "The amounts don't add up."))), `who said what: ${(await all(".whos li")).join(" | ")}`);
 
   // 2. The question: the mail to send, then "I asked it".
-  await reel.scroll("#ask"); await shot("2-mail", "#ask"); ok((await words("#ask .sq-h")).includes("35,00") || (await words("#ask .sq-h")).includes("35.00"), await words("#ask .sq-h"));
+  await reel.still("mail", 0.2); await reel.scroll("#ask"); await shot("2-mail", "#ask"); ok((await words("#ask .sq-h")).includes("35,00") || (await words("#ask .sq-h")).includes("35.00"), await words("#ask .sq-h"));
   await reel.press("#ask [data-act=asked]"); await page.click("#ask [data-act=asked]"); await page.waitForSelector("#ask [data-act=close]"); await quiet(); await page.waitForTimeout(400); ok((await words(".who-b")).startsWith(say("De leverancier is aan zet", "It is the supplier's turn")), `at once, on the same page: ${await words(".who-b")}`); ok(!/om een nieuwe\.$|for a new one\.$/.test(await words("#ways > .lead")), await words("#ways > .lead")); await reel.still("asked"); await shot("2-asked", "#ask");
   s = await stands(old.id); ok(s.turn.startsWith(say("De leverancier is aan zet, sinds", "It is the supplier's turn, since")) && s.payday === "asked" && s.home === "td-asked", `asked: ${JSON.stringify(s)}`);
-  await fits("Home"); await shot("2-home"); await to("#/payday", ".pday"); await fits("the payment day, asked"); await shot("2-payday"); await to(`#/invoices/${old.id}`, ".who-b"); await page.waitForTimeout(400); await reel.scroll(".who-b", "center"); await shot("2-turn", ".whos");
+  await fits("Home"); await shot("2-home"); await to("#/payday", ".pday"); await fits("the payment day, asked"); await shot("2-payday"); await to(`#/invoices/${old.id}`, ".who-b"); await page.waitForTimeout(400); await page.evaluate(() => { scrollTo(0, 0); }); await reel.still("turn", 0.5); await reel.scroll(".who-b", "center"); await shot("2-turn", ".whos");
 
   // 3. The right one comes in; the turn is back, and the two stand side by side.
   const right = await upload("Bergtex", "BER-2026-5120", LINES, 3, 0, 19, -3);
@@ -89,7 +90,7 @@ try {
   s = await stands(old.id); ok(s.turn === say("Nu ben jij aan zet.", "It is your turn.") && s.payday === "first" && /td-asked/.test(s.home), `answered, the old one: ${JSON.stringify(s)}`);
   ok((await words("#td-asked > summary")) === say("Er is een antwoord op je vraag", "An answer to your question came in"), `Home: ${await words("#td-asked > summary")}`); await shot("3-home");
   await to(`#/invoices/${right.id}`, "#ways .lead a"); ok((await words("#ways .lead")).includes(old.id), `the new one says what it is: ${await words("#ways .lead")}`); await fits("the new one"); await shot("3-new");
-  await page.click("#ways .lead a"); await page.waitForSelector("#ask .sq-two"); await quiet(); await page.waitForTimeout(600); await reel.scroll("#ask"); await shot("3-side", "#ask"); await fits("side by side");
+  await page.click("#ways .lead a"); await page.waitForSelector("#ask .sq-two"); await quiet(); await page.waitForTimeout(600); await page.evaluate(() => { scrollTo(0, 0); }); await reel.still("side", 0.5); await reel.scroll("#ask"); await shot("3-side", "#ask"); await fits("side by side");
   ok((await words("#ask .sq-two")).includes(say("Klopt nu", "Fits now")) && !(await words(".who-b")).includes(say("leverancier", "supplier")), `side by side: ${await words("#ask .sq-two")}`);
 
   // 4. It takes the old one's place, and an owner carries on with the passkey.

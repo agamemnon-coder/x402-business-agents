@@ -148,9 +148,9 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   await c.env.sql.run("UPDATE supplier_questions SET ask_again_on = '2026-01-05' WHERE tenant_id = ? AND invoice_id = ?", [t.id, late.id]);
   await open("overview", "#td-asked");
   const line = await words("#td-asked > summary");
-  ok(line === say("Er is een antwoord op je vraag. 1 leverancier heeft nog niet geantwoord", "An answer to your question came in. 1 supplier has not answered yet") && !(await p.locator("#td-asked ul").isVisible()), `${at}: Home: ${line}`);
+  ok(line === say("Er is een antwoord op je vraag. 1 leverancier heeft nog niet geantwoord", "An answer to your question came in. 1 supplier has not answered yet") && !(await p.locator("#td-asked .td-list").isVisible()), `${at}: Home: ${line}`);
   await narrow("Home"); await p.locator("#td-asked").evaluate((e) => e.scrollIntoView({ block: "center" })); await shot("4-home");
-  await p.click("#td-asked > summary"); ok((await p.locator("#td-asked li a").count()) === 2, `${at}: opened, two invoices with a link each`); await narrow("Home, opened"); await shot("4-home-open");
+  await p.click("#td-asked > summary"); ok((await p.locator("#td-asked .td-m").count()) === 2, `${at}: opened, two invoices with a link each: ${await words("#td-asked .td-list")}`); await narrow("Home, opened"); await shot("4-home-open");
 
   // 5. The one press: the old one ends, the new one waits for an owner; nothing is paid.
   await open(`invoices/${old.id}`, "#ask .sq-two"); acts.length = 0;
