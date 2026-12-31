@@ -25,7 +25,7 @@ export type Layout = (typeof LAYOUTS)[number];
 export const FOOTER = "Purser pilot sandbox. Not a real invoice.";
 
 type Font = "H" | "B" | "T" | "C";
-interface Ink { x: number; y: number; s: string; z?: number; f?: Font; right?: true; grey?: number; unseen?: true }
+export interface Ink { x: number; y: number; s: string; z?: number; f?: Font; right?: true; grey?: number; unseen?: true }
 
 const W = {
   nl: { title: "Factuur", no: "Factuurnummer", date: "Factuurdatum", due: "Vervaldatum", to: "Aan", net: "Subtotaal", vat: "Btw", total: "Totaal te betalen", vatId: "Btw-nummer", what: "Omschrijving", qty: "Aantal", sum: "Bedrag" },
@@ -81,11 +81,17 @@ const WIN: Record<string, number> = { "€": 0x80, "–": 0x96, "’": 0x92 };
 /** In the fonts' own code page. A letter it has not is refused: a question mark on the paper would be another trick than the one meant. */
 const inPage = (s: string): string => [...s].map((c) => { const n = WIN[c] ?? c.codePointAt(0)!; if (n > 255 || n < 32) throw new Error("a letter that these papers cannot print"); return String.fromCharCode(n); }).join("").replace(/[\\()]/g, "\\$&");
 
-export function paperPdf(p: Paper, layout: Layout, serif = false): Uint8Array {
-  const f: Font = serif ? "T" : "H", ink = [...(layout === "letter" ? letter(p, f) : layout === "columns" ? columns(p, f) : layout === "boxes" ? boxes(p, f) : till(p)),
+/** Every word on the paper and where it stands, in points from the top left of an A4. The hidden ones come last, when there are any. */
+export function inkOf(p: Paper, layout: Layout, serif = false): Ink[] {
+  const f: Font = serif ? "T" : "H";
+  return [...(layout === "letter" ? letter(p, f) : layout === "columns" ? columns(p, f) : layout === "boxes" ? boxes(p, f) : till(p)),
     // A file that leaves the sandbox says what it is, in the very words of the sandbox's own papers (src/engine/sandboxDocs.ts
     // SANDBOX_FOOTER), which the checks know: another sentence here would itself be something to look at, on every paper.
     { x: 50, y: 800, s: FOOTER, z: 7, f: "H" as const, grey: 0.4 }, ...(p.hidden ? [hidden(p.hidden)] : [])];
+}
+
+export function paperPdf(p: Paper, layout: Layout, serif = false): Uint8Array {
+  const ink = inkOf(p, layout, serif);
   const page = ink.map((i) => { const z = i.z ?? 10, face = i.f ?? "H", x = i.right ? i.x - wide(i.s, z, face) : i.x; return `BT ${i.grey ?? 0.08} g /${face} ${z} Tf ${i.unseen ? 3 : 0} Tr 1 0 0 1 ${x.toFixed(2)} ${(842 - i.y).toFixed(2)} Tm (${inPage(i.s)}) Tj ET`; }).join("\n");
   const drawn = `0.75 G 0.5 w 50 98 495 0.01 re S\n${layout === "boxes" ? "50 668 495 34 re S\n" : ""}${page}`, body = deflateSync(Buffer.from(drawn, "latin1"));
   const font = (name: string): string => `<</Type/Font/Subtype/Type1/BaseFont/${name}/Encoding/WinAnsiEncoding>>`, day = p.issued.replace(/-/g, "");
