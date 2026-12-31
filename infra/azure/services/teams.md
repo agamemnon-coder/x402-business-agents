@@ -161,6 +161,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Only this directory.** A person of another directory needs the app and the registration there. An Azure Bot for all directories cannot be made any more
   ([since 31 July 2025](https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration)).
 - **One Teams account, one company.** Whoever owns two companies in Purser ties the account to one of them.
+- **No "Send to Purser" on a message in Teams.** Such a command needs an address the bot can be written to, which it does not have now, and it gives only the place of the file in the sender's OneDrive or SharePoint
+  ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/create-task-module)); to fetch it Purser would have to be able to read files of others through Microsoft Graph. This app has no right there at all, and keeps none.
 - Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
 
 **Not known until it ran in a real tenant**: whether the back button of Teams on a phone reaches the tab; whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
