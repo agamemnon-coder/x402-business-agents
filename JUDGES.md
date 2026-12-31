@@ -12,7 +12,7 @@
 
 **1 · [Take the tour on /judge](https://kit11.max-31b.workers.dev/judge)** &nbsp;·&nbsp; **2 · [Try it on /try](https://kit11.max-31b.workers.dev/try)** (test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://kit11.max-31b.workers.dev/proof)**
 
-[The 2-minute path](#the-2-minute-path) · [Real or sandbox](#what-is-real-and-what-is-sandbox) · [Verify it](#how-to-verify-it-yourself) · [Submitted vs now](#what-you-judged-and-what-came-after) · [The honest limits](#the-honest-limits)
+[The 2-minute path](#the-2-minute-path) · [Real or sandbox](#what-is-real-and-what-is-sandbox) · [Verify it](#how-to-verify-it-yourself) · [Submitted vs now](#what-you-judged-and-what-came-after) · [On Azure](#the-second-purser-on-microsoft-azure) · [The honest limits](#the-honest-limits)
 
 </div>
 
@@ -92,6 +92,13 @@ git checkout v1.1-submission
 ```
 
 The hosted site runs the latest release, not the tag.
+
+## The second Purser, on Microsoft Azure
+
+Since 30 December 2026 the same program also runs as a sandbox of its own on Microsoft Azure, with made-up companies, test money and a
+simulated bank: Container Apps, Key Vault, Azure Files, Blob Storage, Azure Monitor, Service Bus, Event Grid and Defender for Storage. Everything it
+is made of is in [`infra/azure/`](infra/azure), put there by [one workflow](.github/workflows/azure-deploy.yml) that a person approves twice. **Three of its fourteen parts are on.**
+Which, what the first runs showed, what Azure refused, and what nobody has seen yet is on [its page](docs/azure.md). No invoice has come in through Azure's own services yet.
 
 ## The honest limits
 

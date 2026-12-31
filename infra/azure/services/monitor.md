@@ -1,7 +1,7 @@
 # Azure Monitor: the security log outside the server, and alarms
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** It is built and tested against
-stand-ins; it has not been deployed, and no real Azure service has answered it yet.
+stand-ins, and on in the sandbox on Azure since 30 December 2026 ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486)): its rules and alarms were made, and the server started with them. **No alarm has rung yet, and nobody has looked at what arrived.**
 
 Every five minutes the server asks each company's ledger for payments that got stuck, sends the new rows of its security log to Azure, and writes
 one line that it is alive. Azure reads those lines, looks at the server from outside, and sends an e-mail when something is wrong.

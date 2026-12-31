@@ -1,7 +1,7 @@
 # Invoices by mail on Azure
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** It is built and tested against
-stand-ins; it has not been deployed, and no real Azure service has answered it yet.
+stand-ins, and on in the sandbox on Azure since 30 December 2026 ([run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336)): its containers, queues and scanner were made, and the server started with them. **No mail has gone through it yet.**
 
 A mail put in a container of Blob Storage is scanned by Microsoft Defender for Storage. Only when Defender found no threat in that very
 version does Purser take it, keep it encrypted, and file its PDF invoices for the company it was for. Service Bus keeps what is still to be done.

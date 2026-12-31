@@ -4,9 +4,10 @@
 on Cloudflare: other keys, another address, another database, and passkeys made at one do not work at the other. The program is the
 [Node host](node-host.md). The templates are in `infra/azure/`, and one workflow, `.github/workflows/azure-deploy.yml`, applies them by hand.
 
-**State on 30 December 2026: written and tested here, never run on Azure, nor any part of it in a real Microsoft 365.** The templates compile and pass
-Bicep's linter; the deployment's steps, the lease and the check of the share ran against stand-ins and on a local disk, and so did an invoice's whole way with every part on. What only a
-real run can show is [at the end](#not-proven-until-it-has-run).
+**State on 31 December 2026: the server runs on Azure since 30 December, with three parts on: `vault`, `monitor` and `mail`.** It first started in [run 8](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52771633245); [run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486) put a new version in its place
+with the first two, and [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336) with the third. Each time it answered over https as the commit that was deployed. **That is all that is seen yet:** no invoice came through `mail`, no alarm rang, and nothing ran in a real Microsoft 365.
+The other parts are written and tested against stand-ins. Two runs were refused by Azure and left the running server alone: [run 11](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52835627848) (no room in the region for the database of `auditCopy`) and [run 13](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52852929692) (two faults in the templates, repaired since, and
+one kind of thing that this subscription may not make there). What the runs showed, and what they did not, is [at the end](#not-proven-until-it-has-run).
 
 **In this page:** [the parts, their prices and their switches](#the-parts) · [what it costs](#what-it-costs-a-month) · [to deploy](#to-deploy) · [keys](#keys) ·
 [what is not protected](#what-is-not-protected) · [to stop](#to-stop-and-to-remove-everything)
@@ -352,9 +353,11 @@ What the parts leave outside that group, and nothing above takes away:
 
 ## Not proven until it has run
 
-- That Container Apps fills in a key from a vault that only its own subnet may reach. Microsoft's pages say the call leaves through that subnet;
-  people have [reported](https://learn.microsoft.com/en-us/answers/questions/5509977/) it failing with a vault that is closed altogether. If it fails, the deployment
-  says so before any payment exists.
+**Seen since, on 30 December 2026:** Container Apps fills in the keys from a vault that only its own subnet may reach, for the server and for the job that looks at the settings first. A version can be stopped while it has all the traffic, and its container is
+gone within some 75 seconds; the new one was healthy about 100 seconds later ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486), [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336): so the server was away for at most three minutes each time). GitHub's identity may give the roles these templates give, and may make the environment and what `mail.bicep` makes.
+
+Not seen yet:
+
 - That Azure's management gives the list of what lies in a vault, by name, and an empty one for a new vault. The first start on real Azure (30 December 2026) showed that a vault's fence stops the management too unless it is let in, against what Microsoft's page says; since then it is. The first start and every new version look there for the keys, and for the parts' secrets.
   Microsoft [describes the list](https://github.com/Azure/azure-rest-api-specs/blob/main/specification/keyvault/resource-manager/Microsoft.KeyVault/KeyVault/stable/2024-11-01/secrets.json) and says that it is meant for deployments; what it answers about one secret that is not there it does not say, so that is not asked. If it is
   otherwise, the first start stops before the keys are made ("about the list of secrets in the vault"), and starting again does not help: the script has to be changed. Until then what was made costs about 33 euro a month.
@@ -364,19 +367,15 @@ What the parts leave outside that group, and nothing above takes away:
   a folder, and found it damaged. Whether the share or that call was the cause is not known yet: since then the check reads the ledger as SQLite does, tries
   the call beside it, and says how long each was.
 - That going back to an older version by hand works.
-- That a version can be stopped while it has all the traffic, and how soon its container is gone.
 - From which addresses Container Apps' proxy calls the server. Microsoft documents the ranges it keeps for itself, and that the last address in
   `x-forwarded-for` is its own word; [a user's report](https://github.com/microsoft/azure-container-apps/issues/1666) shows `100.100.0.153`. If it is another range, everybody counts as one visitor for the rate
   limits: look at the address of your own first sign-in in the security log.
-- That GitHub's identity may give the roles the templates give, and may make an environment that needs a resource group of its own.
 - What it really costs. The budget alert on the subscription is the check on that.
-- **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender publishes its results with the identity `mail.md` looks for, and that GitHub's identity may make what `mail.bicep`
-  makes; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say;
+- **All of the parts.** Each page ends with what is not proven of it. The ones to look at first: that Defender's results arrive, and with them a mail; that Microsoft 365 takes the rights `m365.md` asks for; what Exchange Online writes about a sender; that the alarms ring and stop as Microsoft's pages say;
   that GitHub's identity may make the ledger of `evidence`, since Microsoft's pages say only an owner of the subscription can; and what that one costs in euro.
 - That the job `purser-audit-copy` can take its image minutes after it was given the right, and then sees within eleven minutes that the files of `auditCopy` are as they should be ([what only Azure can show](../infra/azure/services/auditCopy.md#what-only-azure-itself-can-show)). If not, the run stops there with the old server still running: start it again.
 - That a run which makes a database for `auditCopy` for the first time ends within the hour that its sign-in lasts. If not, it is red, the old server runs, and the next run finds the database there.
 - That Azure is content with the values the parts that are off are given in `parts.bicep`. Whether it looks at them at all when the condition is false, its pages do not say; so they are ones each template would take.
-- That the look at the settings gets the keys from the vault as the server does: it is a job and not an app, and Azure fills in a job's secrets in its own way. If it cannot, a new version stops there, with the old server still running.
 - That the files can be copied from the share as fast as here, so that the server stands still no longer than [backup.md](../infra/azure/services/backup.md#what-it-holds-up) says; and that Azure takes the rule against changes, and the one that ends old backups, on an account that keeps versions.
 - That a part's right is gone from the server at once: Azure says that taking a role away can take some minutes to work.
 - That a what-if can look into the parts' templates before they were made once. If it cannot, it says less than it shows here.
