@@ -22,11 +22,10 @@ import { isNoted, isStopped, paydayList, paydayOf, paydayOnOrBefore, type Payday
 import { dispatchTold, liveTargetsOf, type AlertProviders } from "./alerts.js";
 import { AuthError, type Caller } from "./auth.js";
 import { pendingUntil, type ActivationId } from "./activation.js";
-import { maybePaid, unsettledOf } from "./billState.js";
+import { maybePaid, ofMany, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { raisesEvents } from "./engine/events.js";
-import { ofMany } from "./flow.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { askedTurns } from "./questions.js";

@@ -27,8 +27,8 @@ const FOUND: ReadonlySet<string> = new Set(ANOTHER_PAYMENT);
 interface Row { seq: number; event: string; subject: string; payload_json: string }
 interface Request { read: boolean; began: number; closed: number; batch: string | null; found: { check: string; reason: string }[] }
 
-/** Rows of many subjects, some at a time: D1 takes at most 100 values in one query. */
-async function some<T>(ids: string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+/** Rows about many ids, some at a time: D1 takes at most 100 values in one query. */
+export async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
   const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
   return out;
 }
@@ -39,7 +39,7 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
     const r: Request = { read: false, began: 0, closed: 0, batch: null, found: [] }; m.set(pid, r); owners.set(pid, [...(owners.get(pid) ?? []), r]); };
   for (const b of bills) { requests.set(b.id, new Map()); if (b.proposal_id) add(b.id, b.proposal_id); }
   // The invoice's own moves name each request it was filed under, and when the engine took it back with nothing out.
-  for (const r of await some([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject }, { order: ["seq"] }))) {
+  for (const r of await ofMany([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject }, { order: ["seq"] }))) {
     const p = obj(r.payload_json), m = requests.get(r.subject)!;
     if (typeof p.proposal_id === "string") add(r.subject, p.proposal_id);
     // src/ap/pay.ts syncPayments gives it back only when no payout of that request is open: ready, or held without it.
@@ -53,15 +53,15 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
     else if (r.event === "proposal.approved") { const b = p.batch && typeof p.batch === "object" ? (p.batch as { id?: unknown }).id : null; if (typeof b === "string") q.batch = b; }
   } };
   const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
-  const of = (ids: string[], event: string[]) => some(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject }, { order: ["seq"] }));
+  const of = (ids: string[], event: string[]) => ofMany(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject }, { order: ["seq"] }));
   for (const r of await of([...owners.keys()], events)) { const qs = owners.get(r.subject)!; for (const q of qs) q.read = true; read(r, qs); }
   // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id.
   const lines = new Map<string, Request[]>(); for (const qs of owners.values()) for (const q of qs) if (q.batch) lines.set(q.batch, [...(lines.get(q.batch) ?? []), q]);
   for (const r of await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])) read(r, lines.get(r.subject)!);
 
   // Every payout of these invoices, and the request each belongs to (the register names it).
-  const pays = await some([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string }>("payments", { invoice_id }));
-  const named = new Map((await some(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
+  const pays = await ofMany([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string }>("payments", { invoice_id }));
+  const named = new Map((await ofMany(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
   // A file's rows carry its request id; what a person said the bank did with it, the request's own.
   const filed = pays.filter((p) => p.status.toLowerCase() === "filed"), took = new Map<string, boolean>();
   const reqOf = (p: { id: string; invoice_id: string }): string => { const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
