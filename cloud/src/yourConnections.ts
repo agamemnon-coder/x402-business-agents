@@ -3,6 +3,7 @@
 // available yet (the platform has not configured it on this cloud). Read from the company's own rows; never a secret,
 // a token or a webhook URL.
 
+import { FLOW_KEY_PURPOSE } from "./auth.js";
 import type { ConnectEnv } from "./connect.js";
 import { CONNECT_PROVIDERS, lapsesSoon } from "./connect.js";
 import { leftAtProvider } from "./connectEnd.js";
@@ -30,6 +31,7 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
   const keys = await db.select<{ purpose: string | null; revoked_at: string | null; expires_at: string | null }>("api_keys", { revoked_at: null });
   const live = keys.filter((k) => k.expires_at && k.expires_at > iso);
   const plain = live.filter((k) => !k.purpose).length;
+  const flow = live.filter((k) => k.purpose === FLOW_KEY_PURPOSE).length;
   const mcp = live.filter((k) => k.purpose === "claude" || k.purpose === "claude-propose" || k.purpose === "claude-submit").length;
   const hook = await db.one<{ disabled_at: string | null }>("webhooks", { id: "main" });
   const chats = await db.select<{ id: string; disabled_at: string | null }>("chat_hooks", {});
@@ -37,6 +39,7 @@ export async function yourConnections(sql: Sql, a: { tenantId: string; userId: s
   const slug = (await sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ?", [a.tenantId]))?.slug ?? "";
   const items: YourConnection[] = [
     { id: "api_keys", name: "API keys (REST, Zapier, Make, n8n)", status: plain ? "connected" : "not_connected", detail: plain ? `${plain} live key${plain === 1 ? "" : "s"}` : null, where: "#/settings" },
+    { id: "flow", name: "Power Automate (flow keys)", status: flow ? "connected" : "not_connected", detail: flow ? `${flow} live key${flow === 1 ? "" : "s"}` : null, where: "#/settings" },
     { id: "mcp", name: "Claude and other AI clients (MCP)", status: mcp ? "connected" : "not_connected", detail: mcp ? `${mcp} connector token${mcp === 1 ? "" : "s"}` : null, where: "#/connections" },
     { id: "webhook", name: "Signed webhook", status: hook && !hook.disabled_at ? "connected" : "not_connected", detail: hook?.disabled_at ? "switched off after failures" : null, where: "#/connections" },
     ...(["slack", "teams"] as const).map((p): YourConnection => {

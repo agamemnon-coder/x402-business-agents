@@ -28,10 +28,10 @@ export const CONNECT_GROUPS: readonly { id: string; title: string; line: string;
   { id: "money", title: "Payments", line: "Each payment stays inside the limits you set.", ids: ["airwallex", "visa-airi", "alta", "agent-api"] },
   { id: "ai", title: "Your own AI", line: "Ask the assistant you already use. It can never approve or pay.", ids: ["claude", "chatgpt", "mcp", "ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"] },
   { id: "chat", title: "Mail and chat", line: "Invoices come in, alerts go out. Nothing is approved from a chat.", ids: ["inbox", "alerts", "slack-teams", "workplace", "peppol-ubl", "peppol-network", "sign-in"] },
-  { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] },
+  { id: "developers", title: "Developers", line: "Build on Purser, or take your data out. No method approves a payment.", ids: ["webhook", "rest", "export", "iso20022", "sdks", "power-automate", "zapier-make", "n8n"] },
 ];
 /** What stands in a group's closed fold: apps never tried, and everything for developers. */
-const FOLDED: Readonly<Record<string, readonly string[]>> = { ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "rest", "export", "iso20022", "sdks", "zapier-make", "n8n"] };
+const FOLDED: Readonly<Record<string, readonly string[]>> = { ai: ["ms-copilot", "lechat", "gemini", "gh-copilot", "cursor", "vscode", "windsurf", "a2a", "awx-codemode"], developers: ["webhook", "rest", "export", "iso20022", "sdks", "power-automate", "zapier-make", "n8n"] };
 
 /** Each product in the words of the owner or bookkeeper who looks for it: its name, and what they get. The catalogue's own text is in the row's fold. */
 const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
@@ -70,6 +70,7 @@ const PLAIN: Readonly<Record<string, { name: string; line: string }>> = {
   iso20022: { name: "ISO 20022", line: "A paid invoice as a standard bank message." },
   sdks: { name: "SDKs", line: "Ready-made code for TypeScript and Python." },
   "zapier-make": { name: "Zapier and Make", line: "Recipes to link Purser to your other apps." },
+  "power-automate": { name: "Power Automate", line: "Your Microsoft flows hear Purser and hand in invoices." },
   n8n: { name: "n8n", line: "A ready-made block for your n8n flows." },
 };
 /** A state that stands alone in a row: clear without a key. */
