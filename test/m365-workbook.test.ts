@@ -100,6 +100,26 @@ describe("the figures", () => {
     expect(month.weeks.map((w) => [w.from.slice(8), w.to.slice(8), w.cents])).toEqual([["01", "01", 0], ["02", "08", 1_000], ["09", "15", 100_000], ["16", "22", 25_050], ["23", "29", 0], ["30", "30", 0]]);
   });
 
+  it("a payment that got no answer is neither to pay nor stopped: said apart, in no sum as if it were sure, also of an invoice the checks hold", async () => {
+    const lost = async (id: string, seq: number) => { const pid = `P-${id}`; await c.env.sql.run("UPDATE invoices SET body_json = json_set(body_json, '$.proposal_id', ?) WHERE id = ?", [pid, id]); for (const [i, e] of ["proposal.created", "proposal.approved", "proposal.executing", "proposal.failed"].entries()) await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, '2026-11-09T10:00:00.000Z', 'x', ?, ?, '{}', '', '')", [A.id, seq + i, e, pid]); };
+    await invoice({ total: "300.00" }); await lost(await invoice({ total: "20.00", status: "waiting_cfo", vendor: "Molen De Hoop" }), 10);
+    const held = await invoice({ total: "605.00", status: "needs_review", codes: [["possible_duplicate", "review"]] });
+    await invoice({ total: "40.00", status: "blocked", codes: [["duplicate", "block"]] });
+    const front = async () => { const r = await book(); return { r, front: text(r.sheets[0]!), sums: r.sheets[0]!.rows.flatMap((x, i) => x.flatMap((v, k) => (v && typeof v === "object" && "sum" in v ? [at(r.files, 1, `${"ABCDEFGHIJKLM"[k]!}${i + 1}`)] : []))) }; };
+    const before = await front();
+    expect(before.sums).toEqual(["0.00", "300.00", "645.00"]); expect(before.front).toContain("|2 stopped.|No money went out for what was stopped.");
+    expect(before.front).toContain("1 invoice may have been paid already, EUR 20.00. Purser got no answer: look at the bank first, and do not pay it again. It is in none of these figures.");
+    // Of the held one a payment is at the bank: it leaves what was stopped, and then "no money went out" is said of the other alone.
+    await c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'T-1', ?, 'processing', 'x', 1, '{}', 'x')", [A.id, held]);
+    const after = await front();
+    expect(after.sums).toEqual(["0.00", "300.00", "40.00"]); expect(after.front).toContain("|1 stopped.|No money went out for what was stopped.");
+    expect(after.front).toContain("2 invoices may have been paid already, EUR 625.00. Purser got no answer: look at the bank first, and do not pay them again. They are in none of these figures.");
+    expect(table(after.r.sheets[3]!).map((r) => [r[0], r[6], r[7]])).toEqual([["May have been paid", "20.00", "Look at the bank first, and do not pay it again"], ["May have been paid", "605.00", "Look at the bank first, and do not pay it again"], ["Stopped", "40.00", "Looks like an invoice you already have"], ["Still to pay", "300.00", "Every check passed"]]);
+    expect(after.r.sheets[3]!.name).toBe("Not paid"); expect(text(after.r.sheets[3]!)).toContain("Every invoice that came in this month and is not known to be paid.");
+    await c.env.sql.run("UPDATE tenants SET language = 'nl'");
+    expect((await front()).front).toContain("2 facturen kunnen al betaald zijn, EUR 625,00. Purser kreeg geen antwoord: kijk eerst bij de bank, en betaal ze niet nog een keer. Ze tellen in geen van deze cijfers mee.");
+  });
+
   it("held for nothing and turned down are said, and are not among what was stopped", async () => {
     const id = await invoice({ total: "90.00", codes: [["possible_duplicate", "review"]].map(([a]) => [a!, "warn"]) }), down = await invoice({ status: "rejected" });
     await c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, 1, '2026-11-09T10:00:00.000Z', 'human', 'ap.duplicate_cleared', ?, '{\"by\":\"u_1\"}', '', ''), (?, 2, '2026-11-09T11:00:00.000Z', 'human', 'ap.status', ?, '{\"from\":\"needs_review\",\"to\":\"rejected\",\"by\":\"u_1\"}', '', '')", [A.id, id, A.id, down]);

@@ -125,10 +125,10 @@ export async function writeMonth(sql: Sql, id: string, seed: number): Promise<vo
 
 const WORDS = {
   alone: "Paid without you", signed: "Paid after a signature", cleared: "Held, but it was fine", unsaid: "Paid, who decided is not on record", bank: "Paid by your own bank", failed: "Sent, but failed or came back", way: "Decided, on its way",
-  stopped: "Stopped and not paid", refused: "Turned down by you", aside: "Set aside, not paid", waiting: "Waiting for you", checked: "Checked, nothing found, not paid", open: "Not finished",
+  stopped: "Stopped and not paid", refused: "Turned down by you", aside: "Set aside, not paid", waiting: "Waiting for you", unsure: "Sent, may have been paid", checked: "Checked, nothing found, not paid", open: "Not finished",
 } as const;
 export type Kind = keyof typeof WORDS;
-const DUTCH: Partial<Record<Kind, string>> = { bank: "Betaald door je eigen bank", failed: "Verstuurd, mislukt of teruggekomen", way: "Besloten, onderweg", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", aside: "Terzijde gelegd, niet betaald" };
+const DUTCH: Partial<Record<Kind, string>> = { bank: "Betaald door je eigen bank", failed: "Verstuurd, mislukt of teruggekomen", way: "Besloten, onderweg", unsure: "Verstuurd, misschien al betaald", stopped: "Gestopt en niet betaald", refused: "Door jou afgewezen", aside: "Terzijde gelegd, niet betaald" };
 const number = (k: number) => ["no", "one", "two", "three"][k] ?? String(k), Up = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const cash = (c: number, cur: string) => `${cur === "EUR" ? "€" : cur === "USD" ? "$" : `${cur} `}${(c / 100).toLocaleString("en-US", { minimumFractionDigits: 2 })}`;
 class Tally {
@@ -180,7 +180,7 @@ export async function readMonth(sql: Sql, t: string): Promise<{ kinds: Record<st
     if (l.status === "paid") return l.freed ? "cleared" : l.limit.has(p) ? "alone" : l.signed.has(p) ? "signed" : "unsaid";
     if (l.last.bank) return { filed: "way", pending: "way", booked: "bank", confirmed: "bank", returned: "failed", unpaid: "failed", check: "waiting" }[l.last.bank] as Kind;
     if (l.backNow || (l.sentBack && l.status !== "waiting_cfo")) return "failed";
-    if (l.status === "waiting_cfo") return ["proposal.within_limit", "proposal.approved", "proposal.executing"].includes(l.step) ? "way" : "waiting";
+    if (l.status === "waiting_cfo") return ["proposal.within_limit", "proposal.approved", "proposal.executing"].includes(l.step) ? "way" : l.step === "proposal.failed" ? "unsure" : "waiting";
     if (stuck.some((c) => FRAUD.includes(c))) return "stopped";
     if (l.status === "rejected") return l.rejected === "person" ? "refused" : "aside";
     if (stuck.length) return "waiting";
@@ -216,7 +216,7 @@ export async function readMonth(sql: Sql, t: string): Promise<{ kinds: Record<st
   const amsterdam = (s: string) => new Date(s).toLocaleDateString("sv-SE", { timeZone: "Europe/Amsterdam" }), late = paid.filter((x) => x.told.last.paid_at && x.l.last.due && amsterdam(x.told.last.paid_at) > x.l.last.due), unsure = paid.some((x) => !x.told.last.paid_at || !x.l.last.due);
   put(late.length > 0, late.length ? `${Up(number(late.length))} ${late.length === 1 ? "invoice was" : "invoices were"} paid after the due date` : "paid after the due date");
   if (late.length || unsure) never.push("Nothing was paid late", "nothing was paid late");
-  const lost = seen.filter((x) => x.kind === "waiting" && x.told.step === "proposal.failed").length; put(lost > 0, "sending did not finish: whether");
+  const lost = seen.filter((x) => x.kind === "unsure").length; put(lost > 0, "sending did not finish: whether");
   if (nothing.length || backs.length || lost || seen.some((x) => x.kind === "waiting" && x.held)) never.push("No good invoice was held");
   // What was planted: through the checks unless they held it, whoever stopped it afterwards.
   const cases = planted.map((p) => lives.get(p.invoice_id)), here = cases.filter((l) => l !== undefined), through = here.filter((l) => bounce(l) || (!holding(l).length && ["paid", "rejected", "ready", "waiting_cfo", "bank_file"].includes(l.status))), missed = through.filter((l) => !l.ever), gone = cases.length - here.length, freed = through.length - missed.length;
@@ -251,12 +251,13 @@ export async function readMonth(sql: Sql, t: string): Promise<{ kinds: Record<st
   const entries = await sql.all<{ entry_id: number; entry_json: string }>("SELECT entry_id, entry_json FROM ledger_entries WHERE tenant_id = ? ORDER BY entry_id", [t]), stand = new Map<number, string>(), ever = new Set<string>();
   for (const e of entries) { const x = JSON.parse(e.entry_json) as { source_key: string; reverses: number | null }; if (x.reverses) stand.delete(x.reverses); else { stand.set(e.entry_id, x.source_key); if (x.source_key.startsWith("ap-accrual|")) ever.add(x.source_key.slice(11).split("@")[0]!); } }
   const bills = new Set([...stand.values()].filter((k) => k.startsWith("ap-accrual|")).map((k) => k.slice(11).split("@")[0]!)), payments = new Set([...stand.values()].filter((k) => k.startsWith("payment|")).map((k) => whose.get(k.slice(8))!));
-  const books: string[] = [], booksNever: string[] = seen.some((x) => x.told.last.bank) ? ["no supplier received money"] : [], shelf = (keep: (x: (typeof seen)[number], id: string) => boolean, say: (k: string, s: string, one: boolean) => string, none: string) => { const s = sum(seen.filter((x) => keep(x, x.told.last.id))); if (s.n) books.push(say(Up(number(s.n)), s.text() ? `, ${s.text()},` : "", s.n === 1)); else booksNever.push(none); };
+  const books: string[] = [], booksNever: string[] = seen.some((x) => x.told.last.bank) ? ["no supplier received money"] : [], shelf = (keep: (x: (typeof seen)[number], id: string) => boolean, say: (k: string, s: string, one: boolean) => string, none: string) => { const s = sum(seen.filter((x) => x.kind !== "unsure" && keep(x, x.told.last.id))); if (s.n) books.push(say(Up(number(s.n)), s.text() ? `, ${s.text()},` : "", s.n === 1)); else booksNever.push(none); };
   const came = (x: (typeof seen)[number]) => x.kind === "failed" && x.back === "returned", isPaid = (x: (typeof seen)[number]) => PAID.includes(x.kind);
   shelf((x, i) => !isPaid(x) && x.kind !== "bank" && !came(x) && bills.has(i), (k, s, one) => `${k}${s} ${one ? "has" : "have"} the first only and ${one ? "is" : "are"} still open.`, "the first only");
   shelf((x, i) => came(x) && bills.has(i), (k, s, one) => `${k}${s} ${one ? "was" : "were"} paid and came back`, "paid and came back");
   shelf((x, i) => !isPaid(x) && !bills.has(i) && ever.has(i), (k, s, one) => `${k}${s} ${one ? "was" : "were"} booked and taken out again`, "taken out again");
   shelf((x, i) => x.kind === "bank" && bills.has(i), (k, s, one) => `${k}${s} ${one ? "was" : "were"} paid by the company’s own bank`, "paid by the company’s own bank");
+  { const s = sum(of("unsure")); if (s.n) books.push(`${Up(number(s.n))}${s.text() ? `, ${s.text()},` : ""} may have been paid already`); else booksNever.push("may have been paid already"); }
   shelf((x, i) => isPaid(x) && !(bills.has(i) && payments.has(i)), (k, _s, one) => `${k} paid ${one ? "invoice does" : "invoices do"} not have both entries`, "not have both entries");
   shelf((x, i) => !isPaid(x) && !ever.has(i), (k, s, one) => `${k} ${one ? "invoice" : "invoices"}${s} ${one ? "is" : "are"} neither paid nor in the ledger`, "neither paid nor");
   const settled = sum(seen.filter((x) => isPaid(x) && bills.has(x.told.last.id) && payments.has(x.told.last.id))); if (settled.n && settled.text()) books.push(settled.text());

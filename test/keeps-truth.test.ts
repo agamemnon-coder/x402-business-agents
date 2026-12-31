@@ -57,6 +57,33 @@ describe("1. a payment that is decided does not wait for you", () => {
   });
 });
 
+describe("1b. a payment that was sent and got no answer may have been paid", () => {
+  /** What the engine writes when the answer is lost: begun, and then nothing that says it ended. */
+  const lost = async (t: { id: string }, sql: TestCloud["env"]["sql"], id: string) => { const p = (JSON.parse((await sql.first<{ body_json: string }>("SELECT body_json FROM invoices WHERE tenant_id = ? AND id = ?", [t.id, id]))!.body_json) as { proposal_id: string }).proposal_id; await log(sql, t, "proposal.executing", p, {}); await log(sql, t, "proposal.failed", p, {}); };
+  /** Held by the checks, while a payment of it is at the bank. */
+  const out = (t: { id: string }, sql: TestCloud["env"]["sql"], id: string) => sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, 'PROCESSING', 'x', 1, '{}', 'x')", [t.id, `T-${id}`, id]);
+  const make = () => month([bill("1", "way"), bill("2", "stopped", { cents: 70_000 }), bill("3", "stopped", { cents: 90_000, code: "duplicate" }), bill("4", "waiting"), bill("5", "alone")], async (t, sql) => { await lost(t, sql, "AP-T-1"); await out(t, sql, "AP-T-2"); });
+  it("the report of the month: a line of its own, in no other; never waiting, stopped or not paid", async () => {
+    const m = await make();
+    expect(m.f.rows.map((r) => [r.id, r.how, r.stand])).toEqual([["AP-T-1", "unsure", "unfinished"], ["AP-T-2", "unsure", "unfinished"], ["AP-T-3", "stopped", null], ["AP-T-4", "waiting", null], ["AP-T-5", "alone", null]]);
+    expect(m.en).toContain("Sent, may have been paid 2 €1,200.00"); expect(m.nl).toContain("Verstuurd, misschien al betaald 2");
+    expect(m.en).toContain("Stopped and not paid 1 €900.00"); expect(m.en).toContain("For two payments that were decided, sending did not finish: whether they left is not certain.");
+    expect(momentsOf(m.f).flatMap((x) => (x.kind === "stopped" ? [x.row.id] : []))).toEqual(["AP-T-3"]);
+  });
+  it("the bookkeeper: apart, and not as a bill that is simply open, or neither paid nor booked", async () => {
+    const m = await make();
+    expect(m.books).toMatch(/Two, €1,200\.00, may have been paid already: Purser got no answer\. Look at the bank before they are paid again\./);
+    expect(m.books).not.toMatch(/€1,400\.00|Three invoices/);
+  });
+  it("the monthly report and its mail: counted apart with the sum, and not among what is held", async () => {
+    const mails: { text?: string }[] = [], { t } = await month([bill("1", "way", { cents: 11_100 }), bill("2", "stopped", { cents: 22_200 })], async (x, sql) => { await lost(x, sql, "AP-T-1"); await out(x, sql, "AP-T-2"); await sql.run("UPDATE tenants SET created_at = '2026-10-01T00:00:00Z' WHERE id = ?", [x.id]); await sql.run("UPDATE users SET email = 'owner@lost.test' WHERE tenant_id = ?", [x.id]); });
+    const d = await buildDigest(c.env.sql, t.id, "2026-11");
+    expect([d.held, d.still, d.way, d.failed]).toEqual([[], 0, 0, []]); expect(d.unsure!.map((x) => [x.invoice, x.amount])).toEqual([["AP-T-1", "111.00"], ["AP-T-2", "222.00"]]);
+    await runMonthlyDigests({ sql: c.env.sql, alerts: { email: { name: "stand-in", send: (m: { text: string; to?: string }) => { mails.push(m); return Promise.resolve({ ok: true, status: 200, retryable: false }); } }, testMoney: true } } as never, new Date("2026-12-02T03:00:00Z"));
+    expect(mails.filter((m) => /(May be paid already: look at the bank|Misschien al betaald: kijk bij de bank): 2 · € ?333[.,]00/.test(m.text!)).length).toBeGreaterThan(0);
+  });
+});
+
 describe("2. a payment that failed or came back is said first", () => {
   it.each(["failed", "returned"] as const)("%s: its own kind, the first line of what went wrong, and in the annex as a payment", async (how) => {
     const m = await month([bill("1", how), bill("2", "alone")]), wrong = m.en.slice(m.en.indexOf("What went wrong") + 16);
