@@ -13,7 +13,7 @@ import { ownFound } from "../cloud/src/savings.js";
 import { saidOutside } from "../cloud/src/statement.js";
 import { unsureOf } from "../cloud/src/stands.js";
 import { TenantDb } from "../cloud/src/tenant.js";
-import { shadowOf } from "../cloud/src/valueRoutes.js";
+import { shadowDecisions, shadowOf } from "../cloud/src/valueRoutes.js";
 import { compareStatement, type Booked } from "../src/statement/compare.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { audit, invoice } from "./support/fakeTeams.js";
@@ -54,6 +54,23 @@ describe("what an AI client, Copilot and the API are told", () => {
   });
 });
 
+it("no words say more than the record: of a payment the bank has now, nobody can say that no answer came", async () => {
+  const said = JSON.stringify([await insights(db, c.clock.now), await shadowDecisions(db, c.env.sql), await READ_TOOLS.find((t) => t.name === "company_overview")!.run({ db, company: "A", origin: "https://x.example", now: c.clock.now } as never, {} as never)]);
+  expect(said).toMatch(/may already be out/); expect(said).not.toMatch(/no answer/);
+});
+
+it("whether a payment is out is found by the invoice and by the request: no read walks the company's whole log", async () => {
+  const seen: { sql: string; params: unknown[] }[] = [], sql = new Proxy(c.env.sql, { get: (t, k) => (k === "all" ? (q: string, p: never) => { seen.push({ sql: q, params: p }); return t.all(q, p); } : Reflect.get(t, k)) }), spy = new TenantDb(sql, A.id);
+  const rows = await db.select<{ id: string; status: string; body_json: string }>("invoices", {});
+  await unsureOf(spy, rows); await flowEvents(spy, "held", null, { lang: "en", origin: "https://x.example" });
+  const asked = seen.filter((q) => /FROM (?:audit_rows|payments)\b/.test(q.sql) && !/LIMIT 1$/.test(q.sql)); expect(asked.length).toBeGreaterThan(5);
+  for (const q of asked) {
+    expect(q.sql).toMatch(/tenant_id = \?/);
+    const plan = (await c.env.sql.all<{ detail: string }>(`EXPLAIN QUERY PLAN ${q.sql}`, q.params as never)).map((r) => r.detail).join();
+    expect(plan, q.sql).toMatch(/audit_rows_by_subject \(tenant_id=\? AND subject=\?|payments_by_invoice \(tenant_id=\? AND invoice_id=\?/);
+  }
+});
+
 describe("a flow", () => {
   it("the list of what is open: a state of its own, in both languages", async () => {
     for (const [lang, re] of [["en", LOOK], ["nl", KIJK]] as const) {
@@ -62,9 +79,9 @@ describe("a flow", () => {
       expect([by.get("AP-WAITS")!.state, by.get("AP-HELD")!.state]).toEqual(["waiting", "held"]);
     }
   });
-  it("the news that one is held says it of the one that is", async () => {
+  it("the news that one is held says it of the one that is, and tells the lost one that no check holds", async () => {
     const items = (await flowEvents(db, "held", null, { lang: "en", origin: "https://x.example" })).items;
-    expect(items.map((i) => [i.id, i.state]).sort()).toEqual([["AP-HELD", "held"], ["AP-HELD-OUT", "unsure"]]);
+    expect(items.map((i) => [i.id, i.state]).sort()).toEqual([["AP-HELD", "held"], ["AP-HELD-OUT", "unsure"], ["AP-LOST", "unsure"]]);
   });
 });
 
@@ -75,8 +92,19 @@ describe("the pilot's papers and pages", () => {
     expect(moneyFigures(invoices).all).toMatchObject({ stopped: { EUR: 900 }, unsure: { EUR: 32_000 } });
     expect(ownFound(invoices)).toMatchObject({ total: 4, stopped: 1, held: 0, open: 3, stopped_cents: { EUR: 900 } });
   });
-  it("shadow mode: what Purser did with it", () => {
-    const of = (status: string, unsure?: boolean) => shadowOf({ status, currency: "EUR", total: "10.00", ...(unsure ? { unsure } : {}) }, null, new Set(["proposal.within_limit"]), null).did;
+  it("one a person closed as paid another way is counted as that and not once more, whatever its payouts say", async () => {
+    const P = await c.tenant("company-elsewhere", { sandbox: true }), other = new TenantDb(c.env.sql, P.id);
+    await invoice(c, P.id, "AP-AWAY", { status: "paid_elsewhere", total: "40.00", paid: "SUBMITTING" });
+    const { invoices } = await loadInvoices(other, c.env.sql); expect(invoices.map((i) => i.unsure ?? false)).toEqual([false]); expect(moneyFigures(invoices).all).not.toHaveProperty("unsure");
+  });
+  it("shadow mode: what Purser did with it", async () => {
+    // Purser paid one alone, within the limit, and its answer was lost; another one waits for a person, over a payment that is out.
+    const S = await c.tenant("company-shadow", { sandbox: true }), other = new TenantDb(c.env.sql, S.id);
+    await invoice(c, S.id, "AP-ALONE"); for (const e of ["proposal.created", "proposal.within_limit", "proposal.executing", "proposal.failed"]) await audit(c, S.id, e, "P-AP-ALONE");
+    expect((await shadowDecisions(other, c.env.sql) as { items: { did: string; did_words: string }[] }).items).toMatchObject([{ did: "unsure", did_words: expect.stringMatching(LOOK) as string }]);
+    const by = new Map((await shadowDecisions(db, c.env.sql) as { items: { invoice_id: string; did: string; did_words: string }[] }).items.map((i) => [i.invoice_id, i]));
+    expect(["AP-LOST", "AP-HELD-OUT", "AP-WAITS", "AP-HELD"].map((id) => by.get(id)!.did)).toEqual(["signed", "unsure", "waiting_cfo", "held"]);
+    const of = (status: string, unsure = false) => shadowOf({ status, currency: "EUR", total: "10.00", unsure }, null, new Set(["proposal.within_limit"]), null).did;
     expect([of("waiting_cfo", true), of("needs_review", true), of("waiting_cfo"), of("paid", true)]).toEqual(["unsure", "unsure", "waiting_cfo", "paid_alone"]);
   });
   it("the forecast of cash says of a held one that it is not counted, and not that it is never paid", () => {
@@ -89,6 +117,9 @@ it("the portal's own counts: what waits for Face ID and what was stopped leave i
   const src = SHELL_JS.match(/const mayBeOut=.*;/)![0], out = new Function(`${src}return mayBeOut`)() as (i: object, stands?: object) => boolean;
   const sent = [{ proposal_id: "P-1", why: "sent" }];
   expect([out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "unfinished" }), out({ id: "A", status: "waiting_cfo", unsettled: sent }, { A: "signed" }), out({ id: "A", status: "blocked", unsettled: sent }), out({ id: "A", status: "blocked", unsettled: [] }), out({ id: "A", status: "ready" }), out({ id: "A", status: "paid", unsettled: sent })]).toEqual([true, false, true, false, false, false]);
+  // The first screen's record did not come: its own list says it, and one that is simply at the bank is not taken for it.
+  const alone = (q: object[]) => out({ id: "A", status: "waiting_cfo", proposal_id: "P-1", unsettled: q }, undefined);
+  expect([alone(sent), alone([{ proposal_id: "P-0", why: "another" }]), alone([{ proposal_id: "P-0", why: "out" }]), alone([{ proposal_id: "P-1", why: "out" }]), alone([{ proposal_id: "P-1", why: "unread" }]), alone([])]).toEqual([true, true, true, false, false, false]);
 });
 
 it("what the portal says of a rejection is true of an invoice whose payment is out as well", () => {
@@ -100,6 +131,9 @@ describe("a supplier's statement of account", () => {
   const on = (b: Booked, state: "open" | "paid") => compareStatement({ running: false, from: "" }, [{ at: 0, said: "121,00", no: "1001", date: "2026-10-01", due: "", cents: 12_100, kind: "invoice", state } as never], [b], "EUR", "2026-12-31").questions.map((q) => q.why);
   it("is a question of its own, whether the supplier calls it open or paid; never \"here it is not paid\", nor simply right", () => {
     expect([on(book({ unsure: true }), "open"), on(book({ unsure: true }), "paid"), on(book(), "paid"), on(book(), "open"), on(book({ state: "paid", unsure: true }), "paid")]).toEqual([["unsure"], ["unsure"], ["paid_there"], [], []]);
+  });
+  it("one a person turned down stays turned down, and is asked about when a payment of it may be out", async () => {
+    expect([on(book({ state: "refused", unsure: true }), "open"), on(book({ state: "refused" }), "open")]).toEqual([["unsure"], ["refused"]]);
   });
   it("the engine is told which ones, from this company's own record", async () => { expect((await saidOutside(db)).unsure.sort()).toEqual(["AP-HELD-OUT", "AP-LOST"]); });
 });

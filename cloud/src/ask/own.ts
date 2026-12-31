@@ -52,7 +52,7 @@ async function onTheWay(db: TenantDb, lang: AskLang, items: readonly Inv[]): Pro
 /** What an overdue invoice's row adds when its payment is already on its way. */
 const GONE: Record<string, Record<AskLang, string>> = { ...Object.fromEntries(["signed", "filed", "sent"].map((k) => [k, { en: ", already signed", nl: ", al getekend" }])), ...Object.fromEntries(["alone", "alone_filed", "alone_sent"].map((k) => [k, { en: ", Purser is paying it", nl: ", Purser betaalt hem al" }])), ...Object.fromEntries(["running", "running_filed", "running_sent"].map((k) => [k, { en: ", its payment is on its way", nl: ", de betaling is onderweg" }])), unfinished: { en: ", it may have been paid already, look at the bank first", nl: ", hij kan al betaald zijn, kijk eerst bij de bank" } };
 /** Held after somebody decided on it: it waits for a person. One that is `unfinished` is none of these: nobody knows whether it was paid. */
-const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "refused_there"]);
+const STUCK = new Set<Way>(["no_channel", "guard", "blocked", "nothing_out", "refused_there"]);
 const WAY: Record<Way, Record<AskLang, string>> = {
   signed: { en: "signed, and its payment is on its way. It is not paid yet", nl: "getekend, en de betaling is onderweg. Hij is nog niet betaald" },
   filed: { en: "signed, and in the file for your bank. It counts as paid once your bank has carried it out", nl: "getekend, en staat in het bestand voor je bank. Hij telt als betaald zodra je bank hem heeft uitgevoerd" },
@@ -67,6 +67,7 @@ const WAY: Record<Way, Record<AskLang, string>> = {
   no_channel: { en: "signed, and it waits until you confirm it once more. Open it to do that. It is not paid yet", nl: "getekend, en wacht tot je hem nog een keer bevestigt. Open hem om dat te doen. Hij is nog niet betaald" },
   guard: { en: "held by Purser's guard, because something about it stood out. An owner decides in the security centre. It is not paid yet", nl: "vastgehouden door de bewaker van Purser, omdat er iets opviel. Een eigenaar beslist in het beveiligingscentrum. Hij is nog niet betaald" },
   unfinished: { en: "not certain: it may have been paid already. Look at the bank before you pay it another way. Purser never sends it a second time by itself", nl: "nog onzeker: hij kan al betaald zijn. Kijk bij de bank voor je hem op een andere manier betaalt. Purser verstuurt hem niet vanzelf nog een keer" },
+  nothing_out: { en: "not paid: the payment did not go through, and nothing of it is out. It waits until somebody looks at it", nl: "niet betaald: de betaling is niet doorgegaan, en er is niets van weg. Hij wacht tot iemand ernaar kijkt" },
   refused_there: { en: "not paid: it was rejected at Airwallex. Cancel the transfer there, or resubmit it. Purser pays nothing else for it until Airwallex says it is cancelled", nl: "niet betaald: hij is afgewezen bij Airwallex. Annuleer de overboeking daar, of dien haar opnieuw in. Purser betaalt er niets anders voor tot Airwallex zegt dat hij is geannuleerd" },
 };
 const STUCK_ROW: Record<string, Record<AskLang, string>> = {
@@ -74,6 +75,7 @@ const STUCK_ROW: Record<string, Record<AskLang, string>> = {
   guard: { en: ": Purser's guard stopped it, an owner decides", nl: ": de bewaker van Purser hield hem tegen, een eigenaar beslist" },
   blocked: { en: ": stopped before it was sent. {why}", nl: ": tegengehouden voordat hij weg was. {why}" },
   unfinished: { en: ": it may have been paid already, look at the bank first", nl: ": hij kan al betaald zijn, kijk eerst bij de bank" },
+  nothing_out: { en: ": did not go through, not paid", nl: ": niet doorgegaan, niet betaald" },
   refused_there: { en: ": rejected at Airwallex, cancel or resubmit it there", nl: ": afgewezen bij Airwallex, annuleer hem daar of dien hem opnieuw in" },
 };
 

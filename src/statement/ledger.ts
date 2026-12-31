@@ -67,7 +67,7 @@ function booked(db: DB, i: ApInvoiceRow, ask: StatementAsk): Booked {
   const unsure = !paid && !!ask.unsure?.includes(i.id);
   return {
     id: i.id, no: i.invoice_no, ...(unsure ? { unsure } : {}), kind: i.doc_kind === "credit_note" ? "credit" : "invoice", date: i.issue_date || i.received_at.slice(0, 10), cents: cents(i.total), currency: i.currency,
-    state: paid ? "paid" : unsure ? "open" : refused(i) || ask.refused?.includes(i.id) ? "refused" : "open", paidOn: (paid && (i.paid_at ?? bank?.on ?? elsewhere?.on ?? "").slice(0, 10)) || "",
+    state: paid ? "paid" : unsure && i.status !== "rejected" ? "open" : refused(i) || ask.refused?.includes(i.id) ? "refused" : "open", paidOn: (paid && (i.paid_at ?? bank?.on ?? elsewhere?.on ?? "").slice(0, 10)) || "",
   };
 }
 
@@ -76,7 +76,7 @@ export interface StatementAsk {
   own: string;
   /** What the company says it paid (and when), or turned down, in its own process. */
   paid?: readonly { id: string; on: string | null }[]; refused?: readonly string[];
-  /** Those of which a payment was sent and got no answer. */ unsure?: readonly string[];
+  /** Those of which a payment may already be out, and nobody knows. */ unsure?: readonly string[];
 }
 
 /** One statement beside the books; null: no such document in this ledger. */

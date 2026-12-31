@@ -62,6 +62,7 @@ function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "stat
     case "no_channel": return stop({ today: "at_no_channel" }, may);
     case "guard": return stop({ today: "at_guard" }, owner);
     case "blocked": return stop({ today: (STOPPED_BY[s.check ?? ""] ?? "b_other") as Why["today"] & string }, may || owner);
+    case "nothing_out": return stop({ today: "at_nothing_out" }, may || owner);
     case "refused_there": return stop({ today: "at_refused_there" }, may || owner);
     default: return unsure(may || owner);
   }

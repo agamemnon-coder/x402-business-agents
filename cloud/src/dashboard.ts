@@ -169,7 +169,7 @@ export async function dashboard(db: TenantDb, o: { asOf?: string } = {}): Promis
     weeks.set(w.week, w);
   }
 
-  // Invoices by state; `unsure` only where there is one: a payment was sent and got no answer, so it waits for nobody, is not stopped and may be paid.
+  // Invoices by state; `unsure` only where there is one: a payment of it may already be out, so it waits for nobody, is not stopped and may be paid.
   const unsure = await unsureOf(db, inv.filter((r) => r.status !== "paid" && r.status !== "paid_elsewhere"));
   const state = (s: string) => (s === "paid" ? "paid" : s === "waiting_cfo" ? "waiting_cfo" : s === "needs_vendor" ? "needs_vendor" : ["blocked", "rejected"].includes(s) ? "stopped" : "open");
   // A credit note is money owed back: it counts as a minus where it stands (22 Dec 2026).

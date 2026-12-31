@@ -1,7 +1,7 @@
 // Where the payment of an invoice stands, from the company's own copy of the record: the one rule that the first screen (./portalHome.ts),
 // Ask Purser, the AI clients, Teams, a flow and every paper read, so that no two of them say different things of one payment. In a file of
 // its own, as those that count invoices (./pilotFigures.ts) and that show them both need it. It only reads.
-import { unsettledOf } from "./billState.js";
+import { bySeq, unsettledOf } from "./billState.js";
 import type { TenantDb } from "./tenant.js";
 
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
@@ -19,9 +19,11 @@ const sub = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
  *   blocked      decided, and a check refused it before it began (src/policy/blocked.ts; `check`: which). Nothing was paid
  *   unfinished   a payment of this invoice may be out, and nobody knows: sending it failed, its answer was lost, or another
  *                request of the invoice may have paid it (./billState.ts)
+ *   nothing_out  decided, sending it stopped, and the record shows that nothing of it is out: the bank marked its payout failed, or it is a
+ *                line of a batch that stopped before this one began. Not paid; a person looks at it
  *   refused_there  rejected, recalled or blocked in Airwallex's own approval workflow: not paid; a person cancels or resubmits it there
  */
-export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "refused_there";
+export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "nothing_out" | "refused_there";
 export interface Standing { stand: Stand; check?: string }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
@@ -38,7 +40,7 @@ export async function ofSubjects<T>(ids: string[], read: (subject: { in: string[
 /** What the audit log's rows say of each proposal, in their order. */
 async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
   const fresh = (): Seen => ({ half: false, signed: false, alone: false, run: false, failed: false, untold: false, guarded: false, refused: false, check: null, byGuard: false, batch: null }), of = new Map<string, Seen>();
-  for (const { event, subject, payload_json } of await ofSubjects(ids, (subject) => db.select<{ event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject }, { order: ["seq"] }))) {
+  for (const { event, subject, payload_json } of bySeq(await ofSubjects(ids, (subject) => db.select<{ seq: number; event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: STAND_EVENTS }, subject })))) {
     const s = of.get(subject) ?? fresh(); of.set(subject, s);
     if (event === "guard.hold_set") s.guarded = true;
     // What was refused only because the guard held it is asked for again at once (cloud/src/engine/object.ts).
@@ -76,7 +78,7 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
     if (!s.signed && !s.alone && !s.run && !s.refused) { if (s.half) half?.add(pids.get(p)!); continue; }
     const b = s.run || !s.batch ? undefined : batches.get(s.batch), left = s.run && !s.failed, check = s.check ?? b?.check ?? null;
     const stand: Stand = s.refused ? "refused_there" : left ? (s.signed ? "signed" : s.alone ? "alone" : "running")
-      : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? "unfinished" : s.signed ? "signed" : "alone";
+      : s.guarded || b?.guarded ? "guard" : s.untold || b?.untold ? "no_channel" : check ? "blocked" : s.failed || b?.failed ? (u.length ? "unfinished" : "nothing_out") : s.signed ? "signed" : "alone";
     out.set(pids.get(p)!, { stand, ...(stand === "blocked" ? { check: check! } : {}) });
   }
   return out;

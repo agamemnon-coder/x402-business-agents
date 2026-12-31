@@ -94,8 +94,8 @@ describe("a bill already paid another way", () => {
   });
 
   it("Shadow mode reads it as paid by the company, never by Purser", () => {
-    expect(shadowOf({ status: "paid_elsewhere", currency: "EUR", total: "10.00" }, null, new Set(), null)).toMatchObject({ did: "marked_paid", match: "agree" });
-    expect(shadowOf({ status: "paid_elsewhere", currency: "EUR", total: "10.00" }, null, new Set(), null, { mark: "rejected" }).did).toBe("marked_paid");
+    expect(shadowOf({ status: "paid_elsewhere", currency: "EUR", total: "10.00", unsure: false }, null, new Set(), null)).toMatchObject({ did: "marked_paid", match: "agree" });
+    expect(shadowOf({ status: "paid_elsewhere", currency: "EUR", total: "10.00", unsure: false }, null, new Set(), null, { mark: "rejected" }).did).toBe("marked_paid");
   });
 
   it("opens again with a reason, and its payment is signed whatever the amount", async () => {

@@ -131,7 +131,7 @@ export async function report(db: TenantDb, name: string, q: URLSearchParams, now
 /** The payables picture from the cloud's invoices: open per currency, due soon, overdue, blocked, spend per supplier. */
 export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const rows = (await db.select<{ id: string; body_json: string; status: string; currency: string; total: string; due_date: string; vendor: string; updated_at: string }>("invoices", {}, { order: ["id"] }));
-  // Sent, and no answer: it may have been paid, so it is not open, not due, and waits for no signature. Said apart, where there is one.
+  // A payment of it may already be out, so it may have been paid, so it is not open, not due, and waits for no signature. Said apart, where there is one.
   const lost = await unsureOf(db, rows.filter((r) => r.status !== "paid" && r.status !== "paid_elsewhere")), unsure = rows.filter((r) => lost.has(r.id));
   const today = now.toISOString().slice(0, 10);
   const plus = (d: number) => new Date(now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
@@ -171,7 +171,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
     due_30_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(30))),
     overdue_cents: sum(open.filter((r) => r.due_date && r.due_date < today)),
     waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo" && !lost.has(r.id)).length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor" && !lost.has(r.id)).length, for_a_person: rows.filter((r) => r.status === "needs_review" && !lost.has(r.id) && !(isCredit(r) && accepted(r))).length },
-    ...(unsure.length ? { may_be_paid: { count: unsure.length, cents: sum(unsure), say: "A payment of these was sent and got no answer: look at the bank first, and do not pay them again." } } : {}),
+    ...(unsure.length ? { may_be_paid: { count: unsure.length, cents: sum(unsure), say: "A payment of these may already be out: look at the bank first, and do not pay them again." } } : {}),
     blocked_by_reason: blocked,
     spend_90_days_cents: spend,
   };

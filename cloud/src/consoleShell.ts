@@ -241,8 +241,8 @@ const riseIn=(root)=>requestAnimationFrame(()=>{for(const n of (root||view()).qu
 ${/* A card's link to the page its figures come from, in its header. */""}
 function cardLink(card,href,label){const a=el('a','dlink',[label,ic('chevron-right')]);a.href=href;const h=card.querySelector('.dh');if(h){h.classList.add('withlink');h.append(a)}return card}
 
-${/* Sent, and no answer: a payment of it may be out (./stands.ts). The first screen says so of one that waits, its own list of requests of any other. */""}
-const mayBeOut=(i,at)=>i.status==='waiting_cfo'?(at||{})[i.id]==='unfinished':!/^paid/.test(i.status)&&!i.own_bank&&(i.unsettled||[]).length>0;
+${/* Sent, and no answer: a payment of it may be out (./stands.ts). The first screen says so of one that waits, its own list of requests of any other, and of that one too when the first screen does not answer. */""}
+const mayBeOut=(i,at,w=i.status==='waiting_cfo')=>w&&at?at[i.id]==='unfinished':!/^paid/.test(i.status)&&!i.own_bank&&(i.unsettled||[]).some((q)=>!w||q.proposal_id!==i.proposal_id||/sent|other/.test(q.why));
 function payFlow(items,booked,dups,cur0,at){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+inC(i);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};

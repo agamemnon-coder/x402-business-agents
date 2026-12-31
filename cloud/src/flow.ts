@@ -26,6 +26,7 @@ import { isEml } from "../../src/lib/mailFile.js";
 import { noFormula } from "../../src/lib/csv.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
+import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import { randomToken } from "./crypto.js";
 import { noteEngineCompany } from "./edge/autopilot.js";
@@ -49,7 +50,7 @@ export const FLOW_FILES_PER_MINUTE = 20;
 const FILE_BODY_MAX = 22_000_000;
 
 const text = (title: string, description: string) => z.string().meta({ title, description });
-const STATE = z.enum(["waiting", "held", "unsure", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment was sent and got no answer, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank." });
+const STATE = z.enum(["waiting", "held", "unsure", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank." });
 /** One open invoice, as a flow gets it. Its names and descriptions are what the person who builds the flow reads. */
 export const FlowInvoice = z.object({
   id: text("Invoice", "Purser's own number of the invoice, such as AP-1001."),
@@ -138,7 +139,11 @@ function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefi
 
 /** The status a row of the log says an invoice came into. */
 const cameInto = (r: LogRow): unknown => { const p = obj(r.payload_json); return r.event === "ap.received" ? p.status : p.to; };
-const MOVES = { in: ["ap.received", "ap.status"] };
+const MOVED = ["ap.received", "ap.status"], MOVES = { in: MOVED };
+/** What makes a payment that somebody decided on one that may have been paid: sending it stopped, or a check found another payment of the invoice (./billState.ts). */
+const LOST = { in: ["proposal.failed", BLOCKED_EVENT] };
+/** An invoice whose status is no hold, and of which a payment may be out all the same: told with those that are held. */
+const NO_HOLD = ["waiting_cfo", "ready"];
 
 /**
  * Of these invoices, those that stand in this state now, each with the row of the log it came into it by: the first of the
@@ -146,20 +151,41 @@ const MOVES = { in: ["ap.received", "ap.status"] };
  * one and not after the other.
  */
 async function standing(db: TenantDb, kind: FlowKind, ids: readonly string[], o: { lang: Lang; origin: string; from: number; to: number }): Promise<{ seq: number; item: FlowEventView }[]> {
-  const began = new Map<string, LogRow>();
-  for (const r of await ofMany(ids, (subject) => db.select<LogRow>("audit_rows", { event: MOVES, subject }, { order: ["seq"] }))) {
-    if (!isIn(kind, cameInto(r))) began.delete(r.subject!);
-    else if (!began.has(r.subject!)) began.set(r.subject!, r);
+  // All that holds is one state, whatever its name; every other status is its own.
+  const state = (s: unknown): string => (isHeld(s) ? "held" : String(s)), began = new Map<string, LogRow>(), is = new Map<string, string>();
+  for (const r of bySeq(await ofMany(ids, (subject) => db.select<LogRow>("audit_rows", { event: MOVES, subject })))) {
+    const now = state(cameInto(r));
+    if (is.get(r.subject!) !== now) began.set(r.subject!, r); // the first of the stretch
+    is.set(r.subject!, now);
   }
-  const here = [...began].filter(([, r]) => r.seq > o.from && r.seq <= o.to).map(([id]) => id);
-  const rows = (await ofMany(here, (id) => db.select<Inv>("invoices", { id }))).filter((i) => isIn(kind, i.status) && !settled(obj(i.body_json)));
+  const inside = (r: LogRow | undefined): r is LogRow => !!r && r.seq > o.from && r.seq <= o.to;
+  const rows = (await ofMany(kind === "held" ? ids : ids.filter((id) => inside(began.get(id))), (id) => db.select<Inv>("invoices", { id })))
+    .filter((i) => (isIn(kind, i.status) && is.get(i.id) === state(i.status) || kind === "held" && NO_HOLD.includes(i.status)) && !settled(obj(i.body_json)));
   // Decided on already, by a person or within the limit: it waits for no signature any more, though its status says so until it is paid.
-  // One the checks hold can have a payment that is out all the same: it is told, and as what it is.
-  const half = new Set<string>(), stands = kind === "waiting" ? await paymentStands(db, rows, half) : await standsOf(db, rows.map((i) => { const p = obj(i.body_json).proposal_id; return { id: i.id, status: i.status, proposal_id: typeof p === "string" ? p : null }; }));
-  return rows.filter((i) => kind === "held" || !stands.has(i.id)).map((i) => {
-    const r = began.get(i.id)!;
-    return { seq: r.seq, item: { ...view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id) }), event_id: `${kind}-${i.id}-${r.seq}`, since: r.ts } };
+  // One of which a payment may be out is told by the other trigger, once and as what it is, whether the checks hold it or not.
+  const half = new Set<string>(), stands = kind === "waiting" ? await paymentStands(db, rows, half) : await standsOf(db, rows.map((i) => ({ id: i.id, status: i.status, proposal_id: requestOf(i) })));
+  const unsure = kind === "held" ? rows.filter((i) => stands.get(i.id)?.stand === "unfinished") : [], lost = await lostSince(db, unsure);
+  return rows.filter((i) => (kind === "held" ? isHeld(i.status) || stands.get(i.id)?.stand === "unfinished" : !stands.has(i.id))).flatMap((i) => {
+    // What came first: told when its payment was lost, it is not told again when the checks hold it after.
+    const a = began.get(i.id), b = lost.get(i.id), r = b && (!a || b.seq < a.seq || !isHeld(i.status)) ? b : a;
+    return inside(r) ? [{ seq: r.seq, item: { ...view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id) }), event_id: `${kind}-${i.id}-${r.seq}`, since: r.ts } }] : [];
   }).sort((a, b) => b.seq - a.seq);
+}
+const requestOf = (i: Inv): string | null => { const p = obj(i.body_json).proposal_id; return typeof p === "string" ? p : null; };
+
+/** Since when a payment of these may be out: the first row that says so of a request that may be out (./billState.ts), or of the batch it was signed in. */
+async function lostSince(db: TenantDb, rows: readonly Inv[]): Promise<Map<string, LogRow>> {
+  const of = new Map<string, string[]>(), out = new Map<string, LogRow>(), batches = new Set<string>(), add = (subject: string, id: string) => of.set(subject, [...(of.get(subject) ?? []), id]);
+  for (const [id, u] of await unsettledOf(db, rows.map((i) => ({ id: i.id, status: i.status, proposal_id: requestOf(i) })))) for (const x of u) add(x.proposal_id, id);
+  for (const r of await ofMany([...of.keys()], (subject) => db.select<LogRow>("audit_rows", { event: "proposal.approved", subject }))) {
+    const b = obj(r.payload_json).batch, batch = b && typeof b === "object" ? (b as { id?: unknown }).id : null; if (typeof batch === "string") { batches.add(batch); for (const id of of.get(r.subject!)!) add(batch, id); }
+  }
+  for (const r of bySeq(await ofMany([...of.keys()], (subject) => db.select<LogRow>("audit_rows", { event: LOST, subject })))) {
+    // That a batch did not end well says nothing of one line: a line whose answer was lost has a row of its own.
+    if (r.event !== BLOCKED_EVENT ? batches.has(r.subject!) : !(ANOTHER_PAYMENT as readonly unknown[]).includes(obj(r.payload_json).check)) continue;
+    for (const id of of.get(r.subject!)!) if (!out.has(id)) out.set(id, r);
+  }
+  return out;
 }
 
 const CURSOR = /^(\d{1,15})-([0-9a-f]{16})$/, START = `0-${"0".repeat(16)}`;
@@ -171,8 +197,9 @@ export class BadCursor extends Error { constructor() { super("after is the curso
 async function standsNow(db: TenantDb, kind: FlowKind, o: { lang: Lang; origin: string }, from: number, most: number): Promise<z.infer<typeof FlowEvents>> {
   // Where the log stands first, what is open second: what comes in between is after the cursor, so it is told the next time.
   const head = (await db.select<LogRow>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
-  const { rows } = await db.upTo<{ id: string }>("invoices", { status: kind === "held" ? { in: [...HELD] } : "waiting_cfo" }, { order: ["updated_at", "id"], desc: true, max: most });
-  return { cursor: cursorAt(head), items: (await standing(db, kind, rows.map((x) => x.id), { ...o, from, to: head?.seq ?? 0 })).map((x) => x.item) };
+  const those = async (status: string[]) => (await db.upTo<{ id: string }>("invoices", { status: { in: status } }, { order: ["updated_at", "id"], desc: true, max: most })).rows.map((x) => x.id);
+  const ids = kind === "held" ? [...await those([...HELD]), ...await those(NO_HOLD)] : await those(["waiting_cfo"]);
+  return { cursor: cursorAt(head), items: (await standing(db, kind, ids, { ...o, from, to: head?.seq ?? 0 })).map((x) => x.item) };
 }
 
 /**
@@ -187,12 +214,14 @@ export async function flowEvents(db: TenantDb, kind: FlowKind, after: string | n
   if (!m) throw new BadCursor();
   // Of another log than this one, or of one that was empty: everything that stands is news.
   if (seq === 0 || cursorAt(await db.one<LogRow>("audit_rows", { seq })) !== after) return standsNow(db, kind, o, 0, FLOW_OPEN_MAX);
-  const rows = await db.select<LogRow>("audit_rows", { event: MOVES, seq: { op: ">", v: seq } }, { order: ["seq"], limit: PAGE }), last = rows.at(-1);
+  const rows = await db.select<LogRow>("audit_rows", { event: kind === "held" ? { in: [...MOVED, ...LOST.in] } : MOVES, seq: { op: ">", v: seq } }, { order: ["seq"], limit: PAGE }), last = rows.at(-1);
   if (!last) return { cursor: after, items: [] };
   // More than a page behind. A caller that keeps its place while a list is empty comes here too, and is told what it would have been.
   if (rows.length === PAGE) return standsNow(db, kind, o, seq, FLOW_OPEN_MAX);
-  const ids = [...new Set(rows.filter((r) => r.subject && isIn(kind, cameInto(r))).map((r) => r.subject!))];
-  return { cursor: cursorAt(last), items: (await standing(db, kind, ids, { ...o, from: seq, to: last.seq })).map((x) => x.item) };
+  const moved = rows.filter((r) => MOVED.includes(r.event) && r.subject), ids = new Set(moved.filter((r) => isIn(kind, cameInto(r)) || kind === "held" && NO_HOLD.includes(String(cameInto(r)))).map((r) => r.subject!));
+  // A row about a payment names its request and not its invoice: those that stand on one are looked at, the ones that changed last.
+  if (moved.length < rows.length) for (const x of (await db.upTo<{ id: string }>("invoices", { status: { in: NO_HOLD } }, { order: ["updated_at", "id"], desc: true, max: FLOW_OPEN_MAX })).rows) ids.add(x.id);
+  return { cursor: cursorAt(last), items: (await standing(db, kind, [...ids], { ...o, from: seq, to: last.seq })).map((x) => x.item) };
 }
 
 /** Everything that is open now, the first due first. `only`: one invoice, whatever its state. */
@@ -231,7 +260,7 @@ export function flowRoutes<C extends FlowCtx>(kit: FlowKit<C>): { method: "GET" 
   const HOW = "?after=<the cursor of the answer before> gives what is new since then, the newest first, and each once for as long as it stays so; without it: where to begin, with some that stand now. Answers { cursor, items }. A supplier's words come without links or markup, and no account number is in it. A flow key only (POST /v1/security/flow-keys); it reads.";
   return [
     { method: "GET", path: "/v1/flow/waiting", need: "read", summary: `For a flow in Power Automate or another no-code tool: the payments that began to wait for a signature. ${HOW}`, run: events("waiting") },
-    { method: "GET", path: "/v1/flow/held", need: "read", summary: `For a flow in Power Automate or another no-code tool: the invoices that were held for a person. ${HOW}`, run: events("held") },
+    { method: "GET", path: "/v1/flow/held", need: "read", summary: `For a flow in Power Automate or another no-code tool: the invoices that were held for a person, and once, with the state "unsure", one of which a payment may already be out. ${HOW}`, run: events("held") },
     { method: "GET", path: "/v1/flow/open", need: "read", summary: `For a flow in Power Automate or another no-code tool: every invoice that is open now, the first due first, at most ${FLOW_OPEN_MAX}: { items, count, more }. A flow key only; it reads.`, run: async (c) => kit.json(200, await flowOpen(c.db!, await told(c))) },
     { method: "POST", path: "/v1/flow/documents", need: "read", summary: `One file from a flow, handed in as an upload is: { filename, content (base64) }, a PDF, a photo or an e-invoice (XML) of at most 15 MB; an e-mail file is refused. The same agreement, limits, malware scan and checks as POST /v1/engine/documents, except that an owner's tick for the portal does not count for it; the same file again answers the invoice that is there, as it stands. A bill that came by mail is better redirected by a rule of the mailbox to the company's address at Purser, where its sender is checked (one that a person forwards has that person as its sender): no word of who sent it comes with a flow's file, so each invoice that comes in this way is held until a person looked at it (came_by_flow), and nothing in the request changes that. At most ${FLOW_FILES_PER_MINUTE} a minute. Answers { already_there, id, state, says, link }. A flow key only; it approves, pays and releases nothing.`, run: async (c) => {
       const who = c.caller!, o = await told(c);

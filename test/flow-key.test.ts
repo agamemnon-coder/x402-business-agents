@@ -233,6 +233,22 @@ describe("nothing told twice, nothing lost", () => {
     expect((await ask(key, "held", one.cursor)).items.map((i) => i.event_id)).toEqual(["held-AP-1-4"]);
   });
 
+  it("a payment whose answer was lost starts the trigger for what is held, once and as what it is; the one that waits stays silent, and a hold after it is no second time", async () => {
+    await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [A.id]);
+    for (const id of ["AP-1", "AP-2"]) { await comesIn(A, id, "ready", { proposal: `P-${id}` }); await moves(A, id, "ready", "waiting_cfo", { proposal: `P-${id}` }); await log(A, "proposal.created", `P-${id}`); await log(A, "proposal.approved", `P-${id}`); }
+    const start = (await ask(key, "held")).cursor, waits = (await ask(key, "waiting")).cursor;
+    await log(A, "proposal.executing", "P-AP-1"); expect((await ask(key, "held", start)).items).toEqual([]);
+    await log(A, "proposal.failed", "P-AP-1");
+    const told = await ask(key, "held", start);
+    expect(told.items.map((i) => [i.id, i.state, i.says])).toEqual([["AP-1", "unsure", "It may have been paid already. Look at the bank first, and do not pay it again."]]);
+    expect([(await ask(key, "waiting", waits)).items, (await ask(key, "held", told.cursor)).items]).toEqual([[], []]);
+    // Asked with a place that is far behind or of another log: out of the invoices, and the same.
+    expect((await ask(key, "held", "0-0000000000000000")).items.map((i) => i.event_id)).toEqual(told.items.map((i) => i.event_id));
+    // Tried again and lost again, and then held by the checks: the same news.
+    await log(A, "proposal.executing", "P-AP-1"); await log(A, "proposal.failed", "P-AP-1"); await moves(A, "AP-1", "waiting_cfo", "blocked");
+    expect((await ask(key, "held", told.cursor)).items).toEqual([]);
+  });
+
   it("what is over when it is asked is left out: signed, paid by code within the limit, rejected, or gone", async () => {
     const start = (await ask(key, "waiting")).cursor;
     for (const id of ["AP-1", "AP-2", "AP-3", "AP-4", "AP-5"]) { await comesIn(A, id, "ready"); await moves(A, id, "ready", "waiting_cfo"); await log(A, "proposal.created", `P-${id}`); }

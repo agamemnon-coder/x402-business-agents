@@ -11,7 +11,7 @@ export interface Booked {
   id: string; no: string; kind: "invoice" | "credit"; date: string; cents: number | null; currency: string;
   /** refused: a person turned it down, or the checks blocked it. */
   state: "open" | "paid" | "refused"; paidOn: string;
-  /** A payment of it was sent and got no answer: it is called open here, and may have been paid. */ unsure?: boolean;
+  /** A payment of it may already be out: it may have been paid, also where a person turned it down. */ unsure?: boolean;
 }
 /** One line of a list. `cents`: the statement's amount where the line stands on it, else the books'. */
 export interface StatementItem {
@@ -60,7 +60,7 @@ export function compareStatement(read: Pick<StatementRead, "running" | "from">, 
   for (const l of lines) {
     const all = byNo.get(`${l.kind} ${invoiceKey(l.no)}`) ?? [], mine = keyed(l).day, near = all.filter((b) => !(Math.abs(of(b).day - mine) > SAME_YEAR_DAYS)), live = near.filter((b) => b.state !== "refused");
     const b = live.find((x) => x.cents === l.cents) ?? live[0], turned = near[0], before = all.find((x) => x.state !== "refused");
-    if (!b) { if (turned) ask("refused", l, turned); else if (before) ask("other_year", l, before); else open.push(l); continue; }
+    if (!b) { if (turned) ask(turned.unsure ? "unsure" : "refused", l, turned); else if (before) ask("other_year", l, before); else open.push(l); continue; }
     for (const x of near) used.add(x.id);
     const item: StatementItem = { ...base(l), id: b.id }, other = b.cents !== l.cents || (b.currency !== "" && b.currency !== currency);
     if (other) out.not_there.push({ ...item, why: "other_amount", booked: { cents: b.cents, currency: b.currency } });

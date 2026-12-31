@@ -80,7 +80,7 @@ export const PAYMENT_WORDS = {
   waiting_for_cfo: "Waiting for the CFO's Face ID", being_paid: "Signed, being paid", paid: "Paid (test money)", rejected: "Rejected; nothing was paid", expired: "Expired; nothing was paid",
   cancelled: "Cancelled; nothing was paid on this request", failed: "The payment failed; a person looks at it", unknown: "Not known now, ask again",
 } as const;
-const MAY_BE_PAID = "Sent, and no answer came: it may have been paid. A person looks at the bank before it is paid any other way";
+const MAY_BE_PAID = "A payment may already be out: it may have been paid. A person looks at the bank before it is paid any other way";
 export type PaymentStatus = keyof typeof PAYMENT_WORDS;
 export interface AskPayment { proposal_id: string; status: PaymentStatus; status_words: string; /** null: not known now, which never means "not paid". */ paid: boolean | null; checked_at: string }
 

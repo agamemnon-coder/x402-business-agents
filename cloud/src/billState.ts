@@ -11,7 +11,8 @@ export const BLOCKED_EVENT = "execution.blocked", LOOKUP_CLEAR_EVENT = "executio
 export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
 
 /** out: its payout is at the bank, sent or paid, or in a file for the company's own bank that a person took. sent: it began, and no
- *  record says that nothing of it is out. another: a check found another payment of the invoice.
+ *  record says that nothing of it is out. another: a check found another payment of the invoice; not said of one that a person
+ *  rejected or closed as paid another way, for that answers it.
  *  unread: the record says nothing of this request. */
 export interface Unsettled { proposal_id: string; why: "out" | "sent" | "another" | "unread" }
 export interface Bill { id: string; status: string; proposal_id: string | null }
@@ -23,6 +24,7 @@ const OVER: ReadonlySet<string> = new Set(["failed", "cancelled", "refused"]);
 const AT_BANK: ReadonlySet<string> = new Set(["in_approval", "scheduled", "overdue", "processing", "sent", "paid"]);
 /** What became of a file for the company's own bank: taken, or seen on its statement, and what took that back. The last one counts. */
 const TAKEN = ["bank_file.downloaded", "bank_statement.pending", "bank_statement.booked"], CLEARED = "bank_statement.check_cleared", RETURNED = "bank_statement.returned";
+const CLOSED: ReadonlySet<string> = new Set(["rejected", "paid_elsewhere"]);
 const FOUND: ReadonlySet<string> = new Set(ANOTHER_PAYMENT);
 interface Row { seq: number; event: string; subject: string; payload_json: string }
 interface Request { read: boolean; began: number; closed: number; batch: string | null; found: { check: string; reason: string }[] }
@@ -33,13 +35,16 @@ async function some<T>(ids: string[], read: (some: { in: string[] }) => Promise<
   return out;
 }
 
+/** Rows of the log in its own order. Sorted here: asked for in that order, the database walks the company's whole log by its key instead of the few rows by their subject. */
+export const bySeq = <T extends { seq: number }>(rows: T[]): T[] => rows.sort((a, b) => a.seq - b.seq);
+
 export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise<Map<string, Unsettled[]>> {
   const requests = new Map<string, Map<string, Request>>(), bill = new Map(bills.map((b) => [b.id, b])), owners = new Map<string, Request[]>();
   const add = (b: string, pid: string): void => { const m = requests.get(b)!; if (m.has(pid)) return;
     const r: Request = { read: false, began: 0, closed: 0, batch: null, found: [] }; m.set(pid, r); owners.set(pid, [...(owners.get(pid) ?? []), r]); };
   for (const b of bills) { requests.set(b.id, new Map()); if (b.proposal_id) add(b.id, b.proposal_id); }
   // The invoice's own moves name each request it was filed under, and when the engine took it back with nothing out.
-  for (const r of await some([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject }, { order: ["seq"] }))) {
+  for (const r of bySeq(await some([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject })))) {
     const p = obj(r.payload_json), m = requests.get(r.subject)!;
     if (typeof p.proposal_id === "string") add(r.subject, p.proposal_id);
     // src/ap/pay.ts syncPayments gives it back only when no payout of that request is open: ready, or held without it.
@@ -53,7 +58,7 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
     else if (r.event === "proposal.approved") { const b = p.batch && typeof p.batch === "object" ? (p.batch as { id?: unknown }).id : null; if (typeof b === "string") q.batch = b; }
   } };
   const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
-  const of = (ids: string[], event: string[]) => some(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject }, { order: ["seq"] }));
+  const of = async (ids: string[], event: string[]) => bySeq(await some(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject })));
   for (const r of await of([...owners.keys()], events)) { const qs = owners.get(r.subject)!; for (const q of qs) q.read = true; read(r, qs); }
   // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id.
   const lines = new Map<string, Request[]>(); for (const qs of owners.values()) for (const q of qs) if (q.batch) lines.set(q.batch, [...(lines.get(q.batch) ?? []), q]);
@@ -65,14 +70,14 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
   // A file's rows carry its request id; what a person said the bank did with it, the request's own.
   const filed = pays.filter((p) => p.status.toLowerCase() === "filed"), took = new Map<string, boolean>();
   const reqOf = (p: { id: string; invoice_id: string }): string => { const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
-  if (filed.length) for (const r of (await of([...new Set(filed.flatMap((p) => [p.id, reqOf(p)]))], [...TAKEN, CLEARED, RETURNED])).sort((a, b) => a.seq - b.seq)) for (const p of filed) if (r.subject === p.id || r.subject === reqOf(p)) took.set(p.id, r.event === CLEARED ? obj(r.payload_json).answer === "paid" : r.event !== RETURNED);
+  if (filed.length) for (const r of (await of([...new Set(filed.flatMap((p) => [p.id, reqOf(p)]))], [...TAKEN, CLEARED, RETURNED]))) for (const p of filed) if (r.subject === p.id || r.subject === reqOf(p)) took.set(p.id, r.event === CLEARED ? obj(r.payload_json).answer === "paid" : r.event !== RETURNED);
   const out = new Map<string, Unsettled[]>();
   for (const b of bills) {
     const rows = pays.filter((p) => p.invoice_id === b.id).map((p) => ({ over: OVER.has(p.status.toLowerCase()), known: AT_BANK.has(p.status.toLowerCase()) || took.get(p.id) === true, q: reqOf(p) })), list: Unsettled[] = [];
     const m = requests.get(b.id)!;
     for (const [proposal_id, q] of m) {
       const mine = rows.filter((r) => r.q === proposal_id);
-      const why = mine.some((r) => r.known) ? "out" : mine.some((r) => !r.over) || q.began > q.closed && !mine.length ? "sent" : q.found.length ? "another" : q.read || mine.length ? null : "unread";
+      const why = mine.some((r) => r.known) ? "out" : mine.some((r) => !r.over) || q.began > q.closed && !mine.length ? "sent" : q.found.length && !CLOSED.has(b.status) ? "another" : q.read || mine.length ? null : "unread";
       if (why) list.push({ proposal_id, why });
     }
     // A payout of a request that this invoice's own moves do not name.

@@ -88,6 +88,7 @@ export function standWords(s: Standing): string {
   return { signed: "Signed, and its payment is on its way; not paid yet", alone: "Purser pays it alone, within the company's limit; not paid yet", running: "Its payment is on its way; not paid yet",
     no_channel: "Signed, and held: no alert channel was told what was signed; the approver confirms it once more in Purser Cloud", guard: "Held by Purser's guard; an owner decides in Purser Cloud",
     blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: it may have been paid already; look at the bank before paying it another way",
+    nothing_out: "Not paid: the payment did not go through, and nothing of it is out; a person looks at it in Purser Cloud",
     refused_there: "Rejected at Airwallex, not paid: a person cancels the transfer there, or resubmits it" }[s.stand];
 }
 

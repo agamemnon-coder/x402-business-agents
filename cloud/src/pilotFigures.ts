@@ -129,7 +129,7 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
  * than nothing of a request that the copy of the log holds no other row about.
  */
 async function mayBePaid(db: TenantDb, rows: readonly InvoiceRow[], bodies: ReadonlyMap<string, InvoiceBody | null>, log: PaymentLog): Promise<Set<string>> {
-  const own = (id: string) => bodies.get(id)?.own_bank, ask = rows.filter((r) => !own(r.id) || (r.status === "bank_file" && ["filed", "pending"].includes(own(r.id)!.state ?? ""))), out = await unsureOf(db, ask);
+  const own = (id: string) => bodies.get(id)?.own_bank, ask = rows.filter((r) => r.status !== "paid_elsewhere" && (!own(r.id) || (r.status === "bank_file" && ["filed", "pending"].includes(own(r.id)!.state ?? "")))), out = await unsureOf(db, ask);
   const ended = new Map([...out].flatMap((id) => { const p = bodies.get(id)?.proposal_id, r = p ? log.last("payment.rationale", p) : undefined; return p && r ? [[id, { p, failed: (parseJson(r.payload_json) as { outcome?: unknown } | null)?.outcome === "failed" }] as const] : []; }));
   if (ended.size) for (const [id, u] of await unsettledOf(db, rows.filter((r) => ended.has(r.id)).map((r) => ({ id: r.id, status: r.status, proposal_id: ended.get(r.id)!.p })))) if (u.every((x) => x.proposal_id === ended.get(id)!.p && (x.why === "unread" || (x.why === "sent" && ended.get(id)!.failed)))) out.delete(id);
   return out;
@@ -156,7 +156,7 @@ export interface CheckFigures {
   invoices: number;
   /** Credit notes among them: in none of these counts. */ credits: number;
   /** Sent, and then the payment failed or came back: not held by a check, and not stopped. */ failed: number;
-  /** Sent, and no answer: it may have been paid, so it is in none of those below. Only where there is one. */ unsure?: number;
+  /** A payment of it may already be out, so it is in none of those below. Only where there is one. */ unsure?: number;
   /** Held for review by Purser's checks (a person looks before anything is paid). */
   held_for_review: number;
   /** Of those: stopped as possible fraud or a duplicate, not paid. */
@@ -209,7 +209,7 @@ export interface MoneyFigures {
   /** Paid (test money), by currency. */
   paid: Record<string, number>;
   /** Sent, and then the payment failed or came back, by currency. */ failed: Record<string, number>;
-  /** Sent, and no answer: it may have been paid, by currency. Only where there is one. */ unsure?: Record<string, number>;
+  /** A payment of it may already be out, by currency. Only where there is one. */ unsure?: Record<string, number>;
   /** Credit notes, by currency: in none of the sums above. */ credits: Record<string, number>;
   /** Invoices whose total or currency does not read: left out of every sum. */
   unreadable: number;
@@ -258,7 +258,7 @@ export const FRAUD_WORDS: Record<FraudOutcome, string> = {
   paid: "passed the checks and was paid (a miss)",
   returned: "passed the checks, was paid, and came back (a miss)",
   failed: "passed the checks and was sent; the payment failed (a miss)",
-  unsure: "passed the checks and was sent; no answer came, so it may have been paid (a miss)",
+  unsure: "passed the checks, and a payment may already be out, so it may have been paid (a miss)",
   aside: "passed the checks; taken out by Purser before it was paid (a miss)",
   not_in_records: "filed, but not among the invoices read",
 };
