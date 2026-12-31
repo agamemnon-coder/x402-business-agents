@@ -83,8 +83,8 @@ async function follow(id,kind){
 async function round(need,n,a,wait){
   const of=(k)=>need((v)=>v.rounds[n]&&v.rounds[n][k]),say=(t)=>{if(wait>400)head(t)},reader=step('read');
   a.classList.add('scanning');const f=await of('filed');if(!f)return;put('in',step('in').dataset.az?'az':'code',[fill(W.said.in,{n:f.words})],f.ms);await pace(wait);
-  say(reader.dataset.ai?W.now.ai:W.now.code);const r=await of('read');
-  if(r){const ai=r.by==='azure';$('em',reader).textContent=ai?reader.dataset.ai||'AI':W.code;put('read',ai?'az':'code',[ai?fill(W.said.by_ai,{n:r.calls}):W.said.by_code],r.ms)}
+  say(W.now.read);const r=await of('read');
+  if(r){const ai=r.by==='azure';$('em',reader).textContent=ai?reader.dataset.ai||'AI':W.code;put('read',ai?'az':'code',[ai?fill(W.said.by_ai,{n:r.calls}):r.failed?W.said.ai_failed:W.said.by_code],r.ms)}
   await pace(wait*.6);a.classList.remove('scanning','unread');await pace(wait*1.2);
   say(W.now.checks);const c=await of('checks');if(!c)return;await need((v)=>v.rounds[n].ms!==undefined);
   const now=await of('checks');put('checks',now.failed.length?'stop':'code',checks(now),now.ms);await pace(wait*1.3);
@@ -93,7 +93,7 @@ async function round(need,n,a,wait){
 async function last(v,a){
   const o=v.verdict.outcome,t=v.trick,seen=o==='stopped',ready=o==='ready',miss=o==='through',S=W.paper;
   if(step('copy')){head(W.now.copy);v.copy?put('copy',v.copy.whole?'az':'az stop',[v.copy.whole?W.said.whole:W.said.not_whole],v.copy.ms):put('copy','next',[W.said.not_known]);await pace(700)}
-  const why=low(v.verdict.code?found(v.verdict.code):W.said.not_known),text=seen?W.why[v.kind]:ready?W.why.honest:miss?W.miss[v.kind]:o==='unknown'?W.unknown:fill(o==='stopped_other'?W.not_it:W.held,{x:why});
+  const why=low(v.verdict.code?found(v.verdict.code):W.said.not_known),text=seen?W.why[v.kind]:ready?W.why.honest+(v.aside?' '+W.aside:''):miss?W.miss[v.kind]:o==='unknown'?W.unknown:fill(o==='stopped_other'?W.not_it:W.held,{x:why});
   live.dataset.now='end';head(W.end[o],o.startsWith('stopped')||o==='held_for_nothing');p.textContent=text;again(p,'up');told.textContent=W.end[o]+' '+text;
   const tag=miss?{icon:'triangle-alert',label:W.tag.unseen}:o==='unknown'?{icon:'triangle-alert',label:W.end.unknown.replace('.','')}:{icon:'x',label:seen?W.tag[v.kind]:o==='stopped_other'?W.tag.other:W.tag.held};
   ${/* What waits for a person's signature is the amount in empty rings, with the pen on them; everything else stays the paper. */""}
@@ -117,7 +117,7 @@ async function press(kind){
   if(busy)return;busy=true;no.hidden=true;for(const x of buttons)x.disabled=true;
   let id=null,why='net';
   try{const r=await fetch(P,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({what:kind}),credentials:'omit',cache:'no-store'}),j=await r.json();if(r.status===202)id=j.id;else why=has(W.no,j.code)?j.code:r.status===429?'address':r.status>=500?'closed':'fault'}catch{}
-  if(!id){failed(why);for(const x of buttons)x.disabled=why==='day';busy=false;return}
+  if(!id){failed(why);for(const x of buttons)x.disabled=['day','share','full','in_use'].includes(why);busy=false;return}
   live.dataset.now='run';wipe();choice.replaceChildren();p.textContent='';told.textContent='';head(W.now.send);h.focus({preventScroll:true});top();
   let bad='fault';try{bad=await follow(id,kind)}catch{}
   if(bad){live.dataset.now='end';head(W.failed);failed(bad)}
