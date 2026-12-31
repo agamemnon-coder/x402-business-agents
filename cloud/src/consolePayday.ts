@@ -124,8 +124,8 @@ const pdKey=()=>'purser.payday.'+((S&&S.slug)||'');
 const pdSaw=(D)=>{try{if(D.payday)localStorage.setItem(pdKey(),D.payday)}catch(x){}};
 ${/** Home's one line, on the payment day and the bank day after it, until the page was opened. */""}
 function paydayLine(box){const live=running();
-  engineStatus().then(async(eng)=>{if(!eng||!live())return;const D=await api('/v1/payday');if(!live()||!D.payday||!D.now.length)return;let was='';try{was=localStorage.getItem(pdKey())}catch(x){}if(was===D.payday)return;
-    const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][D.now.length===1?1:2].replace('{n}',D.now.length),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
+  engineStatus().then(async(on)=>{const D=on&&live()&&await api('/v1/payday'),n=D?D.now.length:0;if(!n||!live()||!D.payday||localStorage.getItem(pdKey())===D.payday)return;
+    const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?1:2].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
 `;
 
 const PAPER = Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ");
