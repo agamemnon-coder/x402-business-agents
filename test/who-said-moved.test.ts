@@ -127,12 +127,14 @@ describe("beside the answer", () => {
   });
   it("a second request that fails takes the old card away, so no turn stays that is over", async () => {
     const at = { kids: [] as unknown[], hidden: true, replaceChildren(...x: unknown[]) { this.kids = x; } }, rest = { ...at, replaceChildren(...x: unknown[]) { this.kids = x; } };
-    let works = true;
-    const make = new Function("el", "ic", "day", "api", "NL", `${WHO_SAID_JS};return wsIn`) as (...a: unknown[]) => (id: string, at: unknown, rest: unknown, held: boolean, mine: () => boolean) => Promise<void>;
-    const wsIn = make(() => ({ append() { /* nothing */ } }), () => null, () => "", async () => { if (!works) throw new Error("no"); return { recorded: true, disputed: false, agreed: false, lines: [], ball: { who: "person" } }; }, false);
+    let works = true, comes = true;
+    const make = new Function("el", "ic", "day", "api", "NL", "pwFilm", `${WHO_SAID_JS};return wsIn`) as (...a: unknown[]) => (id: string, at: unknown, rest: unknown, held: boolean, mine: () => boolean) => Promise<void>;
+    const wsIn = make(() => ({ append() { /* nothing */ } }), () => null, () => "", async () => { if (!works) throw new Error("no"); return { recorded: true, disputed: false, agreed: false, lines: [], ball: { who: "person" } }; }, false, async () => { if (!comes) throw new Error("no file"); return () => ({}); });
     await wsIn("AP-1", at, rest, true, () => true);
     expect([at.kids.length, at.hidden]).toEqual([1, false]);
     works = false; await wsIn("AP-1", at, rest, false, () => true);
     expect([at.kids.length, rest.kids.length, at.hidden]).toEqual([0, 0, true]);
+    // The card is a file of its own (docs/portal-parts.md): when that does not come, the page is without it too.
+    works = true; comes = false; await wsIn("AP-1", at, rest, true, () => true); expect([at.kids.length, at.hidden]).toEqual([0, true]);
   });
 });

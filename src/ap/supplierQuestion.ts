@@ -14,6 +14,7 @@
 // as one (safeNumber). Amounts come only from what the checks wrote down, and never from a scan: a model read those.
 import { addBankDays } from "../lib/bankDays.js";
 import { IBAN_LENGTHS } from "../lib/iban.js";
+import { MONTHS } from "../lib/monthNames.js";
 import { readFromScan } from "../lib/readBy.js";
 
 /** A calendar day as YYYY-MM-DD, and one that exists. */
@@ -131,10 +132,6 @@ export function safeNumber(no: string, ending = ""): string {
   return s;
 }
 
-const MONTHS: Record<Lang, string[]> = {
-  nl: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
-  en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
-};
 const dayWords = (iso: string, l: Lang): string => { const [y, m, d] = iso.split("-").map(Number); return `${d} ${MONTHS[l][m! - 1]} ${y}`; };
 const money = (cur: string, n: string, l: Lang): string => { const [w, c] = n.split("."), g = w!.replace(/\B(?=(\d{3})+(?!\d))/g, l === "nl" ? "." : ","); return `${cur} ${g}${l === "nl" ? "," : "."}${c}`; };
 

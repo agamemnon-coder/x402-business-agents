@@ -105,8 +105,8 @@ const shaped = (s: unknown, re: RegExp): string => (typeof s === "string" && re.
 /** A credit note a person accepted is booked and waits for nobody, whatever its checks said (./consoleToday.ts cnIn). */
 const settled = (b: Record<string, unknown>): boolean => !!b.credit_accepted_at || !!(b.credit_note && typeof b.credit_note === "object" && (b.credit_note as { accepted?: unknown }).accepted);
 
-/** Rows about many invoices, some at a time: D1 takes at most 100 values in one query. */
-async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+/** Rows about many invoices or requests, some at a time: D1 takes at most 100 values in one query. */
+export async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
   const out: T[] = [];
   for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
   return out;

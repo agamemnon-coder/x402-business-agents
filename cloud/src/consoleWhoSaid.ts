@@ -7,7 +7,7 @@
 // it, and the one sentence of a model (own_words) stands in quotes, as its own.
 //
 //   wsIn(...)    in sight when something was overruled, two readings differed or the invoice is held; else in the closed part
-//   wsCard(...)  the card itself. o.mine(role): whether it is this person's turn; o.line: only that everybody agreed
+//   saidView(...)  the card itself, in a file of its own (docs/portal-parts.md). o.mine(role): whether it is this person's turn; o.line: only that everybody agreed
 //
 // The words of each line come from the server in the language asked for, so this file holds only what is around them.
 
@@ -27,7 +27,7 @@ export const WHO_SAID_WORDS = {
 export const WHO_SAID_JS = String.raw`
 ${/* --- Who said what (./consoleWhoSaid.ts) ------------------------------------------------------------------------------ */""}
 const WS_W=` + json(WHO_SAID_WORDS) + String.raw`;
-function wsCard(r,o){
+async function saidView(r,o){
   const W=WS_W[NL?'nl':'en'],box=el('section','card panel whos',el('h2','',W.h));
   if(!r.recorded){box.append(el('p','',W.none));return box}
   const deep=r.lines.filter((l)=>l.rule||l.times).map((l)=>el('p','',[l.name+': ',l.rule?el('code','',l.rule):null,l.times?(l.rule?', ':'')+W.times.replace('{n}',l.times):null])),B=r.ball,you=B.who==='person'&&o.mine(B.role);
@@ -39,10 +39,10 @@ function wsCard(r,o){
   return box}
 ${/* at: its place in the column; rest: the closed part at the end of the page. It asks again when the invoice moved. */""}
 async function wsIn(id,at,rest,held,mine){
-  const r=await api('/v1/invoices/'+encodeURIComponent(id)+'/who-said?lang='+(NL?'nl':'en'),{bg:true}).catch(()=>null);
+  const [r,f]=await Promise.all([api('/v1/invoices/'+encodeURIComponent(id)+'/who-said?lang='+(NL?'nl':'en'),{bg:true}).catch(()=>null),pwFilm('saidView').catch(()=>null)]);
   ${/* No answer after the invoice moved: the old turn may be over, so the page goes on without the card. */""}
-  if(!r){at.replaceChildren();rest.replaceChildren();at.hidden=true;return}
-  const see=r.recorded&&(r.disputed||held),card=wsCard(r,{mine,line:r.agreed&&!see}),to=see?at:rest;
+  if(!r||!f){at.replaceChildren();rest.replaceChildren();at.hidden=true;return}
+  const see=r.recorded&&(r.disputed||held),card=await f(r,{mine,line:r.agreed&&!see}),to=see?at:rest;
   for(const x of [at,rest])x.replaceChildren(...(x===to?[card]:[]));at.hidden=!see}
 `;
 

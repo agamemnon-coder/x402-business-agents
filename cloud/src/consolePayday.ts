@@ -35,12 +35,14 @@ export const PAYDAY_WORDS = {
 } as const;
 
 /** The page's name, for the search window, and Home's one line: apart from the words above, which only the page itself loads. */
-export const PAYDAY_LINE = { en: ["Payment day", "1 invoice for payment day", "{n} invoices for payment day"], nl: ["Betaaldag", "1 factuur voor betaaldag", "{n} facturen voor betaaldag"] } as const;
+export const PAYDAY_NAME = { en: "Payment day", nl: "Betaaldag" } as const;
+export const PAYDAY_LINE = { en: ["1 invoice for payment day", "{n} invoices for payment day"], nl: ["1 factuur voor betaaldag", "{n} facturen voor betaaldag"] } as const;
 
 export const PAYDAY_JS = String.raw`
 ${/* --- The payment day (31 Dec 2026) ------------------------------------------------------------------------------------- */""}
 const PDW=` + json(PAYDAY_WORDS) + String.raw`;
-const PDL=` + json(PAYDAY_LINE) + String.raw`,payName=()=>PDL[NL?'nl':'en'][0];
+const PDL=` + json(PAYDAY_LINE) + String.raw`;
+const payName=()=>NL?` + json(PAYDAY_NAME.nl) + String.raw`:` + json(PAYDAY_NAME.en) + String.raw`;
 const pdw=(k,v)=>{let s=PDW[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const pdFmt=(d,o)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{...o,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
 ${/** A day in words a person says: today, a weekday within the week, else its date. long: with the weekday and the date. */""}
@@ -134,7 +136,7 @@ const pdSaw=(D)=>{try{if(D.payday)localStorage.setItem(pdKey(),D.payday)}catch(x
 ${/** Home's one line, on the payment day and the bank day after it, until the page was opened. */""}
 function paydayLine(box){const live=running();
   engineStatus().then(async(on)=>{const D=on&&live()&&await api('/v1/payday'),n=D?D.now.length:0;if(!n||!live()||!D.payday||localStorage.getItem(pdKey())===D.payday)return;
-    const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?1:2].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
+    const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?0:1].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
 `;
 
 const PAPER = Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ");

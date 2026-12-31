@@ -2896,7 +2896,8 @@ async function route(anew){
     const stm=/^\/invoices\/([^/]+)\/statement$/.exec(path);
     if(stm){await statementView(decodeURIComponent(stm[1]));return navCountOnce()}
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
-    if(m){await invoiceView(decodeURIComponent(m[1]),m[2]);FAST.near.clear();return navCountOnce()}
+    ${/* What stands on an invoice's page after it is there: who said what, and with a link to its card the question to its supplier too. */""}
+    if(m){for(const v of ['saidView',...q.has('at')?['askView']:[]])pwFilm(v).catch(()=>{});await invoiceView(decodeURIComponent(m[1]),m[2]);FAST.near.clear();return navCountOnce()}
     const sp=/^\/suppliers\/([^/]+)$/.exec(path);
     if(sp)return await payeeView(decodeURIComponent(sp[1]));
     const bo=/^\/batch\/(P-\d{4,12})(?:\/(P-\d{4,12}))?$/.exec(path);

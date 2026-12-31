@@ -10,6 +10,7 @@
 //   - Only what publicEvent lets out (src/engine/events.ts) comes in. The rows themselves hold whole account numbers, what a
 //     model wrote and who a person was: none of it is here, and people stand by their role.
 import { readIsAi } from "../lib/aiMark.js";
+import { MONTHS } from "../lib/monthNames.js";
 import type { EngineEvent } from "../engine/events.js";
 
 export type Lang = "en" | "nl";
@@ -68,7 +69,6 @@ const W = {
     bank_local: "Bank transfer", bank_swift: "International transfer", plan: "Purser used its own plan.", held: "Purser's code held it.",
     corrected: "Corrected", typed: "Filled in", carry_on: "Carry on", ended: "This no longer counts: the invoice changed, or something else came up.", no: "Do not pay", signed: "Signed", not_signed: "Not signed",
     "proposal.cancelled": "This no longer counts: the payment was cancelled.", "proposal.expired": "This no longer counts: the payment ran out of time.", "proposal.needs_reapproval": "This no longer counts: it needs a new signature.",
-    months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
   },
   nl: {
     name: { reader: "Lezer", own_reader: "Pursers eigen lezer", stronger_reader: "Sterkere lezer", second_reader: "Tweede lezer", checks: "Controles van Purser", checker: "Controleagent", coder: "Boeker", payer: "Betaalagent", owner: "Een eigenaar", cfo: "De CFO", person: "Iemand" },
@@ -83,7 +83,6 @@ const W = {
     bank_local: "Bankoverschrijving", bank_swift: "Overschrijving naar het buitenland", plan: "Purser gebruikte zijn eigen plan.", held: "Pursers code hield het tegen.",
     corrected: "Verbeterd", typed: "Ingevuld", carry_on: "Doorgaan", ended: "Dit telt niet meer: de factuur veranderde, of er kwam iets anders op.", no: "Niet betalen", signed: "Getekend", not_signed: "Niet getekend",
     "proposal.cancelled": "Dit telt niet meer: de betaling is geannuleerd.", "proposal.expired": "Dit telt niet meer: de tijd voor deze betaling is om.", "proposal.needs_reapproval": "Dit telt niet meer: er is een nieuwe handtekening nodig.",
-    months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
   },
 } as const;
 type Field = keyof (typeof W)["en"]["fields"];
@@ -107,7 +106,7 @@ export function whoSaid(events: readonly EngineEvent[], o: SaidOptions): WhoSaid
   const E = [...events].sort((a, b) => a.seq - b.seq);
   const all = (name: string) => E.filter((e) => e.event === name), last = (name: string) => all(name).at(-1);
   const put = (who: Voice, e: EngineEvent, l: Omit<SaidLine, "who" | "name" | "says" | "used" | "at"> & { says?: string; used?: boolean }, seq = e.seq) => { lines.push({ who, name: w.name[who], says: "", used: true, ...l, at: e.ts, seq }); };
-  const day = (v: unknown): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text(v)), name = m && w.months[Number(m[1]) - 1]; return name ? `${Number(m[2])}\u00a0${name}` : ""; };
+  const day = (v: unknown): string => { const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(text(v)), name = m && MONTHS[o.lang][Number(m[1]) - 1]; return name ? `${Number(m[2])}\u00a0${name}` : ""; };
   const stop = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
   // ── Reading ──

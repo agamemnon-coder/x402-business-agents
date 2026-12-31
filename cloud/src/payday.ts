@@ -26,6 +26,7 @@ import { unsettledOf, withUnsettled } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { raisesEvents } from "./engine/events.js";
+import { ofMany } from "./flow.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { askedTurns } from "./questions.js";
@@ -186,11 +187,6 @@ const COMPANIES = 20;
 
 const body = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; } };
 const langOf = (s: string): Lang => (s === "nl" ? "nl" : "en");
-/** Rows about many ids, some at a time: D1 takes at most 100 values in one query. */
-async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
-  return out;
-}
 /** Another one first in each run, so that some that keep failing never keep the rest waiting. */
 const turned = <T>(xs: readonly T[], now: Date): T[] => { const at = xs.length ? (Math.floor(now.getTime() / 300_000) * COMPANIES) % xs.length : 0; return [...xs.slice(at), ...xs.slice(0, at)]; };
 const totalsOf = (xs: readonly { currency: string; amount: string }[]): Total[] => {

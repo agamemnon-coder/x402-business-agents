@@ -1,4 +1,4 @@
-// "Ask the supplier" on a stopped invoice's own page, and its one line on Home (31 Dec 2026; docs/supplier-questions.md,
+// "Ask the supplier" on a stopped invoice's own page (31 Dec 2026; its line on Home is ./consoleToday.ts, from the list's own `asked`; docs/supplier-questions.md,
 // GET and POST /v1/invoices/{id}/question in ./questions.ts). It stands in the card "Why Purser stopped this" of
 // ./consoleWays.ts, which holds this script and its css: what does not add up, the finished mail for a person to send, "I
 // asked it", since when it waits, and the later invoice beside the first one. Which mail and which invoice: the server's
@@ -17,7 +17,6 @@ export const ASK_WORDS = {
     came: "This came in on {day}. Is it the corrected invoice?", came_n: "This came in on {day}.", old: "The old one", now: "The new one", amounts: "Amounts", missing: "What was missing", fits: "Fits now", wrong: "Still wrong", unsure: "Not checked",
     look2: "Purser could not check this. Look at the new invoice yourself. Is it right? Then end the old one with \"Do not pay this\".", none: "Nothing more to ask by mail.", above: "Above it says why this invoice is stopped.",
     take: "This one replaces the old one", then: "The old one is then never paid. An owner checks the new one with a passkey, and its payment is signed after that.", others: "Other invoices of this supplier", beside: "Compare {no}",
-    answer: "This looks like the answer to your question about {id}.", two: "Compare the two.",
     e_not_askable: "There is nothing to ask about this invoice any more.", e_already_asked: "This was asked already.", e_after_second: "This was asked twice already. Call the supplier.", e_not_open: "This question is closed already.",
   },
   nl: {
@@ -28,15 +27,11 @@ export const ASK_WORDS = {
     came: "Dit kwam binnen op {day}. Is dit de verbeterde factuur?", came_n: "Dit kwam binnen op {day}.", old: "De oude", now: "De nieuwe", amounts: "Bedragen", missing: "Wat ontbrak", fits: "Klopt nu", wrong: "Nog fout", unsure: "Niet nagekeken",
     look2: "Purser kon dit niet nakijken. Kijk zelf op de nieuwe factuur. Klopt hij? Sluit de oude dan af met \"Deze niet betalen\".", none: "Per mail valt er niets meer te vragen.", above: "Hierboven staat waarom deze factuur stilstaat.",
     take: "Deze komt in plaats van de oude", then: "De oude wordt dan nooit betaald. Een eigenaar kijkt de nieuwe na met een passkey, en daarna wordt de betaling nog getekend.", others: "Andere facturen van deze leverancier", beside: "Vergelijk {no}",
-    answer: "Dit lijkt het antwoord op je vraag over {id}.", two: "Vergelijk ze.",
     e_not_askable: "Over deze factuur valt niets meer te vragen.", e_already_asked: "Dit was al gevraagd.", e_after_second: "Dit was al twee keer gevraagd. Bel de leverancier.", e_not_open: "Deze vraag was al gesloten.",
   },
 } as const;
-/** Home's own words, apart: Home does not carry the page's. */
-export const ASK_HOME_WORDS = {
-  en: { due1: "1 supplier has not answered yet", duen: "{n} suppliers have not answered yet", came: "An answer to your question came in" },
-  nl: { due1: "1 leverancier heeft nog niet geantwoord", duen: "{n} leveranciers hebben nog niet geantwoord", came: "Er is een antwoord op je vraag" },
-} as const;
+/** What the later invoice says of the first one: apart, as its page does not load the rest. */
+export const ASK_LEAD_WORDS = { en: ["This looks like the answer to your question about {id}.", "Compare the two."], nl: ["Dit lijkt het antwoord op je vraag over {id}.", "Vergelijk ze."] } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -45,18 +40,23 @@ ${/* --- A question to the supplier (cloud/src/consoleQuestion.ts) -------------
 const ASK_W=` + json(ASK_WORDS) + String.raw`;
 const askPut=(s,v)=>{for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const askw=(k,v)=>askPut(ASK_W[NL?'nl':'en'][k]??k,v);
+const ASK_L=` + json(ASK_LEAD_WORDS) + String.raw`;
 const askAt=(id)=>'/v1/invoices/'+encodeURIComponent(id)+'/question';
 const askDay=(iso)=>nb(day(iso));
 ${/** What was asked, a line for each, and whether it is right on this invoice: the worst that was found, and "not checked" where nobody could (fits: null). */""}
 const askPoints=(P)=>['amounts','missing'].flatMap((k)=>{const F=P.filter((p)=>(p.code==='missing_fields')===(k==='missing')).map((p)=>p.fits);if(!F.length)return [];const no=F.includes(false),ok=!no&&!F.includes(null);
   return [el('p',ok?'sq-ok':'sq-no',[ic(ok?'circle-check':no?'octagon-x':'info'),el('span','',[el('b','',askw(ok?'fits':no?'wrong':'unsure')),askw(k)])])]});
-${/** The part of the card: v is the engine's view, o as waysCard has it, lead the card's sentence. Null where there is nothing to ask; it stays hidden until the server answered. */""}
+${/** The part of the card: v is the engine's view, o as waysCard has it, lead the card's sentence. Null where there is nothing to ask; it stays hidden until the server answered.
+   What it says and does is askView, a file of its own that only such an invoice loads (docs/portal-parts.md). */""}
 function askPart(v,o,lead){
   const R=v.hold?v.hold.reasons:[],twin=R.find((r)=>(r.code==='duplicate'||r.code==='possible_duplicate')&&r.of);
   ${/* This may be the answer to a question about another one: then the sentence says that, and nothing else here changes. */""}
-  if(twin)api(askAt(twin.of),{bg:true}).then((Q)=>{if(!(Q.candidates||[]).some((x)=>x.id===v.id))return;const a=el('a','',askw('two'));a.href='#/invoices/'+encodeURIComponent(twin.of);lead.replaceChildren(askw('answer',{id:twin.of})+' ',a)}).catch(()=>{});
+  if(twin)api(askAt(twin.of),{bg:true}).then((Q)=>{if(!(Q.candidates||[]).some((x)=>x.id===v.id))return;const [w,go]=ASK_L[NL?'nl':'en'],a=el('a','',go);a.href='#/invoices/'+encodeURIComponent(twin.of);lead.replaceChildren(w.replace('{id}',twin.of)+' ',a)}).catch(()=>{});
   if(!R.some((r)=>['sum_mismatch','totals_mismatch','missing_fields','corrected'].includes(r.code)))return null;
-  const box=el('section','sq');box.hidden=true;box.id='ask';
+  const box=el('section','');box.hidden=true;box.id='ask';
+  Promise.all([pwFilm('askView'),api(askAt(v.id))]).then(([f,Q])=>f&&f(v,o,box,Q),()=>{});
+  return box}
+async function askView(v,o,box,Q0){const R=v.hold?v.hold.reasons:[];box.className='sq';
   const err=el('div','sq-err');err.setAttribute('role','status');
   const failed=(e)=>note(answerLost(e)?how('lost'):e.message,'bad');
   const send=async(body,b)=>{b.disabled=true;err.replaceChildren();
@@ -111,15 +111,7 @@ function askPart(v,o,lead){
       k.push(sums?lay([el('h3','sq-h',Q.gap?askw(/^-/.test(Q.gap)?'little':'much',{amt:nb(ma(v.currency,Q.gap.replace('-','')))}):askw('sums')),el('p','sq-own',askw('look'))],mail(Q))
         :el('details','sq-more',[el('summary','',askw('h')),lay([],mail(Q))]))}
     box.replaceChildren(...k,err);box.hidden=!k.length}
-  api(askAt(v.id)).then(draw,()=>{});
-  return box}
-const ASK_H=` + json(ASK_HOME_WORDS) + String.raw`;
-${/** Home's one closed line: suppliers whose day has come, and answers that came in. Nothing while there is neither. */""}
-function askLine(box){const live=running(),w=(k)=>ASK_H[NL?'nl':'en'][k];
-  api('/v1/questions',{bg:true}).then((D)=>{if(!live())return;const came=D.items.filter((x)=>x.answer.length),due=D.items.filter((x)=>x.due&&!x.answer.length),n=new Set(due.map((x)=>x.vendor)).size;if(!came.length&&!n)return;
-    const d=el('details','td-fold',[el('summary','',[came.length?w('came'):null,n?(n===1?w('due1'):w('duen').replace('{n}',n)).replace(/^(\d+) /,'$1\u00a0'):null].filter(Boolean).join('. ')),
-      el('ul','fi-ev',[...came,...due].map((x)=>{const a=el('a','',x.vendor+(x.invoice_no?' · '+x.invoice_no:''));a.href='#/invoices/'+encodeURIComponent(x.invoice_id)+'?at=ways';return el('li','',[a,el('span','amt',td(x.answer.length?'n_compare':x.n===2?'n_call':'n_again'))])}))]);
-    d.id='td-asked';box.prepend(d);box.hidden=false}).catch(()=>{})}
+  draw(Q0)}
 `;
 
 /** A sheet of paper keeps the day's inks at night too (as Home's own sheet). */

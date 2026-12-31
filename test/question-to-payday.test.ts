@@ -94,7 +94,7 @@ async function company(now: string, people: readonly Who[] = ["owner"]) {
         const { ball } = await my.said(i.id), card = await my.card(i.id), q = qs.find((x) => x.invoice_id === i.id), say = `${what}: ${i.id} ${i.status} ${JSON.stringify({ ball, turn: card.turn, asked: i.asked })}`;
         const supplier = ball.who === "supplier", live = card.asked.length > 0 && !card.asked.at(-1)!.closed_why;
         // The supplier's turn: on the last line, on the card, in the list, on Home and on the payment day, or on none of them.
-        expect([card.turn === "supplier", i.asked?.turn === "supplier", q?.turn === "supplier", in_(home.asked, i.id), in_(pd.asked, i.id)], say).toEqual(Array(5).fill(supplier));
+        expect([card.turn === "supplier", i.asked?.turn === "supplier", q?.turn === "supplier", home.asked.some((a) => a.id === i.id && a.asked!.turn === "supplier"), in_(pd.asked, i.id)], say).toEqual(Array(5).fill(supplier));
         // A question that is open names the invoice in every list, and one that is over in none.
         expect([!!q, !!i.asked], say).toEqual([live, live]);
         // Nobody is asked to look at what the supplier has, and nothing the supplier has is called ready.
