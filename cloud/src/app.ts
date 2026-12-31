@@ -3426,13 +3426,14 @@ async function route(req: Request, env: CloudEnv, audit: Audit, requestId = ""):
       // else: refused every other route, /mcp/headless and /mcp/airwallex too, before the route's own check.
       const deviceRead = isDeviceReadKey(caller.purpose);
       if (deviceRead && !DEVICE_READ_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, "a laptop's reading key reads at POST /mcp, a payment request's exact terms, its own laptop's last attestation and the pilot's progress only: it never approves, pays, proposes or changes anything");
-      // A flow key (./auth.ts FLOW_KEY_PURPOSE, ./flow.ts) calls its four routes and nothing else, and they take no other
-      // caller: refused here, both ways, before the route's own check.
-      const flowKey = caller.kind === "key" && caller.purpose === FLOW_KEY_PURPOSE;
-      if (flowKey !== FLOW_KEY_ROUTES.has(`${req.method} ${hit.r.path}`)) return err(403, flowKey ? "a flow key tells what waits, what was held and what is open, and hands in a file (/v1/flow/...): it never approves, signs, pays, releases or proposes, and it reads or changes no setting" : "this route takes a flow key only (an owner makes one in Purser Cloud: Settings, API keys, for Power Automate)");
+      // A flow key (./auth.ts FLOW_KEY_PURPOSE, ./flow.ts) calls its four routes and nothing else: refused here, before the
+      // route's own check. Those four take no other caller: refused below, once a session has shown its passkey as everywhere.
+      const flowKey = caller.kind === "key" && caller.purpose === FLOW_KEY_PURPOSE, flowRoute = FLOW_KEY_ROUTES.has(`${req.method} ${hit.r.path}`);
+      if (flowKey && !flowRoute) return err(403, "a flow key tells what waits, what was held and what is open, and hands in a file (/v1/flow/...): it never approves, signs, pays, releases or proposes, and it reads or changes no setting");
       // A look around with a pilot key names the company and starts its owner's passkey as that key, under the key's own rules below.
       caller = await actingCaller(env.sql, caller, `${req.method} ${hit.r.path}`, now);
       requirePasskeySession(caller, req.method, `${req.method} ${hit.r.path}`);
+      if (flowRoute && !flowKey) return err(403, "this route takes a flow key only (an owner makes one in Purser Cloud: Settings, API keys, for Power Automate)");
       // A supplier's agent key (./auth.ts A2A_SUPPLIER_PREFIX, ./a2aCounterparty.ts) speaks A2A at POST /v1/a2a and nothing
       // else, and that route takes no other caller: refused here, before the route's own check.
       const supplierKey = caller.purpose?.startsWith(A2A_SUPPLIER_PREFIX) === true;
