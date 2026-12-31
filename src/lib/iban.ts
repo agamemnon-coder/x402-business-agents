@@ -46,6 +46,9 @@ const GROUPED = new RegExp(`(?<![\\p{L}\\p{N}])${NOT_AN_ID}(?:${Object.entries(I
 /** A text in which the accounts have one space where signs or more blanks stand ("NL91-ABNA-0417-1643-00"). Everything else, an order number with dashes among it, is as it was. */
 export const accountsSpaced = (s: string): string => s.replace(GROUPED, (a) => a.replace(GAPS, " "));
 
+/** The text with each account in it that checks out, in whatever form it is written, replaced by what `to` makes of it. */
+export const accountsReplaced = (s: string, to: (written: string) => string): string => s.replace(GROUPED, (a) => (ibanValid(ungrouped(a)) ? to(a) : a));
+
 /** Whether a text has an account in it that checks out, with blanks, signs or nothing between its groups. */
 export const holdsAccount = (s: string): boolean => (s.match(GROUPED) ?? []).some((a) => ibanValid(ungrouped(a)));
 

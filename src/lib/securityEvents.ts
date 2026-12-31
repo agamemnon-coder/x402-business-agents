@@ -4,6 +4,8 @@
 // personal beyond ids: an address is cut to its network (/24 for IPv4, /48 for IPv6), a detail keeps short plain values
 // only, and a field named like a secret is dropped whatever its value.
 
+import { hideAccounts } from "./personalData.js";
+
 /** Every kind of security event. A kind ending in .failure, plus rate.limited and access.denied, counts toward an alarm. */
 export const SECURITY_KINDS = [
   "auth.failure", // a key, session or token refused (401)
@@ -102,8 +104,8 @@ export function truncatedIp(ip: string | null | undefined): string {
 }
 
 const SECRET_NAME = /(secret|token|authorization|password|cookie|api_?key|signature|assertion|challenge|credential_public|private|session$)/i;
-/** Things that look like a key, a signed token, a bearer value, an e-mail address or an IBAN, wherever they appear. */
-const SECRET_TEXT = /\b(?:pck|pcs|pak|whsec)_[A-Za-z0-9_-]{6,}|\bpc[a-z]\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]+)?|Bearer\s+\S+|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g;
+/** Things that look like a key, a signed token, a bearer value or an e-mail address, wherever they appear; and what has the shape of an IBAN, beside what the one reader finds (./personalData.ts). */
+const SECRET_TEXT = /\b(?:pck|pcs|pak|whsec)_[A-Za-z0-9_-]{6,}|\bpc[a-z]\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]+)?|Bearer\s+\S+|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, IBAN_TEXT = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g;
 
 /**
  * A detail fit for the log: at most 12 fields, names of plain lowercase words, values short strings, numbers, booleans or
@@ -114,7 +116,7 @@ export function cleanDetail(detail: Record<string, unknown> = {}): Record<string
   const out: Record<string, string | number | boolean | null> = {};
   for (const [k, v] of Object.entries(detail).slice(0, 12)) {
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(k) || (SECRET_NAME.test(k) && !/_id$/.test(k))) continue;
-    if (typeof v === "string") out[k] = v.replace(SECRET_TEXT, "[redacted]").slice(0, 120);
+    if (typeof v === "string") out[k] = hideAccounts(v.replace(SECRET_TEXT, "[redacted]"), () => "[redacted]", IBAN_TEXT).slice(0, 120);
     else if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     else if (typeof v === "boolean" || v === null) out[k] = v;
   }

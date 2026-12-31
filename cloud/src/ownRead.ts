@@ -15,6 +15,7 @@
 // Words in plain sight that speak to the AI, a name or an account with letters of another alphabet, and orders in the file's own
 // details are asked of the engine's own rules (src/ap/paperWords.ts, built into ./ownScreen.gen.ts), and shown as hidden text is.
 import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NET_AMOUNT, NO_DAYS, TITLES, TOTAL_AMOUNT, VAT_NAMES } from "../../src/ap/labels.js";
+import { ACCOUNT_GAP } from "../../src/lib/iban.js";
 import { HIDDEN_SCAN_SOURCE } from "../../src/ap/pdfHidden.js";
 import { OWN_SCREEN_JS } from "./ownScreen.gen.js";
 
@@ -52,6 +53,8 @@ const any = (xs: readonly string[]): string => `(?<!\\p{L})(?:${xs.map((x) => x.
 const LABELS = { due: any(DUE_AMOUNT), total: any(TOTAL_AMOUNT), net: any(NET_AMOUNT), no: any(BILL_NUMBER), issue: any(ISSUE_DAY), bare: any(BARE_DAY), pay: any(DUE_DAY), titles: any(TITLES), vat: any(VAT_NAMES), nodays: NO_DAYS };
 const script = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
 
+/** The blanks and signs between the groups of an account, in plain signs: they stand in a page. */
+const GAP = ACCOUNT_GAP.replace(/[^ -~]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
 /**
  * pdfSpots(s): each field in a text as { v, a, b }: its value and where it stands in the text. ownFind(pages): the same for the
  * pieces of text of a PDF, each field with its page and its box in parts of the page (0 to 1), and the supplier and account.
@@ -140,9 +143,9 @@ function ownFind(pages,company){
   under('no',L.no+'|(?:invoice|factuur|rechnungs?|facture)\\s*-?\\s*(?:number|nummer|nr|no|n°|#)',(x,at)=>{const m=/^\s*([A-Z0-9][A-Z0-9/-]{2,31})/i.exec(x);return m&&/\d/.test(m[1])?{v:m[1],a:at+m[0].length-m[1].length,b:at+m[0].length}:null});
   under('issue',L.issue+'|invoice date|factuurdatum|rechnungsdatum|date de facture|(?<![a-z])(?<!due )(?:datum|date)',spot('invoice date ','issue'));under('due',L.pay+'|due date|vervaldatum|vervaldag|f[aä]llig|[eé]ch[eé]ance|pay before|betalen v[oó][oó]r',spot('due date ','due'));
   under('total',L.due+'|total due|amount due|te betalen|totaal|total|gesamtbetrag|montant ttc',spot('total ','total'));
-  ${/* The account: letters and digits whose check number is right. */""}
+  ${/* The account: letters and digits whose check number is right, with up to three blanks or signs between its groups (src/lib/iban.ts). The next one is looked for right behind it. */""}
   const LEN={BG:22,CZ:24,GR:27,RO:24,HU:28,TR:26,IL:23,HR:21,SK:24,SI:19,EE:20,LV:21,LT:20,NL:18,DE:22,BE:16,FR:27,GB:22,ES:24,IT:27,LU:20,AT:20,CH:21,IE:22,PT:25,PL:28,DK:18,SE:24,FI:18,NO:15},mod=(v)=>{let n=0;for(const c of v.slice(4)+v.slice(0,4))for(const d of String(parseInt(c,36)))n=(n*10+Number(d))%97;return n===1};
-  const acc=[];for(let m,n=0,r=/(?<![A-Z0-9])[A-Z]{2}\d{2}(?: ?[A-Z0-9]){11,30}/g;(m=r.exec(S))&&n<60;n++){const need=LEN[m[0].slice(0,2)];let v='',k=0;while(k<m[0].length&&v.length<(need||34)){if(m[0][k]!==' ')v+=m[0][k];k++}if((!need||v.length===need)&&mod(v))acc.push({v,a:m.index,b:m.index+k})}
+  const acc=[];for(let m,n=0,r=/(?<![A-Z0-9])[A-Z]{2}\d{2}(?:[${GAP}]{0,3}[A-Z0-9]){11,30}/gu;(m=r.exec(S))&&n<60;n++){const need=LEN[m[0].slice(0,2)];let v='',k=0;while(k<m[0].length&&v.length<(need||34)){if(/[A-Z0-9]/.test(m[0][k]))v+=m[0][k];k++}const ok=(!need||v.length===need)&&mod(v);if(ok)acc.push({v,a:m.index,b:m.index+k});r.lastIndex=m.index+(ok?k:4)}
   ${/* Two different accounts on one paper: which one is meant is the person's to say. */""}
   if(acc.length&&acc.every((x)=>x.v===acc[0].v))F.iban={v:acc[0].v.slice(-4),a:acc[0].a,b:acc[0].b};
   ${/* The supplier: what looks most like a sender's name in the top half. No sure sign: not found, never a guess. */""}

@@ -5,10 +5,10 @@
 // The audit log keeps an account as its last four (accountsMaskedJson, applied by src/audit/log.ts to every payload it
 // writes) and an inbox sender as the domain only (senderDomain): its rows go to Purser Cloud too.
 
-import { IBAN_LENGTHS, ibanValid } from "./iban.js";
+import { ACCOUNT_SIGNS, IBAN_LENGTHS, ibanValid } from "./iban.js";
 
-/** What a person may write between the parts of an IBAN: spaces, dots, dashes, underscores, slashes. */
-const IBAN_SEPARATOR = /[\s.\-_/]/;
+/** What a person may write between the parts of an IBAN: blanks, and the signs of the one list (./iban.ts). */
+const IBAN_SEPARATOR = new RegExp(`[\\s${ACCOUNT_SIGNS}]`, "u");
 /** Where an IBAN can start: a country's two letters, not inside a word. */
 const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}/gu;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
@@ -90,6 +90,24 @@ const lastFour = (account: string) => `…${account.replace(/[^A-Za-z0-9]/g, "")
  * it is.
  */
 export const accountsMasked = (s: string): string => replaceIbans(s, true, lastFour);
+
+/**
+ * The text with every account in it replaced by what `to` makes of it: what the one reader finds (as accountsMasked does), and what the patterns of a place's
+ * own find beside it (each with the flag g), also with a wrong check number. Where two overlap they go as one. `read`: the one reader found it.
+ */
+export function hideAccounts(s: string, to: (written: string, read: boolean) => string, ...own: readonly RegExp[]): string {
+  const all = [...ibanSpans(s, true).map((x) => ({ start: x.start, end: x.end, read: true })), ...own.flatMap((re) => [...s.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length, read: false })))].sort((a, b) => a.start - b.start);
+  let out = "", at = 0;
+  for (let i = 0; i < all.length; i++) {
+    let { end, read } = all[i]!;
+    const { start } = all[i]!;
+    for (; i + 1 < all.length && all[i + 1]!.start < end; i++) { end = Math.max(end, all[i + 1]!.end); read ||= all[i + 1]!.read; }
+    out += s.slice(at, start) + to(s.slice(start, end), read); at = end;
+  }
+  return out + s.slice(at);
+}
+/** Whether the one reader finds an account in the text. */
+export const holdsAccounts = (s: string): boolean => ibanSpans(s, true).length > 0;
 
 /** A field that names an account (iban, new_iban, old_iban): its value as the last four, whatever its shape. */
 const ACCOUNT_KEY = /(?:^|_)iban$/i;

@@ -7,14 +7,15 @@
 // and the credentials of a known form (../../src/lib/secretForms.ts: an Anthropic, GitHub, AWS, Slack, Stripe key, a
 // private key) are cut. Every log line of the cloud goes through here: test/cloud-log-redaction.test.ts reads the code
 // for any other console call.
-import { accountsMasked } from "../../src/lib/personalData.js";
+import { ungrouped } from "../../src/lib/iban.js";
+import { hideAccounts } from "../../src/lib/personalData.js";
 import { withoutSecretForms } from "../../src/lib/secretForms.js";
 
 type Level = "info" | "warn" | "error";
 
 const SECRET_NAME = /(secret|token|authorization|password|cookie|api_key|^key$|signature)/i;
 const ACCOUNT_NAME = /^(iban|account|account_number|bank_account)$/i;
-/** An IBAN, with or without its groups of four (two letters, two digits, 11–30 more letters, digits and spaces). */
+/** Beside the one reader: what has the shape of an IBAN, with or without its groups of four (two letters, two digits, 11–30 more letters, digits and spaces). */
 const IBAN = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g;
 /** Purser's own keys (pck_…, pcs_…), its signed tokens (pcs., pca., pcc., pcf., pcu.: payload.signature), whsec_ webhook secrets, and a Bearer value. */
 const TOKEN = /\b(?:pck|pcs|whsec)_[A-Za-z0-9_-]{6,}|\bpc[a-z]\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]+)?|Bearer\s+\S+/g;
@@ -23,12 +24,12 @@ const EMAIL = /\b[A-Za-z0-9._%+-]+(?:@|\s*[([]\s*at\s*[)\]]\s*)([A-Za-z0-9.-]+\.
 const PHONE = /(?<![\w+])\+\d(?:[\s().-]{0,2}\d){7,14}(?!\d)|(?<![\w.,/-])0\d(?:[\s-]?\d){8}(?![\w.,])/g;
 const PHONE_NAME = /^(phone|phone_number|mobile|tel|telephone|msisdn|whatsapp)$/i;
 
-const last4 = (s: string) => `…${s.replace(/\s+/g, "").slice(-4)}`;
+const last4 = (s: string) => `…${ungrouped(s).slice(-4)}`;
 
 /** A text with every account number, key, token and e-mail address taken out. */
 export function redact(s: string): string {
   const cut = withoutSecretForms(s.replace(TOKEN, "[redacted]"));
-  return accountsMasked(cut.replace(IBAN, (m) => last4(m))).replace(EMAIL, (_m, domain: string) => `…@${domain}`).replace(PHONE, "[phone]");
+  return hideAccounts(cut, last4, IBAN).replace(EMAIL, (_m, domain: string) => `…@${domain}`).replace(PHONE, "[phone]");
 }
 
 function clean(v: unknown, name: string, depth: number): unknown {
