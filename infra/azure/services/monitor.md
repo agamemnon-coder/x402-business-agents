@@ -26,7 +26,9 @@ Its id is made from the group and the language, so the next deployment finds the
 
 Everything is in `monitor-board/`: `page.json` (what stands where), one file for each query, and `words.json` with every word in both languages. `monitor.bicep` only puts them together. `test/azure-monitor-board.test.ts` does the
 same, asks every query of lines and rows that the server's own code wrote, and holds each column that is drawn to one that its query gives. On 31 December Microsoft's own parser (`@kusto/language-service-next` 12.4.1, with the columns of both tables) found
-nothing wrong in the thirteen, in either language; `bicep snapshot` 0.50 made the same text of it as the test; and that text fits the schema Microsoft publishes for workbooks. Azure's palette has names and not our colours: `turquoise` stands for our teal, `blueDark` for our ink.
+nothing wrong in the thirteen, in either language (`parts.kql` got four parts and one state more since, and was not put to it again); `bicep snapshot` 0.50 made the same text of it as the test; and that text fits the schema Microsoft publishes for workbooks. Azure's palette has names and not our colours: `turquoise` stands for our teal, `blueDark` for our ink.
+
+Of `sentinel` and `load`, which stand beside the server, the picture says "beside it": the server knows that they were put there with it, and not whether they work.
 
 The server writes three things more for it, all of them figures: which parts are on and how long the engines took (in `azure_monitor_beat`), and once an hour, over all companies together, how many invoices came in and how many were held by six kinds of reason (`azure_monitor_invoices`). No company, supplier, number,
 amount or word of an invoice is in them. The company that the fraud lab attacks is left out: `parts.bicep` tells the server which one it is.

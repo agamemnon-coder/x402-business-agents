@@ -118,6 +118,14 @@ describe("as the server runs them", () => {
     expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(0);
   }, 30_000);
 
+  it("the monitor hears the name of each part that is on, of those beside the server too, and of none that is named and may not be asked", async () => {
+    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, [MADE_UP]: "bakery-test", AZURE_BESIDE: "sentinel load" })).start(world());
+    await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
+    // No evaluation measured a model yet, and Microsoft's row is not whole: readers, ask and speech do nothing.
+    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live sentinel load");
+    await run.stop();
+  }, 30_000);
+
   it("one that does not start is said, with the others running and the server going on", async () => {
     broken = /m365_|teams_|evidence_|azure_backup_/;
     const run = await only("monitor", "backup", "m365", "teams", "evidence", "mail").start(world());

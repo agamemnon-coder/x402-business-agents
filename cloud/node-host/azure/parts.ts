@@ -244,8 +244,10 @@ export function azureParts(p: PartsSettings): Parts {
         }
       };
       const { monitor, backup, m365, teams, fraudlab, evidence, events } = p;
-      // As infra/azure/parts.json calls them: the picture in Azure says "off" of the others.
-      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "fraudlab", "auditCopy", "evidence", "about"] as const).map((k) => p[k] && k)].filter((k) => typeof k === "string");
+      // As infra/azure/parts.json calls them: the picture in Azure says "off" of the others, also of one that is named and may not be asked. Of the two
+      // beside the server only that they were put there with it is known, and the picture says no more than that.
+      const idle: ReadonlySet<string> = new Set([readers?.on ? "" : "readers", asks?.on ? "" : "ask", speech ? "" : "speech"]);
+      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "fraudlab", "auditCopy", "evidence", "about", "live"] as const).map((k) => p[k] && !idle.has(k) && k), ...p.beside].filter((k) => typeof k === "string");
       if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers, on, ...(times ? { times } : {}) }).start());
       if (backup) await begin("backup", () => startBackup({ settings: backup, token: tokens.backup!, sql, host, docs: bindings.DOCS!, commit: bindings.GIT_SHA }));
       // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
