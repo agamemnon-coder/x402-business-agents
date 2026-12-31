@@ -2265,8 +2265,8 @@ export const ROUTES: Route[] = [
     return json(200, out);
   } },
 
-  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), p.items as { id: string }[])), c.env.engine?.(c.caller!.tenantId), c.now) }); } },
-  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), [r as { id: string }])), c.env.engine?.(c.caller!.tenantId), c.now))[0]) : notFound("invoice"); } },
+  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), p.items as { id: string }[])), c.now) }); } },
+  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), [r as { id: string }])), c.now))[0]) : notFound("invoice"); } },
   { method: "GET", path: "/v1/invoices/{id}/document", summary: "The invoice's document, as received.", need: "read", run: async (c) => {
     const d = await invoiceDocument(db(c), c.params[0]!);
     const bytes = d && (await c.env.blobs.get(d.blob_key));

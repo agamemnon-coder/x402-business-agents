@@ -90,8 +90,8 @@ describe("a payment that may be out already", () => {
     expect(topic()[0]).toMatch(/^(?:1 factuur staat klaar: EUR 243,90\. 1 wacht nog op jou|1 invoice is ready: EUR 243\.90\. 1 still needs you)\./);
   });
   it("and when its request ran out, no message says that nothing was paid or asks for a second one", async () => {
-    const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-30" }); await sent(a.id); await set();
-    expect((await w.batch([a.id])).status).toBe(201); await w.settled(); clean(); w.later(21); await clock();
+    const a = await w.bill({ no: "BTX-2026-107", amount: "117.13", due: "2026-11-30" }); await set();
+    expect((await w.batch([a.id])).status).toBe(201); await sent(a.id); await w.settled(); clean(); w.later(21); await clock();
     expect(topic()[0]).toMatch(new RegExp(`${a.id}, EUR 117[.,]13\\. (?:There may already be a payment of it\\. Look in Purser first|Er kan al een betaling van lopen\\. Kijk eerst in Purser)\\.\n`));
     clean(); at("2026-11-10T08:05:00Z"); await clock();
     expect(topic()[0]).toMatch(/(?:Not signed in time|Niet op tijd getekend): 1\. (?:There may|Er kan)/);

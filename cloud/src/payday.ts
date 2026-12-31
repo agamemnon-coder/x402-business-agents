@@ -86,7 +86,7 @@ async function paydayView(c: PaydayCtx) {
   const person = who.kind === "session" && !who.via, today = businessDay(c.now), day = s?.weekday ?? null, hears = await heard(c.env.sql, id, c.now, c.env.alerts);
   const base = { setting: s && { weekday: s.weekday, hour: s.hour, brief: !!s.brief }, may_set: person && !!who.user && who.role === "owner", may_file: person && who.scopes.has("admin"), heard: hears, told: await asks(c, id, hears), today };
   if (!engine) return { on: false, ...base, next_payday: null, payday: null, now: [], later: [], maybe: [], first: [], first_all: 0, asked: [], totals: [], waiting: 0, requests: [], quiet: false };
-  const all = await engine.invoices(), open = await outAlready(c.db!, all), turns = await askedTurns(c.db!, engine, c.now, { all });
+  const all = await engine.invoices(), open = await outAlready(c.db!, all), turns = await askedTurns(c.db!, c.now, { all });
   const by = new Map(all.map((i) => [i.id, { ...i, uncertain: open.has(i.id), ...withSupplier(turns.get(i.id)) } as PaydayInvoice]));
   // What was filed and nobody signed yet: it is in no group, and the page says that it is there. One whose time is over is free again
   // once its engine looked (POST /v1/engine/sync): the page asks for that itself (./everyone.ts ranOut).
@@ -294,7 +294,7 @@ async function tellDay(env: ClockEnv, now: Date): Promise<number> {
     let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, out = { lapsed: 0, unsure: false };
     // What came by mail in the night is in the lists only once its engine told them.
     const engine = env.engine?.(s.tenant_id); await engine?.sync();
-    const all = payday && engine ? await engine.invoices() : null, turns = await askedTurns(db, engine, now, all ? { all } : {});
+    const all = payday && engine ? await engine.invoices() : null, turns = await askedTurns(db, now, all ? { all } : {});
     if (payday) {
       if (!all) continue;
       // As on the page: one of which a payment may be out is not called ready, and its money is in no total. It waits for a person.

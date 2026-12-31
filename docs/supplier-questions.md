@@ -28,6 +28,7 @@ line of [who said what](who-said-what.md), the [payment day](payday.md), the lis
 | asked, its day has not come, no answer | the supplier's | `wait` |
 | an answer came in, right or wrong | a person's | `compare` |
 | the day came | a person's | `again`, after the second time `call` |
+| another later invoice of this supplier goes on to its payment, or was paid: it may be the right one under another number | a person's | `look` |
 | a mail can put nothing right any more: the reading was corrected, something about the account was found, the supplier's agent sends a correction | a person's | `look` |
 
 While it is the supplier's turn the invoice stays stopped, but nobody is told to look at it: Home and the menu do not count it,
@@ -66,7 +67,17 @@ page says "Not checked", asks the person to look, and does not offer to replace 
 printed subtotal or VAT is not confirmed either: the person ends the old one with "Do not pay this".
 
 Not recognised by itself: a corrected invoice under a new number, also when its total is the same, since next month's bill
-looks like that too. It stands under "Other invoices of this supplier", and a person points at it.
+looks like that too. It stands under "Other invoices of this supplier" with its state, in every state but refused, and a person
+points at it. No check holds such an invoice, so it goes on to its payment while the old one still waits. So as soon as one of them is
+ready, waits for a signature or was paid (`why_not: other_invoice`):
+
+- it is a person's turn, and no second mail goes: "we do not have it yet" may be untrue;
+- the page shows that invoice and asks whether it is for the same thing. Then "Do not pay this" ends the old one; if not, the person
+  closes the question and calls;
+- an owner who would carry on with the old one all the same is told of the others before the passkey, in the words of the
+  confirmation itself: "it would be paid twice". Purser says it and does not decide it.
+
+This is strict: next month's ordinary bill takes the turn from the supplier too. That costs a look; the other way costs a payment.
 
 ## Where it is
 

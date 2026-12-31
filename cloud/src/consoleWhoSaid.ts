@@ -35,7 +35,7 @@ async function saidView(r,o){
     return el('li',l.used&&['stop','hold','reject','no','not_signed'].includes(l.verdict)?'who-no':'',[el('span','who-w',l.name),el('div','',[no?el('span','vh',W.off+' '):null,el(no?'s':'b','',l.word),l.says?el('p','',l.says):null,l.own_words?el('p','who-q',[W.own+' ',el('q','',l.own_words)]):null])])})),
     deep.length?el('details','who-d',[el('summary','',[W.more,ic('chevron-down')]),...deep]):null];
   if(o.line)box.append(el('p','who-all',W.all+': '+r.lines.filter((l)=>!['owner','cfo','person'].includes(l.who)).map((l)=>l.name).join(', ')+'.'),el('details','who-d',[el('summary','',[W.each,ic('chevron-down')]),...rows.filter(Boolean)]));
-  else box.append(...rows.filter(Boolean),B.who==='unknown'?'':el('p','who-b'+(you?' you':''),you?W.you:W[B.at||(B.who==='person'?B.role||'person':B.who)].replace('{d}',day(B.since))));
+  else box.append(...rows.filter(Boolean),el('p','who-b'+(you?' you':''),you?W.you:W[B.at||(B.who==='person'?B.role||'person':B.who)].replace('{d}',day(B.since))));
   return box}
 ${/* at: its place in the column; rest: the closed part at the end of the page. It asks again when the invoice moved. */""}
 async function wsIn(id,at,rest,held,mine){

@@ -12,6 +12,7 @@ It is code, without a model, and test money only. Nothing is on until an owner s
 |---|---|
 | Pay now | ready, and late or with its last day before the next payment day; or a discount the supplier prints ends before it |
 | Can wait | ready, with the last payment day it can wait for |
+| May have been paid already | ready, but a payment of it may be out: no box, in no count and no total. Look at your bank first; its own page is where a person decides |
 | Look at these first | stopped by a check, at most ten, with the reason Home gives |
 | With the supplier | stopped too, and its supplier was asked for a better one: nobody has to look until that comes ([supplier-questions.md](supplier-questions.md)) |
 
@@ -21,11 +22,13 @@ It is code, without a model, and test money only. Nothing is on until an owner s
   carried on over with the passkey is decided, so it takes no tick away.
 - Never on the list: a credit note, a company's own bill with a real account, a practice copy, an invoice paid at the own
   bank, and anything that waits for a signature.
-- Without a fixed day the page looks a week ahead.
+- Without a fixed day the page looks a week ahead, by the last day an invoice can be paid, not by its due date.
+- What a person took the tick off stays off while the page is open: also after the day is saved, and after a request ran out.
 - At most twenty go in one batch; the next twenty can follow after the signature.
 
 The button calls `POST /v1/engine/batch`, the route that was there. Each invoice is planned and checked again, and one that
-was paid, refused or stopped in between stays out, with the engine's reason. The page signs nothing: it links to the batch's
+was paid, refused or stopped in between stays out, with the engine's reason. One that may have been paid already by the company's own
+copy of the record stays out too, whoever asks for it. The page signs nothing: it links to the batch's
 own page. It does not promise that there is enough money; a line that does not fit is left out.
 
 What was filed and nobody signed yet is in none of the groups. The page says how many wait for a signature and leads to them. When

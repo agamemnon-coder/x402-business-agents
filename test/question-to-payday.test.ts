@@ -334,17 +334,14 @@ describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 },
     expect((await x.card(first)).asked).toEqual([]);
   });
 
-  it("lists ask the engine only for an invoice in them that is asked about, once, and an engine that never answers costs them a moment", async () => {
-    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }), other = await x.bill("NK-306", "119.00", "2026-12-19"); await x.ask(old);
+  it("whose turn it is asks no engine: lists, who said what and Home say the same with one that never answers; the payment day reads its list once", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }), other = await x.bill("NK-306", "119.00", "2026-12-19"); x.w.later(1); await x.ask(old);
     const real = x.c.env.engine!, calls: string[] = []; let hangs = false;
     x.c.env.engine = (t) => new Proxy(real(t), { get: (o, k) => (...a: unknown[]) => { calls.push(String(k)); return hangs ? new Promise(() => undefined) : (Reflect.get(o, k) as (...b: unknown[]) => unknown)(...a); } });
-    const count = async (path: string) => { calls.length = 0; const r = await x.get<object>(path); return [calls.filter((k) => k === "invoices").length, r] as const; };
-    expect((await count(`/v1/invoices/${other}`))[0]).toBe(0); expect((await count("/v1/invoices?status=ready"))[0]).toBe(0); expect((await count(`/v1/invoices/${other}/who-said?lang=nl`))[0]).toBe(0);
-    expect((await count("/v1/invoices?limit=200"))[0]).toBe(1); expect((await count("/v1/payday"))[0]).toBe(1); expect((await count(`/v1/invoices/${old}/who-said?lang=nl`))[0]).toBe(1);
-    hangs = true; const at = performance.now();
-    const list = (await count("/v1/invoices?limit=200"))[1] as { items: Listed[] }; expect(list.items.map((i) => i.id).sort()).toEqual([old, other]); expect(list.items.some((i) => i.asked)).toBe(false);
-    // Whose turn it is is then not known, and that is what it says: never "it is your turn" on a guess.
-    expect(((await count(`/v1/invoices/${old}/who-said?lang=nl`))[1] as Said).ball).toEqual({ who: "unknown" });
-    expect(performance.now() - at).toBeLessThan(6_000); x.c.env.engine = real;
+    const count = async <T>(path: string) => { calls.length = 0; const r = await x.get<T>(path); return [calls.filter((k) => k === "invoices").length, r] as const; };
+    expect((await count("/v1/payday"))[0]).toBe(1); hangs = true;
+    for (const path of [`/v1/invoices/${other}`, `/v1/invoices/${old}`, "/v1/invoices?status=ready", `/v1/invoices/${other}/who-said?lang=nl`]) expect((await count(path))[0], path).toBe(0);
+    const [n, list] = await count<{ items: Listed[] }>("/v1/invoices?limit=200"); expect([n, list.items.find((i) => i.id === old)!.asked]).toEqual([0, { since: "2026-12-14T09:01:00.000Z", turn: "supplier", next: "wait" }]);
+    expect((await count<Said>(`/v1/invoices/${old}/who-said?lang=nl`))[1].ball.who).toBe("supplier"); x.c.env.engine = real;
   });
 });

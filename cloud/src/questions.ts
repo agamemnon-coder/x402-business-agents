@@ -15,6 +15,7 @@ import { businessDay } from "../../src/lib/businessDay.js";
 import { fromCents } from "../../src/lib/money.js";
 import { correctionViews } from "./a2aCorrections.js";
 import { maybePaid } from "./billState.js";
+import { ofMany } from "./flow.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -51,9 +52,9 @@ async function namesOf(db: TenantDb, ids: readonly string[]): Promise<(id: strin
 }
 
 /** The engine's view with the supplier's own open correction beside it (./a2aCorrections.ts), which is decided on its own card. The list is read only where there is one. */
-async function withCorrections(db: TenantDb, items: readonly InvoiceView[]): Promise<AskView[]> {
+async function withCorrections(db: TenantDb, items: readonly AskView[]): Promise<AskView[]> {
   if (!(await db.count("a2a_corrections", { ended_at: null }))) return [...items];
-  const open = await correctionViews(db, items, { reason: false });
+  const open = await correctionViews(db, items as readonly InvoiceView[], { reason: false });
   return items.map((v) => (open.has(v.id) ? { ...v, correction: true } : v));
 }
 interface Seen { v: AskView; rows: Row[]; all: AskView[] | null }
@@ -80,31 +81,42 @@ function turnOf(v: AskView, first: Row, last: Row, all: readonly AskView[], toda
   return { since: last.asked_at, turn: next === "wait" ? "supplier" : "person", next, answer };
 }
 interface Open extends Turn { v: AskView; row: Row; answer: string[] }
-type Engine = Pick<EngineApi, "invoices"> | null | undefined;
-/** `ids`: only these invoices. `all`: the company's invoices, where the caller read them already. */
+/** `ids`: only these invoices. `all`: the company's invoices as its engine has them, where the caller read those already. */
 interface Asking { ids?: readonly string[]; all?: readonly InvoiceView[] }
-/** How long a list or the last line of a page waits for this answer. */
-export const TURN_MS = 2_000;
-const soon = async <T>(p: Promise<T>): Promise<T> => { let t: ReturnType<typeof setTimeout> | undefined; try { return await Promise.race([p, new Promise<never>((_, no) => { t = setTimeout(() => { no(new Error("the engine did not answer in time")); }, TURN_MS); })]); } finally { clearTimeout(t); } };
-/** Every invoice of which a question is open, by its id. The engine is asked once, and only where there is one. */
-async function openTurns(db: TenantDb, engine: Engine, now: Date, o: Asking = {}): Promise<Map<string, Open>> {
-  const out = new Map<string, Open>(); if (!engine || o.ids?.length === 0) return out;
+interface CopyRow { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; received_at: string; doc_sha256: string | null; body_json: string }
+interface CopyFinding { code: string; level: string; detail?: string; of?: string; twin_of?: string; replaced_by?: string; other_supplier?: true }
+/** An invoice of the company's own copy of the record, as the rules read the engine's view of it (../../src/engine/host.ts): the lists, Home and every last line are read from that copy, so whose turn it is comes from the very same rows, and no engine is asked for it. */
+function copyView(r: CopyRow): AskView {
+  let b: Record<string, unknown> = {}; try { b = JSON.parse(r.body_json) as Record<string, unknown> ?? {}; } catch { /* nothing is known of its checks: below */ }
+  const found = Array.isArray(b["findings"]) ? (b["findings"] as CopyFinding[]).filter((f) => !!f && typeof f.code === "string") : [{ code: "unreadable", level: "review" } as CopyFinding], text = (x: unknown) => (typeof x === "string" ? x : "");
+  const findings = found.map((f) => ({ level: text(f.level), code: f.code, message: text(f.detail), ...(f.twin_of ? { twin_of: f.twin_of } : {}), ...(f.replaced_by ? { replaced_by: f.replaced_by } : {}), ...(f.of ? { earlier: { id: f.of } } : {}) }));
+  // doc_sha256: what a correction by the supplier's own agent is known by (./a2aCorrections.ts).
+  return { ...{ doc_sha256: r.doc_sha256 }, id: r.id, status: r.status, vendor: r.vendor, invoice_no: r.invoice_no, currency: r.currency, total: r.total, due_date: r.due_date, received_at: r.received_at, read_by: text(b["read_by"]), findings,
+    hold: { reasons: found.filter((f) => f.level !== "warn" && f.level !== "info").map((f) => ({ code: f.code, detail: text(f.detail), of: f.of ?? f.twin_of ?? null })), next: null },
+    ...(b["doc_kind"] === "credit_note" || b["credit_note"] ? { credit_note: true } : {}), ...(found.some((f) => f.other_supplier) ? { same_invoice: { others: [] } } : {}) };
+}
+/** The invoices with an open question, and all that came in since the first of those questions: what `turnOf` looks at. */
+async function ofCopy(db: TenantDb, rows: readonly Row[]): Promise<AskView[]> {
+  const since = rows.reduce((m, r) => (r.asked_at < m ? r.asked_at : m), rows[0]!.asked_at), ids = [...new Set(rows.map((r) => r.invoice_id))], out = new Map<string, AskView>();
+  for (const r of await db.select<CopyRow>("invoices", { received_at: { op: ">", v: since } })) out.set(r.id, copyView(r));
+  for (const r of await ofMany(ids.filter((id) => !out.has(id)), (id) => db.select<CopyRow>("invoices", { id }))) out.set(r.id, copyView(r));
+  return [...out.values()];
+}
+/** Every invoice of which a question is open, by its id. */
+async function openTurns(db: TenantDb, now: Date, o: Asking = {}): Promise<Map<string, Open>> {
+  const out = new Map<string, Open>(); if (o.ids?.length === 0) return out;
   const of = o.ids && new Set(o.ids), rows = (o.ids?.length === 1 ? (await rowsOf(db, o.ids[0]!)).filter((r) => !r.closed_at) : await openRows(db)).filter((r) => !of || of.has(r.invoice_id));
   if (!rows.length) return out;
-  const all = await withCorrections(db, o.all ?? await engine.invoices()), today = businessDay(now), by = new Map(all.map((v) => [v.id, v]));
+  const all = await withCorrections(db, o.all ?? await ofCopy(db, rows)), today = businessDay(now), by = new Map(all.map((v) => [v.id, v]));
   const last = new Map(rows.map((r) => [r.invoice_id, r])), first = new Map([...rows].reverse().map((r) => [r.invoice_id, r]));
   for (const [id, row] of last) { const v = by.get(id); if (v && !overBecause(v.status)) out.set(id, { v, row, ...turnOf(v, first.get(id)!, row, all, today) }); }
   return out;
 }
-export const askedTurns = async (db: TenantDb, engine: Engine, now: Date, o: Asking = {}): Promise<Map<string, Turn>> =>
-  new Map([...await openTurns(db, engine, now, o)].map(([id, { since, turn, next }]) => [id, { since, turn, next }]));
-/** Whose turn one invoice is, for its own page: null, no question of it is open; "unknown", the engine did not say in time. */
-export const askedTurn = async (db: TenantDb, engine: Engine, now: Date, id: string): Promise<Turn | "unknown" | null> =>
-  soon(askedTurns(db, engine, now, { ids: [id] })).then((m) => m.get(id) ?? null, () => "unknown");
-/** The invoices of a list with `asked` beside those of which a question is open. A list never fails for it, nor waits long: without the answer it says nothing of a question. */
-export async function withAsked<T>(db: TenantDb, items: readonly T[], engine: Engine, now: Date): Promise<(T & { asked?: Turn })[]> {
-  const of = items as readonly { id: string; status?: unknown }[], ids = of.filter((i) => !overBecause(String(i.status))).map((i) => i.id);
-  const at = await soon(askedTurns(db, engine, now, { ids })).catch(() => new Map<string, Turn>());
+export const askedTurns = async (db: TenantDb, now: Date, o: Asking = {}): Promise<Map<string, Turn>> =>
+  new Map([...await openTurns(db, now, o)].map(([id, { since, turn, next }]) => [id, { since, turn, next }]));
+/** The invoices of a list with `asked` beside those of which a question is open. Only questions about invoices in the list are looked at, and a list never fails for it: without the answer it says nothing of a question. */
+export async function withAsked<T>(db: TenantDb, items: readonly T[], now: Date): Promise<(T & { asked?: Turn })[]> {
+  const ids = (items as readonly { id: string; status?: unknown }[]).filter((i) => !overBecause(String(i.status))).map((i) => i.id), at = await askedTurns(db, now, { ids }).catch(() => new Map<string, Turn>());
   return items.map((i): T & { asked?: Turn } => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i as T & { asked?: Turn }; });
 }
 
@@ -157,7 +169,8 @@ async function answer(c: QuestionCtx, had?: Seen) {
 
 /** The open questions whose invoice is still held, those that are due first. Due: the day came, and there is a second mail to send or, after that, a call to make. */
 async function openOnes(c: QuestionCtx) {
-  const items = [...(await openTurns(c.db!, engineOf(c), c.now)).values()].sort((a, b) => a.row.ask_again_on.localeCompare(b.row.ask_again_on) || a.v.id.localeCompare(b.v.id)).slice(0, LISTED);
+  const engine = engineOf(c); if (!engine || !(await c.db!.count("supplier_questions", { closed_at: null }))) return [];
+  const items = [...(await openTurns(c.db!, c.now, { all: await engine.invoices() })).values()].sort((a, b) => a.row.ask_again_on.localeCompare(b.row.ask_again_on) || a.v.id.localeCompare(b.v.id)).slice(0, LISTED);
   const name = await namesOf(c.db!, items.map((i) => i.row.asked_by)), today = businessDay(c.now);
   return items.map(({ row: r, v, answer, turn }) => ({ invoice_id: v.id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on && (r.n === 2 || askable(v).ok), turn, answer }));
 }

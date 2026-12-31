@@ -85,7 +85,7 @@ async function paydayView(){
       said.replaceChildren(note(no.length?pdw('none_ready'):e.message,'bad'),no.length?pdLeft(no):'');return}
     if(!live())return;const inn=new Set((r.planned||[]).map((x)=>x.id));
     filed={p:r.proposal,rows:D.now.filter((x)=>inn.has(x.id)),left:r.not_planned||[]};said.replaceChildren();draw();const h=page.querySelector('h1');h.focus();h.scrollIntoView({block:'nearest'});ranOut([filed.p],live,again)};
-  const pdLeft=(no)=>el('div','pday-left',[el('h2','',pdw('left')),el('ul','',no.map((x)=>{const r=D.now.find((y)=>y.id===x.id);return el('li','',[r?el('b','',[pdName(r),' ',pdAmt(r)]):el('b','',x.id),el('span','',/under its floor|is needed .* is free/.test(x.reason)?pdw('low'):nx(x.reason))])}))]);
+  const pdLeft=(no)=>el('div','pday-left',[el('h2','',pdw('left')),el('ul','',no.map((x)=>{const r=D.now.find((y)=>y.id===x.id);return el('li','',[r?el('b','',[pdName(r),' ',pdAmt(r)]):el('b','',x.id),el('span','',/^[A-Z]{3} (?:would (?:now )?drop |[\d.,]+ is needed )/.test(x.reason)?pdw('low'):nx(x.reason))])}))]);
   ${/* What it is about, in one sentence, and the one button. Live: a tick changes both. */""}
   const h1=(s)=>{const h=el('h1','',s);h.tabIndex=-1;return h};
   function head(){const rows=D.now.filter((r)=>on.has(r.id)),n=rows.length,box=el('div','pday-t'),t=pdHead(D,rows,signs),way=(c,x)=>{const a=el('a',c,x);a.href='#/invoices?f=waiting_cfo';return a};
