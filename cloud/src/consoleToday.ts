@@ -182,7 +182,7 @@ const TD_AS=` + scriptJson(ASKED_WORDS) + String.raw`,AS_ON=['compare','again','
 function askedFold(all,at){const w=(k,v)=>TD_AS[NL?'nl':'en'][k].replace(/\{\w+\}/,v),nx=(i)=>AS_ON.indexOf(i.asked.next),as=all.filter((i)=>nx(i)>=0).sort((a,b)=>nx(a)-nx(b)),n=new Set(as.filter((i)=>nx(i)===1||nx(i)===2).map((i)=>i.vendor)).size;if(!as.length)return null;
   const d=el('details','td-fold',[el('summary','',[nx(as[0])?'':w('came'),n?w(n===1?'due1':'due',n):''].filter(Boolean).join('. ')||w('wait',tdN(as.length))),
     el('div','td-list',as.slice(0,6).map((i)=>{const r=tdRow({name:String(i.vendor||i.id),href:at(i),sub:heldWhy(i),amt:maI(i),mark:tdMark('clock'),right:el('span','st',nx(i)===3?w('on',nb(dday(i.asked.since))):heldNext(i))});r.firstChild.remove();return r}))]);
-  d.id='td-asked';return d}
+  d.id='td-question';return d}
 /** The heading and its line, what needs this person, the figures and what was just paid. */
 function todayTop(m,items,H,o){
   const now=o.now,owner=(m.scopes||[]).includes('admin'),over=!!(o.pilot&&o.pilot.ended==='days'),Q=homeCount(m,over?[]:items,H&&H.stands),off=!!o.stopped;

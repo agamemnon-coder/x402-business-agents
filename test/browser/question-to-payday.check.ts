@@ -81,14 +81,14 @@ try {
   // 2. The question: the mail to send, then "I asked it".
   await reel.still("mail", 0.2); await reel.scroll("#ask"); await shot("2-mail", "#ask"); ok((await words("#ask .sq-h")).includes("35,00") || (await words("#ask .sq-h")).includes("35.00"), await words("#ask .sq-h"));
   await reel.press("#ask [data-act=asked]"); await page.click("#ask [data-act=asked]"); await page.waitForSelector("#ask [data-act=close]"); await quiet(); await page.waitForTimeout(400); ok((await words(".who-b")).startsWith(say("De leverancier is aan zet", "It is the supplier's turn")), `at once, on the same page: ${await words(".who-b")}`); ok(!/om een nieuwe\.$|for a new one\.$/.test(await words("#ways > .lead")), await words("#ways > .lead")); await reel.still("asked"); await shot("2-asked", "#ask");
-  s = await stands(old.id); ok(s.turn.startsWith(say("De leverancier is aan zet, sinds", "It is the supplier's turn, since")) && s.payday === "asked" && s.home === "td-asked", `asked: ${JSON.stringify(s)}`);
+  s = await stands(old.id); ok(s.turn.startsWith(say("De leverancier is aan zet, sinds", "It is the supplier's turn, since")) && s.payday === "asked" && s.home === "td-question", `asked: ${JSON.stringify(s)}`);
   await fits("Home"); await shot("2-home"); await to("#/payday", ".pday"); await fits("the payment day, asked"); await shot("2-payday"); await to(`#/invoices/${old.id}`, ".who-b"); await page.waitForTimeout(400); await page.evaluate(() => { scrollTo(0, 0); }); await reel.still("turn", 0.5); await reel.scroll(".who-b", "center"); await shot("2-turn", ".whos");
 
   // 3. The right one comes in; the turn is back, and the two stand side by side.
   const right = await upload("Bergtex", "BER-2026-5120", LINES, 3, 0, 19, -3);
   console.log(`      ${right.id} ${right.status} ${right.findings.map((f) => f.code).join("+")}`);
-  s = await stands(old.id); ok(s.turn === say("Nu ben jij aan zet.", "It is your turn.") && s.payday === "first" && /td-asked/.test(s.home), `answered, the old one: ${JSON.stringify(s)}`);
-  ok((await words("#td-asked > summary")) === say("Er is een antwoord op je vraag", "An answer to your question came in"), `Home: ${await words("#td-asked > summary")}`); await shot("3-home");
+  s = await stands(old.id); ok(s.turn === say("Nu ben jij aan zet.", "It is your turn.") && s.payday === "first" && /td-question/.test(s.home), `answered, the old one: ${JSON.stringify(s)}`);
+  ok((await words("#td-question > summary")) === say("Er is een antwoord op je vraag", "An answer to your question came in"), `Home: ${await words("#td-question > summary")}`); await shot("3-home");
   await to(`#/invoices/${right.id}`, "#ways .lead a"); ok((await words("#ways .lead")).includes(old.id), `the new one says what it is: ${await words("#ways .lead")}`); await fits("the new one"); await shot("3-new");
   await page.click("#ways .lead a"); await page.waitForSelector("#ask .sq-two"); await quiet(); await page.waitForTimeout(600); await page.evaluate(() => { scrollTo(0, 0); }); await reel.still("side", 0.5); await reel.scroll("#ask"); await shot("3-side", "#ask"); await fits("side by side");
   ok((await words("#ask .sq-two")).includes(say("Klopt nu", "Fits now")) && !(await words(".who-b")).includes(say("leverancier", "supplier")), `side by side: ${await words("#ask .sq-two")}`);

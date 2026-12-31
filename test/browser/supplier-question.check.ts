@@ -146,11 +146,11 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   const late = await upload(bill(`BTX-2026-${n + 500}`, net + 50, 35));
   await c.req("POST", `/v1/invoices/${late.id}/question`, { key, headers: { origin: ORIGIN }, body: { act: "asked", lang } });
   await c.env.sql.run("UPDATE supplier_questions SET ask_again_on = '2026-01-05' WHERE tenant_id = ? AND invoice_id = ?", [t.id, late.id]);
-  await open("overview", "#td-asked");
-  const line = await words("#td-asked > summary");
-  ok(line === say("Er is een antwoord op je vraag. 1 leverancier heeft nog niet geantwoord", "An answer to your question came in. 1 supplier has not answered yet") && !(await p.locator("#td-asked .td-list").isVisible()), `${at}: Home: ${line}`);
-  await narrow("Home"); await p.locator("#td-asked").evaluate((e) => e.scrollIntoView({ block: "center" })); await shot("4-home");
-  await p.click("#td-asked > summary"); ok((await p.locator("#td-asked .td-m").count()) === 2, `${at}: opened, two invoices with a link each: ${await words("#td-asked .td-list")}`); await narrow("Home, opened"); await shot("4-home-open");
+  await open("overview", "#td-question");
+  const line = await words("#td-question > summary");
+  ok(line === say("Er is een antwoord op je vraag. 1 leverancier heeft nog niet geantwoord", "An answer to your question came in. 1 supplier has not answered yet") && !(await p.locator("#td-question .td-list").isVisible()), `${at}: Home: ${line}`);
+  await narrow("Home"); await p.locator("#td-question").evaluate((e) => e.scrollIntoView({ block: "center" })); await shot("4-home");
+  await p.click("#td-question > summary"); ok((await p.locator("#td-question .td-m").count()) === 2, `${at}: opened, two invoices with a link each: ${await words("#td-question .td-list")}`); await narrow("Home, opened"); await shot("4-home-open");
 
   // 5. The one press: the old one ends, the new one waits for an owner; nothing is paid.
   await open(`invoices/${old.id}`, "#ask .sq-two"); acts.length = 0;
@@ -159,7 +159,7 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   const [a, b] = [await inv(old.id), await inv(right.id)];
   ok(acts.join() === "do-not-pay" && a.status === "rejected" && b.status === "needs_review" && b.findings.some((f) => f.code === "rejected_before"), `${at}: one request; the old one is ${a.status}, the new one ${b.status}`);
   await narrow("the new invoice after it"); await shot("5-after", "#ways");
-  await open("overview", "#td-asked"); ok(!(await words("#td-asked > summary")).includes(say("antwoord op je vraag", "answer to your question")), `${at}: Home does not tell of it any more: ${await words("#td-asked > summary")}`);
+  await open("overview", "#td-question"); ok(!(await words("#td-question > summary")).includes(say("antwoord op je vraag", "answer to your question")), `${at}: Home does not tell of it any more: ${await words("#td-question > summary")}`);
 
   // A field that is missing: correcting comes first, and the mail waits in a closed line.
   const lacks = await upload(bill(`BTX-2026-${n + 700}`, net + 70).replace("Subtotaal €", "Subtotaal").replace(/BTW 19% € /, "BTW 19% ").replace(/Totaal € /, "Totaal ").replace(/€/g, ""));
