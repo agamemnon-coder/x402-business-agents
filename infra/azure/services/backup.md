@@ -3,7 +3,7 @@
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Built and tested on stand-ins for Azure,
 with the real engine on a local disk; it has not been deployed, and no real Azure service has answered it yet.
 
-Every night at 02:37 UTC the server copies its ledgers and documents to a container where nobody can change them for 14 days. Every Sunday at 04:07 UTC
+Every night at 02:37 UTC the server copies its ledgers and documents to a container where the server cannot change them for 14 days. Every Sunday at 04:07 UTC
 a job fetches the newest copy, checks all of it, and writes down whether it is good and how long that took.
 
 ```text

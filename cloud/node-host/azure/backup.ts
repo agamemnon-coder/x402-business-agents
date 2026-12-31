@@ -1,5 +1,5 @@
 // The nightly backup of this server (30 Dec 2026; infra/azure/services/backup.md): every night at 02:37 UTC, by the server's own
-// clock, a copy of the whole data folder of one moment goes to a container beside it (./backupSet.ts), where nobody can change it
+// clock, a copy of the whole data folder of one moment goes to a container beside it (./backupSet.ts), where the server cannot change it
 // for two weeks. Once a week a job of its own fetches the newest one and tries it out (./backupDrill.ts).
 //
 //   when      the day is kept in the cloud's database before a try begins, so a server that was down at 02:37 makes it when it is
