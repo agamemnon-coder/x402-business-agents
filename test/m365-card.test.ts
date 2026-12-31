@@ -69,6 +69,23 @@ describe("the card", () => {
     expect(el.textContent).toBe("");
     expect(asked).toEqual([]);
   });
+  it("one glance: what comes in and goes out, each with the last sign of life that is on record, and none made up", async () => {
+    const at = "2026-11-08T12:00:00Z", said = (el: FakeElement) => tags(el, "button").filter((b) => b.className.includes("oc-t")).map((b) => b.textContent.replace(/\u00a0/g, " "));
+    const none = await card(() => ({ ...ON, mail: { ...ON.mail, folder: "Invoices" }, files: { ...OFF.files, kind: "onedrive", folder: "Purser" } }), { answers: { "GET /v1/alerts": () => ok({ channels: {}, targets: [{ id: "t", channel: "teams", target: "***" }], deliveries: [{ channel: "teams", status: "failed", updated_at: at }, { channel: "slack", status: "sent", updated_at: at }] }) } });
+    expect(said(none.card)).toEqual(["Outlook0invoices came inInvoicesNothing yet", "TeamsNothing yetOn", "OneDrivePurserNothing yet0", "ExcelNothing yetOn"]);
+    const all = await card(() => ({ ...ON, mail: { ...ON.mail, folder: "Invoices", filed: 14, looked_at: at }, files: { ...OFF.files, kind: "sharepoint", folder: "Paid", filed: 21, stuck: 2, why: [], last_at: at, book_at: at } }), { answers: { "GET /v1/alerts": () => ok({ channels: {}, targets: [{ id: "t", channel: "teams", target: "***" }], deliveries: [{ channel: "teams", status: "sent", updated_at: at }] }) } });
+    expect(said(all.card)).toEqual([expect.stringMatching(/^Outlook14invoices came inInvoicesLooked .*\d\d:\d\d$/), expect.stringMatching(/^TeamsLast message .*\d\d:\d\dOn$/), "SharePointPaid2 could not be written21", expect.stringMatching(/^ExcelLast written .*\d\d:\d\dOn$/)]);
+  });
+  it("its settings are one press away, one at a time; and where something is wrong there is one thing to do", async () => {
+    const { card: el } = await card(() => ({ ...ON, mail: { ...ON.mail, folder: "Invoices" } })), shown = () => ["mail", "teams", "files", "book", "acc"].filter((k) => !(byId(el, `m365-${k}`) as unknown as { hidden: boolean }).hidden), tile = (name: string) => tags(el, "button").find((b) => b.textContent.startsWith(name));
+    expect(shown()).toEqual([]);
+    await press(tile("Outlook")); expect(shown()).toEqual(["mail"]); await press(tile("Excel")); expect(shown()).toEqual(["book"]); await press(tile("Excel")); expect(shown()).toEqual([]);
+    const large = (e: FakeElement) => tags(e, "button").filter((b) => b.className.includes("oc-go")).map((b) => b.textContent);
+    expect(large(el)).toEqual([]);
+    const bad = async (trouble: string) => large((await card(() => ({ ...ON, mail: { ...ON.mail, folder: "Invoices" }, last_run: { at: "2026-11-08T12:00:00Z", trouble } }))).card);
+    expect([await bad("signed_out"), await bad("not_found"), await bad("busy"), await bad("forbidden")]).toEqual([["Connect again"], ["Choose a folder"], [], []]);
+    expect(large((await card(() => OFF)).card)).toEqual(["Allow Outlook"]);
+  });
   it("words from Outlook stand there as text", async () => {
     const odd = "<img src=x onerror=alert(1)>";
     const { card: el } = await card(() => ({ ...ON, mail: { ...ON.mail, folder: odd, filed: 3, refused: 1, why: [odd] }, files: { kind: "sharepoint", folder: odd, web_url: "javascript:alert(1)", filed: 0, stuck: 0, why: [] } }));

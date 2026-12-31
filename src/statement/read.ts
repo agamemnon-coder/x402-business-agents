@@ -7,6 +7,8 @@ import { strokeOrder } from "../ap/labels.js";
 import { isGroupedNo } from "../ap/creditNo.js";
 import { amountsOn, KNOWN_CODES, LOOSE_MONEY, negative, readDate, statedCurrencies } from "../ap/reading.js";
 import { accountsPrinted } from "../ap/accountPrinted.js";
+import { LINES_MAX } from "../ap/textBounds.js";
+import { businessDay } from "../lib/businessDay.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
 
@@ -35,7 +37,8 @@ export interface StatementRead {
   lang: "nl" | "en";
 }
 
-const LINES_CAP = 1000, LINE_CAP = 300, HEAD = 25;
+/** As many as the inbox reads of any paper (../ap/textBounds.ts): one with more is held there, and never reaches this. */
+const LINES_CAP = LINES_MAX, LINE_CAP = 300, HEAD = 25;
 /** Never longer than it was allowed to be: one sign can become many here. */
 const fold = (s: string) => s.normalize("NFKD").slice(0, LINE_CAP).replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
 const linesOf = (text: string) => text.split(/\r?\n/).slice(0, LINES_CAP).map((l) => (l.length > LINE_CAP ? "" : l));
@@ -95,7 +98,7 @@ function numbersOn(line: string): { no: string; start: number; end: number }[] {
 const markOf: Readonly<Record<string, string>> = { "€": "EUR", $: "USD", "£": "GBP" };
 const moneyMarks = (line: string) => [...line.matchAll(/[€$£]|(?<![\p{L}\d-])[A-Z]{3}(?![\p{L}\d-])/gu)].flatMap((m) => markOf[m[0]] ?? (KNOWN_CODES.has(m[0]) ? [m[0]] : []));
 
-interface Row { at: number; no: string; date: string; words: string; sums: { cents: number; said: string }[]; marks: string[] }
+interface Row { at: number; no: string; date: string; words: string; sums: { cents: number; said: string; /** A minus stands directly behind it, and nothing directly behind that. */ minus: boolean }[]; marks: string[] }
 
 /** `apart`: "Amount Outstanding" as two columns; a PDF puts one blank between two columns and between two words. */
 function columnsOf(line: string, apart = false): Column[] {
@@ -110,6 +113,8 @@ export function readStatement(text: string, known: (no: string) => boolean = () 
   const no = NO_LABEL.exec(label), before = BEFORE_NO.exec(label), last = !!no && !!before && before.index < no.index;
   const rows: Row[] = [];
   let leftOut = 0, opening: number | null = null, total: (StatementRead["total"] & { strong: boolean }) | null = null;
+  // A line of the list that is too long to read is one that was left out: it has an amount on it.
+  for (const l of text.split(/\r?\n/).slice(head + 1, LINES_CAP)) if (l.length > LINE_CAP && /\d[.,]\d{2}(?!\d)/.test(l)) leftOut++;
   for (const [at, line] of all.entries()) {
     if (at <= head || !line.trim() || isHeader(line)) continue;
     let rest = line, date = "";
@@ -120,7 +125,7 @@ export function readStatement(text: string, known: (no: string) => boolean = () 
     const found = amountsOn(rest.replace(/(?<=[.,]\d{2})\s(?=\s*\d)/g, "x"));
     // Money written another way ("€ 121,-") on a line of the list: not read, and said so.
     if (!found.length) { if (date && nos.length && LOOSE_MONEY.test(rest)) leftOut++; continue; }
-    const sums = found.map((a) => ({ cents: toCents(a.amount) * (negative(rest, a) ? -1 : 1), said: line.slice(a.start, a.end) })), sure = found.every((a) => !a.others.length && !a.split);
+    const sums = found.map((a) => ({ cents: toCents(a.amount) * (negative(rest, a) ? -1 : 1), said: line.slice(a.start, a.end), minus: /^-(?=\s|$)/.test(rest.slice(a.end)) })), sure = found.every((a) => !a.others.length && !a.split);
     if (TOTAL_OPEN.test(words) || TOTAL.test(words)) {
       // The strongest name wins, the last of the same strength: "Totaal" above "Totaal openstaand" is only a sum on the way.
       const strong = TOTAL_OPEN.test(words), end = sums.at(-1)!;
@@ -147,7 +152,7 @@ export function readStatement(text: string, known: (no: string) => boolean = () 
   const closing = run ? run.end : null, seen = new Set(rows.flatMap((r) => r.marks).concat(total ? moneyMarks(all[total.at]!) : []));
   const dutch = (text.match(/\b(?:factuur\w*|datum|bedrag|openstaand\w*|overzicht|betaling\w*|saldo|totaal|geachte|omschrijving)\b/gi) ?? []).length, english = (text.match(/\b(?:invoices?|date|amount|outstanding|statement|payments?|balance|total|dear|description)\b/gi) ?? []).length;
   return {
-    lines, asOf: asOf && asOf <= now.toISOString().slice(0, 10) ? asOf : "", from: rows.map((r) => r.date).filter(Boolean).sort()[0] ?? "",
+    lines, asOf: asOf && asOf <= businessDay(now) ? asOf : "", from: rows.map((r) => r.date).filter(Boolean).sort()[0] ?? "",
     currencies: [...(seen.size ? seen : new Set(statedCurrencies(text)))].sort(), total: total && { cents: total.cents, at: total.at, said: total.said },
     check: !total ? "no_total" : run ? (closing === total.cents && !got.leftOut ? "fits" : "differs") : got.sum === null ? "unclear" : got.sum === total.cents ? "fits" : "differs",
     leftOut: leftOut + got.leftOut, running: !!run, loosePayments: got.loose, lang: dutch > english ? "nl" : "en",
@@ -201,7 +206,8 @@ function items(rows: readonly Row[], columns: readonly Column[], onlyOpen: boole
     const whole = r.sums.length === cols.length, of = (c: Column) => (whole ? r.sums[cols.indexOf(c)] : undefined);
     const own = whole ? of("amount") ?? of("debit") ?? of("open") ?? of("credit") : !cols.length ? (r.sums.length === 1 ? r.sums[0] : undefined) : (first || sides) && r.sums.length < cols.length ? r.sums[0] : undefined;
     if (!own) { leftOut++; continue; }
-    const kind = kindOf(r, own.cents), sign = (n: number) => (kind === "credit" ? -Math.abs(n) : n), left = each ? of("open") : undefined;
+    // "121,00- 121,00-": the first minus reads as a dash between two amounts. Less than nothing open ("121,00  -5,00") is an invoice paid too much.
+    const kind = kindOf(r, own.minus ? -1 : own.cents), sign = (n: number) => (kind === "credit" ? -Math.abs(n) : n), left = each ? of("open") : undefined;
     if (PAYMENT.test(r.words) && !CREDIT.test(r.words)) { if (r.no) paid.push({ key: invoiceKey(r.no), cents: Math.abs(own.cents) }); else loose++; opens.push(-Math.abs(own.cents)); all.push(-Math.abs(own.cents)); continue; }
     const state = left ? (left.cents === 0 ? "paid" : "open") : STILL_OPEN.test(r.words) ? "open" : SETTLED.test(r.words) ? "paid" : onlyOpen && r.sums.length === 1 ? "open" : "unknown";
     lines.push({ at: r.at, said: own.said, no: r.no, date: r.date, kind, cents: Math.abs(own.cents), state });

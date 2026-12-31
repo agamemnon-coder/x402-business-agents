@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { consumeMail, requeueWaitingMail, type MailJob } from "../cloud/src/edge/inbox.js";
+import { MOST_ASKED } from "../cloud/node-host/azure/m365Mail.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { envelopeShown, senderAuthOf } from "../cloud/src/mailAuth.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
@@ -30,6 +31,7 @@ const invoices = async (t = A) => (await c.req("GET", "/v1/engine/invoices", { k
 const view = async () => (await c.req("GET", "/v1/m365", { key: A.session })).json as unknown as { mail: { folder: string | null; filed: number; busy: number; refused: number; left_alone: number; was_there: number; passing: boolean; why: string[] }; last_run: { trouble: string | null } | null };
 const choose = (folder: string | null, headers = up) => c.req("POST", "/v1/m365/mail", { key: A.session, headers, body: { folder_id: folder } });
 const rows = () => c.env.sql.all<{ message_id: string; state: string; tries: number }>("SELECT message_id, state, tries FROM m365_mail WHERE tenant_id = ? ORDER BY message_id", [A.id]);
+const told = async (kind: string, t = A) => (await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = ?", [t.id, kind])).map((e) => JSON.parse(e.detail_json) as Record<string, string>);
 const minutes = (n: number) => { c.clock.now = new Date(c.clock.now.getTime() + n * 60_000); };
 const read = (id: string) => ms.graphCalls().filter((x) => x === `GET /me/messages/${id}/$value`).length;
 
@@ -303,10 +305,65 @@ describe("what goes wrong", { timeout: 60_000 }, () => {
     await m.run(A.id);
     expect(await invoices()).toHaveLength(1);
     expect((await rows()).map((r) => [r.message_id, r.state])).toEqual([["a-gone", "gone"], ["b-large", "refused"], ["c-broken", "found"], ["d-good", "filed"]]);
-    for (let i = 0; i < 14; i++) { minutes(61); await m.run(A.id); }
-    expect((await rows()).find((r) => r.message_id === "c-broken")).toMatchObject({ state: "refused", tries: 12 });
+    // Asked for every hour, for two weeks and no longer.
+    for (let i = 0; i < 15 * 24; i++) { minutes(61); await m.run(A.id); }
+    expect((await rows()).find((r) => r.message_id === "c-broken")).toMatchObject({ state: "refused", tries: MOST_ASKED });
+    expect(await told("m365.mail_given_up")).toHaveLength(1);
+    // Chosen once more, it is asked for once more.
+    ms.wrong = null;
     A.session = await signIn(c, "company-a", A.ownerPasskey);
-    expect((await view()).mail.why).toEqual(expect.arrayContaining(["it is larger than 25 MB", "Microsoft did not give it"]));
+    expect((await choose("f-invoices", await stepUpHeaders(c, A.session, A.ownerPasskey))).status).toBe(200);
+    await m.run(A.id);
+    expect((await rows()).find((r) => r.message_id === "c-broken")).toMatchObject({ state: "filed" });
+    A.session = await signIn(c, "company-a", A.ownerPasskey);
+    expect((await view()).mail.why).toEqual(["it is larger than 25 MB"]);
+  });
+  it("Microsoft gives the list and none of the mails for ten hours: every owner hears it once, and each mail comes in when it is over", async () => {
+    anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    anna.put({ id: "m2", receivedDateTime: NOW, hasAttachments: true, raw: eml({ file: PDF.nl }) });
+    ms.wrong = (_m, u) => (u.pathname.endsWith("/$value") ? new Response("{}", { status: 503 }) : null);
+    for (let i = 0; i < 4; i++) { await m.run(A.id); minutes(61); }
+    expect(await told("m365.mail_waits")).toEqual([]);
+    for (let i = 0; i < 14; i++) { await m.run(A.id); minutes(61); }
+    expect(await rows()).toMatchObject([{ state: "found" }, { state: "found" }]);
+    const [notice, ...more] = await told("m365.mail_waits");
+    expect(more).toEqual([]);
+    expect(notice).toMatchObject({ mails: "2", owners_told: A.owner });
+    A.session = await signIn(c, "company-a", A.ownerPasskey);
+    expect((await view()).mail).toMatchObject({ busy: 2, refused: 0, why: ["Microsoft did not give it"] });
+    ms.wrong = null;
+    await m.run(A.id);
+    expect((await rows()).map((r) => r.state)).toEqual(["filed", "filed"]);
+    expect(await invoices()).toHaveLength(2);
+    expect(await told("m365.mail_waits", B)).toEqual([]);
+  });
+  it("a mail that is late, or given up, after the notice of that day is in the next day's, with every other that was not told; and none is told twice", async () => {
+    const late = new Set(["m1"]), put = (id: string) => { late.add(id); anna.put({ id, receivedDateTime: NOW, hasAttachments: true, raw: eml() }); };
+    ms.wrong = (_m, u) => (u.pathname.endsWith("/$value") && [...late].some((x) => u.pathname.includes(x)) ? new Response("{}", { status: 503 }) : null);
+    c.clock.now = new Date("2026-11-11T00:01:00Z"); put("m1");
+    const hours = async (n: number) => { for (let i = 0; i < n; i++) { await m.run(A.id); minutes(61); } }, said = async (k: string) => (await told(k)).map((x) => x.mails);
+    await hours(3); put("m2"); put("m3"); put("m4");
+    await hours(11);
+    expect(await said("m365.mail_waits")).toEqual(["1"]);
+    await hours(3); expect(await said("m365.mail_waits")).toEqual(["1"]);
+    // One of the three comes in before anybody was told of it: then there is nothing to tell.
+    late.delete("m4"); await hours(1); expect((await rows()).find((x) => x.message_id === "m4")).toMatchObject({ state: "filed" });
+    await hours(30);
+    expect(await said("m365.mail_waits")).toEqual(["1", "2"]);
+    // The same for those given up: the first, and three hours later the other two.
+    await hours(15 * 24);
+    expect((await rows()).filter((x) => x.state === "refused")).toHaveLength(3);
+    expect((await said("m365.mail_given_up")).reduce((n, x) => n + Number(x), 0)).toBe(3);
+    expect(await said("m365.mail_waits")).toEqual(["1", "2"]);
+  });
+  it.each([401, 403])("a %i for one mail alone is that mail's: the others behind it come in, and nobody is told that the account may not", async (status) => {
+    anna.put({ id: "a-shut", receivedDateTime: NOW, hasAttachments: true, raw: eml() });
+    anna.put({ id: "b-good", receivedDateTime: NOW, hasAttachments: true, raw: eml({ file: PDF.nl }) });
+    ms.wrong = (_m, u) => (u.pathname.includes("a-shut") ? new Response("{}", { status }) : null);
+    for (let i = 0; i < 3; i++) { await m.round(); minutes(61); }
+    expect(await rows()).toMatchObject([{ message_id: "a-shut", state: "found" }, { message_id: "b-good", state: "filed" }]);
+    A.session = await signIn(c, "company-a", A.ownerPasskey);
+    expect((await view()).last_run).toMatchObject({ trouble: null });
   });
   it("Microsoft asks for quiet: nothing is asked before the time it says", async () => {
     anna.put({ id: "m1", receivedDateTime: NOW, hasAttachments: true, raw: eml() });

@@ -17,18 +17,25 @@ const COPIES = / (?:The backups keep a deleted message|De back-ups bewaren een v
 const KEEPER_LINE = /"(sv_|cs\.rec\.acc\.r\.)microsoft-azure":"(Hier|Bewaart)?/g;
 const CHECKS = { en: "Looks in the text of an invoice for orders to the software that reads it. Only an invoice that nothing else holds, and only while your company reads with AI", nl: "Zoekt in de tekst van een factuur naar opdrachten aan de software die hem leest. Alleen bij een factuur die niets anders tegenhoudt, en alleen zolang je bedrijf met AI leest" } as const;
 
-/** `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
-export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false): () => Elsewhere {
+/** How long what was erased can still be in a nightly backup (infra/azure/services/backup.bicep: gone after 35 days, and to be brought back for 14 more). */
+export const BACKED_UP_DAYS = 50;
+const STILL_THERE = { The: ` The nightly backups keep a deleted message for up to ${BACKED_UP_DAYS} days`, De: ` De nachtelijke back-ups bewaren een verwijderd bericht nog tot ${BACKED_UP_DAYS} dagen` } as const;
+
+/** `backedUp`: the nightly backup is on (cloud/node-host/azure/backup.ts). `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
+export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false, backedUp = false): () => Elsewhere {
   const it: Elsewhere = {
     reader, madeUp, ...(textCheck ? { textCheck } : {}),
     named: (text) => {
       const t = text.replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
         .replace(KEEPS, reader ? "$1, and its AI reads the invoices until your company turns that off" : "$1").replace(BEWAART, reader ? "$1, en de AI ervan leest de facturen tot je bedrijf dat uitzet" : "$1")
-        .replace(COPIES, "").replace(KEEPER_LINE, (line, key: string, dutch?: string) => (textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",${line}` : line)).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
+        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => (textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",${line}` : line)).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
       return reader ? t.replace(READER, aiName("azure")).replace(/\bAnthropic\b/g, "Microsoft") : t;
     },
-    // infra/azure/foundation.bicep: nothing writes a backup yet, and a deleted share or container is kept for 14 days.
-    backups: {
+    backups: backedUp ? {
+      en: { kind: "Backups: a copy of everything, made each night", how_long: `Up to ${BACKED_UP_DAYS} days`, then: `What was erased or deleted is still in those copies for up to ${BACKED_UP_DAYS} days, then gone. They are used only to restore after an outage`, rule: "infra/azure/services/backup.bicep" },
+      nl: { kind: "Back-ups: elke nacht een kopie van alles", how_long: `Tot ${BACKED_UP_DAYS} dagen`, then: `Wat gewist of verwijderd is, staat nog tot ${BACKED_UP_DAYS} dagen in die kopieën; daarna is het weg. Ze worden alleen gebruikt om na een storing terug te zetten`, rule: "infra/azure/services/backup.bicep" },
+      // infra/azure/foundation.bicep: a deleted share or container is kept for 14 days.
+    } : {
       en: { kind: "Backups", how_long: "None", then: "No backup is made here yet. A store that is deleted as a whole can be brought back for 14 days", rule: "infra/azure/foundation.bicep" },
       nl: { kind: "Back-ups", how_long: "Geen", then: "Hier wordt nog geen back-up gemaakt. Een opslag die in zijn geheel wordt verwijderd, is 14 dagen terug te halen", rule: "infra/azure/foundation.bicep" },
     },

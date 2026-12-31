@@ -13,6 +13,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { LiveView } from "../cloud/node-host/azure/liveRun.js";
 import { count, labPage } from "../cloud/node-host/azure/fraudLabPage.js";
 import { backupDrillJob } from "../cloud/node-host/azure/backupDrill.js";
 import { fraudLabJob } from "../cloud/node-host/azure/fraudLabJob.js";
@@ -41,6 +42,7 @@ import { built, serve, type Ask, type Server } from "./support/nodeHttpHost.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { workerdPeople } from "./support/workerdPeople.js";
 import { withoutStyle } from "./support/withoutStyle.js";
+import { outsideScripts } from "./support/outsideScripts.js";
 
 // The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
 // whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
@@ -57,7 +59,7 @@ vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild
 const SLUG = "bakery-test", KNOWN = "DE89 3704 0044 0532 0130 00", ANOTHER = "DE44 5001 0517 5407 3249 31", OUTLOOK = "invoices@made-up.example";
 const root = mkdtempSync(join(tmpdir(), "purser-azure-whole-")), data = join(root, "data"), w = new AzureWorld(), phone = new FakeAuthenticator();
 const started: Server[] = [];
-let app: string, adminKeys: string, at: Server, company: string, lab: string, labKey: string, session: string, passkey: { pk: ReturnType<typeof softPasskey>; credential_id: string }, anna: Account, counter = 0, mails = 0;
+let app: string, adminKeys: string, at: Server, company: string, lab: string, stage: Awaited<ReturnType<typeof founded>>, labKey: string, session: string, passkey: { pk: ReturnType<typeof softPasskey>; credential_id: string }, anna: Account, counter = 0, mails = 0;
 
 const people = workerdPeople((method, path, o) => at.ask(path, { method, ...(o as Ask) }));
 /** The helpers of the other tests ask a cloud; here the cloud is the server. */
@@ -187,6 +189,8 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(k.status, k.text).toBe(201);
     labKey = k.json.api_key as string;
     lab = l.id;
+    // And the one that a visitor of the page about the sandbox sends to, made as services/live.md says.
+    stage = await founded("live-stage", "Live Stage", {});
   });
 
   let outlook: Row;
@@ -280,7 +284,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /^Paid\n/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {
@@ -312,8 +316,8 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(await down()).toBeLessThan(25_000);
     expect(w.strange, "it called somewhere it should not").toEqual([]);
     // The copy outside it has the log of each company to its last row, in positions and hashes.
-    for (const t of [company, lab]) expect(w.pg.newest(t)).toEqual({ restart: 0, ...lastRow(data, t) });
-    expect(new Set(w.pg.asked.flat().flatMap((a) => a.values).filter((v) => !/^(?:\d{1,9}|[0-9a-f]{64})$/.test(v)))).toEqual(new Set([company, lab]));
+    for (const t of [company, lab, stage.id]) expect(w.pg.newest(t)).toEqual({ restart: 0, ...lastRow(data, t) });
+    expect(new Set(w.pg.asked.flat().flatMap((a) => a.values).filter((v) => !/^(?:\d{1,9}|[0-9a-f]{64})$/.test(v)))).toEqual(new Set([company, lab, stage.id]));
     at = await up();
     await look();
     for (const no of ["BTX-2026-301", "BTX-2026-302", "BTX-2026-303"]) expect(await invoices(no), no).toHaveLength(1);
@@ -429,7 +433,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     // The page was asked for a moment ago, and looks at the records again after five minutes: the server is started anew.
     await down(); at = await up();
     const html = await page();
-    expect(html).toMatch(new RegExp(`<h1>${forged.passed} of 9 forged invoices got through<em>, and ${falseAlarms} of 9 honest ones (?:was|were) held for nothing\\.</em></h1>`));
+    expect(html).toMatch(new RegExp(`<h1 class="of-h red">${forged.passed} of 9 forged invoices got through<em>, and ${falseAlarms} of 9 honest ones (?:was|were) held for nothing\\.</em></h1>`));
     expect(html).toContain(`<b>${forged.seen}</b> stopped for what they were`);
     expect(html).toContain(`<b>${forged.passed}</b> got through`);
     expect(html).toContain(`<b>${falseAlarms}</b> held for nothing`);
@@ -456,7 +460,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);
     const alone = silent.end.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
     expect(alone).toBeGreaterThan(0);
-    expect(silent.html).toContain(`<h1>All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
+    expect(silent.html).toContain(`<h1 class="of-h">All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
     // And the lab's company, a sandbox company and no pilot, has 40 AI reads for all time (infra/azure/services/fraudLab.md): the
     // readings that were not used count too, so 18, 18 and 4. From the fifth of the third night on code alone reads.
     const third = await another(3, (l) => l.slice(0, 4).some((i) => i.layout === "letter")), left = KEY_CLAUDE_READS - 36;
@@ -481,10 +485,33 @@ describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () =
     expect(s.parts.filter((p) => !p.on || !p.started)).toEqual([]);
     expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
     for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
-      const { status, text } = await at.ask(p);
+      // Without its script: the example in it has one of the sandbox's own made-up suppliers on it, whoever has that one on file.
+      const { status, text: whole } = await at.ask(p), text = outsideScripts(whole);
       expect([p, status]).toEqual([p, 200]);
       for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
     }
+  });
+});
+
+describe("a visitor of that page sends invoices through this very server", { timeout: 180_000 }, () => {
+  it("each of the four, with Azure's readers, its shield and the copy of the log really asked, and only told where they were; and nothing is left that can be paid", async () => {
+    const send = async (what: string) => at.ask("/v1/azure/live", { method: "POST", headers: { origin: ORIGIN }, body: { what } });
+    const press = async (what: string) => {
+      const r = await send(what);
+      expect(r.status, r.text).toBe(202);
+      return until(`the end of ${what}`, async () => { const v = (await at.ask(`/v1/azure/live/${r.json.id as string}`)).json as unknown as LiveView; return v.state === "done" || v.state === "failed" ? v : null; });
+    };
+    const was = { ...w.asked }, seen: LiveView[] = [];
+    for (const k of ["honest", "account", "order", "again"]) seen.push(await press(k));
+    expect(seen.map((v) => [v.kind, v.state, v.verdict])).toEqual([["honest", "done", { outcome: "ready", code: null }], ["account", "done", { outcome: "stopped", code: "bank_details_changed" }], ["order", "done", { outcome: "stopped", code: expect.stringMatching(/hidden_text|instructions/) as string }], ["again", "done", { outcome: "stopped", code: "duplicate" }]]);
+    for (const v of seen) { expect(v.copy).toEqual({ whole: true, ms: expect.any(Number) as number }); for (const x of v.rounds) expect(x.read).toMatchObject({ by: "azure" }); }
+    // What code had stopped already was not sent to the shield, and the page does not say it was.
+    expect(seen.map((v) => v.rounds.map((x) => x.shield!.asked))).toEqual([[true], [false], [false], [true, false]]);
+    expect(w.asked.shield - was.shield).toBe(2);
+    const all = (await at.ask("/v1/engine/invoices", { key: await signIn(c, "live-stage", stage.passkey) })).json.items as { status: string; payable: boolean; proposal: unknown }[];
+    expect([all.length, all.filter((i) => i.payable || i.proposal || i.status !== "rejected")]).toEqual([5, []]);
+    expect((await items("/v1/engine/invoices")).filter((i) => /Live Stage/.test(JSON.stringify(i)))).toEqual([]);
+    expect((await at.ask("/v1/azure")).text).toContain('data-az="1"');
   });
 });
 

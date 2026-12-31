@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { ADMIN_STEP_UP_ALWAYS, ADMIN_STEP_UP_HEADER } from "../cloud/src/adminPasskeys.js";
 import { keepNumber } from "../cloud/src/alerts.js";
 import { newAdminKey } from "../cloud/src/adminKeys.js";
-import { ASKS, copiesOf, copiesToAsk, deleteAtServices, ITSELF_DAYS, KEEP_DAYS, namesSomeone, OFFSITE, OWNER_DAYS, runCopiesElsewhere, TRY_DAYS, WITNESSES, type CopyAnswer } from "../cloud/src/copiesElsewhere.js";
+import { ASKS, copiesOf, copyList, copiesToAsk, deleteAtServices, ITSELF_DAYS, KEEP_DAYS, namesSomeone, OFFSITE, OWNER_DAYS, runCopiesElsewhere, TRY_DAYS, WITNESSES, type CopyAnswer } from "../cloud/src/copiesElsewhere.js";
 import { closeTenant, eraseUser, offboardTenant, purgeExpired } from "../cloud/src/privacy.js";
 import { RULES } from "../cloud/src/whoGets.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
@@ -64,6 +64,22 @@ describe("every place has its words", () => {
     // As people type them: small letters, dots, (at), a number without its country.
     for (const s of ["account nl91 abna 0417 1643 00", "NL91.ABNA.0417.1643.00", "mail to jan (at) firm.example", "called 06-12345678", "called 020 123 4567"]) expect(namesSomeone(s), s).toBe(true);
     for (const s of ["Ticket 48213 of 12 December 2026", "Their answer of 2026-12-12, in the folder requests/2026-07", "Their mail of 09-12-2026 14:30", "Case 00482136 closed 04 12 2026 1430"]) expect(namesSomeone(s), s).toBe(false);
+  });
+});
+
+describe("Purser in Teams and Microsoft 365", () => {
+  const event = (t: TestTenant, kind: string, person: string) => c.env.sql.run("INSERT INTO security_events (tenant_id, id, at, kind, actor, detail_json) VALUES (?, ?, '2026-11-08T12:00:00Z', ?, 'x', ?)", [t.id, `se_${kind}_${person}`, kind, JSON.stringify({ person })]);
+  const asked = async (t: TestTenant, about: "company" | { person: string }) => (await copyList(c.env.sql, t.id, about, c.clock.now)).stmts.map((x) => x.params?.[2]).includes("microsoft");
+  it("what Purser wrote there is on the list of an erasure, of the person who tied an account and of the company, also when it was ended since; and on nobody else's", async () => {
+    const T = await c.tenant("copies-ms"), other = await c.tenant("copies-none"), ben = await addPerson(c, "copies-ms", T.session, "cfo", "Ben Proef"), eve = await addPerson(c, "copies-ms", T.session, "viewer", "Eve Proef");
+    expect([await asked(T, "company"), await asked(T, { person: ben.id })]).toEqual([false, false]);
+    await event(T, "teams.tied", ben.id);
+    expect([await asked(T, "company"), await asked(T, { person: ben.id }), await asked(T, { person: eve.id }), await asked(other, "company")]).toEqual([true, true, false, false]);
+    const U = await c.tenant("copies-365");
+    await event(U, "m365.connected", U.owner);
+    expect([await asked(U, "company"), await asked(U, { person: U.owner })]).toEqual([true, true]);
+    for (const l of ["en", "nl"] as const) for (const x of [ASKS.microsoft!.person, ASKS.microsoft!.company]) expect(x.ask[l]).toMatch(/Teams/);
+    expect(ASKS.microsoft!.company.ask.en).toMatch(/files/);
   });
 });
 

@@ -154,6 +154,7 @@ const FINDING_NL: Record<keyof typeof FINDING_WORDS, string> = {
   released_file: "Iemand liet dit bestand binnen nadat de bestandscontrole het tegenhield",
   sender_unverified: "De afzender kon niet worden gecontroleerd",
   came_by_flow: "Kwam binnen via een flow, dus niemand zag wie hem stuurde",
+  came_unseen: "Binnengezet zonder te kijken wie hem stuurde",
   currency_not_paid: "Purser betaalt niet in deze valuta",
   account_currency: "De valuta van de rekening past er niet bij",
   payee_blocked: "Deze ontvanger is geblokkeerd",

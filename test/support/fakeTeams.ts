@@ -14,10 +14,11 @@ export const TEAMS_SETTINGS: TeamsSettings = { tenant: TEAMS_DIRECTORY, clientId
 export const ANNA = "aaaaaaaa-0000-4000-8000-000000000001", BORIS = "bbbbbbbb-0000-4000-8000-000000000002";
 const LOGIN = `https://login.microsoftonline.com/${TEAMS_DIRECTORY}`, BOT = "https://smba.trafficmanager.net/";
 
-export interface CardThere { type: string; content: { body: { type: string; text?: string; inlines?: { type: string; text: string }[] }[]; actions: { type: string; title: string; url: string }[] } }
+export interface PartThere { type: string; text?: string; size?: string; color?: string; style?: string; inlines?: { type: string; text: string }[]; columns?: { style: string; items: PartThere[] }[] }
+export interface CardThere { type: string; content: { version: string; body: PartThere[]; actions: { type: string; title: string; url: string }[] } }
 export interface MessageThere { id: string; person: string; activity: { type: string; summary: string; attachments: CardThere[] }; changed: number; gone: boolean }
 /** Every word a message shows, its lines one below the other. */
-export const wordsOf = (m: Pick<MessageThere, "activity">): string => m.activity.attachments[0]!.content.body.map((b) => b.text ?? b.inlines!.map((i) => i.text).join("")).join("\n");
+export const wordsOf = (m: Pick<MessageThere, "activity">): string => { const of = (b: PartThere): string => b.text ?? (b.columns ? b.columns.map((x) => x.items.map(of).join(" ")).join(" | ") : b.inlines!.map((i) => i.text).join("")); return m.activity.attachments[0]!.content.body.map(of).join("\n"); };
 
 export class FakeTeams {
   key!: CryptoKeyPair;
@@ -115,11 +116,11 @@ export async function tie(c: TestCloud, ms: FakeTeams, p: Pick<TestTenant, "sess
 }
 
 /** An invoice in the cloud's copy of the company's record, as a sync writes it. */
-export async function invoice(c: TestCloud, tenantId: string, id: string, o: { status?: string; vendor?: string; total?: string; currency?: string; due?: string; findings?: unknown; proposal?: string | null; at?: string; paid?: string } = {}): Promise<void> {
+export async function invoice(c: TestCloud, tenantId: string, id: string, o: { status?: string; vendor?: string; total?: string; currency?: string; due?: string; findings?: unknown; proposal?: string | null; at?: string; paid?: string; /** What was read of it besides, its document, and any other field of the row. */ reading?: object; doc?: string; more?: object } = {}): Promise<void> {
   const at = o.at ?? c.clock.now.toISOString(), status = o.status ?? "waiting_cfo", vendor = o.vendor ?? "Bergtex Textil GmbH", total = o.total ?? "1309.00", currency = o.currency ?? "EUR", due = o.due ?? "2026-11-16";
-  const body = { id, vendor, invoice_no: "BTX-21", due_date: due, currency, total, doc_kind: "invoice", findings: o.findings === undefined ? [] : o.findings, proposal_id: o.proposal !== undefined ? o.proposal : ["waiting_cfo", "paid"].includes(status) ? `P-${id}` : null, iban_last4: "4321", review_note: "a note with NL91ABNA0417164300 in it" };
-  await c.env.sql.run(`INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, 'BTX-21', ?, ?, ?, ?, '', ?, ?, 1, ?, 'x')
-    ON CONFLICT DO UPDATE SET vendor = excluded.vendor, due_date = excluded.due_date, total = excluded.total, status = excluded.status, updated_at = excluded.updated_at, body_json = excluded.body_json`, [tenantId, id, vendor, due, currency, total, status, at, at, JSON.stringify(body)]);
+  const body = { id, vendor, invoice_no: "BTX-21", due_date: due, currency, total, doc_kind: "invoice", findings: o.findings === undefined ? [] : o.findings, proposal_id: o.proposal !== undefined ? o.proposal : ["waiting_cfo", "paid"].includes(status) ? `P-${id}` : null, iban_last4: "4321", review_note: "a note with NL91ABNA0417164300 in it", ...(o.reading ? { reading: { vendor, invoice_no: "BTX-21", due_date: due, currency, total, ...o.reading } } : {}), ...o.more };
+  await c.env.sql.run(`INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'x')
+    ON CONFLICT DO UPDATE SET vendor = excluded.vendor, due_date = excluded.due_date, total = excluded.total, status = excluded.status, updated_at = excluded.updated_at, body_json = excluded.body_json`, [tenantId, id, vendor, (o.reading as { invoice_no?: string } | undefined)?.invoice_no ?? "BTX-21", due, currency, total, status, o.doc ?? "", at, at, JSON.stringify(body)]);
   if (o.paid) await c.env.sql.run("INSERT OR REPLACE INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 1, '{}', 'x')", [tenantId, `T-${id}`, id, o.paid, at]);
 }
 /** A row of the company's audit log: what became of an invoice's payment. */

@@ -25,6 +25,7 @@ import { sha256Hex } from "../../src/crypto.js";
 import { clean } from "../../../src/workplace/http.js";
 import { followed } from "./mail.js";
 import { GraphRefused, idIn, ours, type Graph } from "./m365Graph.js";
+import { HOURLY_TRIES, tellMissed, TO_TELL, type ToTell } from "./m365Told.js";
 import { say } from "./m365Words.js";
 
 export const MAIL_TABLES = [
@@ -32,7 +33,7 @@ export const MAIL_TABLES = [
   "CREATE TABLE IF NOT EXISTS m365_folders (tenant_id TEXT PRIMARY KEY, folder_id TEXT NOT NULL, name TEXT NOT NULL, since TEXT NOT NULL, next_url TEXT, ready INTEGER NOT NULL, looked_at TEXT, chosen_by TEXT NOT NULL) WITHOUT ROWID",
   // `folder_id`: the folder it was seen in last. A mail that is not fetched yet waits with it.
   `CREATE TABLE IF NOT EXISTS m365_mail (tenant_id TEXT NOT NULL, message_id TEXT NOT NULL, folder_id TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('before', 'found', 'inside', 'taken', 'filed', 'refused', 'gone', 'no_file')), mail_id TEXT, tries INTEGER NOT NULL DEFAULT 0,
-    next_at INTEGER NOT NULL DEFAULT 0, why TEXT, found_at TEXT NOT NULL, PRIMARY KEY (tenant_id, message_id)) WITHOUT ROWID`,
+    next_at INTEGER NOT NULL DEFAULT 0, why TEXT, ${TO_TELL}, found_at TEXT NOT NULL, PRIMARY KEY (tenant_id, message_id)) WITHOUT ROWID`,
 ];
 
 /** The address a company's mail is handed over under. It is none: `.invalid` is no domain anywhere, and no mail server is asked. */
@@ -51,6 +52,11 @@ const PAGES_A_RUN = 40, MAILS_A_RUN = 40;
 /** How long an owner who chooses a folder waits for what is in it to be gone through; a larger one is finished by the runs. */
 const CHOICE_MS = 20_000;
 const MINUTE = 60_000, MOST_TRIES = 12;
+/**
+ * How often one mail is asked for that Microsoft lists and does not give (31 Dec 2026): MOST_TRIES take some seven hours, and a disturbance
+ * of theirs can last longer. Then every hour for two weeks more. The owners hear of it after the first of the two, and at the end.
+ */
+export const MOST_ASKED = MOST_TRIES + HOURLY_TRIES;
 /** Folders nobody has suppliers' invoices in, or whose mail is not the supplier's own; by Outlook's fixed names, as people's are in their own language. */
 const NOT_THESE = ["drafts", "sentitems", "deleteditems", "junkemail", "outbox"];
 const MOST_FOLDERS = 300;
@@ -114,7 +120,7 @@ export class MailIn {
     const f = await this.folder(tenantId);
     // What is not fetched yet counts for the folder that is read now, and for no other.
     const n = Object.fromEntries((await this.d.sql.all<{ state: string; n: number }>("SELECT state, COUNT(*) AS n FROM m365_mail WHERE tenant_id = ? AND (state NOT IN ('before', 'found', 'inside') OR folder_id = ?) GROUP BY state", [tenantId, f?.folder_id ?? ""])).map((r) => [r.state, r.n]));
-    const why = (await this.d.sql.all<{ why: string }>("SELECT why FROM m365_mail WHERE tenant_id = ? AND state = 'refused' AND why IS NOT NULL GROUP BY why ORDER BY COUNT(*) DESC, why LIMIT 3", [tenantId])).map((r) => r.why);
+    const why = (await this.d.sql.all<{ why: string }>("SELECT why FROM m365_mail WHERE tenant_id = ? AND why IS NOT NULL AND (state = 'refused' OR (state IN ('found', 'inside') AND tries >= ? AND folder_id = ?)) GROUP BY why ORDER BY COUNT(*) DESC, why LIMIT 3", [tenantId, MOST_TRIES, f?.folder_id ?? ""])).map((r) => r.why);
     return { why, folder: f?.name ?? null, looked_at: f?.looked_at ?? null, filed: n.filed ?? 0, busy: (n.found ?? 0) + (n.inside ?? 0) + (n.taken ?? 0), refused: n.refused ?? 0, left_alone: n.no_file ?? 0, was_there: n.before ?? 0, passing: !!f && !f.ready };
   }
 
@@ -125,8 +131,10 @@ export class MailIn {
   async choose(tenantId: string, g: Graph, folderId: string, by: string): Promise<MailFolder | null> {
     const f = (await mailFolders(g)).find((x) => x.id === folderId);
     if (!f) return null;
+    // One that Microsoft never gave is asked for once more: the notice about it says so (`tell`).
+    const again = { sql: "UPDATE m365_mail SET state = 'found', tries = 0, next_at = 0, why = NULL, to_tell = NULL WHERE tenant_id = ? AND folder_id = ? AND state = 'refused' AND why = ?", params: [tenantId, f.id, say("mail_not_given")] };
     // Read already: nothing begins anew, or what was moved in since the last look would count as what was there.
-    if ((await this.folder(tenantId))?.folder_id === f.id) return f;
+    if ((await this.folder(tenantId))?.folder_id === f.id) { await this.d.sql.batch([again]); return f; }
     const since = this.d.now(), seen: Change[] = [];
     let next = listOf(f.id), done = false;
     for (let n = 0; !done && n < PAGES_A_RUN && this.d.now().getTime() - since.getTime() < CHOICE_MS; n++) {
@@ -140,7 +148,7 @@ export class MailIn {
       { sql: `INSERT INTO m365_folders (tenant_id, folder_id, name, since, next_url, ready, looked_at, chosen_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT (tenant_id) DO UPDATE SET folder_id = excluded.folder_id, name = excluded.name, since = excluded.since, next_url = excluded.next_url, ready = excluded.ready, looked_at = excluded.looked_at, chosen_by = excluded.chosen_by`,
       params: [tenantId, f.id, f.name, iso, next, done ? 1 : 0, done ? iso : null, by] },
-      ...this.rows({ tenant_id: tenantId, folder_id: f.id, next_url: next, since: iso, ready: 0 }, seen),
+      ...this.rows({ tenant_id: tenantId, folder_id: f.id, next_url: next, since: iso, ready: 0 }, seen), again,
     ]);
     return f;
   }
@@ -198,6 +206,14 @@ export class MailIn {
 
   /** The mails that wait, one after the other. `stands`: asked before each, and again before each is kept and before it is filed: fetching one can take a while. */
   async take(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
+    const mails = (n: number): string => (n === 1 ? "a mail" : `${n} mails`), them = (n: number): string => (n === 1 ? "it" : "them");
+    try { await this.each(tenantId, g, stands); } finally {
+      const why = say("mail_not_given"), reads = (await this.folder(tenantId))?.folder_id ?? "";
+      await tellMissed(this.d, tenantId, "m365.mail_waits", { table: "m365_mail", where: "to_tell = 'waits' AND state IN ('found', 'inside') AND why = ? AND folder_id = ?", params: [why, reads] }, ({ waits: w }) => ({ say: `Microsoft lists ${mails(w)} in the Outlook folder that Purser reads, and has not given ${them(w)} for some seven hours. Purser goes on asking every hour, for two weeks.\n\nIs there an invoice in it that cannot wait? Open that folder in Outlook, save the PDF and upload it in Purser: the same file never comes in twice.`, detail: { mails: String(w) } }), this.d.now());
+      await tellMissed(this.d, tenantId, "m365.mail_given_up", { table: "m365_mail", where: "to_tell = 'given_up' AND state = 'refused'", params: [] }, ({ given_up: u }) => ({ say: `Microsoft did not give ${mails(u)} in the Outlook folder that Purser reads, for two weeks. Purser asks for ${them(u)} no more.\n\nOpen that folder in Outlook, save the PDF of what is not in Purser and upload it there. Or choose the folder again in Purser (Connections, Microsoft 365), and it asks once more.`, detail: { mails: String(u) } }), this.d.now());
+    }
+  }
+  private async each(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
     const tenant = await this.d.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
     if (!tenant) return;
     // Fetched is only what was found in the folder that is read now; what Purser holds already is filed also after a stop.
@@ -206,8 +222,14 @@ export class MailIn {
     for (const r of rows) {
       if (!(await stands())) return;
       if (r.state !== "taken" && !(await this.d.sql.first(`SELECT 1 AS x FROM m365_mail WHERE tenant_id = ? AND message_id = ? AND ${reads}`, [tenantId, r.message_id]))) continue;
-      const mark = (state: string, more: { next_at?: number; why?: string | null } = {}) => this.d.sql.run("UPDATE m365_mail SET state = ?, next_at = ?, why = ?, tries = tries + 1 WHERE tenant_id = ? AND message_id = ?", [state, more.next_at ?? 0, more.why?.slice(0, 300) ?? null, tenantId, r.message_id]);
+      const mark = (state: string, more: { next_at?: number; why?: string | null; to_tell?: ToTell } = {}) => this.d.sql.run("UPDATE m365_mail SET state = ?, next_at = ?, why = ?, to_tell = COALESCE(?, to_tell), tries = tries + 1 WHERE tenant_id = ? AND message_id = ?", [state, more.next_at ?? 0, more.why?.slice(0, 300) ?? null, more.to_tell ?? null, tenantId, r.message_id]);
       const later = (why: string) => r.tries + 1 >= MOST_TRIES ? mark("refused", { why }) : mark(r.state, { next_at: this.d.now().getTime() + Math.min(2 ** r.tries, 60) * MINUTE, why });
+      /** Listed, and not given: Microsoft's trouble, which passes, or this one mail's, which does not. */
+      const notGiven = async (): Promise<void> => {
+        const n = r.tries + 1, why = say("mail_not_given");
+        if (n >= MOST_ASKED) { await mark("refused", { why, to_tell: "given_up" }); return; }
+        await mark(r.state, { next_at: this.d.now().getTime() + Math.min(2 ** r.tries, 60) * MINUTE, why, ...(n === MOST_TRIES ? { to_tell: "waits" as const } : {}) });
+      };
       /** Not now, for a reason that passes and is not this mail's: asked again for as long as it takes. */
       const wait = (why: string) => this.d.sql.run("UPDATE m365_mail SET next_at = ?, why = ? WHERE tenant_id = ? AND message_id = ?", [this.d.now().getTime() + 60 * MINUTE, why.slice(0, 300), tenantId, r.message_id]);
       let mailId = r.state === "taken" ? r.mail_id : null;
@@ -224,9 +246,10 @@ export class MailIn {
             if (!(e instanceof GraphRefused)) throw e;
             if (e.kind === "not_found") { await mark("gone", { why: say("mail_deleted") }); continue; }
             if (e.kind === "too_large") { await mark("refused", { why: say("mail_large") }); continue; }
-            // The account's trouble, not this mail's: the whole run stops. A server error may be this one mail's, so the others go on.
-            if (e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429) throw e;
-            await later(say("mail_not_given"));
+            // "Later" is said to the whole account, and nothing more is asked. Any other no may be this one mail's, so the others go on: also a 401
+            // or a 403, for the list of this very folder was given a moment ago. Where the account may not any more, the next look at that list says so.
+            if (e.status === 429) throw e;
+            await notGiven();
             if (e.status === 0) return;
             continue;
           }

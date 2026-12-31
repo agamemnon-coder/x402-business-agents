@@ -20,8 +20,9 @@ import { localDay } from "../../src/localDay.js";
 import { logEvent } from "../../src/log.js";
 import type { Sql } from "../../src/store.js";
 import { BotRefused, type Bot, type Chat } from "./teamsBot.js";
+import type { Side } from "./teamsReason.js";
 import { TIE_ENDS_SOON_MS, type Tied, type Ties } from "./teamsTies.js";
-import { dueWords, pageOf, paymentsOf, whyWords, type Payment, type State } from "./teamsView.js";
+import { dueWords, pageOf, paymentsOf, together, whyWords, type Payment, type State } from "./teamsView.js";
 import { dayWords, localClock, money, say, word, type Lang } from "./teamsWords.js";
 
 // `end_told`: the end of the tie the person was told of, so a tie made anew is told of again.
@@ -64,53 +65,55 @@ export const isQuiet = (at: string, from: string, to: string): boolean => (from 
 
 // --- The words of a message --------------------------------------------------------------------------------------------
 
-const COLOR: Record<State, string> = { waits: "Accent", ready: "Accent", stopped: "Attention", signed: "Default", paid: "Good", ended: "Default" };
+/** No "Accent": in Teams that is Teams' own purple, and Purser has none. Red for what is refused, green for what is well, and always with a word. */
+const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", signed: "Default", paid: "Good", ended: "Default" };
 /** Words that may come from outside go in a TextRun, which knows no markup, without the braces a card reads as a formula. */
-const run = (text: string, o: object = {}) => ({ type: "RichTextBlock", inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
+const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
+/** Schema 1.5, which has every part used here. Teams takes up to 1.6, on a phone too, and at most three columns:
+ *  https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference (22 December 2026) */
 const card = (l: Lang, body: object[], title: string, url: string) => ({ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5", lang: l, body, actions: [{ type: "Action.OpenUrl", title, url }] } });
 /** `summary`: what a phone shows before Teams is opened. No amount and no name. */
 const message = (toast: string, attachment: object) => ({ type: "message", summary: `Purser. ${toast}`, attachments: [attachment] });
+const foot = (text: string) => ({ type: "TextBlock", text, isSubtle: true, wrap: true, spacing: "Large" });
+/** What Purser knows beside what this invoice says, each in the ground Teams gives it by day, by night and in high contrast. */
+const sides = (known: Side, here: Side) => ({ type: "ColumnSet", spacing: "Medium", columns: [[known, "emphasis"], [here, "attention"]].map(([x, style]) => { const v = x as Side; return { type: "Column", width: "stretch", style, items: [{ type: "TextBlock", text: v.label, wrap: true }, run(v.big, { size: "Large", weight: "Bolder" }, { spacing: "Small" }), ...(v.small ? [run(v.small, {}, { spacing: "None" })] : [])] }; }) });
 
 export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: string }): { activity: object; says: string } {
   const { lang: l } = o, due = dueWords(p, o.now, l), day = localDay(o.now.toISOString()), sign = p.state === "waits" && p.mine;
-  const lines = [word(l, p.label), money(p.amount, p.currency, l), p.supplier || word(l, "supplier"), [whyWords(p.why, l), due?.text].filter(Boolean).join(", ")] as const;
+  // Of a sentence that was found in a document only that it is there: what somebody else wrote is not brought into a chat, where it would stay.
+  const why = p.reason?.(l) ?? null, pair = why?.known && why.here && (why.kind === "account" || why.kind === "sum") ? [why.known, why.here] as const : null;
+  const lines = [money(p.amount, p.currency, l), word(l, p.label), p.supplier || word(l, "supplier"), due ? `${due.text[0]!.toUpperCase()}${due.text.slice(1)}` : "", `${whyWords(p.why, l)}.`, why?.next ?? ""] as const;
   const body = [
-    { type: "TextBlock", text: lines[0], weight: "Bolder", color: COLOR[p.state], wrap: true },
-    run(lines[1], { size: "ExtraLarge", weight: "Bolder" }), run(lines[2], { size: "Medium" }), run(`${lines[3]}.`),
-    { type: "TextBlock", text: `${word(l, "test")}. ${word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` })}. ${word(l, "foot")}`, isSubtle: true, size: "Small", wrap: true, spacing: "Medium" },
+    // The amount first and largest, then what it is.
+    run(lines[0], { size: "ExtraLarge", weight: "Bolder" }), { type: "TextBlock", text: lines[1], size: "Large", weight: "Bolder", color: COLOR[p.state], wrap: true, spacing: "None" },
+    run(lines[2], { weight: "Bolder" }, { spacing: "Medium" }), ...(lines[3] ? [{ type: "TextBlock", text: lines[3], wrap: true, spacing: "None", ...(due!.late ? { color: "Warning", weight: "Bolder" } : {}) }] : []),
+    run(lines[4], {}, { spacing: "Medium" }), ...(pair ? [sides(...pair)] : []), ...(lines[5] ? [{ type: "TextBlock", text: lines[5], weight: "Bolder", wrap: true, spacing: "Medium" }] : []),
+    foot(`${word(l, "test")}. ${word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` })}. ${word(l, "foot")}`),
   ];
   // Without the time: a message whose words are the same is left alone.
-  return { activity: message(`${word(l, p.label)}.`, card(l, body, word(l, sign ? "sign" : "open"), pageOf(o.origin, p.id))), says: JSON.stringify([...lines, sign]) };
-}
-
-/** Together per currency, in whole cents; null when one of them does not read as an amount. */
-function together(items: readonly Payment[], l: Lang): string | null {
-  const sums = new Map<string, bigint>();
-  for (const p of items) {
-    const m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(p.amount);
-    if (!m) return null;
-    sums.set(p.currency, (sums.get(p.currency) ?? 0n) + BigInt(m[1]!) * 100n + BigInt((m[2] ?? "").padEnd(2, "0")));
-  }
-  return [...sums].sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => money(`${n / 100n}.${String(n % 100n).padStart(2, "0")}`, c, l)).join(" + ");
+  return { activity: message(`${word(l, p.label)}.`, card(l, body, word(l, sign ? "sign" : "open"), pageOf(o.origin, p.id))), says: JSON.stringify([...lines, ...(pair ?? []), sign]) };
 }
 
 /** The morning's few lines; null when nothing waits for this person. */
-export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string }): object | null {
+export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; /** Not all of them: then no sum, and it says so. */ cut?: boolean }): object | null {
   const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine);
   if (!sign.length && !stopped.length) return null;
-  const today = localDay(o.now.toISOString()), sum = together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
+  const today = localDay(o.now.toISOString()), sum = o.cut ? null : together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
+  // The sum first, where there is one: it is what the morning is about.
   const lines = [
-    ...(sign.length ? [`${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}${sum ? `, ${word(l, "sum_together", { a: sum })}` : ""}.`] : []),
     ...(late ? [`${word(l, "sum_late", { n: late })}.`] : due[0] ? [`${word(l, "sum_first", { day: dayWords(due[0], today, l) })}.`] : []),
     ...(stopped.length ? [`${word(l, stopped.length === 1 ? "sum_stop1" : "sum_stop", { n: stopped.length })}.`] : []),
   ];
-  return message(`${word(l, "sum_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "sum_h"), weight: "Bolder", size: "Medium", wrap: true }, ...lines.map((x) => run(x)), { type: "TextBlock", text: `${word(l, "test")}. ${word(l, "foot")}`, isSubtle: true, size: "Small", wrap: true, spacing: "Medium" }], word(l, "sum_open"), `${o.origin}/`));
+  const head = sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : lines.pop()!;
+  return message(`${word(l, "sum_h")}.`, card(l, [
+    ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), ...(o.cut ? [run(word(l, "cut"), {}, { spacing: "Medium" })] : []), foot(`${word(l, "test")}. ${word(l, "foot")}`),
+  ], word(l, "sum_open"), `${o.origin}/`));
 }
-const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, { type: "TextBlock", text: `${word(l, "hello_off")} ${word(l, "foot")}`, isSubtle: true, size: "Small", wrap: true }], word(l, "sum_open"), `${origin}/`));
+const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), size: "Large", weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, foot(`${word(l, "hello_off")} ${word(l, "foot")}`)], word(l, "sum_open"), `${origin}/`));
 /** Before a tie ends by itself: with it the messages stop, and silence would read as "nothing waits". */
 const endMessage = (l: Lang, origin: string, until: number, now: Date): object => {
   const title = word(l, "end_h", { day: dayWords(localDay(new Date(until).toISOString()), localDay(now.toISOString()), l) });
-  return message(`${word(l, "end_toast")}.`, card(l, [{ type: "TextBlock", text: title, weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "end"), wrap: true }, { type: "TextBlock", text: word(l, "foot"), isSubtle: true, size: "Small", wrap: true }], word(l, "end_open"), `${origin}/#/connections`));
+  return message(`${word(l, "end_toast")}.`, card(l, [{ type: "TextBlock", text: title, size: "Large", weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "end"), wrap: true }, foot(word(l, "foot"))], word(l, "end_open"), `${origin}/#/connections`));
 };
 
 // --- Sending them -----------------------------------------------------------------------------------------------------
@@ -191,12 +194,12 @@ export class Notices {
     const clockNow = localClock(now);
     if (!isQuiet(clockNow, r.quiet_from, r.quiet_to)) {
       const had = new Map((await sql.all<Message>("SELECT * FROM teams_messages WHERE tenant_id = ? AND user_id = ?", [t, u])).map((m) => [m.invoice_id, m]));
-      const { items } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter(followed).map((m) => m.invoice_id));
+      const { items, cut } = await paymentsOf(sql, { tenantId: t, role: tie.role }, now, [...had.values()].filter(followed).map((m) => m.invoice_id));
       const day = localDay(now.toISOString()), today = new Date(`${day}T12:00:00Z`).getUTCDay();
       if (r.summary_at && r.summary_day !== day && today !== 0 && today !== 6 && minutes(clockNow) >= minutes(r.summary_at) && minutes(clockNow) < minutes(r.summary_at) + SUMMARY_WITHIN_MIN) {
         // Noted first: a morning without one is better than the same one twice.
         await sql.run("UPDATE teams_notices SET summary_day = ? WHERE tenant_id = ? AND user_id = ?", [day, t, u]);
-        const m = summaryMessage(items, o);
+        const m = summaryMessage(items, { ...o, cut });
         if (m && await stands()) { await this.d.bot.post(await there(), m); await sent(); }
       }
       const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };

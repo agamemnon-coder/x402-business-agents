@@ -1,4 +1,5 @@
-// The page of ./about.ts: for somebody who has never seen Purser and has a minute. English, and Dutch at ?lang=nl. No script, no
+// The page of ./about.ts: for somebody who has never seen Purser and has a minute. English, and Dutch at ?lang=nl. No script, but
+// where a visitor can send an invoice (./livePage.ts): then one, under the page's own nonce, that asks this address and no other. No
 // file of anybody else's; Purser's flat colours by day and by night, from a phone's width up. Every figure has its time beside it,
 // and what is not known is said in words. "Built on Microsoft Azure" and no more than that: no logo, and no word of a tie with Microsoft.
 import { COMMIT_URL } from "../../../src/ui/buildStamp.js";
@@ -6,13 +7,16 @@ import { FAMILY, familyTokens } from "../../../src/ui/family.js";
 import { ICONS } from "../../../src/ui/icons.js";
 import { ICON_LINKS } from "../../src/brand.js";
 import { MAP_CSS, mapOf } from "./aboutMap.js";
+import type { LiveOnPage } from "./live.js";
+import { LIVE_CSS, liveStage, liveUnder, LOOK_CSS, NIGHT } from "./livePage.js";
+import { liveScript } from "./liveScript.js";
 import type { AboutState, Life, PartName, PartState, Tally } from "./about.js";
 
 export type Lang = "en" | "nl";
 
-export const aboutHeaders = (nonce: string, lang: Lang): Record<string, string> => ({
+export const aboutHeaders = (nonce: string, lang: Lang, live = false): Record<string, string> => ({
   "content-type": "text/html; charset=utf-8", "content-language": lang, "cache-control": "no-store", "x-content-type-options": "nosniff", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "x-frame-options": "DENY",
-  "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
+  "content-security-policy": `default-src 'none'; style-src 'nonce-${nonce}'; ${live ? `script-src 'nonce-${nonce}'; connect-src 'self'; ` : ""}font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'`,
 });
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -139,10 +143,10 @@ function way(l: Lang, s: AboutState): string {
   const when = <T>(yes: boolean, ...x: T[]): T[] => (yes ? x : []);
   const steps: { icon: string; name: string; text: string[]; uses: string[] }[] = [
     { icon: "receipt", name: en ? "It comes in" : "Hij komt binnen", text: [en ? "A person hands it in." : "Iemand levert hem in.", ...when(works("mail"), en ? "Or it comes by mail, after a virus scan." : "Of hij komt per mail, na een virusscan."), ...when(works("m365"), en ? "Or from a folder in Outlook." : "Of uit een map in Outlook.")], uses: [...when(works("mail"), "Azure Blob Storage", "Defender for Storage"), ...when(works("m365"), "Microsoft 365")] },
-    { icon: "file-check", name: en ? "Purser checks it" : "Purser controleert hem", text: [en ? "Code compares it with what is known of the supplier." : "Code vergelijkt hem met wat van de leverancier bekend is.", ...when(read, en ? "AI at Azure reads it first." : "AI bij Azure leest hem eerst."), ...when(works("shield"), en ? "Azure looks at its text for hidden orders." : "Azure zoekt in de tekst naar verborgen opdrachten.")], uses: ["Azure Container Apps", ...when(read, "Azure OpenAI"), ...when(works("shield"), "Azure AI Content Safety")] },
+    { icon: "file-check", name: en ? "Purser checks it" : "Purser controleert hem", text: [en ? "Code compares it with what is known of the supplier." : "Code vergelijkt hem met wat van de leverancier bekend is.", ...when(read, en ? "AI at Azure reads it first." : "AI bij Azure leest hem eerst."), ...when(works("shield"), en ? "Azure looks at its text for hidden orders." : "Azure zoekt in de tekst naar verborgen opdrachten.")], uses: [...when(s.on_azure, "Azure Container Apps"), ...when(read, "Azure OpenAI"), ...when(works("shield"), "Azure AI Content Safety")] },
     { icon: "feather", name: en ? "A person signs" : "Een mens tekent", text: [en ? "Above the company's limit, with a passkey. Nothing else will do." : "Boven de grens van het bedrijf, met een passkey. Iets anders telt niet.", ...when(works("teams"), en ? "Teams says that it waits." : "Teams meldt dat hij wacht.")], uses: [...when(works("teams"), "Microsoft Teams")] },
     { icon: "landmark", name: en ? "It is paid once" : "Hij wordt één keer betaald", text: [en ? "By a simulated bank, with test money." : "Door een nagebootste bank, met testgeld.", ...when(works("auditCopy"), en ? "First the second copy of the log has to agree." : "Eerst moet de tweede kopie van het logboek kloppen.")], uses: [...when(works("auditCopy"), ...usesOf(s.parts.find((x) => x.name === "auditCopy")!))] },
-    { icon: "database", name: en ? "It is kept" : "Hij wordt bewaard", text: [en ? "In the books on this server." : "In de boeken op deze server.", ...when(works("backup"), en ? "Every night they are copied." : "Elke nacht gaat er een kopie van weg."), ...when(works("evidence"), en ? "Its fingerprint goes into a book nobody can change." : "Zijn vingerafdruk gaat in een boek dat niemand kan veranderen.")], uses: ["Azure Files", ...when(works("backup"), "Azure Blob Storage"), ...when(works("evidence"), "Azure Confidential Ledger")] },
+    { icon: "database", name: en ? "It is kept" : "Hij wordt bewaard", text: [en ? "In the books on this server." : "In de boeken op deze server.", ...when(works("backup"), en ? "Every night they are copied." : "Elke nacht gaat er een kopie van weg."), ...when(works("evidence"), en ? "Its fingerprint goes into a book nobody can change." : "Zijn vingerafdruk gaat in een boek dat niemand kan veranderen.")], uses: [...when(s.on_azure, "Azure Files"), ...when(works("backup"), "Azure Blob Storage"), ...when(works("evidence"), "Azure Confidential Ledger")] },
   ];
   return `<ol class="way">${steps.map((x) => `<li><span class="dot">${icon(x.icon)}</span><div><h3>${x.name}</h3><p>${x.text.join(" ")}</p>${x.uses.length ? `<ul class="uses">${x.uses.map((u) => `<li>${u}</li>`).join("")}</ul>` : ""}</div></li>`).join("")}</ol>`;
 }
@@ -156,8 +160,8 @@ main{max-width:1200px;margin:0 auto;padding:28px 32px 72px}
 .top{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;min-height:44px}.top b{font-weight:600;font-size:19px;letter-spacing:-.01em}.top .test{color:var(--amber);font-weight:600;font-size:16px}.top a{margin-left:auto}
 a{color:var(--teal-t);font-weight:600;text-underline-offset:3px;text-decoration-thickness:1px}a:hover{text-decoration-thickness:2px}a:focus-visible{outline:3px solid var(--teal);outline-offset:3px;border-radius:3px}
 .top a,.links a{display:inline-flex;align-items:center;min-height:44px}
-h1{font-size:clamp(31px,4.6vw,50px);line-height:1.1;font-weight:600;letter-spacing:-.028em;margin:40px 0 18px;max-width:22ch;text-wrap:balance}
-h2{font-size:25px;line-height:1.25;font-weight:600;letter-spacing:-.018em;margin:64px 0 6px}h3{font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.008em;margin:0}
+h1{font-size:clamp(31px,4.6vw,50px);line-height:1.04;font-weight:730;font-stretch:112%;letter-spacing:-.045em;margin:40px 0 18px;max-width:22ch;text-wrap:balance}
+h2{font-size:clamp(26px,3vw,38px);line-height:1.08;font-weight:730;font-stretch:112%;letter-spacing:-.04em;margin:72px 0 12px;text-wrap:balance}h2.big{font-size:clamp(31px,4.2vw,54px);line-height:1.04;max-width:20ch}h3{font-size:18px;line-height:1.35;font-weight:600;letter-spacing:-.008em;margin:0}
 p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2)}.under{color:var(--ink-2)}
 .facts{display:grid;grid-template-columns:repeat(4,auto);justify-content:start;gap:0 56px;margin:32px 0 12px}.facts dt{color:var(--soft);font-size:16px}.facts dd{margin:0;font-size:19px;font-weight:600;line-height:1.4}.facts dd span{display:block;font-weight:400;font-size:16px;color:var(--ink-2)}
 .way{list-style:none;margin:28px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0 22px}
@@ -167,32 +171,36 @@ p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2
 .way>li:not(:last-child)::after{content:"";position:absolute;top:21px;right:-10px;width:9px;height:9px;border:solid var(--edge);border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
 .way h3{margin:16px 0 4px}.way p{font-size:16px;line-height:1.5;color:var(--ink-2)}
 .uses{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}.uses li{font-size:15px;line-height:1.3;padding:5px 9px;border:1px solid var(--line);border-radius:7px;background:var(--sheet)}
-.list{list-style:none;margin:22px 0 0;padding:0;background:var(--sheet);border:1px solid var(--line);border-radius:14px}.list>li{padding:22px 26px;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:6px 40px}.list>li+li{border-top:1px solid var(--line)}
+.list{list-style:none;margin:26px 0 0;padding:0;border-top:2px solid var(--ink)}.list>li{padding:22px 0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:6px 40px}.list>li+li{border-top:1px solid var(--line)}
 .list .svc{color:var(--soft);font-size:16px}.list>li>div{grid-row:span 2}.list .life{grid-column:2;font-weight:500}.list .life b{font-weight:700}.bad{color:var(--red)}
-.off{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:20px 40px}.off li{border-left:2px solid var(--line);padding-left:16px}.off p{color:var(--ink-2);font-size:16px}
+.off{list-style:none;margin:20px 0 0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:20px 40px}.off li{padding:0}.off p{color:var(--ink-2);font-size:16px}
 .not{margin:18px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 40px}.not b{display:block;font-weight:600;font-size:18px}.not li{color:var(--ink-2)}.not b{color:var(--ink)}
 .links{list-style:none;margin:10px 0 0;padding:0}
 .empty{margin-top:16px}.utc{color:var(--ink-2);max-width:none}time{white-space:nowrap}
 @media(max-width:900px){.way{grid-template-columns:minmax(0,1fr);gap:0}.way>li{display:grid;grid-template-columns:52px minmax(0,1fr);gap:0 18px;padding-bottom:30px}.way>li:last-child{padding-bottom:0}.way h3{margin-top:0;padding-top:12px}
 .way>li:not(:last-child)::before{top:58px;bottom:9px;left:25px;right:auto;border-top:0;border-left:1.5px solid var(--edge)}.way>li:not(:last-child)::after{top:auto;bottom:8px;left:21.5px;right:auto;transform:rotate(135deg)}.not{grid-template-columns:minmax(0,1fr)}}
-@media(max-width:700px){main{padding:14px 18px 52px}h1{margin-top:26px}h2{margin-top:52px;font-size:23px}.lead{font-size:18px}.facts{grid-template-columns:minmax(0,1fr);gap:14px}.facts dd{font-size:18px}
-.list>li{grid-template-columns:minmax(0,1fr);padding:18px;gap:8px}.list>li>div{grid-row:auto}.list .life{grid-column:1}.off{grid-template-columns:minmax(0,1fr)}.links a{line-height:1.35;padding:6px 0}}
+@media(max-width:700px){main{padding:14px 18px 52px}h1{margin-top:26px}h2{margin-top:56px}.lead{font-size:18px}.facts{grid-template-columns:minmax(0,1fr);gap:14px}.facts dd{font-size:18px}
+.list>li{grid-template-columns:minmax(0,1fr);padding:18px 0;gap:8px}.list>li>div{grid-row:auto}.list .life{grid-column:1}.off{grid-template-columns:minmax(0,1fr)}.links a{line-height:1.35;padding:6px 0}}
 @media(forced-colors:active){.dot svg{stroke:CanvasText}}${MAP_CSS}`;
 
-export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string }): string {
+export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string; live?: LiveOnPage | null }): string {
+  const { live } = o, about = (n: PartName): { name: string; uses: readonly string[]; bad: boolean } => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; };
   const { state: s, lang: l, nonce } = o, w = W[l], other: Lang = l === "en" ? "nl" : "en", on = s.parts.filter((p) => p.on), off = s.parts.filter((p) => !p.on), short = s.commit?.slice(0, 7);
   const lab = s.parts.find((p) => p.name === "fraudlab")!, links = [[`${REPO}blob/main/JUDGES.md`, w.links.judges], [`${REPO}blob/main/docs/azure.md`, w.links.guide], ...(lab.started ? [["/v1/fraud-lab", w.links.lab]] : []), ["/v1/azure/state", w.links.state]] as [string, string][];
   return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><meta name="robots" content="noindex">
-<meta name="theme-color" media="(prefers-color-scheme:light)" content="${FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${CSS}</style></head>
-<body><main><div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>
-<h1>${w.h1}</h1><p class="lead">${w.lead}</p>
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="${live ? NIGHT : FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${live ? NIGHT : FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${live ? LOOK_CSS : ""}${CSS}${live ? LIVE_CSS : ""}</style></head>
+<body><main${live ? ` class="full"><div class="of-band band" data-theme="dark"><div class="col"` : ""}><div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>
+${live ? `</div>
+${liveStage(l, s, live, about)}</div>
+<div class="col">${liveUnder(l, s, live, about)}
+<h2 class="big">${w.h1}</h2>` : `<h1>${w.h1}</h1>`}<p class="lead">${w.lead}</p>
 <dl class="facts"><div><dt>${w.runs}</dt><dd>${moment(l, s.running_since)}<span>${forHowLong(l, s.running_since, s.looked_at)}</span></dd></div><div><dt>${w.looked}</dt><dd>${moment(l, s.looked_at)}</dd></div><div><dt>${w.version}</dt><dd>${s.commit ? `<a href="${COMMIT_URL}${esc(s.commit)}">${esc(short!)}</a><span>${w.behind}</span>` : w.no_version}</dd></div><div><dt>${w.parts}</dt><dd>${on.length} ${w.are_on}<span>${off.length} ${w.are_off}</span></dd></div></dl>
 <p class="utc">${w.utc}</p>
-${mapOf(l, s, (n) => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; })}
+${live ? "" : mapOf(l, s, about)}
 <h2>${w.way}</h2><p class="under">${w.way_p}</p>${way(l, s)}
 <h2>${w.on}</h2>${on.length ? `<p class="under">${w.on_p}</p><ul class="list">${on.map((p) => { const t = PARTS[p.name], life = said(l, p); return `<li><div><h3>${t[l].name}</h3><p class="svc">${usesOf(p).join(", ")}</p></div><p>${t[l].what}</p>${life ? `<p class="life${life.bad ? " bad" : ""}">${life.text}</p>` : ""}</li>`; }).join("")}</ul>` : `<p class="empty">${w.none_on}</p>`}
 <h2>${w.off}</h2>${off.length ? `<p class="under">${w.off_p}</p><ul class="off">${off.map((p) => `<li><h3>${PARTS[p.name][l].name}</h3><p>${PARTS[p.name][l].what}</p></li>`).join("")}</ul>` : `<p class="empty">${w.none_off}</p>`}
 <h2>${w.limits}</h2><ul class="not">${w.not.map((x) => `<li>${x}</li>`).join("")}</ul>
 <h2>${w.more}</h2><ul class="links">${links.map(([to, text]) => `<li><a href="${esc(to)}">${text}</a></li>`).join("")}</ul>
-</main></body></html>`;
+${live ? "</div>" : ""}</main>${live ? `<script nonce="${esc(nonce)}">${liveScript(l)}</script>` : ""}</body></html>`;
 }

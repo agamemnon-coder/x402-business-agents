@@ -21,7 +21,7 @@ import type { HostEnv } from "../src/engine/hostWorker.js";
 import type { CompanyEngine, EngineAnswer } from "../src/engine/object.js";
 import { logEvent } from "../src/log.js";
 import { d1Sql, type D1Like } from "../src/store.js";
-import type { CompanyLedger } from "./azure/monitor.js";
+import type { CompanyLedger, EngineTimes } from "./azure/monitor.js";
 import { fileD1 } from "./d1.js";
 import { LeaseKeeper, type LeaseOptions, type LeaseStore } from "./lease.js";
 import { LedgerRefused, openLedgerFile } from "./ledgerFile.js";
@@ -73,6 +73,8 @@ interface Live {
   notBefore: number;
 }
 
+/** So many of the calls between two rounds of the monitor are measured; the others are only counted. Nobody may ever ask for them (./azure/monitor.ts is a part that can be off). */
+const TIMES_KEPT = 5_000;
 const DISK_FULL = "the disk was full: what this company was to keep may be missing";
 const words = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -94,6 +96,9 @@ export class NodeHost {
   /** The companies whose file another process held at the start: when it is tried again. */
   private readonly held = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly running = new Set<Promise<unknown>>();
+  /** How long each answered call took, in ms, since times() was last asked: no company, no action, no more than TIMES_KEPT. */
+  private took: number[] = [];
+  private calls = 0;
   /** Why nothing more is taken in; null while the host runs. */
   private over: string | null = null;
   private readonly list: Database.Database;
@@ -191,6 +196,7 @@ export class NodeHost {
     // The object refuses another company too, from its first call on (its pin); here also before that first call.
     if (id !== tenantId) return { ok: false, error: "this engine is another company's" };
     let run: Promise<EngineAnswer> | null = null, live: Live | null = null;
+    const began = performance.now();
     try {
       live = this.live(tenantId);
       live.calls++;
@@ -201,6 +207,8 @@ export class NodeHost {
     } catch (e) {
       return { ok: false, error: words(e) };
     } finally {
+      this.calls++;
+      if (this.took.length < TIMES_KEPT) this.took.push(performance.now() - began);
       if (run) this.running.delete(run);
       if (live) {
         live.calls--;
@@ -240,6 +248,13 @@ export class NodeHost {
       const s = this.companies.get(name)?.storage;
       return { company: name, read: s?.open ? (query) => s.sql.exec(query).toArray() : null };
     });
+  }
+
+  /** How many calls the engines answered since this was last asked, and how long half of them and the slowest twentieth took: figures only. */
+  times(): EngineTimes {
+    const ms = this.took.sort((a, b) => a - b), n = this.calls, at = (share: number): number | null => (ms.length ? Math.round(ms[Math.max(0, Math.ceil(ms.length * share) - 1)]!) : null);
+    this.took = []; this.calls = 0;
+    return { calls: n, half_ms: at(0.5), slow_ms: at(0.95), most_ms: at(1) };
   }
 
   /**

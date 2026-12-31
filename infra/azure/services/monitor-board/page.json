@@ -1,0 +1,584 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "crossComponentResources": [],
+        "parameters": [
+          {
+            "id": "00000000-0000-4000-8000-000000000003",
+            "version": "KqlParameterItem/1.0",
+            "name": "budget",
+            "type": 1,
+            "isHiddenWhenLocked": true,
+            "value": "@@budget@@"
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.operationalinsights/workspaces"
+      },
+      "name": "told"
+    },
+    {
+      "type": 11,
+      "content": {
+        "version": "LinkItem/1.0",
+        "style": "tabs",
+        "links": [
+          {
+            "id": "00000000-0000-4000-8000-000000000001",
+            "cellValue": "page",
+            "linkTarget": "parameter",
+            "linkLabel": "@@tab_today@@",
+            "subTarget": "today",
+            "style": "link"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000002",
+            "cellValue": "page",
+            "linkTarget": "parameter",
+            "linkLabel": "@@tab_bonnet@@",
+            "subTarget": "bonnet",
+            "style": "link"
+          }
+        ]
+      },
+      "name": "tabs"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@now@@",
+              "size": 4,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "text",
+              "textSettings": {"style": "markdown"}
+            },
+            "name": "now",
+            "styleSettings": {"showBorder": false}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@figures@@",
+              "size": 4,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "tiles",
+              "tileSettings": {
+                "titleContent": {"columnMatch": "name", "formatter": 1},
+                "leftContent": {"columnMatch": "figure", "formatter": 12, "formatOptions": {"palette": "none"}},
+                "secondaryContent": {
+                  "columnMatch": "sign",
+                  "formatter": 18,
+                  "formatOptions": {
+                    "thresholdsOptions": "icons",
+                    "thresholdsGrid": [
+                      {"operator": "==", "thresholdValue": "@@s_well@@", "representation": "success", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@s_on@@", "representation": "success", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@s_you@@", "representation": "info", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@s_act@@", "representation": "warning", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@s_off@@", "representation": "disabled", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@s_unknown@@", "representation": "unknown", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@l_error@@", "representation": "warning", "text": "{0}{1}"},
+                      {"operator": "==", "thresholdValue": "@@l_warn@@", "representation": "info", "text": "{0}{1}"},
+                      {"operator": "Default", "thresholdValue": null, "representation": "Blank", "text": "{0}{1}"}
+                    ]
+                  }
+                },
+                "subtitleContent": {"columnMatch": "says", "formatter": 1},
+                "showBorder": true,
+                "sortCriteriaField": "place",
+                "sortOrderField": 1,
+                "size": "auto"
+              }
+            },
+            "name": "figures",
+            "styleSettings": {"showBorder": false}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@held@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "categoricalbar",
+              "title": "@@held_t@@",
+              "noDataMessage": "@@held_0@@",
+              "noDataMessageStyle": 4,
+              "chartSettings": {
+                "xAxis": "day",
+                "yAxis": ["fraud", "twice", "amounts", "look"],
+                "seriesLabelSettings": [
+                  {"seriesName": "fraud", "label": "@@h_fraud@@", "color": "blueDark"},
+                  {"seriesName": "twice", "label": "@@h_twice@@", "color": "turquoise"},
+                  {"seriesName": "amounts", "label": "@@h_amounts@@", "color": "grayBlue"},
+                  {"seriesName": "look", "label": "@@h_look@@", "color": "lightBlue"}
+                ],
+                "showLegend": true,
+                "showMetrics": false
+              }
+            },
+            "customWidth": "100",
+            "name": "held",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@lab@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "unstackedbar",
+              "title": "@@lab_t@@",
+              "noDataMessage": "@@lab_0@@",
+              "noDataMessageStyle": 4,
+              "chartSettings": {
+                "xAxis": "night",
+                "yAxis": ["stopped", "missed", "for_nothing"],
+                "seriesLabelSettings": [
+                  {"seriesName": "stopped", "label": "@@lab_stopped@@", "color": "turquoise"},
+                  {"seriesName": "missed", "label": "@@lab_missed@@", "color": "redBright"},
+                  {"seriesName": "for_nothing", "label": "@@lab_nothing@@", "color": "grayBlue"}
+                ],
+                "showLegend": true,
+                "showMetrics": false
+              }
+            },
+            "customWidth": "50",
+            "name": "lab",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@door@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "categoricalbar",
+              "title": "@@door_t@@",
+              "noDataMessage": "@@door_0@@",
+              "noDataMessageStyle": 3,
+              "chartSettings": {
+                "xAxis": "day",
+                "yAxis": ["sign_in", "not_allowed", "too_many", "forged"],
+                "seriesLabelSettings": [
+                  {"seriesName": "sign_in", "label": "@@d_sign_in@@", "color": "redDark"},
+                  {"seriesName": "not_allowed", "label": "@@d_not_allowed@@", "color": "redBright"},
+                  {"seriesName": "too_many", "label": "@@d_too_many@@", "color": "grayBlue"},
+                  {"seriesName": "forged", "label": "@@d_forged@@", "color": "blueDark"}
+                ],
+                "showLegend": true,
+                "showMetrics": false
+              }
+            },
+            "customWidth": "50",
+            "name": "door",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "{\"version\":\"ARMEndpoint/1.0\",\"data\":null,\"headers\":[],\"method\":\"GET\",\"path\":\"@@group@@/providers/Microsoft.Consumption/budgets/purser-azure-month\",\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2024-08-01\"}],\"batchDisabled\":false,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$.properties\",\"columns\":[{\"path\":\"$.currentSpend.amount\",\"columnid\":\"amount\",\"columnType\":\"double\"},{\"path\":\"$.currentSpend.unit\",\"columnid\":\"unit\"}]}}]}",
+              "size": 4,
+              "title": "@@money_t@@ @@budget_amount@@",
+              "queryType": 12,
+              "visualization": "tiles",
+              "noDataMessage": "@@money_wait@@",
+              "tileSettings": {
+                "titleContent": {"columnMatch": "unit", "formatter": 1},
+                "leftContent": {
+                  "columnMatch": "amount",
+                  "formatter": 12,
+                  "formatOptions": {"palette": "none"},
+                  "numberFormat": {"unit": 0, "options": {"style": "decimal", "maximumFractionDigits": 2}, "emptyValCustomText": "@@money_wait@@"}
+                },
+                "showBorder": false,
+                "size": "auto"
+              }
+            },
+            "customWidth": "50",
+            "conditionalVisibility": {"parameterName": "budget", "comparison": "isEqualTo", "value": "yes"},
+            "name": "spent"
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "{\"version\":\"ARMEndpoint/1.0\",\"data\":null,\"headers\":[],\"method\":\"GET\",\"path\":\"@@group@@/providers/Microsoft.Consumption/budgets/purser-azure-month\",\"urlParams\":[{\"key\":\"api-version\",\"value\":\"2024-08-01\"}],\"batchDisabled\":false,\"transformers\":[{\"type\":\"jsonpath\",\"settings\":{\"tablePath\":\"$.properties\",\"columns\":[{\"path\":\"$.forecastSpend.amount\",\"columnid\":\"amount\",\"columnType\":\"double\"},{\"path\":\"$.forecastSpend.unit\",\"columnid\":\"unit\"}]}}]}",
+              "size": 4,
+              "title": "@@money_next@@",
+              "queryType": 12,
+              "visualization": "tiles",
+              "noDataMessage": "@@money_wait@@",
+              "tileSettings": {
+                "titleContent": {"columnMatch": "unit", "formatter": 1},
+                "leftContent": {
+                  "columnMatch": "amount",
+                  "formatter": 12,
+                  "formatOptions": {"palette": "none"},
+                  "numberFormat": {"unit": 0, "options": {"style": "decimal", "maximumFractionDigits": 2}, "emptyValCustomText": "@@money_wait@@"}
+                },
+                "showBorder": false,
+                "size": "auto"
+              }
+            },
+            "customWidth": "50",
+            "conditionalVisibility": {"parameterName": "budget", "comparison": "isEqualTo", "value": "yes"},
+            "name": "expected"
+          },
+          {
+            "type": 1,
+            "content": {"json": "@@money_off@@"},
+            "name": "money_off",
+            "conditionalVisibility": {"parameterName": "budget", "comparison": "isEqualTo", "value": "no"}
+          }
+        ]
+      },
+      "conditionalVisibility": {"parameterName": "page", "comparison": "isEqualTo", "value": "today"},
+      "name": "today"
+    },
+    {
+      "type": 12,
+      "content": {
+        "version": "NotebookGroup/1.0",
+        "groupType": "editable",
+        "items": [
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@hang@@",
+              "size": 4,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@hang_t@@",
+              "noDataMessage": "@@hang_0@@",
+              "noDataMessageStyle": 3,
+              "gridSettings": {
+                "formatters": [],
+                "rowLimit": 50,
+                "labelSettings": [{"columnId": "company", "label": "@@c_company@@"}, {"columnId": "payment", "label": "@@c_payment@@"}, {"columnId": "minutes", "label": "@@c_minutes@@"}]
+              }
+            },
+            "customWidth": "100",
+            "name": "hang",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@engine@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "linechart",
+              "title": "@@engine_t@@",
+              "noDataMessage": "@@engine_0@@",
+              "noDataMessageStyle": 4,
+              "chartSettings": {
+                "xAxis": "hour",
+                "yAxis": ["half", "slow"],
+                "seriesLabelSettings": [{"seriesName": "half", "label": "@@e_half@@", "color": "turquoise"}, {"seriesName": "slow", "label": "@@e_slow@@", "color": "grayBlue"}],
+                "showLegend": true,
+                "showMetrics": false,
+                "ySettings": {"numberFormatSettings": {"unit": 23, "options": {"style": "decimal", "maximumFractionDigits": 1}}}
+              }
+            },
+            "customWidth": "50",
+            "name": "engine",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@beats@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "categoricalbar",
+              "title": "@@beats_t@@",
+              "noDataMessage": "@@beats_0@@",
+              "noDataMessageStyle": 4,
+              "chartSettings": {
+                "xAxis": "hour",
+                "yAxis": ["beats"],
+                "seriesLabelSettings": [{"seriesName": "beats", "label": "@@b_beats@@", "color": "turquoise"}],
+                "showLegend": false,
+                "showMetrics": false,
+                "ySettings": {"min": 0, "max": 12}
+              }
+            },
+            "customWidth": "50",
+            "name": "beats",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@parts@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@parts_t@@",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "sign",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "icons",
+                      "thresholdsGrid": [
+                        {"operator": "==", "thresholdValue": "@@s_well@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_on@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_you@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_act@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_off@@", "representation": "disabled", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_unknown@@", "representation": "unknown", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_error@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_warn@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "Default", "thresholdValue": null, "representation": "Blank", "text": "{0}{1}"}
+                      ]
+                    }
+                  },
+                  {"columnMatch": "place", "formatter": 5}
+                ],
+                "rowLimit": 50,
+                "labelSettings": [{"columnId": "part", "label": "@@c_part@@"}, {"columnId": "does", "label": "@@c_does@@"}, {"columnId": "sign", "label": "@@c_state@@"}]
+              }
+            },
+            "customWidth": "50",
+            "name": "parts",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@nights@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@nights_t@@",
+              "noDataMessage": "@@nights_0@@",
+              "noDataMessageStyle": 4,
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "sign",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "icons",
+                      "thresholdsGrid": [
+                        {"operator": "==", "thresholdValue": "@@s_well@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_on@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_you@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_act@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_off@@", "representation": "disabled", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_unknown@@", "representation": "unknown", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_error@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_warn@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "Default", "thresholdValue": null, "representation": "Blank", "text": "{0}{1}"}
+                      ]
+                    }
+                  },
+                  {"columnMatch": "at", "formatter": 6}
+                ],
+                "rowLimit": 50,
+                "labelSettings": [
+                  {"columnId": "at", "label": "@@c_when@@"},
+                  {"columnId": "what", "label": "@@c_what@@"},
+                  {"columnId": "sign", "label": "@@c_state@@"},
+                  {"columnId": "seconds", "label": "@@c_seconds@@"},
+                  {"columnId": "megabytes", "label": "@@c_megabytes@@"},
+                  {"columnId": "files", "label": "@@c_files@@"}
+                ]
+              }
+            },
+            "customWidth": "50",
+            "name": "nights",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@outside@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@outside_t@@",
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "sign",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "icons",
+                      "thresholdsGrid": [
+                        {"operator": "==", "thresholdValue": "@@s_well@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_on@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_you@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_act@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_off@@", "representation": "disabled", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_unknown@@", "representation": "unknown", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_error@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_warn@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "Default", "thresholdValue": null, "representation": "Blank", "text": "{0}{1}"}
+                      ]
+                    }
+                  },
+                  {"columnMatch": "place", "formatter": 5},
+                  {"columnMatch": "at", "formatter": 6}
+                ],
+                "rowLimit": 50,
+                "labelSettings": [
+                  {"columnId": "what", "label": "@@c_what@@"},
+                  {"columnId": "about", "label": "@@c_about@@"},
+                  {"columnId": "sign", "label": "@@c_state@@"},
+                  {"columnId": "says", "label": "@@c_says@@"},
+                  {"columnId": "at", "label": "@@c_last@@"}
+                ]
+              }
+            },
+            "customWidth": "50",
+            "name": "outside",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@faults@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@faults_t@@",
+              "noDataMessage": "@@faults_0@@",
+              "noDataMessageStyle": 3,
+              "gridSettings": {
+                "formatters": [
+                  {
+                    "columnMatch": "sign",
+                    "formatter": 18,
+                    "formatOptions": {
+                      "thresholdsOptions": "icons",
+                      "thresholdsGrid": [
+                        {"operator": "==", "thresholdValue": "@@s_well@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_on@@", "representation": "success", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_you@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_act@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_off@@", "representation": "disabled", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@s_unknown@@", "representation": "unknown", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_error@@", "representation": "warning", "text": "{0}{1}"},
+                        {"operator": "==", "thresholdValue": "@@l_warn@@", "representation": "info", "text": "{0}{1}"},
+                        {"operator": "Default", "thresholdValue": null, "representation": "Blank", "text": "{0}{1}"}
+                      ]
+                    }
+                  },
+                  {"columnMatch": "last_at", "formatter": 6}
+                ],
+                "rowLimit": 50,
+                "labelSettings": [
+                  {"columnId": "event", "label": "@@c_event@@"},
+                  {"columnId": "sign", "label": "@@c_kind@@"},
+                  {"columnId": "times", "label": "@@c_times@@"},
+                  {"columnId": "last_at", "label": "@@c_last@@"}
+                ]
+              }
+            },
+            "customWidth": "50",
+            "name": "faults",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          },
+          {
+            "type": 3,
+            "content": {
+              "version": "KqlItem/1.0",
+              "query": "@@strangers@@",
+              "size": 0,
+              "queryType": 0,
+              "resourceType": "microsoft.operationalinsights/workspaces",
+              "crossComponentResources": ["@@workspace@@"],
+              "timeContext": {"durationMs": 0},
+              "visualization": "table",
+              "title": "@@strangers_t@@",
+              "noDataMessage": "@@strangers_0@@",
+              "noDataMessageStyle": 3,
+              "gridSettings": {
+                "formatters": [{"columnMatch": "last_at", "formatter": 6}],
+                "rowLimit": 50,
+                "labelSettings": [
+                  {"columnId": "times", "label": "@@c_times@@"},
+                  {"columnId": "last_at", "label": "@@c_last@@"},
+                  {"columnId": "network", "label": "@@c_network@@"},
+                  {"columnId": "why", "label": "@@c_why@@"},
+                  {"columnId": "asked", "label": "@@c_asked@@"}
+                ]
+              }
+            },
+            "customWidth": "100",
+            "name": "strangers",
+            "styleSettings": {"showBorder": false, "padding": "0 24px 0 0"}
+          }
+        ]
+      },
+      "conditionalVisibility": {"parameterName": "page", "comparison": "isEqualTo", "value": "bonnet"},
+      "name": "bonnet"
+    },
+    {"type": 1, "content": {"json": "@@foot@@"}, "name": "foot"}
+  ],
+  "fallbackResourceIds": ["@@workspace@@"],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

@@ -14,6 +14,7 @@ import { ROUTES } from "../../src/app.js";
 import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
 import { MORE_IN_CONSOLE } from "../../src/console.js";
+import type { EventWords } from "../../src/consoleEvents.js";
 import { randomToken } from "../../src/crypto.js";
 import { isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
@@ -35,7 +36,8 @@ import type { TeamsSettings } from "./teamsSettings.js";
 import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
 import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
 import { TAB_CLIENTS, TabRefused, TabTokens } from "./teamsToken.js";
-import { paymentsOf, tabAnswer } from "./teamsView.js";
+import { invoiceAnswer } from "./teamsPaper.js";
+import { INVOICE_ID, paymentsOf, tabAnswer } from "./teamsView.js";
 import { say } from "./teamsWords.js";
 
 type Route = (typeof ROUTES)[number];
@@ -48,6 +50,9 @@ const json = (status: number, body: unknown): Response => new Response(JSON.stri
 const CODE = /^[\x21-\x7e]{1,4096}$/, STATE = /^[A-Za-z0-9_-]{16,200}$/, USER = /^[A-Za-z0-9_-]{1,80}$/;
 /** What one address, and one person, may ask of the tab's route in a minute; the page itself asks once. */
 const PER_ADDRESS = 120, PER_PERSON = 30;
+/** The same for single invoices, one after the other down the list, and for what a pane follows while Purser reads (./teamsOutlook.ts): each its own share, so none takes another's. */
+export interface Share { of: string; address: number; person: number }
+const EACH: Share = { of: "teams-one", address: 400, person: 90 };
 
 /** An owner or the CFO, signed in with their passkey: never a key, an agent or another sign-in. */
 function person(c: Ctx): { tenantId: string; user: string; owner: boolean } {
@@ -78,10 +83,10 @@ export async function teamsTables(sql: Sql): Promise<void> { for (const t of [..
 export function teams(d: TeamsDeps): Teams {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
   // To the owners and the CFO, one of whom it is: the messages in Teams stopped, and only this says so.
-  const ended = async (t: { tenant_id: string; user_id: string }): Promise<void> => {
+  const ended = async (t: { tenant_id: string; user_id: string }, why: "days" | "passkey"): Promise<void> => {
     const who = plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [t.tenant_id, t.user_id]))?.display_name ?? "") || "A person in your company";
     await tellEveryOwner(d.tell, t.tenant_id, { kind: "teams.ended", actor: "purser", hook: "security.teams_ended", deciders: true, detail: { person: t.user_id },
-      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. A tie lasts ${TIE_DAYS} days, and this one is over.\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
+      say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. ${why === "days" ? `A tie lasts ${TIE_DAYS} days, and this one is over.` : "The passkey this person had when the account was tied is gone, and the tie ended with it."}\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
   };
   const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof, ended }), tokens = new TabTokens({ settings, fetch: fetch_, now });
   const notices = settings.notices ? new Notices({ sql, ties, origin, now, bot: new Bot({ settings, fetch: fetch_, now, proof: d.proof }) }) : null;
@@ -95,8 +100,8 @@ export function teams(d: TeamsDeps): Teams {
     rule: "Teams, Outlook and Microsoft 365 show what waits, and beside a mail in Outlook an owner hands in its invoice. Nothing there can approve a payment: only the passkey in Purser can.",
   });
   /** Whose account the request's token is of, for a token that one of `programs` asked for; or the answer that refuses it. The two pages' own door: no other route takes such a token. */
-  const tiedOf = async (c: Ctx, programs: ReadonlySet<string>): Promise<Tied | Response> => {
-    if (!(await withinRate(sql, `teams-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: PER_ADDRESS }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+  const tiedOf = async (c: Ctx, programs: ReadonlySet<string>, share: Share = { of: "teams", address: PER_ADDRESS, person: PER_PERSON }): Promise<Tied | Response> => {
+    if (!(await withinRate(sql, `${share.of}-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: share.address }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
     const token = /^Bearer (\S+)$/.exec(c.req.headers.get("authorization") ?? "")?.[1];
     if (!token) return json(401, { error: "Microsoft's token for this page is missing", code: "token" });
     let who;
@@ -111,7 +116,7 @@ export function teams(d: TeamsDeps): Teams {
     // Whose records are read or added to, and by whom, stands in the company's security log as for any other request.
     c.audit.tenant = t.tenant_id;
     c.audit.actor = t.user_id;
-    if (!(await withinRate(sql, `teams:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: PER_PERSON }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+    if (!(await withinRate(sql, `${share.of}:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: share.person }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
     return t;
   };
 
@@ -126,6 +131,16 @@ export function teams(d: TeamsDeps): Teams {
       if (t instanceof Response) return t;
       const { items, cut } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
       return json(200, tabAnswer(items, { now: c.now, origin, cut, lang: lang ? langOf(lang) : t.lang }));
+    } },
+    { method: "GET", path: "/v1/teams/mine/{id}", summary: "One invoice for the person whose Microsoft account this is, as its page in Purser has it and less: what Purser read of it (of an account the last four), what the checks said, and why it is held: the two accounts, sums or copies side by side, or the sentence that was found, as quoted text. Authorization as on /v1/teams/mine. It only reads.", need: "public", run: async (c) => {
+      const t = await tiedOf(c, TAB_CLIENTS, EACH);
+      if (t instanceof Response) return t;
+      const id = c.params[0]!, lang = c.url.searchParams.get("lang");
+      // What the payment's page in Purser reads for the same person (GET /v1/engine/proposals/{id}). An engine that cannot say leaves the note away, not the invoice.
+      const signed = async (proposal: string) => { try { return (await c.env.engine?.(t.tenant_id).proposal(proposal))?.signed_note ?? null; } catch { return null; } };
+      const one = INVOICE_ID.test(id) ? await invoiceAnswer(sql, { tenantId: t.tenant_id, role: t.role }, id, { now: c.now, origin, lang: lang ? langOf(lang) : t.lang, signed }) : null;
+      // The same answer for one that is not there and one of another company.
+      return one ? json(200, one) : json(404, { error: "no such invoice", code: "not_there" });
     } },
     { method: "GET", path: "/v1/teams", summary: "Purser in Teams, for a signed-in owner or CFO: whether their Teams account is tied and until when, their messages' settings, and for an owner whose accounts are tied besides. Never a token.", need: "read", run: async (c) => json(200, await view(person(c))) },
     { method: "POST", path: "/v1/teams/tie", summary: "Start tying one's own Teams account: answers Microsoft's sign-in address. A signed-in owner or CFO after a fresh passkey assertion.", need: "read", run: async (c) => { const p = await personNow(c); await body(c, z.object({}).strict()); return json(200, await ties.start(p.tenantId, p.user)); } },
@@ -167,7 +182,12 @@ export function teams(d: TeamsDeps): Teams {
   }, halt: () => { notices?.halt(); } };
 }
 
-const NOTICES: Record<string, string> = { "teams.tied": "A Teams account can now read what waits in Purser", "teams.untied": "A Teams account can no longer read anything in Purser", "teams.ended": "A Teams account's 90 days are over: no messages there any more" };
+/** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
+const NOTICES: EventWords = {
+  "teams.tied": ["A Teams account can now read what waits in Purser", "Een Teams-account kan nu lezen wat er wacht in Purser"],
+  "teams.untied": ["A Teams account can no longer read anything in Purser", "Een Teams-account kan niets meer lezen in Purser"],
+  "teams.ended": ["The tie to a Teams account is over: no messages there any more", "De koppeling met een Teams-account is voorbij: daar komen geen berichten meer"],
+};
 /** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
 const EVERY_MS = 60_000, STOP_MS = 3_000;
 
@@ -182,7 +202,8 @@ export async function startTeams(o: { settings: TeamsSettings; bindings: Binding
   const it = teams({ settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
   await teamsTables(sql);
   ROUTES.push(...it.routes);
-  Object.assign(NOTICE_WORDS, NOTICES);
+  for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
+  MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
   for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices"]) SECURITY_ROUTES[r] = "access.change";
   // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
   (FREEZE_THROUGH as Set<string>).add("DELETE /v1/teams/tie/{user}");

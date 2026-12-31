@@ -42,7 +42,7 @@ import { docStoreOf, readDoc } from "../ap/docStore.js";
 import { decideQuarantined, mayRelease, purgeQuarantine, quarantinedFiles, released, toRelease, type Carry } from "../ap/fileQuarantine.js";
 import { refusalOf, type FileRefusal } from "../lib/fileRefusal.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
-import { CAME_BY_FLOW, checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, recheckUnsent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult, type LeftOut } from "../ap/inbox.js";
+import { checkHeldAgain, clearPossibleDuplicate, clearReasons, correctReading, debitAsked, holdClearRefusal, ingestDocument, nothingSent, recheckUnsent, releaseCloneMatch, releaseDirectDebit, unreadYet, type IncomingDocument, type IngestOptions, type IngestResult, type LeftOut } from "../ap/inbox.js";
 import { correctionOf, correctionState, correctionView, wasCorrected, type CorrectFirst } from "../ap/correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
 import { billsWithDiscount, discountNow, discountOf, type PrintedDiscount } from "../ap/printedDiscount.js";
@@ -63,7 +63,7 @@ import { rejectionWords } from "../lib/holdWords.js";
 import { earlyPayer, namingIndex, namingInvoices, payApInvoice, rejectApInvoice, syncPayments, type AloneDeclined, type PaidAlone } from "../ap/pay.js";
 import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
-import { statementView, type StatementView } from "../statement/ledger.js";
+import { statementTextView, statementView, type SheetView, type StatementView } from "../statement/ledger.js";
 import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
@@ -1292,11 +1292,12 @@ export class EngineHost {
   /**
    * `sender_auth`: for an e-mail the cloud received, Cloudflare's SPF, DKIM and DMARC verdict in words (cloud/src/mailAuth.ts);
    * anything but a pass holds its invoices for a person (src/ap/inbox.ts, finding sender_unverified).
-   * `came_by`: "flow" for a file that a flow in another program handed in: held for a person too (came_by_flow).
+   * `came_by`: "flow" for a file that a flow in another program handed in, "unseen" for one that was handed in without a look at who sent
+   * it (one of a pile): each is held for a person too (came_by_flow, came_unseen).
    * One whose first filing was cut off after its file was kept and before its invoice was, is read now: it was answered as a copy
    * of nothing, and stood on no list (30 Dec 2026, found by npm run azure:exercise).
    */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" }): Promise<UploadResult> {
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen" }): Promise<UploadResult> {
     return this.act(() => this.ingest(doc, { resumeUnread: true }));
   }
 
@@ -1309,7 +1310,7 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow"; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
@@ -1322,7 +1323,7 @@ export class EngineHost {
     const eml = isEml(doc);
     const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by === CAME_BY_FLOW ? { came_by: CAME_BY_FLOW } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by ? { came_by: doc.came_by } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1427,6 +1428,11 @@ export class EngineHost {
   /** A supplier's statement of account beside its invoices here (src/statement/): it reads, and writes nothing. Null: no such document. */
   statement(id: string, paid: readonly { id: string; on: string | null }[] = [], refused: readonly string[] = []): Promise<StatementView | null> {
     return statementView(this.deps.db, id, { own: this.deps.company.name, paid, refused }, this.now());
+  }
+
+  /** The same for a sheet somebody has open, a row of it a line: nothing of it is kept. */
+  statementText(text: string, paid: readonly { id: string; on: string | null }[] = [], refused: readonly string[] = []): SheetView {
+    return statementTextView(this.deps.db, text, { own: this.deps.company.name, paid, refused }, this.now());
   }
 
   /** Whether nothing stops or questions a payment of this invoice now, so a page may say "pay it by": the stop, a freeze, a hold, a twin, a direct debit, a payment the bank may show already, a supplier not on file or whose account the execution guard would refuse. */

@@ -1,5 +1,7 @@
 // Who really gets a company's data (24 Dec 2026, governance; cloud/src/whoGets.ts): each service of the register sorted
 // for one company from its own rows, never from another's, and a service that gets nothing left out with its reason.
+import { m365Tables } from "../cloud/node-host/azure/m365.js";
+import { teamsTables } from "../cloud/node-host/azure/teams.js";
 import { SPEND_TABLE } from "../cloud/src/pilot.js";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -85,6 +87,18 @@ describe("sorted for one company", () => {
     expect(g.google).toBe("off");
     const b = groups(await whoGets(c.env.sql, B.id));
     for (const id of ["twilio", "resend", "microsoft", "apple"]) expect(b[id], id).toBe("off");
+  });
+
+  it("Purser in Teams, and Microsoft 365 connected: Microsoft gets payments' messages and files, so it is on while that stands, for that company only", async () => {
+    const x = await c.tenant("in-teams"), y = await c.tenant("in-365"), of = async (id: string) => groups(await whoGets(c.env.sql, id)).microsoft;
+    // The parts of the Node host keep these tables; where they never ran there is none.
+    expect(await of(x.id)).toBe("off");
+    await teamsTables(c.env.sql); await m365Tables(c.env.sql);
+    await c.env.sql.run("INSERT INTO teams_ties (tenant_id, user_id, directory, person, tied_at, until) VALUES (?, ?, 'd', 'p', ?, 1)", [x.id, x.owner, at]);
+    await c.env.sql.run("INSERT INTO m365_connections (tenant_id, status, directory, person, parts, connected_by, connected_at, version) VALUES (?, 'connected', 'd', 'p', 'onedrive', ?, ?, 'v')", [y.id, y.owner, at]);
+    expect([await of(x.id), await of(y.id), await of(B.id)]).toEqual(["on", "on", "off"]);
+    await c.env.sql.run("DELETE FROM teams_ties"); await c.env.sql.run("UPDATE m365_connections SET status = 'disconnected'");
+    expect([await of(x.id), await of(y.id)]).toEqual(["off", "off"]);
   });
 
   it("Claude is on, not 'always', where the company has the switch; without the switch it says none", async () => {

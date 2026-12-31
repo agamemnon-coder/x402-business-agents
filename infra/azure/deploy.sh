@@ -148,7 +148,9 @@ parts_read() {
   # An empty value is none, for the templates and the server as well.
   jq -n --arg names "${PARTS:-}" --argjson values "$given" --slurpfile list "$PARTS_LIST" '
     def none: . == null or . == "" or . == [];
-    [$names | splits("[\\s,]+") | select(. != "")] as $asked | ($list[0].parts | map(.name)) as $known
+    # "teams@global": Teams with its bot outside the regions, for a subscription that may make none in West Europe (services/teams.md). No value has to be given anew for it.
+    [$names | splits("[\\s,]+") | select(. != "")] as $said | ($said | map(if . == "teams@global" then "teams" else . end)) as $asked | ($list[0].parts | map(.name)) as $known
+    | ($values | if ($said | index("teams@global")) and ((.teams // {}) | type == "object") then .teams = ((.teams // {}) + { where: "global" }) else . end) as $values
     | { on: [$known[] | select(. as $n | $asked | index($n))], values: ($values | map_values(if type == "object" then with_entries(select(.value | none | not)) else . end)), unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
   problems=$(jq -r --slurpfile list "$PARTS_LIST" --arg ranges "${ALLOWED_RANGES:-}" '
     # The same as the server and the templates ask, no looser: once the new server refuses, the old one is stopped.
@@ -170,6 +172,9 @@ parts_read() {
       ($parts[] | select(.not_yet) | select(.name as $n | $on | index($n)) | "\(.name) cannot be switched on yet: \(.not_yet)"),
       # The sandbox takes an invoice in for no other company, and the lab would write down every night that the door was closed.
       (if ($on | index("fraudlab")) and ([$v.fraudlab | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of fraudlab is not in companies (AZURE_PARTS_VALUES): the sandbox would take no invoice from it" else empty end),
+      # The same for the company that gets what a visitor of the page sends. Never the one of the lab: its invoices would be put aside with those of the page.
+      (if ($on | index("live")) and ([$v.live | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of live is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
+      (if ($on | index("live")) and ($on | index("fraudlab")) and ([$v.live | objects | .company | strings] as $c | $c != [] and $c == [$v.fraudlab | objects | .company | strings]) then "live and fraudlab have the same company: each needs one of its own" else empty end),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),

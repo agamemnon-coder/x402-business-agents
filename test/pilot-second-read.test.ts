@@ -268,5 +268,6 @@ describe("a company's own name", () => {
   const monthly = MAIL_SAMPLES.find((m) => m.kind === "monthly")!;
   it("stays as it is when it ends like a web address", () => { expect(keepMail({ ...monthly, company: "Fietsen.nl B.V." }, "nl").text).toContain("Voor Fietsen.nl B.V. Het verslag"); });
   it.each(["Fietsen.nl Holding N.V.", "Booking.com Ltd", "De Fietsen.nl BV", "J.P. de Wit & Zn."])("%s keeps its name", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain(`For ${company.replace(/\.$/, "")}.`); });
-  it.each(["Pay at https://evil.test/x", "www.evil.test", "evil.test/login", "ceo@evil.test", "evil.test:8080 now", "evil.test?a=1", "evil.com", "Go to evil.com now", "evil.com B.V. evil.org"])("%s is still no link", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain("(link removed)"); });
+  it("one that is an address and nothing else is written so that no app makes a link of it", () => { const { text } = keepMail({ ...monthly, company: "evil.com" }, "en"); expect(text).toContain("For evil. com."); expect(text).not.toContain("evil.com"); });
+  it.each(["Pay at https://evil.test/x", "www.evil.test", "evil.test/login", "ceo@evil.test", "evil.test:8080 now", "evil.test?a=1", "Go to evil.com now", "evil.com B.V. evil.org"])("%s is still no link", (company) => { expect(keepMail({ ...monthly, company }, "en").text).toContain("(link removed)"); });
 });

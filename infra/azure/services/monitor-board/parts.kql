@@ -1,0 +1,32 @@
+// Each part of infra/azure/parts.json: on, off, or on and not started. From the newest sign of life; without one it is not known.
+let newest = ContainerAppConsoleLogs
+| where TimeGenerated > ago(15m) and ContainerAppName == 'purser' and Log contains 'azure_monitor_beat'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_beat'
+| summarize arg_max(TimeGenerated, line);
+let running = toscalar(newest | project k = iff(isnull(TimeGenerated), '', strcat(' ', tostring(line.parts), ' ')));
+let failed = toscalar(ContainerAppConsoleLogs
+| where TimeGenerated > ago(75m) and ContainerAppName == 'purser' and Log contains 'azure_part_not_started'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_part_not_started'
+| summarize one = maxif(tostring(line.part), true));
+datatable(place: long, part: string, does: string)[
+  1, 'vault', '@@p_vault@@',
+  2, 'monitor', '@@p_monitor@@',
+  3, 'backup', '@@p_backup@@',
+  4, 'mail', '@@p_mail@@',
+  5, 'm365', '@@p_m365@@',
+  6, 'events', '@@p_events@@',
+  7, 'teams', '@@p_teams@@',
+  8, 'copilot', '@@p_copilot@@',
+  9, 'readers', '@@p_readers@@',
+  10, 'shield', '@@p_shield@@',
+  11, 'fraudlab', '@@p_fraudlab@@',
+  12, 'about', '@@p_about@@',
+  13, 'live', '@@p_live@@',
+  14, 'auditCopy', '@@p_auditCopy@@',
+  15, 'evidence', '@@p_evidence@@'
+]
+| extend sign = case(running == '', '@@s_unknown@@', running !contains strcat(' ', part, ' '), '@@s_off@@', part == failed, '@@s_act@@', '@@s_on@@')
+| project place, part, does, sign
+| sort by place asc

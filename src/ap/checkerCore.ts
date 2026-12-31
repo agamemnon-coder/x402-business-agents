@@ -550,6 +550,8 @@ function examine(c: InvoiceCase): Examined {
   const wrongRef = referenceHeld(r.reference, r.invoice_no, text, c.invoice.typedReference);
   if (wrongRef) f.push({ code: "reference_wrong", level: "review", detail: wrongRef });
   if (r.total && !MONEY.test(r.total)) f.push({ code: "missing_fields", level: "review", detail: `needs a person: the total ${JSON.stringify(r.total)} is not a plain amount` });
+  // 31 Dec 2026: it was "ready", and paying it ended in an error nobody could do anything with.
+  else if (r.total && toCents(r.total) === 0 && !f.some((x) => x.code === "missing_fields")) f.push({ code: "missing_fields", level: "review", detail: "needs a person: the total is 0.00: there is nothing to pay. Reject it, or type the amount when it was misread" });
 
   f.push(...bank.findings);
   // 29 Dec 2026: an account with a letter of another alphabet in it is none, and why is worth more than "no account".

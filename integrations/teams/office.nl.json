@@ -1,0 +1,10 @@
+{
+  "description.short": "Gooi je facturen op Purser vanuit Outlook, Word, Excel en PowerPoint.",
+  "description.full": "Purser leest en controleert de facturen van je leveranciers. Eén knop in Outlook, Word, Excel en PowerPoint levert ze aan: het document dat je open hebt, de factuur in een mail, of een hele stapel die je erop sleept. Purser controleert ze voor je ogen en zegt welke klaar is, welke op je wacht, en welke het tegenhield en waarom.\n\nIn Teams, Outlook en Microsoft 365 zie je ook wat er op je wacht: de leverancier, het bedrag, de vervaldag en wat de controles zeiden. Als je wilt, krijg je in Teams één bericht per betaling, dat mee verandert, en 's ochtends een kort overzicht.\n\nHier wordt niets goedgekeurd of betaald. Je opent de factuur in Purser, in je eigen browser, en daar teken je met je passkey. Purser krijgt de bestanden die je stuurt, en van een mail wat je mailserver over de afzender zei. Verder leest het niets.\n\nVoor je begint: koppel je Microsoft-account één keer in Purser, bij Koppelingen. Dit is een sandbox: alleen testgeld en verzonnen facturen.",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].label": "Naar Purser",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.title": "Facturen naar Purser",
+  "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.description": "Lever de factuur van deze mail aan, of een stapel die je hierheen sleept, en zie wat de controles zeggen. Het betaalt niets.",
+  "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].label": "Naar Purser",
+  "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].supertip.title": "Dit document naar Purser",
+  "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].supertip.description": "Lever dit document aan als factuur, of een stapel die je hierheen sleept, en zie wat de controles zeggen. Het betaalt niets."
+}

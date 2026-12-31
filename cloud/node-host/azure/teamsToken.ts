@@ -10,7 +10,7 @@ import type { Fetch } from "./m365Graph.js";
 import { GUID } from "./m365Settings.js";
 import type { TeamsSettings } from "./teamsSettings.js";
 
-const OFFICE = "d3590ed6-52b3-4102-aeff-aad2292ab01c", OUTLOOK_WEB = "bc59ab01-8403-45c6-8796-ac3ef710b3e3";
+const OFFICE = "d3590ed6-52b3-4102-aeff-aad2292ab01c", OUTLOOK_WEB = "bc59ab01-8403-45c6-8796-ac3ef710b3e3", OFFICE_WEB = "93d53678-613d-4013-afc1-62e9e444a0a5";
 /**
  * The programs the tab opens in, by Microsoft's fixed ids, and no other: Teams (desktop and phone, web), Microsoft 365 (web,
  * desktop, phone) and Outlook (desktop, which shares its id with Microsoft 365 on a phone; web; phone).
@@ -18,11 +18,11 @@ const OFFICE = "d3590ed6-52b3-4102-aeff-aad2292ab01c", OUTLOOK_WEB = "bc59ab01-8
  */
 export const TAB_CLIENTS: ReadonlySet<string> = new Set(["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "4765445b-32c6-49b0-83e6-1d93765276ca", "0ec893e0-5785-4de6-99da-4ed124e5296c", OFFICE, OUTLOOK_WEB, "27922004-5251-4030-b22d-91ecd9a37ea4"]);
 /**
- * And those the pane beside a mail opens in (./teamsPane.ts): Outlook on a desktop and in a browser. That route takes a file in, so a
- * token out of Teams does not open it.
+ * And those the pane opens in (./teamsPane.ts): Outlook, Word, Excel and PowerPoint on a desktop, which share one id, Outlook in a browser, and
+ * the other three in a browser. Those routes take a file in, so a token out of Teams does not open them.
  *   https://learn.microsoft.com/en-us/office/dev/add-ins/develop/register-sso-add-in-aad-v2 (24 July 2026)
  */
-export const PANE_CLIENTS: ReadonlySet<string> = new Set([OFFICE, OUTLOOK_WEB]);
+export const PANE_CLIENTS: ReadonlySet<string> = new Set([OFFICE, OUTLOOK_WEB, OFFICE_WEB]);
 /** The one scope Purser's registration has (infra/azure/services/teams.md). */
 export const TAB_SCOPE = "access_as_user";
 /** However long a directory lets its tokens live: one that somebody took is of no use after this. */

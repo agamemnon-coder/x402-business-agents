@@ -45,7 +45,7 @@ export function statementDraft(c: Compared, s: { lang: "nl" | "en"; asOf: string
   part(w.credits, c.credits.filter((i) => !i.why).map(line));
   part(w.credit_send, c.credits.filter((i) => i.why === "not_here").map(line));
   part(w.credit_gone, c.credits.filter((i) => i.why === "not_there").map(line));
-  part(w.like, c.questions.filter((q) => q.why === "looks_like").map((q) => `- ${put(w.like_l, { no: q.no, of: of(q.date), other: q.other.no })}`));
+  part(w.like, c.questions.filter((q) => q.why === "looks_like" || q.why === "other_year").map((q) => `- ${put(w.like_l, { no: q.no, of: of(q.date), other: `${q.other.no}${q.why === "other_year" ? of(q.other.date) : ""}` })}`));
   if (!parts.length) return null;
   return { lang: s.lang, subject: s.asOf ? put(w.dated, { day: day(s.asOf) }) : w.subject, body: [w.hello, "", w.intro, "", parts.join("\n\n"), "", w.bye, s.company].join("\n") };
 }

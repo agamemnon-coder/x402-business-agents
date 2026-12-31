@@ -17,7 +17,7 @@ import { notYetABill } from "../lib/statementMark.js";
 import { ownBankState } from "../payouts/ownBank.js";
 import { compareStatement, type Booked, type Compared } from "./compare.js";
 import { statementDraft, type StatementDraft } from "./draft.js";
-import { isStatement, letterhead, proven, readStatement } from "./read.js";
+import { isStatement, letterhead, proven, readStatement, type StatementLine } from "./read.js";
 
 /** Why nothing was compared: said in plain words on the page, and nothing is guessed. */
 export type StatementStop = "not_statement" | "no_text" | "not_opened" | "unknown_supplier" | "mixed_currency" | "no_currency";
@@ -86,9 +86,34 @@ export async function statementView(db: DB, id: string, ask: StatementAsk, now: 
   if (!doc?.text_chars) return { ...out, stop: "no_text" };
   let text: string;
   try { text = (await documentText(readDoc(db, doc.path), db)).text; } catch { return { ...out, stop: "not_opened" }; }
-  if (!isStatement(text)) return { ...out, stop: "not_statement" };
+  return beside(db, out, text, ask, now).view;
+}
+
+/** What one line of a statement came to beside the books. `at`: which line of the text it stands on. */
+export interface StatementMark { at: number; no: string; is: "same" | "missing" | "paid_here" | "other_amount" | "credit" | "question" }
+export interface SheetView extends StatementView { marks: StatementMark[] }
+/**
+ * A statement that is no document of the company's: the text of a sheet somebody has open (31 Dec 2026, cloud/node-host/azure/officeExcel.ts), a
+ * row of it a line. Compared as any other, and nothing of it is kept.
+ */
+export function statementTextView(db: DB, text: string, ask: StatementAsk, now: Date): SheetView {
+  const r = beside(db, { id: "", received: now.toISOString().slice(0, 10), stop: "", supplier: "", as_of: "", currency: "", currency_from: "statement", total: null, check: "no_total", read: 0, left_out: 0, loose_payments: 0, newer: null, other_account: "no", lists: NONE, draft: null }, text, ask, now);
+  const key = (x: { kind: string; no: string; date: string; cents: number | null }) => `${x.kind} ${x.no} ${x.date} ${x.cents}`, at = new Map<string, StatementMark["is"]>(), l = r.view.lists;
+  // The gravest last, for a line can be in two lists.
+  for (const x of l.credits) at.set(key(x), "credit");
+  for (const x of l.paid_here) at.set(key(x), "paid_here");
+  for (const x of l.not_there) if (x.why === "other_amount") at.set(key(x), "other_amount");
+  for (const x of l.questions) at.set(`invoice ${x.no} ${x.date} ${x.cents}`, "question").set(`credit ${x.no} ${x.date} ${x.cents}`, "question");
+  for (const x of l.missing) at.set(key(x), "missing");
+  return { ...r.view, marks: r.view.stop ? [] : r.lines.map((x) => ({ at: x.at, no: x.no, is: at.get(key(x)) ?? "same" })) };
+}
+
+/** The text of a statement beside this ledger. `out`: what is known of it before it is read. */
+function beside(db: DB, out: StatementView, text: string, ask: StatementAsk, now: Date): { view: StatementView; lines: readonly StatementLine[] } {
+  const { id } = out, stop = (more: Partial<StatementView>) => ({ view: { ...out, ...more }, lines: [] });
+  if (!isStatement(text)) return stop({ stop: "not_statement" });
   const supplier = supplierOf(db, text, ask.own);
-  if (!supplier) return { ...out, as_of: readStatement(text, undefined, now).asOf, stop: "unknown_supplier" };
+  if (!supplier) return stop({ as_of: readStatement(text, undefined, now).asOf, stop: "unknown_supplier" });
   out.supplier = supplier;
 
   const books = apInvoices(db).filter((i) => (i.doc_kind === "invoice" || i.doc_kind === "credit_note") && i.id !== id && !notYetABill(i) && sameName(i.vendor, supplier)).map((i) => booked(db, i, ask));
@@ -98,14 +123,14 @@ export async function statementView(db: DB, id: string, ask: StatementAsk, now: 
   const later = apInvoices(db).filter((i) => i.id !== id && notYetABill(i) && i.status !== "rejected" && sameName(i.vendor, supplier) && read.asOf && i.issue_date > read.asOf).sort((a, b) => b.issue_date.localeCompare(a.issue_date))[0];
   if (later) out.newer = { id: later.id, as_of: later.issue_date };
 
-  if (read.currencies.length > 1) return { ...out, stop: "mixed_currency" };
+  if (read.currencies.length > 1) return stop({ stop: "mixed_currency" });
   const ours = [...new Set(books.map((b) => b.currency).filter(Boolean))], currency = read.currencies[0] ?? (ours.length === 1 ? ours[0]! : "");
-  if (!currency) return { ...out, stop: "no_currency" };
+  if (!currency) return stop({ stop: "no_currency" });
   const lists = compareStatement(read, stands.lines, books, currency, read.asOf || out.received);
-  return {
+  return { lines: stands.lines, view: {
     ...out, currency, currency_from: read.currencies.length ? "statement" : "books", lists,
     draft: later ? null : statementDraft(lists, { lang: read.lang, asOf: read.asOf, total: read.total?.cents ?? null, differs: read.check === "differs", currency, company: ask.own }),
-  };
+  } };
 }
 
 /** Whether it prints an account that is not on file for this supplier. The account itself goes nowhere. */

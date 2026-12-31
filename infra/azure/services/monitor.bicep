@@ -29,6 +29,8 @@ param lookEvery int = 900
 param budgetAMonth int
 @description('The first of the month the budget begins in. Azure takes the month that runs or a later one, so a later deployment passes on the one of the first.')
 param budgetFrom string = utcNow('yyyy-MM-01')
+@description('The short name of the company that the fraud lab attacks. The server leaves it out where it counts invoices: it is sent forged ones every night. Empty: there is no lab.')
+param lab string = ''
 @description('How long Azure keeps the security log, in days. The first 31 are free; Purser itself keeps a year.')
 @minValue(31)
 @maxValue(4383)
@@ -402,9 +404,53 @@ resource budget 'Microsoft.Consumption/budgets@2024-08-01' = if (budgetAMonth > 
   }
 }
 
+// ---- The picture: one page for the owner and one for whoever repairs, once in English and once in Dutch. In the portal: Monitor,
+// Workbooks, or Workbooks on the workspace. What stands on it is in monitor-board/: page.json (what, where and how large), a file for
+// each query, and every word in words.json. Here they are only put together, as test/azure-monitor-board.test.ts does too.
+// A workbook costs nothing and holds no figure: each query runs when somebody looks, with the rights of whoever looks (monitor.md).
+
+var asked = {
+  now: loadTextContent('monitor-board/now.kql')
+  figures: loadTextContent('monitor-board/figures.kql')
+  held: loadTextContent('monitor-board/held.kql')
+  door: loadTextContent('monitor-board/door.kql')
+  lab: loadTextContent('monitor-board/lab.kql')
+  hang: loadTextContent('monitor-board/hang.kql')
+  engine: loadTextContent('monitor-board/engine.kql')
+  beats: loadTextContent('monitor-board/beats.kql')
+  outside: loadTextContent('monitor-board/outside.kql')
+  nights: loadTextContent('monitor-board/nights.kql')
+  parts: loadTextContent('monitor-board/parts.kql')
+  faults: loadTextContent('monitor-board/faults.kql')
+  strangers: loadTextContent('monitor-board/strangers.kql')
+}
+var words = loadJsonContent('monitor-board/words.json')
+var told = { workspace: workspace.id, group: resourceGroup().id, budget: budgetAMonth > 0 ? 'yes' : 'no', budget_amount: string(budgetAMonth) }
+
+// The queries go in first, each written as it stands between the quotes of a JSON string; then the words, which are in the queries too.
+var page = reduce(items(asked), loadTextContent('monitor-board/page.json'), (t, q) => replace(t, '@@${q.key}@@', substring(string([q.value]), 2, max(0, length(string([q.value])) - 4))))
+
+resource board 'Microsoft.Insights/workbooks@2023-06-01' = [
+  for language in ['en', 'nl']: {
+    // Made from the group and the language alone, so that the next deployment finds the same one and an address that was kept stays right.
+    name: guid(resourceGroup().id, 'purser-board', language)
+    location: location
+    tags: tags
+    kind: 'shared'
+    properties: {
+      displayName: words[language].title
+      category: 'workbook'
+      sourceId: workspace.id
+      version: 'Notebook/1.0'
+      serializedData: reduce(items(union(words[language], told)), page, (t, w) => replace(t, '@@${w.key}@@', w.value))
+    }
+    dependsOn: [security]
+  }
+]
+
 @description('The server\'s settings for this part, as app.bicep takes them (env).')
-output settings array = [
+output settings array = concat([
   { name: 'AZURE_MONITOR_ENDPOINT', value: intake.properties.endpoints.logsIngestion }
   { name: 'AZURE_MONITOR_RULE', value: intake.properties.immutableId }
   { name: 'AZURE_MONITOR_IDENTITY', value: server.properties.clientId }
-]
+], empty(lab) ? [] : [{ name: 'AZURE_MONITOR_LAB', value: lab }])

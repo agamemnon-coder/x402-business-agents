@@ -1,0 +1,10 @@
+// What the server and its jobs wrote down as a fault or a warning, by its own name and how often. Only names: the words of a fault can hold more.
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(7d) and (Log contains '"level":"error"' or Log contains '"level":"warn"')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event), level = tostring(line.level)
+| where event != '' and level in ('error', 'warn')
+| summarize times = count(), last_at = max(TimeGenerated) by event, level
+| extend sign = iff(level == 'error', '@@l_error@@', '@@l_warn@@')
+| project event, sign, times, last_at
+| top 15 by times desc

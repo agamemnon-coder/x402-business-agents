@@ -107,6 +107,7 @@ export const FINDING_WORDS: Record<string, string> = {
   released_file: "A person let this file in after the file check stopped it",
   sender_unverified: "The sender couldn't be verified",
   came_by_flow: "It came in through a flow, so nobody saw who sent it",
+  came_unseen: "It was handed in without a look at who sent it",
   currency_not_paid: "Purser doesn't pay this currency",
   account_currency: "The account's currency doesn't match",
   payee_blocked: "The payee is blocked",

@@ -7,7 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
+import { PANE_CLIENTS, TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
 import { resourceOf } from "../scripts/teams-package.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
@@ -188,7 +188,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(x).toMatchObject({ name: "Purser for Teams", requiredResourceAccess: [], web: web("/v1/teams/callback"), proof, identifierUris: [resourceOf(host.slice(8), teams, true)], api: { requestedAccessTokenVersion: 2, oauth2PermissionScopes: [{ value: "access_as_user", isEnabled: true }] } });
     const teamsPage = readFileSync("infra/azure/services/teams.md", "utf8"), who = (x.api as { preAuthorizedApplications: { appId: string; delegatedPermissionIds: string[] }[] }).preAuthorizedApplications;
     // The programs the server takes a token from, each of them and no other.
-    expect(who.map((w) => w.appId).sort()).toEqual([...TAB_CLIENTS].sort());
+    expect(who.map((w) => w.appId).sort()).toEqual([...new Set([...TAB_CLIENTS, ...PANE_CLIENTS])].sort());
     expect(who.map((w) => [teamsPage.includes(w.appId), w.delegatedPermissionIds])).toEqual(who.map(() => [true, [scope]]));
     expect(r.again(["register", "teams"]).world.apps).toEqual(t.world.apps);
     // Both go into the values, and the deployment takes them.
@@ -238,7 +238,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     for (const functions of [[], ["purser-events-a", "purser-events-b"]]) expect(owner({ functions }, ["package", "events"])).toMatchObject({ status: 1, said: expect.stringContaining("not exactly one function") });
     for (const id of ["", "short"]) expect(owner({}, ["package", "copilot", id])).toMatchObject({ status: 1, calls: "" });
     expect(owner({ host: "off.example" }, ["register", "copilot"])).toMatchObject({ status: 1, out: "", said: expect.stringContaining("gave no client") });
-    expect(owner({}, ["package", "x"])).toMatchObject({ status: 1, calls: "" });
+    expect(owner({}, ["package", "x"])).toMatchObject({ status: 1, calls: "" }); expect(owner({}, ["package", "teams", "everything"])).toMatchObject({ status: 1, calls: "" });
   });
 
   it("stops, and says so, without the group, with no vault or two, and with an address that is none; and says when it could not shut the vault", () => {

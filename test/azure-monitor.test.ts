@@ -55,6 +55,10 @@ describe("the settings", () => {
     expect(readMonitorSettings({})).toBeNull();
     expect(readMonitorSettings({ AZURE_MONITOR_RULE: "  ", AZURE_MAIL_BUS: "x" })).toBeNull();
     expect(readMonitorSettings(SET)).toEqual(settings);
+    // Only while the fraud lab is on: the company it attacks. By itself it is half a setting; wrong, it is named and not shown.
+    expect(readMonitorSettings({ ...SET, AZURE_MONITOR_LAB: "fraud-lab" })).toEqual({ ...settings, lab: "fraud-lab" });
+    expect(() => readMonitorSettings({ AZURE_MONITOR_LAB: "fraud-lab" })).toThrow();
+    expect(() => readMonitorSettings({ ...SET, AZURE_MONITOR_LAB: "Planted Name" })).toThrow(SettingsRefusedHere);
   });
 
   it("half of them, one misspelled, or a wrong one: refused, by name and without its value", () => {

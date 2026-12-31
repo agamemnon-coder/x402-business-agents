@@ -14,9 +14,11 @@ import { ConnectRefused } from "../../src/connect.js";
 import { sha256Hex } from "../../src/crypto.js";
 import type { EngineApi } from "../../src/engine/api.js";
 import { dayStart, localDay, localMonth } from "../../src/localDay.js";
+import type { OwnerNoticeEnv } from "../../src/ownerNotice.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { GraphRefused, idIn, type Call, type Graph } from "./m365Graph.js";
+import { HOURLY_TRIES, tellMissed, TO_TELL, type ToTell } from "./m365Told.js";
 import { say } from "./m365Words.js";
 import { monthWorkbook } from "./m365Workbook.js";
 
@@ -25,10 +27,10 @@ export const FILE_TABLES = [
   // `what`: AP-1001|invoice, AP-1001|proof or month|2026-12. `writing`: begun, and perhaps done.
   // `place`: the drive and the folder in it, so another folder begins with nothing in it.
   `CREATE TABLE IF NOT EXISTS m365_files (tenant_id TEXT NOT NULL, place TEXT NOT NULL, what TEXT NOT NULL, state TEXT NOT NULL CHECK (state IN ('writing', 'there', 'none', 'stuck')), name TEXT NOT NULL, item_id TEXT, ctag TEXT, sha256 TEXT,
-    tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, at TEXT NOT NULL, PRIMARY KEY (tenant_id, place, what)) WITHOUT ROWID`,
+    tries INTEGER NOT NULL DEFAULT 0, next_at INTEGER NOT NULL DEFAULT 0, why TEXT, ${TO_TELL}, at TEXT NOT NULL, PRIMARY KEY (tenant_id, place, what)) WITHOUT ROWID`,
 ];
 
-const MINUTE = 60_000, FILES_A_RUN = 20, MOST_TRIES = 12, MOST_NAMES = 9;
+const MINUTE = 60_000, FILES_A_RUN = 20, PAGE = 500, MOST_TRIES = 12, MOST_NAMES = 9;
 const By = z.object({ application: z.object({ id: z.string().max(100).nullish() }).nullish() }).nullish();
 const Item = z.object({ id: z.string().max(1024), name: z.string().max(1024).nullish(), webUrl: z.string().max(4096).nullish(), eTag: z.string().max(512).nullish(), cTag: z.string().max(512).nullish(), folder: z.object({}).nullish(),
   parentReference: z.object({ driveId: z.string().max(1024).nullish() }).nullish(), createdBy: By, lastModifiedBy: By });
@@ -40,7 +42,7 @@ const WANTED = "$select=id,name,webUrl,eTag,cTag,folder,parentReference,createdB
 interface Place { tenant_id: string; kind: "onedrive" | "sharepoint"; drive_id: string; item_id: string; name: string; web_url: string | null; since: string }
 const placeOf = (p: Pick<Place, "drive_id" | "item_id">): string => `${p.drive_id} ${p.item_id}`;
 interface FileRow { state: "writing" | "there" | "none" | "stuck"; name: string; item_id: string | null; ctag: string | null; sha256: string | null; tries: number; next_at: number }
-export interface FilesView { kind: "onedrive" | "sharepoint" | null; folder: string | null; web_url: string | null; filed: number; stuck: number; why: string[] }
+export interface FilesView { kind: "onedrive" | "sharepoint" | null; folder: string | null; web_url: string | null; filed: number; stuck: number; why: string[]; /** When the last file was written there, and the last workbook of a month. */ last_at: string | null; book_at: string | null }
 
 /**
  * A name OneDrive and SharePoint take, out of words that are the supplier's: letters, digits and . , & ( ) _ - and single blanks,
@@ -74,25 +76,26 @@ type Stands = (kind: Place["kind"]) => Promise<boolean>;
 /** An owner stopped it, chose another folder or disconnected while a run was under way: the run ends there, and no file is to blame. */
 class NoMore extends Error {}
 
-export interface FilesDeps { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date; /** Purser's application in Entra: a file it wrote last says so. */ clientId: string }
+export interface FilesDeps { sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date; /** Purser's application in Entra: a file it wrote last says so. */ clientId: string; /** How the owners hear that a file was not written. */ tell: OwnerNoticeEnv }
 
 export class FilesOut {
   constructor(private readonly d: FilesDeps) {}
 
   private place(tenantId: string): Promise<Place | null> { return this.d.sql.first<Place>("SELECT * FROM m365_places WHERE tenant_id = ?", [tenantId]); }
   private row(p: Place, what: string): Promise<FileRow | null> { return this.d.sql.first<FileRow>("SELECT state, name, item_id, ctag, sha256, tries, next_at FROM m365_files WHERE tenant_id = ? AND place = ? AND what = ?", [p.tenant_id, placeOf(p), what]); }
-  private async keep(p: Place, what: string, r: Partial<FileRow> & { state: FileRow["state"]; name: string; why?: string | null }): Promise<void> {
-    await this.d.sql.run(`INSERT INTO m365_files (tenant_id, place, what, state, name, item_id, ctag, sha256, tries, next_at, why, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (tenant_id, place, what) DO UPDATE SET state = excluded.state, name = excluded.name, item_id = excluded.item_id, ctag = excluded.ctag, sha256 = excluded.sha256, tries = excluded.tries, next_at = excluded.next_at, why = excluded.why, at = excluded.at`,
-      [p.tenant_id, placeOf(p), what, r.state, r.name, r.item_id ?? null, r.ctag ?? null, r.sha256 ?? null, r.tries ?? 0, r.next_at ?? 0, r.why?.slice(0, 200) ?? null, this.d.now().toISOString()]);
+  private async keep(p: Place, what: string, r: Partial<FileRow> & { state: FileRow["state"]; name: string; why?: string | null; to_tell?: ToTell | null }): Promise<void> {
+    await this.d.sql.run(`INSERT INTO m365_files (tenant_id, place, what, state, name, item_id, ctag, sha256, tries, next_at, why, to_tell, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (tenant_id, place, what) DO UPDATE SET state = excluded.state, name = excluded.name, item_id = excluded.item_id, ctag = excluded.ctag, sha256 = excluded.sha256, tries = excluded.tries, next_at = excluded.next_at, why = excluded.why, to_tell = COALESCE(excluded.to_tell, m365_files.to_tell), at = excluded.at`,
+      [p.tenant_id, placeOf(p), what, r.state, r.name, r.item_id ?? null, r.ctag ?? null, r.sha256 ?? null, r.tries ?? 0, r.next_at ?? 0, r.why?.slice(0, 200) ?? null, r.to_tell ?? null, this.d.now().toISOString()]);
   }
 
   async view(tenantId: string): Promise<FilesView> {
     const p = await this.place(tenantId);
-    if (!p) return { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [] };
+    if (!p) return { kind: null, folder: null, web_url: null, filed: 0, stuck: 0, why: [], last_at: null, book_at: null };
     const rows = await this.d.sql.all<{ state: string; why: string | null; n: number }>("SELECT state, why, COUNT(*) AS n FROM m365_files WHERE tenant_id = ? AND place = ? GROUP BY state, why ORDER BY n DESC", [tenantId, placeOf(p)]);
+    const last = await this.d.sql.first<{ at: string | null; book: string | null }>("SELECT MAX(at) AS at, MAX(CASE WHEN what LIKE 'month|%' THEN at END) AS book FROM m365_files WHERE tenant_id = ? AND place = ? AND state = 'there'", [tenantId, placeOf(p)]);
     const count = (s: string) => rows.filter((r) => r.state === s).reduce((n, r) => n + r.n, 0);
-    return { kind: p.kind, folder: p.name, web_url: p.web_url, filed: count("there"), stuck: count("stuck"), why: rows.flatMap((r) => (r.state === "stuck" && r.why ? [r.why] : [])).slice(0, 3) };
+    return { kind: p.kind, folder: p.name, web_url: p.web_url, filed: count("there"), stuck: count("stuck"), why: rows.flatMap((r) => (r.state === "stuck" && r.why ? [r.why] : [])).slice(0, 3), last_at: last?.at ?? null, book_at: last?.book ?? null };
   }
 
   /** Purser's own folder in the OneDrive of whoever connected: the only place there it can see. Microsoft makes it at the first call. */
@@ -125,7 +128,7 @@ export class FilesOut {
       params: [tenantId, kind, driveId, item.id, clean(item.name, 200) || "Purser", web, `${month}-01`, by] },
     // What was given up there gets another chance: begun, so one that was written after all is found; or from the first name, where each was taken.
     { sql: "DELETE FROM m365_files WHERE tenant_id = ? AND place = ? AND state = 'stuck' AND why = ?", params: [tenantId, place, say("file_names")] },
-    { sql: "UPDATE m365_files SET state = 'writing', tries = 0, next_at = 0, why = NULL WHERE tenant_id = ? AND place = ? AND state = 'stuck'", params: [tenantId, place] }]);
+    { sql: "UPDATE m365_files SET state = 'writing', tries = 0, next_at = 0, why = NULL, to_tell = NULL WHERE tenant_id = ? AND place = ? AND state = 'stuck'", params: [tenantId, place] }]);
   }
   /** Nothing more is written, by a run under way either; only a file that is on its way to Microsoft in this moment arrives. What was written where stays known, also after disconnecting and for whoever connects next, so choosing the folder again writes nothing twice. */
   async stop(tenantId: string): Promise<void> { await this.d.sql.run("DELETE FROM m365_places WHERE tenant_id = ?", [tenantId]); }
@@ -189,19 +192,27 @@ export class FilesOut {
     try { await run(was); } catch (e) {
       if (e instanceof NoMore || e instanceof GraphRefused && (e.kind === "signed_out" || e.kind === "forbidden" || e.status === 429 || e.status === 0)) throw e;
       const now = await this.row(p, what), tries = (was?.tries ?? 0) + 1, why = say(e instanceof GraphRefused ? "file_refused" : "file_made");
-      await this.keep(p, what, { ...(now ?? {}), name: now?.name ?? name, state: tries >= MOST_TRIES ? "stuck" : now?.state ?? "writing", tries, next_at: this.d.now().getTime() + Math.min(2 ** tries, 60) * MINUTE, why });
+      // A server error of Microsoft's passes: such a file is tried every hour, for two weeks more.
+      const over = tries >= (e instanceof GraphRefused && e.status >= 500 ? MOST_TRIES + HOURLY_TRIES : MOST_TRIES);
+      await this.keep(p, what, { ...(now ?? {}), name: now?.name ?? name, state: over ? "stuck" : now?.state ?? "writing", tries, next_at: this.d.now().getTime() + Math.min(2 ** tries, 60) * MINUTE, why, to_tell: over ? "given_up" : tries === MOST_TRIES ? "waits" : null });
     }
   }
 
   /** The invoices paid since the folder was chosen, with their proof. */
-  paid(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, (p, asks, go) => this.invoices(p, asks, go)); }
+  paid(tenantId: string, g: Graph, stands: Stands): Promise<void> { return this.during(tenantId, g, stands, async (p, asks, go) => {
+    try { await this.invoices(p, asks, go); } finally {
+      const of = { table: "m365_files" as const, where: "place = ? AND state IN ('writing', 'stuck')", params: [placeOf(p)] };
+      await tellMissed(this.d, tenantId, "m365.files_wait", of, ({ waits, given_up }) => { const n = waits + given_up; return { say: `Purser could not write ${n === 1 ? "a file" : `${n} files`} of paid invoices in the folder you chose at Microsoft, after ${MOST_TRIES} attempts.${waits ? " Microsoft itself has a disturbance: Purser tries again every hour, for two weeks." : ""}${given_up ? " Look whether that folder is full or closed to changes. Then choose it again in Purser (Connections, Microsoft 365), and it tries once more." : ""}\n\nNothing is lost: the invoice and its proof are in Purser.`, detail: { files: String(n) } }; }, this.d.now());
+    }
+  }); }
   private async invoices(p: Place, g: Asks, go: () => Promise<void>): Promise<void> {
     const tenantId = p.tenant_id, db = new TenantDb(this.d.sql, tenantId);
-    const { rows } = await db.upTo<{ id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string }>("invoices", { status: "paid", updated_at: { op: ">=", v: dayStart(p.since) } }, { order: ["updated_at", "id"], max: 10_000 });
-    const over = new Set((await this.d.sql.all<{ what: string }>("SELECT what FROM m365_files WHERE tenant_id = ? AND place = ? AND (state IN ('there', 'none', 'stuck') OR next_at > ?)", [tenantId, placeOf(p), this.d.now().getTime()])).map((r) => r.what));
+    type Paid = { id: string; vendor: string; invoice_no: string; doc_sha256: string | null; updated_at: string; body_json: string };
+    // Only those with something left to do, a page at a time to the last one: a list with an end left out all that came after it (31 Dec 2026).
+    const more = (after: Pick<Paid, "updated_at" | "id">): Promise<Paid[]> => this.d.sql.all<Paid>(`SELECT i.id, i.vendor, i.invoice_no, i.doc_sha256, i.updated_at, i.body_json FROM invoices i WHERE i.tenant_id = ? AND i.status = 'paid' AND i.updated_at >= ? AND (i.updated_at, i.id) > (?, ?)
+      AND (SELECT COUNT(*) FROM m365_files f WHERE f.tenant_id = i.tenant_id AND f.place = ? AND f.what IN (i.id || '|invoice', i.id || '|proof') AND (f.state IN ('there', 'none', 'stuck') OR f.next_at > ?)) < 2 ORDER BY i.updated_at, i.id LIMIT ?`, [tenantId, dayStart(p.since), after.updated_at, after.id, placeOf(p), this.d.now().getTime(), PAGE]);
     let left = FILES_A_RUN;
-    for (const inv of rows) {
-      if (over.has(`${inv.id}|invoice`) && over.has(`${inv.id}|proof`)) continue;
+    for (let rows = await more({ updated_at: "", id: "" }); rows.length; rows = rows.length < PAGE ? [] : await more(rows.at(-1)!)) for (const inv of rows) {
       const body = JSON.parse(inv.body_json) as { paid_at?: unknown };
       const day = localDay(typeof body.paid_at === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.paid_at) ? body.paid_at : inv.updated_at).slice(0, 10);
       if (day < p.since) continue;

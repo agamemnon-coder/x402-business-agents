@@ -44,6 +44,7 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "teams.clientId": { yes: [OTHER], no: NO_GUID },
   "teams.proof": { yes: ["identity", "secret"], no: ["password"] },
   "teams.messages": { yes: [true, false], no: ["no", 1] },
+  "teams.where": { yes: ["westeurope", "global"], no: ["swedencentral", "Global"] },
   "readers.read": { yes: [READ], no: NO_MODEL },
   "readers.review": { yes: [REVIEW], no: [...NO_MODEL.map((m) => (typeof m === "object" && m.model === "made-up" ? { ...m, model: "other" } : m)), /* the same as the first: two of one name in the template */ READ] },
   "readers.usdPer1000Pages": { yes: [10, 10_000], no: [0, 0.5, 10_001, "10"] },
@@ -53,12 +54,14 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
+  "live.company": { yes: ["live-stage"], no: ["Live Stage", "l", "-live", "live-stage\n", ["live-stage"]] },
+  "live.day": { yes: [40, 1, 200], no: [0, 201, 1.5, "40"] },
   "auditCopy.store": { yes: ["file", "database"], no: ["files", "Database", "file ", ["file"], true] },
   "evidence.administrator": { yes: [GUID, OTHER], no: NO_GUID },
 };
 const RULES = LIST.parts.flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
 /** All values at once, each with its first right one but for those named. */
-const values = (over: Record<string, unknown> = {}): Record<string, Record<string, unknown>> => { const out: Record<string, Record<string, unknown>> = { companies: ["fraud-lab"] as never }; for (const { at, part, key } of RULES) (out[part] ??= {})[key] = at in over ? over[at] : PROBES[at]!.yes[0]; return out; };
+const values = (over: Record<string, unknown> = {}): Record<string, Record<string, unknown>> => { const out: Record<string, Record<string, unknown>> = { companies: ["fraud-lab", "live-stage"] as never }; for (const { at, part, key } of RULES) (out[part] ??= {})[key] = at in over ? over[at] : PROBES[at]!.yes[0]; return out; };
 const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } } as unknown as World);
 /** What deploy.sh says is not right, by name. */
 const refused = (v: object): string[] => {
@@ -68,8 +71,8 @@ const refused = (v: object): string[] => {
 };
 
 /** The settings the templates make of these values, as far as they depend on them (parts.bicep, services/*.bicep). */
-function settings(v: Record<string, Record<string, unknown>>, companies = "bakery-test"): Record<string, string> {
-  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, fraudlab } = v as Record<string, Record<string, unknown>>;
+function settings(v: Record<string, Record<string, unknown>>, companies = "bakery-test,live-stage"): Record<string, string> {
+  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, fraudlab, live } = v as Record<string, Record<string, unknown>>;
   const proof = (p: unknown, n: { identity: string; secret: string }) => (p === "identity" ? { [n.identity]: GUID } : p === "secret" ? { [n.secret]: "a-made-up-client-secret" } : {});
   return {
     AZURE_MAIL_CONTAINER: "https://pursermailx.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-x.servicebus.windows.net", AZURE_MAIL_IDENTITY: GUID, AZURE_MAIL_DOMAIN: s(mail!.domain),
@@ -78,6 +81,7 @@ function settings(v: Record<string, Record<string, unknown>>, companies = "baker
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
     ...(v.auditCopy!.store === "database" ? { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com" } : { AZURE_AUDIT_COPY_BLOBS: "https://purserblobsx.blob.core.windows.net/audit-copy" }), AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
+    AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: s(live!.company), AZURE_LIVE_DAY: s(live!.day),
     // Not the server's: the lab's own job is given these (services/fraudLab-job.bicep), and refuses them itself.
     [LAB]: JSON.stringify(fraudlab),
   };
@@ -90,6 +94,8 @@ const starts = ({ [LAB]: lab, ...env }: Record<string, string>): string => { con
 /** The limits a part's template puts on a parameter, and which parameter a value goes to. */
 function limits(part: string, key: string) {
   if (part === "vault") return { type: "array" };
+  // A switch in the server and no template of its own: the server refuses the rest (cloud/node-host/azure/liveSettings.ts).
+  if (part === "live") return { type: key === "day" ? "int" : "string" };
   const parts = readFileSync("infra/azure/parts.bicep", "utf8"), block = new RegExp(`\\nmodule ${part} [\\s\\S]*?\\n}\\n`).exec(parts)![0];
   const param = key === "tell" ? "tell" : new RegExp(`^ +(\\w+): .*values\\.\\?${part}\\.\\?${key}\\b`, "m").exec(block)?.[1];
   // The domain goes to the server alone.
@@ -142,7 +148,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // With the vault on, the keys are never made in plain because its list was left empty.
     expect((r.world().foundationGiven as { wrappingKeys: { value: string[] } }).wrappingKeys.value).toEqual(["settings-1"]);
     const given = (r.world().partsGiven as { values: { value: Record<string, object> } }).values.value;
-    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false }]);
+    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false, where: "westeurope" }]);
   });
 
   it("each rule is at least as narrow as the template's own limit", () => {
@@ -166,7 +172,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // does, no part could be switched on but all of them together. What is given is the last word of its line in parts.bicep.
     const parts = readFileSync("infra/azure/parts.bicep", "utf8"), nothing = Object.fromEntries([.../var nothing = \{([\s\S]*?)\n\}/.exec(parts)![1]!.matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1]!, m[2]!]));
     const literal = (s: string): unknown => (s.startsWith("[") ? s.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).map(literal) : s.startsWith("nothing.") ? nothing[s.slice(8)] : s === "{}" ? {} : s.startsWith("'") ? s.slice(1, -1) : JSON.parse(s)), looked: string[] = [];
-    for (const { at, part, key } of RULES.filter((x) => !x.r.no_longer && x.part !== "vault" && x.at !== "monitor.tell" && x.at !== "mail.domain")) {
+    for (const { at, part, key } of RULES.filter((x) => !x.r.no_longer && x.part !== "vault" && x.part !== "live" && x.at !== "monitor.tell" && x.at !== "mail.domain")) {
       const line = new RegExp(`^ +\\w+: values\\.\\?${part}\\.\\?${key} \\?\\? (.+)$`, "m").exec(parts)![1]!, off = literal(new RegExp(`^\\(contains\\(on, '${part}'\\) \\? \\S+ : (.+)\\)$`).exec(line)?.[1] ?? line), l = limits(part, key);
       if (l.type === "int") { expect(off, at).toBeGreaterThanOrEqual(l.min ?? 0); expect(off, at).toBeLessThanOrEqual(l.max ?? Infinity); }
       if (l.allowed) expect(l.allowed, at).toContain(off);

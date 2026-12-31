@@ -152,8 +152,10 @@ const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine
   // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
   "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
-/** The same for the routes a host adds to these, which are not on the API's own list: the tab in Teams and the proof of a payment, on Azure (cloud/node-host/azure/). */
-const HOST_ROUTES: Record<string, SecurityKind> = { "GET /v1/teams/mine": "data.access", "GET /v1/evidence-ledger/{id}/proof": "data.access" };
+/** The same for the routes a host adds to these, which are not on the API's own list: the tab in Teams, the pane in Office and the proof of a payment, on Azure (cloud/node-host/azure/). */
+const HOST_ROUTES: Record<string, SecurityKind> = { "GET /v1/teams/mine": "data.access", "GET /v1/teams/mine/{id}": "data.access",
+  "GET /v1/teams/outlook/open": "data.access", "GET /v1/teams/outlook/letters": "data.access", "GET /v1/teams/outlook/month": "data.access", "POST /v1/teams/outlook/statement": "data.access",
+  "GET /v1/evidence-ledger/{id}/proof": "data.access" };
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {

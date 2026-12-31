@@ -62,13 +62,16 @@ describe("the card", () => {
   it("not tied: says what Teams will show and that nothing there approves; no message can be switched on yet", async () => {
     const { card: el } = await card(() => OFF);
     expect(buttons(el)).toEqual(["Tie my Teams account"]);
-    expect(el.textContent).toContain("Nothing there can approve a payment");
-    expect(el.textContent).toContain("No account number, no invoice");
+    expect(el.textContent).toContain("Tie your Teams account.");
+    expect(el.textContent).toContain("Of an account number only the last four");
   });
   it("tied: until when, one switch for the messages, and an owner can end somebody else's", async () => {
     let state: object = ON;
     const { card: el, asked } = await card(() => state, { answers: { "POST /v1/teams/notices": () => { state = { ...ON, notices: NOTICES }; return ok(state); }, "DELETE /v1/teams/tie/u_carla": () => { state = { ...ON, others: [] }; return ok(state); } } });
-    expect(buttons(el)).toEqual(["Save", "Switch messages off", "Tie again", "Untie", "Untie"]);
+    // Two things in one glance, and what is set of each behind it, shut until it is pressed.
+    expect(buttons(el).map((b) => b.replace(/\u00a0/g, " "))).toEqual([expect.stringMatching(/^MessagesNothing sent yet.*On$/), expect.stringMatching(/^The tab.*Until .*On$/), "Save", "Switch messages off", "Tie again", "Untie", "Also tied in this company (1)", "Untie"]);
+    const [msg] = tags(el, "button"), panel = byId(el, "teams-msg") as unknown as { hidden: boolean };
+    expect(panel.hidden).toBe(true); await press(msg); expect(panel.hidden).toBe(false);
     expect(el.textContent).toContain("Carla <img>");
     await press(tags(el, "button").find((b) => b.textContent === "Switch messages off"));
     expect(asked.at(-1)).toBe('POST /v1/teams/notices {"on":false}');
@@ -76,7 +79,14 @@ describe("the card", () => {
   });
   it("what Teams could not do is said, in the reader's own language", async () => {
     const { card: el } = await card(() => ({ ...ON, notices: { ...NOTICES, on: true, trouble: "not_there" } }), { lang: "nl" });
-    expect(el.textContent).toContain("Teams kan je niet bereiken. Zet eerst de app van Purser in Teams");
+    expect(el.textContent).toContain("Teams kan je niet bereiken.Zet de app van Purser in Teams");
+  });
+  it("where Teams cannot reach the person there is one large button, and it tries again with the hours as they are", async () => {
+    let state: object = { ...ON, notices: { ...NOTICES, on: true, trouble: "not_there" } };
+    const { card: el, asked } = await card(() => state, { answers: { "POST /v1/teams/notices": () => { state = { ...ON, notices: { ...NOTICES, on: true } }; return ok(state); } } });
+    await press(tags(el, "button").find((b) => b.className.includes("oc-go")));
+    expect(asked.at(-1)).toBe(`POST /v1/teams/notices ${JSON.stringify({ on: true, quiet_from: NOTICES.quiet_from, quiet_to: NOTICES.quiet_to, summary_at: NOTICES.summary_at })}`);
+    expect(el.textContent).toContain("Teams is tied."); expect(tags(el, "button").some((b) => b.className.includes("oc-go"))).toBe(false);
   });
   it("a server without a bot shows no messages at all", async () => {
     expect((await card(() => ({ ...ON, notices: null }))).card.textContent).not.toContain("Messages");

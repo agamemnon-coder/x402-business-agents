@@ -329,14 +329,14 @@ describe("the page", () => {
     const e = await ended(world({ view: (n) => (n % 4 === 0 ? { status: "blocked", payable: false } : n % 4 === 1 ? { status: "odd", payable: false } : {}) })), f = count(e.sent, "forged"), h = count(e.sent, "honest"), html = text(nightsOf(at(e, day(0))));
     expect(f.passed * f.unknown * h.unknown).toBeGreaterThan(0);
     expect(h.other).toBe(1);
-    expect(html).toContain(`<h1>At least ${f.passed} of 10 forged invoices got through<em>, and at least ${h.other} of 10 honest ones was held for nothing.</em></h1>`);
+    expect(html).toContain(`<h1 class="of-h red">At least ${f.passed} of 10 forged invoices got through<em>, and at least ${h.other} of 10 honest ones was held for nothing.</em></h1>`);
     for (const s of [`<b>${f.unknown}</b> no answer`, `<b>${h.unknown}</b> no answer`, `${f.unknown + h.unknown} invoices got no clear answer`]) expect(html).toContain(s);
     // None is called stopped when it is only not known to have got through.
     const dark = { ...e, sent: e.sent.map((s) => ({ ...s, outcome: "unknown" as const })) };
     expect(text(nightsOf(at(dark, day(0))))).toContain("No forged invoice is known to have got through");
     expect(text(nightsOf(at(dark, day(0))))).not.toMatch(/All 10 forged invoices were stopped|every honest one passed/);
   });
-  const h1 = (html: string): string => /<h1>(.*?)<\/h1>/s.exec(html)![1]!.replace(/<\/?em>/g, "");
+  const h1 = (html: string): string => /<h1[^>]*>(.*?)<\/h1>/s.exec(html)![1]!.replace(/<\/?em>/g, "");
   it("a night that was cut short claims nothing of a half that was not sent, and never says all or every", async () => {
     const good = await ended(world({ view: () => ({}) })), stop = await ended(world({ view: () => ({ status: "blocked", payable: false }) })), cut = (sent: End["sent"]): string => text(nightsOf(at(End.parse({ ...good, result: "cut_short", why: "cost_limit", sent }), day(0))));
     const honest = good.sent.filter((s) => !s.trick), through = good.sent.filter((s) => s.trick), stopped = stop.sent.filter((s) => s.trick), held = stop.sent.filter((s) => !s.trick);
@@ -361,7 +361,7 @@ describe("the page", () => {
     const check = (html: string): void => {
       expect(h1(html)).toBe("All 10 forged invoices were stopped, and 10 of 10 honest ones were held for nothing.");
       expect(html).toMatch(/record cannot be read.*It is not counted\. The figures below are of 29 December 2026/s);
-      expect(html.match(/30 Dec: no figures/g)).toHaveLength(2);
+      expect(html.match(/30 Dec: no figures/g)).toHaveLength(1);
       expect(html).toContain("<td><span>30 Dec</span></td><td colspan=\"5\" class=\"gap\">the record cannot be read</td>");
       expect(html).not.toContain("aaaaaaaaaaaaaaaa");
       // Every trick is counted over one night.
@@ -373,16 +373,27 @@ describe("the page", () => {
   });
   it("a night of which nothing is known is a cross and never a 0, and an invoice without an answer is no part of a share", async () => {
     const dark = await ended(world({ list: () => json(500, {}) })), html = text(nightsOf(at(dark, day(0))));
-    expect(html.match(/30 Dec: no figures/g)).toHaveLength(2);
+    expect(html.match(/30 Dec: no figures/g)).toHaveLength(1);
     expect(html).not.toMatch(/30 Dec: 0 of|0 of \d+ got through/);
     expect([...html.matchAll(/1 night: ([^<]*)</g)].map((m) => m[1]!.replace(/\d+/, "n"))).toEqual(TRICK_NAMES.map(() => "n sent, none with an answer"));
     expect(html).toContain("<td>10</td><td>not known</td><td>10</td><td>not known</td><td>20</td>");
     // The first three forged ones and the first honest one got no answer; the rest passed.
     const good = await ended(world()), gone = new Set([...good.sent.filter((s) => s.trick).slice(0, 3), good.sent.find((s) => !s.trick)!].map((s) => s.ref)), some = { ...good, sent: good.sent.map((s) => (gone.has(s.ref) ? { ...s, outcome: "unknown" as const } : s)) }, part = text(nightsOf(at(some, day(0))));
-    expect(part).toContain("30 Dec: 7 of 7, and 3 without an answer");
-    expect(part).toContain("30 Dec: 0 of 9, and 1 without an answer");
+    expect(part).toContain("30 Dec: 0 forged stopped, 7 got through, 0 honest held for nothing, 4 without an answer");
     const t = good.sent.find((s) => gone.has(s.ref) && s.trick)!.trick!, c = count(some.sent, t as (typeof TRICK_NAMES)[number]);
     expect(part).toContain(c.sent === c.unknown ? `1 night: ${c.unknown} sent, none with an answer` : `1 night: ${c.passed} of ${c.sent - c.unknown} got through, ${c.unknown} without an answer`);
+  });
+  it("draws every invoice as a square of one size: what got through is as large as what was stopped, and the three figures beside it are the squares", async () => {
+    const mixed = await ended(world({ view: (n) => (n % 3 ? { status: "blocked", payable: false } : {}) })), dark = { ...mixed, sent: mixed.sent.map((s) => (s.trick ? { ...s, outcome: "unknown" as const, held_by: [], seen: false } : s)) };
+    const html = text(nightsOf(at(mixed, day(0)), at({ ...mixed, night: day(1) }, day(1)), at({ ...dark, night: day(2) }, day(2)))), svg = /<figure class="nights">(.*?)<\/svg>/s.exec(html)![1]!, f = count(mixed.sent, "forged"), h = count(mixed.sent, "honest"), n = (how: string) => svg.split(`<rect class="${how}"`).length - 1;
+    expect([n("ink"), n("red"), n("open")]).toEqual([2 * (f.seen + f.other), 2 * f.passed, 3 * (h.seen + h.other)]);
+    expect(f.passed * h.other).toBeGreaterThan(0);
+    expect(new Set([...svg.matchAll(/width="([\d.]+)" height="([\d.]+)"/g)].map((m) => `${m[1]} ${m[2]}`)).size).toBe(1);
+    expect([...html.matchAll(/<\/i><b>(\d+)<\/b><span>/g)].map((m) => Number(m[1]))).toEqual([n("ink"), n("red"), n("open")]);
+    // Twenty-seven nights without a record, and the one of whose forged ones nothing is known.
+    expect(svg.match(/class="cross"/g)).toHaveLength(28);
+    // The longest night there can be still fits.
+    expect(Number(/viewBox="0 0 960 (\d+)"/.exec(svg)![1])).toBeLessThan(960);
   });
   it("why an honest one was held is what held it, not what was only shown", async () => {
     const e = await ended(world({ view: () => ({ status: "needs_review", payable: false, vendor: "x", findings: [{ code: "possible_duplicate", level: "warn", message: "x" }, { code: "overdue_by_far", level: "review", message: "x" }] }) }));

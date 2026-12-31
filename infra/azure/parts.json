@@ -9,7 +9,7 @@
       "values": { "keys": { "is": "list", "like": "^[a-z][a-z0-9-]{1,40}$" } }
     },
     {
-      "name": "monitor", "told": "AZURE_MONITOR_ENDPOINT", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it", "euro": [16, 16], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
+      "name": "monitor", "told": "AZURE_MONITOR_ENDPOINT", "what": "E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it; and a picture in the portal of how Purser stands", "euro": [16, 16], "page": "services/monitor.md", "providers": ["Insights", "OperationalInsights", "Consumption"], "needs": [],
       "right": "/dataCollectionRules/purser-security-log$",
       "values": {
         "tell": { "is": "text", "like": "^[^@\\s,]+@[^@\\s,]+\\.[^@\\s,.]{2,}( *, *[^@\\s,]+@[^@\\s,]+\\.[^@\\s,.]{2,})*$", "must": true },
@@ -56,7 +56,7 @@
         "directory": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
         "clientId": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
         "proof": { "is": "text", "like": "^(identity|secret)$", "must": true },
-        "messages": { "is": "switch" }
+        "messages": { "is": "switch" }, "where": { "is": "text", "like": "^(westeurope|global)$" }
       }
     },
     {
@@ -92,6 +92,13 @@
     {
       "name": "about", "told": "AZURE_ABOUT_PAGE", "what": "A public page that says what runs here, and when each part last gave a sign of life", "euro": [0, 0], "page": "services/about.md", "providers": [], "needs": [],
       "values": {}
+    },
+    {
+      "name": "live", "told": "AZURE_LIVE_COMPANY", "what": "On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it", "euro": [0, 1], "page": "services/live.md", "providers": [], "needs": ["about"],
+      "values": {
+        "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
+        "day": { "is": "number", "whole": true, "min": 1, "max": 200 }
+      }
     },
     {
       "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],

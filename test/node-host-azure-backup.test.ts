@@ -2,6 +2,7 @@
 // company's real engine and a payment that stands at the bank without an answer. The containers are a stand-in
 // (test/support/fakeBlobs.ts), the bank too (test/support/nodeHostWorld.ts). For each refusal: nothing passes for a backup, or
 // the drill says what is wrong. Test money only; no network.
+import { BACKED_UP_DAYS } from "../src/azure/elsewhere.js";
 import Database from "better-sqlite3";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -537,6 +538,11 @@ describe("its settings", () => {
     expect(job.match(/name: 'AZURE_\w+'/g)).toEqual(Object.keys(BACKUP).map((k) => `name: '${k}'`));
     expect(t.match(/immutabilityPeriodSinceCreationInDays: keepDays, allowProtectedAppendWrites: false/g)).toHaveLength(2);
     expect(t).toMatch(/param keepDays int = 14\n/);
+    // Your data says how long what was erased is still in one: no setting makes that longer.
+    const n = (x: string, re: RegExp) => Number(re.exec(x)?.[1]), gone = n(t, /^var goneAfterDays = (\d+)$/m), back = n(readFileSync("infra/azure/foundation.bicep", "utf8"), /\n\s+deleteRetentionPolicy: \{ enabled: true, days: (\d+) \}/);
+    expect(t).not.toMatch(/param goneAfterDays/);
+    expect(n(t, /@maxValue\((\d+)\)\nparam keepDays/)).toBeLessThan(gone);
+    expect(gone + back).toBeLessThanOrEqual(BACKED_UP_DAYS);
     // What it fetches has room: half a processor comes with 2 GiB of disk.
     expect([/cpu: json\('([\d.]+)'\)/.exec(job)![1], MOST.bytes <= 1024 ** 3]).toEqual(["0.5", true]);
   });

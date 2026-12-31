@@ -14,6 +14,7 @@ import { ROUTES } from "../../src/app.js";
 import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
 import { MORE_IN_CONSOLE } from "../../src/console.js";
+import type { EventWords } from "../../src/consoleEvents.js";
 import { engineStubs, type EngineNamespace } from "../../src/engine/client.js";
 import { placementLookup } from "../../src/engine/placement.js";
 import { isDemoTenant } from "../../src/guest/guest.js";
@@ -36,6 +37,7 @@ import { FILE_TABLES, FilesOut } from "./m365Files.js";
 import { Graph, GRAPH_ID, GraphRefused, type Fetch } from "./m365Graph.js";
 import { MAIL_TABLES, mailFolders, MailIn } from "./m365Mail.js";
 import type { M365Settings } from "./m365Settings.js";
+import { toTellColumn } from "./m365Told.js";
 import { say } from "./m365Words.js";
 import { monthWorkbook } from "./m365Workbook.js";
 
@@ -89,7 +91,7 @@ function said(e: unknown): never {
 }
 
 /** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
-export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); }
+export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); for (const t of ["m365_mail", "m365_files"] as const) await toTellColumn(sql, t); }
 
 export function m365(d: M365Deps): M365 {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql } = d;
@@ -97,7 +99,7 @@ export function m365(d: M365Deps): M365 {
     // From now on no invoice comes from there: an owner who thinks they do would miss one.
     await tellEveryOwner(d.tell, tenantId, { kind: "m365.ended", actor: "purser", hook: "security.m365_ended", detail: { why: reason === "refused" ? "Microsoft takes the sign-in no more" : "the person who connected it left the company in Purser" } }, now());
   } });
-  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId });
+  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId, tell: d.tell });
 
   /** Asks Graph with the company's token; once more with a new one when the first is refused, as after a changed password. */
   async function withGraph<T>(tenantId: string, run: (g: Graph) => Promise<T>): Promise<T> {
@@ -254,9 +256,18 @@ export function m365(d: M365Deps): M365 {
   return { routes, round, run, mailboxes, halt: () => { halted = true; } };
 }
 
-const NOTICES: Record<string, string> = {
-  "m365.connected": "Microsoft 365 was connected", "m365.disconnected": "Microsoft 365 was disconnected", "m365.ended": "Microsoft 365 is not connected any more: no invoice comes in from Outlook until an owner connects it again",
-  "m365.mail_on": "Purser takes invoices from an Outlook folder from now on", "m365.mail_off": "Purser takes no invoices from Outlook any more", "m365.files_on": "Purser files paid invoices in a Microsoft folder from now on", "m365.files_off": "Purser files nothing at Microsoft any more",
+/** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
+const NOTICES: EventWords = {
+  "m365.connected": ["Microsoft 365 was connected", "Microsoft 365 is gekoppeld"],
+  "m365.disconnected": ["Microsoft 365 was disconnected", "Microsoft 365 is ontkoppeld"],
+  "m365.ended": ["Microsoft 365 is not connected any more: no invoice comes in from Outlook until an owner connects it again", "Microsoft 365 is niet meer gekoppeld: er komt geen factuur uit Outlook tot een eigenaar het opnieuw koppelt"],
+  "m365.mail_on": ["Purser takes invoices from an Outlook folder from now on", "Purser neemt vanaf nu facturen aan uit een map in Outlook"],
+  "m365.mail_off": ["Purser takes no invoices from Outlook any more", "Purser neemt geen facturen meer aan uit Outlook"],
+  "m365.mail_waits": ["Microsoft does not give Purser some mails of your Outlook folder", "Microsoft geeft Purser enkele mails uit je map in Outlook niet"],
+  "m365.mail_given_up": ["Some mails of your Outlook folder never came into Purser", "Enkele mails uit je map in Outlook zijn nooit in Purser gekomen"],
+  "m365.files_wait": ["Purser could not file some paid invoices in your Microsoft folder", "Purser kon enkele betaalde facturen niet opbergen in je map bij Microsoft"],
+  "m365.files_on": ["Purser files paid invoices in a Microsoft folder from now on", "Purser bergt betaalde facturen vanaf nu op in een map bij Microsoft"],
+  "m365.files_off": ["Purser files nothing at Microsoft any more", "Purser bergt niets meer op bij Microsoft"],
 };
 
 /** How often every company is looked at. */
@@ -273,7 +284,8 @@ export async function startM365(o: { settings: M365Settings; bindings: Bindings;
   const it = m365({ settings: o.settings, origin: b.ORIGIN, sql, blobs: cloudBlobs(b, sql), engine, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
   await m365Tables(sql);
   ROUTES.push(...it.routes);
-  Object.assign(NOTICE_WORDS, NOTICES);
+  for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
+  MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
   // In the security log as every other connection of an account.
   for (const r of ["POST /v1/m365/finish", "DELETE /v1/m365", "POST /v1/m365/mail", "POST /v1/m365/files"]) SECURITY_ROUTES[r] = "access.change";
   SECURITY_ROUTES["GET /v1/m365/workbook/{month}"] = "data.export";
