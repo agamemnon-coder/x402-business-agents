@@ -135,7 +135,9 @@ export function teams(d: TeamsDeps): Teams {
       const t = await tiedOf(c, TAB_CLIENTS, EACH);
       if (t instanceof Response) return t;
       const id = c.params[0]!, lang = c.url.searchParams.get("lang");
-      const one = INVOICE_ID.test(id) ? await invoiceAnswer(sql, { tenantId: t.tenant_id, role: t.role }, id, { now: c.now, origin, lang: lang ? langOf(lang) : t.lang }) : null;
+      // What the payment's page in Purser reads for the same person (GET /v1/engine/proposals/{id}). An engine that cannot say leaves the note away, not the invoice.
+      const signed = async (proposal: string) => { try { return (await c.env.engine?.(t.tenant_id).proposal(proposal))?.signed_note ?? null; } catch { return null; } };
+      const one = INVOICE_ID.test(id) ? await invoiceAnswer(sql, { tenantId: t.tenant_id, role: t.role }, id, { now: c.now, origin, lang: lang ? langOf(lang) : t.lang, signed }) : null;
       // The same answer for one that is not there and one of another company.
       return one ? json(200, one) : json(404, { error: "no such invoice", code: "not_there" });
     } },

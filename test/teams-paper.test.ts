@@ -7,7 +7,8 @@ import type { OneAnswer } from "../cloud/node-host/azure/teamsPaper.js";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, ORIGIN, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { addPerson, ORIGIN, RP, signIn, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { audit, BORIS, FakeTeams, invoice, tie, withTeams } from "./support/fakeTeams.js";
 
 let c: TestCloud, ms: FakeTeams, t: Awaited<ReturnType<typeof withTeams>>, A: TestTenant, B: TestTenant;
@@ -134,6 +135,43 @@ describe("what it says", () => {
     // What holds it first, in the words of the label on the paper.
     expect(b.checks[0]).toEqual({ is: "stop", text: "Another account" });
     expect(JSON.stringify([g, b])).not.toMatch(/[A-Z]{2}\d{2} ?[A-Z0-9]{4} ?\d{4}/);
+  }, 60_000);
+});
+
+describe("the note of a signed payment", () => {
+  beforeEach(async () => { await tie(c, ms, A); });
+  const NOTE = { proposal_id: "P-AP-1001", amount: "1309.00", currency: "EUR", payee: "Bergtex <b>Textil</b> GmbH", invoice_no: "BTX-21 · Bergtex <b>Textil</b> GmbH", due: null, account_ending: "4321", signatures: ["passkey", "post_quantum"], signed_at: "2026-11-08T08:20:00Z", terms_sha256: "a".repeat(64), test_money: true };
+  const engine = (proposal: () => Promise<unknown>) => { const asked: string[] = []; (c.env as { engine: unknown }).engine = (tenant: string) => ({ proposal: async (id: string) => { asked.push(`${tenant} ${id}`); return proposal(); } }); return asked; };
+  it("never for one that is held, waits, or was refused: the engine is not even asked", async () => {
+    const asked = engine(async () => ({ signed_note: NOTE }));
+    await invoice(c, A.id, "AP-1001"); await invoice(c, A.id, "AP-1002", { status: "blocked", findings: [{ code: "sum_mismatch", level: "block" }] }); await invoice(c, A.id, "AP-1003", { status: "rejected" }); await invoice(c, A.id, "AP-1004", { status: "paid", paid: "FAILED" });
+    for (const id of ["AP-1001", "AP-1002", "AP-1003", "AP-1004"]) expect((await one(id)).note, id).toBeNull();
+    expect(asked).toEqual([]);
+  });
+  it("none where nobody signed, where it does not say it is test money, and where the engine cannot say; the invoice comes all the same", async () => {
+    await invoice(c, A.id, "AP-1001", { status: "paid", paid: "PAID" });
+    for (const says of [async () => null, async () => ({ signed_note: null }), async () => ({ signed_note: { ...NOTE, test_money: false } }), async () => { throw new Error("away"); }]) { engine(says); expect(await one("AP-1001")).toMatchObject({ note: null, row: { state: "paid" } }); }
+  });
+  it("of the company's own engine only, its words plain, its account by the last four", async () => {
+    await invoice(c, A.id, "AP-1001", { status: "paid", paid: "PAID" });
+    const asked = engine(async () => ({ signed_note: NOTE })), { note } = await one("AP-1001", "?lang=nl");
+    expect(asked).toEqual([`${A.id} P-AP-1001`]);
+    expect(note).toEqual({ sha: "a".repeat(64), signatures: "passkey,pq", amount: "EUR\u00a01,309.00", payee: expect.not.stringMatching(/[<>]/), invoice: "BTX-21", due: "", account: "4321", at: "8 November, 09:20", check: "Check it on this payment's page in Purser", says: "Getekend met een passkey en een post-quantumsleutel, 8 november, 09:20." });
+  });
+  it("out of the real engine: none before the passkey signs, and after it the hash of exactly the terms that were signed", async () => {
+    const phone = new FakeAuthenticator("platform"), post = (path: string, body?: object) => c.req("POST", path, { key: A.session, ...(body ? { body } : {}) });
+    const start = await post("/v1/engine/passkey/start");
+    expect((await post("/v1/engine/passkey/finish", { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) })).status).toBe(200);
+    const id = ((await post("/v1/engine/documents", { filename: "a.pdf", mime: "application/pdf", base64: (await pdfOf(EN)).toString("base64") })).json.invoice as { id: string }).id;
+    const p = (await post(`/v1/engine/invoices/${id}/pay`)).json.proposal as { id: string; terms_sha256: string; challenge: string };
+    await post("/v1/engine/sync");
+    expect(await one(id)).toMatchObject({ note: null, row: { state: "waits", mine: true } });
+    expect((await post(`/v1/engine/proposals/${p.id}/approve`, { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) })).status).toBe(200);
+    await post("/v1/engine/sync");
+    const a = await one(id);
+    expect(["signed", "paid"]).toContain(a.row.state);
+    expect(a.note).toMatchObject({ sha: p.terms_sha256, signatures: "passkey", payee: "Bergtex Textil GmbH" });
+    expect(a.reason).toBeNull();
   }, 60_000);
 });
 

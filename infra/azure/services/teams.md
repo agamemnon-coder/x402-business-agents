@@ -50,6 +50,8 @@ On a wide window the list stands at the left and the chosen invoice beside it; o
 | A changed account | The known one beside the one on this invoice: the last four characters and the country of each. A name that only looks like a supplier's: both names |
 | A sum that is wrong | What it adds up to beside what the invoice asks, in whole cents |
 | A possible copy | The other invoice's number, amount, date and whether it was paid. Only one of the same company |
+| What waits for you | On ink, the amount in empty rings under a pen: nobody signed it. The rings are the same for every payment |
+| A signed or paid one | The note the signature left, with its seal, drawn from the hash of exactly the terms that were signed (`src/policy/signedNote.ts`, what the payment's page in Purser shows). Purser asks the engine for it only where the payment is signed or paid; one that Purser paid alone within the limit has none, and one that is held never has |
 | Hidden orders | The sentence that was found, as quoted text: without markup, link or whole account number, 180 characters at most |
 
 Who asks for an invoice of another company, for one that is not there, or with something that is no number of an invoice gets the same answer: there is no such invoice.
@@ -220,6 +222,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **Only this directory.** A person of another directory needs the app and the registration there. An Azure Bot for all directories cannot be made any more
   ([since 31 July 2025](https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration)).
 - **One Teams account, one company.** Whoever owns two companies in Purser ties the account to one of them.
+- **No "Send to Purser" on a message in Teams.** Such a command needs an address the bot can be written to, which it does not have now, and it gives only the place of the file in the sender's OneDrive or SharePoint
+  ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/create-task-module)); to fetch it Purser would have to be able to read files of others through Microsoft Graph. This app has no right there at all, and keeps none.
 - Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
 
 **Not known until it ran in a real tenant**: whether the back button of Teams on a phone reaches the tab; whether each phone opens the link in its own browser or in one inside Teams; how the card looks there;
@@ -290,7 +294,8 @@ An app that is there already gets the pane by a higher `--version`; an administr
 **7. Into Teams.** For everybody in the tenant: [admin.teams.microsoft.com](https://admin.teams.microsoft.com), **Teams apps**, **Manage apps**, **Upload new app**, the zip. Then **Setup policies** to pin it for the
 owner. For yourself alone, where uploading is allowed: in Teams **Apps**, **Manage your apps**, **Upload an app**, **Upload a custom app** ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/concepts/deploy-and-publish/apps-upload), desktop or browser, not on a phone).
 
-**8. Tie yourself.** Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
+**8. Tie yourself.** The card under Connections says in one sentence how it stands, shows the messages and the tab with their last sign of life, and keeps the settings of each one press away. Where Teams cannot reach
+you, it says what to do and has one button to try again. Open Purser in your browser, sign in with your passkey, **Connections**, **Purser in Teams**, **Tie my Teams account**. Then open Purser in Teams: the tab shows what waits, and beside it the first invoice. Back in Purser, **Switch messages on**;
 the first message comes at once, or Purser says why not.
 
 **In the other programs.** It is the same app: whoever has it in Teams gets it in the rest, after a few minutes, or a day when an administrator hands it out. Close the program and open it again. Sign in there with your work account.
