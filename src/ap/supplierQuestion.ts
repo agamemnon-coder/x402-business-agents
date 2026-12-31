@@ -8,12 +8,16 @@
 // fraudster. Then a person calls, as before. A code nobody decided on (it is in none of the lists here) gives no mail either,
 // and test/supplier-question.test.ts fails until somebody decides.
 //
+// It imports nothing of the engine: the Worker reads this file before any engine is loaded (test/cloud-engine-bundle.test.ts).
+//
 // The mail holds no account number, address or link, and of the supplier's own words only the invoice number, when it reads
 // as one (safeNumber). Amounts come only from what the checks wrote down, and never from a scan: a model read those.
 import { addBankDays } from "../lib/bankDays.js";
 import { IBAN_LENGTHS } from "../lib/iban.js";
 import { readFromScan } from "../lib/readBy.js";
-import { cleanText, realDate } from "./reading.js";
+
+/** A calendar day as YYYY-MM-DD, and one that exists. */
+export const realDate = (s: string | null | undefined): s is string => { const d = /^\d{4}-\d{2}-\d{2}$/.test(s ?? "") ? new Date(`${s}T00:00:00Z`) : null; return !!d && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s; };
 
 export type Lang = "nl" | "en";
 export interface AskFinding { level: string; code: string; message: string; twin_of?: string }
@@ -104,8 +108,8 @@ export function gapCents(v: AskView): number | null {
 
 /** An invoice number a mail may repeat: letters, digits and the marks numbers have, with a digit in it. One that holds an IBAN, a link, a formula, a sentence or a sign nobody sees is left out (""). */
 export function safeNumber(no: string): string {
-  const s = cleanText(no, 200);
-  if (s !== no.trim() || s.length > 40 || !/^[\p{L}\d][\p{L}\d ._/#-]*$/u.test(s) || !/\d/.test(s)) return "";
+  const s = no.trim();
+  if (s.length > 40 || / {2}/.test(s) || !/^[\p{L}\d][\p{L}\d ._/#-]*$/u.test(s) || !/\d/.test(s)) return "";
   if (/\bwww\b|https?|\p{L}\.\p{L}{2,}/iu.test(s) || s.split(/[^\p{L}\d]+/u).filter((w) => /^\p{L}{4,}$/u.test(w)).length > 1 || (s.match(/ /g) ?? []).length > 3) return "";
   const bare = s.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   for (let i = 0; i + 4 <= bare.length; i++) { const n = IBAN_LENGTHS[bare.slice(i, i + 2)]; if (n && /^\d\d$/.test(bare.slice(i + 2, i + 4)) && bare.length - i >= Math.min(n, 14)) return ""; }
@@ -148,7 +152,7 @@ export interface Mail { subject: string; body: string }
  */
 export function draftOf(v: AskView, company: string, l: Lang, first: string | null = null): Mail | null {
   if (!askable(v).ok) return null;
-  const nl = l === "nl", w = which(v, l), m = (n: string) => money(v.currency, n, l), under = cleanText(company, 80);
+  const nl = l === "nl", w = which(v, l), m = (n: string) => money(v.currency, n, l), under = company.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80);
   const mail = (subject: string, lines: string[]): Mail => ({ subject, body: [nl ? "Hallo," : "Hello,", "", ...lines, "", nl ? "Met vriendelijke groet," : "Kind regards,", under].join("\n") });
   if (first) {
     const day = dayWords(first, l);

@@ -86,7 +86,7 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   const no = `BTX-2026-${++n}`, net = 1200 + n, old = await upload(bill(no, net, 35));
   ok(old.status === "blocked" && old.findings.some((f) => f.code === "sum_mismatch"), `${at}: ${old.id} is stopped for its total (${old.findings.map((f) => f.code).join(", ")})`);
   await open(`invoices/${old.id}`, "#ask:not([hidden]) .sq-t");
-  ok((await words("#ask .sq-h")) === say("De bedragen kloppen niet: € 35,00 te veel.", "The amounts do not add up: € 35.00 too much."), `${at}: ${await words("#ask .sq-h")}`);
+  ok((await words("#ask .sq-h")) === say("De bedragen kloppen niet: € 35,00 te veel.", "The amounts do not add up: €35.00 too much."), `${at}: ${await words("#ask .sq-h")}`);
   const href = decodeURIComponent((await p.getAttribute("#ask a.btn.primary", "href"))!), typed = await p.inputValue("#ask .sq-t");
   ok(href.startsWith(`mailto:?subject=${say("Factuur", "Invoice")} ${no}`) && href.includes(typed) && !/DE89|IBAN|https?:|@/.test(href), `${at}: the mail has no address, account or link: ${href.slice(0, 90)}`);
   await p.locator("#ask .sq-l", { hasText: say("English", "Nederlands") }).click();

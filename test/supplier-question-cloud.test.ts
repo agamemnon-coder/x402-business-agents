@@ -209,6 +209,8 @@ describe("the good way", { timeout: 120_000 }, () => {
     expect((await c.req("POST", `/v1/engine/invoices/${right.id}/hold-cleared`, { key: A.session, body: { note, ...proof } })).status).toBe(200);
     expect(await inv(right.id)).toMatchObject({ status: "ready", payable: true });
     const p = (await c.req("POST", `/v1/engine/invoices/${right.id}/pay`, { key: A.session, body: {} })).json.proposal as { id: string; terms_sha256: string; challenge: string };
+    // While it waits for its signature that press does not end it: nobody loses a payment that is under way.
+    expect((await inv(right.id)).status).toBe("waiting_cfo"); expect((await no(right.id, `replaced by ${old.id}`)).status).toBe(409);
     expect((await c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: A.session, body: { terms_sha256: p.terms_sha256, credential: cfo.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: 1 }) } })).json.status).toBe("approved");
     for (let i = 0; i < 4 && (await inv(right.id)).status !== "paid"; i++) { c.clock.now = new Date(c.clock.now.getTime() + 60_000); await c.env.engine!(A.id).sync(); }
     expect([(await inv(right.id)).status, (await inv(old.id)).status]).toEqual(["paid", "rejected"]);
@@ -216,7 +218,7 @@ describe("the good way", { timeout: 120_000 }, () => {
     expect((db.prepare("SELECT COUNT(*) AS n FROM transfers WHERE invoice_no LIKE 'SQ-20%'").get() as { n: number }).n).toBe(1);
     expect((db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE terms_json LIKE ?").get(`%${old.id}%`) as { n: number }).n).toBe(0);
     for (const x of ["pay", "do-not-pay"]) expect((await c.req("POST", `/v1/engine/invoices/${old.id}/${x}`, { key: A.session, body: x === "pay" ? {} : { reason: "again" } })).status).not.toBe(200);
-    // An invoice that waits for a signature, or is paid, is not ended by that press either.
+    // Nor does it once it is paid.
     expect((await no(right.id, `replaced by ${old.id}`)).status).toBe(409);
   });
 });
