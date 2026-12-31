@@ -42,6 +42,7 @@ import { built, serve, type Ask, type Server } from "./support/nodeHttpHost.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { workerdPeople } from "./support/workerdPeople.js";
 import { withoutStyle } from "./support/withoutStyle.js";
+import { outsideScripts } from "./support/outsideScripts.js";
 
 // The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
 // whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
@@ -485,7 +486,7 @@ describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () =
     expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
     for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
       // Without its script: the example in it has one of the sandbox's own made-up suppliers on it, whoever has that one on file.
-      const { status, text: whole } = await at.ask(p), text = whole.replace(/<script[\s\S]*<\/script>/, "");
+      const { status, text: whole } = await at.ask(p), text = outsideScripts(whole);
       expect([p, status]).toEqual([p, 200]);
       for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
     }

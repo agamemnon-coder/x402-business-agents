@@ -25,6 +25,7 @@ import { azureElsewhere } from "../src/azure/elsewhere.js";
 import type { TextOpinion } from "../src/ap/textOpinion.js";
 import { withoutStyle } from "./support/withoutStyle.js";
 import { ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { outsideScripts } from "./support/outsideScripts.js";
 
 const NOW = new Date("2026-12-31T10:00:00.000Z"), STAGE = "live-stage";
 const n = ROUTES.length, stops: { stop(): Promise<void> }[] = [], logged: string[] = [];
@@ -460,12 +461,12 @@ describe("the page", () => {
     expect(csp).not.toMatch(/unsafe|\*/);
     expect(html.match(/<script/g)).toHaveLength(1);
     expect(html).toContain(`<script nonce="${nonce}">`);
-    expect(html.replace(/<script[\s\S]*<\/script>/, "")).not.toMatch(/<iframe|<form|<img|style="|\son\w+=|src="http/);
+    expect(outsideScripts(html)).not.toMatch(/<iframe|<form|<img|style="|\son\w+=|src="http/);
     expect(html).not.toContain('class="map"');
   });
   it("without a script it says so, and everything it said before is there", async () => {
     cloud(); about(null);
-    const words = (h: string): string[] => withoutStyle(h).replace(/<script[\s\S]*?<\/script>|<div class="map">[\s\S]*?<\/div><\/div>/g, "").split(/<[^>]+>/).map((x) => x.trim()).filter((x) => x.length > 2);
+    const words = (h: string): string[] => outsideScripts(withoutStyle(h)).replace(/<div class="map">[\s\S]*?<\/div><\/div>/g, "").split(/<[^>]+>/).map((x) => x.trim()).filter((x) => x.length > 2);
     const was = [words((await page()).html), words((await page(true)).html)];
     await stops.pop()!.stop();
     about(await on());
