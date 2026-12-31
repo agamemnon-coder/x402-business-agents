@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { auditRowHash, ledgerEntryHash } from "../cloud/src/chains.js";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { ingestDocument } from "../src/ap/inbox.js";
+import { setStatus } from "../src/ap/store.js";
 import type { Asker } from "../src/ap/read.js";
 import { audit } from "../src/audit/log.js";
 import { batchesFor, pushToCloud } from "../src/cloudsync/client.js";
@@ -192,5 +193,36 @@ describe("what the cloud refuses", () => {
     const r = await c.req("POST", "/v1/sync", { key: tenant.key, body: { ledger_entries: [e] } });
     expect(r.status).toBe(422);
     expect(r.json.error).toMatch(/does not balance/);
+  });
+});
+
+describe("a runner that writes while it is read", () => {
+  it("an invoice and the log's row of what became of it come from one moment: never a row whose invoice still says what was before", async () => {
+    const file = join(dir, "beside.sqlite"), ours = openDb(file), awx = new FakeAirwallex();
+    await seedTreasury(ours, awx, awx);
+    await ingestDocument(ours, { dir, reader: parserOnly, now: () => NOW }, { bytes: await pdfOf(EN), filename: "bergtex.pdf", source: "upload" });
+    // Another program of the company's, on the same ledger: a CLI, or the agent that files a payment.
+    const other = openDb(file), id = (ours.prepare("SELECT id FROM ap_invoices").get() as { id: string }).id;
+    let between = 0;
+    const beside = new Proxy(ours, { get: (t, k) => {
+      const v = Reflect.get(t, k) as unknown;
+      if (k !== "prepare") return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+      return (sql: string) => {
+        // The other one files its payment after the invoices were read and right before the log is.
+        if (/FROM audit_log WHERE seq > \? ORDER BY seq/.test(sql) && !between++) setStatus(other, id, "waiting_cfo", "treasury", { proposal_id: "P-0001" }, NOW);
+        return t.prepare(sql);
+      };
+    } });
+    const nothing = { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] };
+    const read = (all: Record<string, unknown>[]) => ({
+      invoice: all.flatMap((b) => (b.invoices ?? []) as { id: string; status: string }[]).find((i) => i.id === id)!.status,
+      log: all.flatMap((b) => (b.audit_rows ?? []) as { event: string; payload_json: string }[]).filter((r) => r.event === "ap.status").map((r) => (JSON.parse(r.payload_json) as { to: string }).to).at(-1) ?? "ready",
+    });
+    const now = read(batchesFor(beside, nothing, { now: NOW }));
+    expect(between).toBe(1);
+    expect(now).toEqual({ invoice: "ready", log: "ready" });
+    // The next push has both.
+    expect(read(batchesFor(ours, nothing, { now: NOW }))).toEqual({ invoice: "waiting_cfo", log: "waiting_cfo" });
+    other.close(); ours.close();
   });
 });
