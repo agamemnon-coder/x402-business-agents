@@ -17,7 +17,7 @@ export const COMPANY_QUOTAS_SCHEMA = "CREATE TABLE IF NOT EXISTS company_quotas 
 const table = oncePerDb([COMPANY_QUOTAS_SCHEMA]);
 
 /** Every route that makes a key. */
-export const KEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/keys", "POST /v1/claude/connectors", "POST /v1/a2a/counterparties", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/device-read-keys"]);
+export const KEY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/keys", "POST /v1/claude/connectors", "POST /v1/a2a/counterparties", "POST /v1/security/posture-keys", "POST /v1/security/auditor-keys", "POST /v1/security/flow-keys", "POST /v1/security/device-attest-keys", "POST /v1/security/device-read-keys"]);
 const PEOPLE_ROUTE = "POST /v1/users", INVITE_ROUTE = "POST /v1/users/{id}/enrolment";
 
 export async function setQuota(sql: Sql, a: { tenantId: string; times: number; days: number; reason: string; by: string; now: Date }): Promise<{ times: number; until: string }> {

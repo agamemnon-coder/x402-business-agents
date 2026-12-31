@@ -8,11 +8,13 @@ import { openDb } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { chaos } from "../src/policy/saga.js";
+import { recheck } from "../src/ap/inbox.js";
 
 afterEach(() => { chaos.at = null; });
 const BILL = ["Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", "INVOICE CUT-1", "Invoice date: 1 December 2026", "Due date: 31 December 2026", "Subtotal EUR 200.00", "VAT 19% EUR 38.00", "Total due EUR 238.00", "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", "Payment reference: CUT-1"].join("\n");
 
-type Up = { sender_auth?: string };
+type Up = { sender_auth?: string; came_by?: "flow" };
+const FLOW: Up = { came_by: "flow" };
 const FAILED: Up = { sender_auth: "fail: SPF fail, DKIM none, DMARC fail" };
 
 describe("an invoice cut off while it is filed", { timeout: 30_000 }, () => {
@@ -41,6 +43,8 @@ describe("an invoice cut off while it is filed", { timeout: 30_000 }, () => {
   it.each<[string, Up, Up, string]>([
     ["in a mail whose sender did not pass, then by hand", FAILED, {}, "sender_unverified"], ["in a mail whose sender did not pass, then in one that did", FAILED, { sender_auth: "pass" }, "sender_unverified"],
     ["by hand, then in a mail whose sender did not pass", {}, FAILED, "sender_unverified"],
+    // A flow says nothing of who sent it: held for that, whichever of the two it was (31 Dec 2026).
+    ["by a flow, then by hand", FLOW, {}, "came_by_flow"], ["by hand, then by a flow", {}, FLOW, "came_by_flow"], ["by a flow, then in a mail that passed", FLOW, { sender_auth: "pass" }, "came_by_flow"], ["by a flow, and by a flow again", FLOW, FLOW, "came_by_flow"],
   ])("cut off %s: held as it would have been, and not paid", async (_, first, then, code) => {
     const db = openDb(":memory:"), docs = new Map<string, Buffer>(), bytes = await pdfOf(BILL);
     useDocStore(db, { put: (sha: string, b: Uint8Array) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p: string) => docs.get(p)! } as never);
@@ -57,5 +61,11 @@ describe("an invoice cut off while it is filed", { timeout: 30_000 }, () => {
     expect(again.invoice!.findings.map((f) => f.code)).toContain(code);
     expect(again.invoice!.status).not.toBe("ready");
     expect(await open().propose(again.invoice!.id)).toMatchObject({ ok: false });
+    // What holds it is kept with the file: a page that could not be read is read again from there, by nobody's hand.
+    const kept = JSON.parse((db.prepare("SELECT meta_json FROM ap_documents").get() as { meta_json: string }).meta_json) as Record<string, string>;
+    expect(code === "came_by_flow" ? kept.came_by : kept.sender_auth?.slice(0, 4)).toBe(code === "came_by_flow" ? "flow" : "fail");
+    // And a later look finds it again.
+    await recheck(db, { now: () => new Date(), reader: parserOnly } as never, [again.invoice!.id]);
+    expect((await open().invoices())[0]!.findings.map((f) => f.code)).toContain(code);
   });
 });

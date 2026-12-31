@@ -30,7 +30,7 @@ ${/* listed goes under developers. */""}
 const CX_GROUPS=[['books',['xero','exact','quickbooks','moneybird','xero-csv','exact-csv','quickbooks-csv','xero-runner','bc-odoo','t0','peppol-ubl','peppol-network']],
   ['bank',['airwallex','iso20022']],
   ['ai',['claude','mcp','chatgpt','ms-copilot','gh-copilot','lechat','cursor','vscode','gemini','windsurf','awx-codemode']]];
-const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
+const CX_MORE=[['msg',['inbox','slack-teams','alerts']],['dev',['rest','webhook','export','sdks','power-automate','zapier-make','n8n','a2a']],['signin',['sign-in','workplace']],['rails',['alta','visa-airi','agent-api']]];
 const cxSlug=(s)=>String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'');
 ${/* A catalogue label, said plainly; and how far it goes, for the order inside a group (what works first). */""}
 const CX_STATUS={live:'works',sandbox:'test',testnet:'test',built_run_once_in_a_sandbox:'test',format_export:'file',built_not_tested_live:'built',planned:'planned'};
@@ -38,7 +38,7 @@ const CX_RANK={works:0,test:1,file:2,built:3,planned:4};
 ${/* Each row's mark: the products' own logos where they are on record (src/ui/logos/README.md; the page passes them in as */""}
 ${/* logos), else letters; an icon for Purser's own ways in and out. */""}
 const CX_LOGO={airwallex:['airwallex'],alta:['alta'],claude:['claude'],mcp:['mcp'],chatgpt:['chatgpt'],cursor:['cursor'],vscode:['vscode'],
-  gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],
+  gemini:['gemini'],windsurf:['windsurf'],'awx-codemode':['airwallex'],sdks:['typescript','python'],'zapier-make':['zapier','make'],n8n:['n8n'],'power-automate':['microsoft'],
   'xero-csv':['xero'],'xero-runner':['xero'],xero:['xero'],'quickbooks-csv':['quickbooks'],quickbooks:['quickbooks'],'exact-csv':['exact'],exact:['exact'],
   moneybird:['moneybird'],'bc-odoo':['microsoft','odoo'],'slack-teams':['slack','teams'],inbox:['gmail','microsoft'],'sign-in':['google','microsoft','apple'],
   alerts:['slack','teams'],workplace:['google','microsoft']};
@@ -49,7 +49,7 @@ ${/* "Connected" (22 Dec 2026, review): only what this company really switched o
 ${/* (GET /v1/connections/mine: its keys, its connector tokens, its webhook, its chat channels, its alert targets, the */""}
 ${/* accounts it connected by OAuth). The cloud's mail domain is the platform's, not the */""}
 ${/* company's doing, so the inbox is not "connected" here. Each such row opens its own form. */""}
-const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},mcp:{logos:['mcp'],to:'#/connections/claude'},webhook:{icon:'zap',to:'#/connections/webhook'},
+const CX_MINE={api_keys:{icon:'key-round',to:'#/settings?at=keys'},flow:{logos:['microsoft'],to:'#/settings?at=keys'},mcp:{logos:['mcp'],to:'#/connections/claude'},webhook:{icon:'zap',to:'#/connections/webhook'},
   slack:{logos:['slack'],to:'#/connections/chat'},teams:{logos:['teams'],to:'#/connections/chat'},alerts:{icon:'bell',to:'#/connections/alerts'},
   airwallex:{logos:['airwallex'],to:'#/connections/connect'},moneybird:{logos:['moneybird'],to:'#/connections/connect'},xero:{logos:['xero'],to:'#/connections/connect'},
   quickbooks:{logos:['quickbooks'],to:'#/connections/connect'},exact:{logos:['exact'],to:'#/connections/connect'}};

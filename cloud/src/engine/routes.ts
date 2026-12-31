@@ -14,7 +14,7 @@ import { z } from "zod";
 import { verifyAssertion } from "../../../worker/src/webauthn.js";
 import { onOneBrowser } from "../sameBrowser.js";
 import { hiddenNotice } from "../../../src/lib/hiddenData.js";
-import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, hasScope, ownAccountGate, type Caller, PasskeyRequired } from "../auth.js";
+import { approvalsWait, AuthError, companyHasCfo, deviceOfAttestKey, FLOW_KEY_PURPOSE, hasScope, ownAccountGate, type Caller, PasskeyRequired } from "../auth.js";
 import { openLeaves } from "../cfoGone.js";
 import { continuityOf, vetoRefusal } from "../continuity.js";
 import { ownerMayConfirm, vouchingCfos, vouchRefusal, type VouchKey } from "../keyVouch.js";
@@ -641,7 +641,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       try {
         // Asked once more at the moment the file is taken: a tick withdrawn meanwhile counts.
         await open();
-        const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}) });
+        // A flow's (../flow.ts): who it is comes from the key, never from what was sent, and it holds the invoice for a person.
+        const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}), ...(c.caller!.purpose === FLOW_KEY_PURPOSE ? { came_by: "flow" as const } : {}) });
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
         else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }

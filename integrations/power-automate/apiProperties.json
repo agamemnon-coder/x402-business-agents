@@ -1,0 +1,51 @@
+{
+  "properties": {
+    "connectionParameters": {
+      "api_key": {
+        "type": "securestring",
+        "uiDefinition": {
+          "displayName": "Purser's key, with the word Bearer before it",
+          "description": "Bearer, a space, and the key an owner made in Purser for Power Automate.",
+          "tooltip": "In Purser: Settings, API keys, for Power Automate. Purser shows it once, with Bearer already before it.",
+          "constraints": {
+            "tabIndex": 2,
+            "clearText": false,
+            "required": "true"
+          }
+        }
+      }
+    },
+    "iconBrandColor": "#0B1C2C",
+    "capabilities": [],
+    "policyTemplateInstances": [
+      {
+        "templateId": "pollingtrigger",
+        "title": "Keeps the place of WhenPaymentWaits",
+        "type": "PollingTrigger",
+        "parameters": {
+          "x-ms-apimTemplateParameter.triggerConfig": {
+            "after": "@{triggerBody().cursor}"
+          },
+          "x-ms-apimTemplateParameter.triggerDataPath": "@triggerBody().items",
+          "x-ms-apimTemplate-operationName": [
+            "WhenPaymentWaits"
+          ]
+        }
+      },
+      {
+        "templateId": "pollingtrigger",
+        "title": "Keeps the place of WhenInvoiceHeld",
+        "type": "PollingTrigger",
+        "parameters": {
+          "x-ms-apimTemplateParameter.triggerConfig": {
+            "after": "@{triggerBody().cursor}"
+          },
+          "x-ms-apimTemplateParameter.triggerDataPath": "@triggerBody().items",
+          "x-ms-apimTemplate-operationName": [
+            "WhenInvoiceHeld"
+          ]
+        }
+      }
+    ]
+  }
+}

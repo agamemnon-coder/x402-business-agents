@@ -2486,13 +2486,13 @@ async function settingsView(q){
     const tbl=el('table','table',[el('thead','',[el('tr','',[el('th','',t('cs.key')),el('th','',t('cs.may')),el('th','',t('cs.expires')),el('th','',el('span','vh',evw('acts')))])])]);const tb=el('tbody','');
     for(const x of k.items.filter(y=>!/^claude/.test(y.purpose||''))){const live=!x.revoked_at&&x.expires_at>new Date().toISOString();const acts=el('td','r acts');
       if(live){const rv=btn(t('cs.revoke'),'danger','x');rv.onclick=async()=>{if(!confirm(t('cs.revoke_confirm',{name:data('key',x.name)})))return;try{await api('/v1/keys/'+encodeURIComponent(x.id),{method:'DELETE'});await drawKeys()}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}};acts.append(rv)}
-      tb.append(el('tr','',[el('td','',[el('b','',data('key',x.name)),el('span','sub',' '+x.id)]),el('td','',String(x.scopes||'').split(/[ ,]+/).filter(Boolean).map(sc=>tk('cs.scope.'+sc,sc)).join(', ')),el('td','',live?day(x.expires_at):[el('span','pill bad',x.revoked_at?t('cs.revoked'):t('cs.expired'))]),acts]))}
+      tb.append(el('tr','',[el('td','',[el('b','',data('key',x.name)),el('span','sub',' '+x.id)]),el('td','',x.purpose==='flow'?'Power Automate':String(x.scopes||'').split(/[ ,]+/).filter(Boolean).map(sc=>tk('cs.scope.'+sc,sc)).join(', ')),el('td','',live?day(x.expires_at):[el('span','pill bad',x.revoked_at?t('cs.revoked'):t('cs.expired'))]),acts]))}
     tbl.append(tb);
-    const name=el('input','field');name.placeholder=t('cs.key_placeholder');const scope=el('select','field');for(const [v,l] of [['read',t('cs.scope.read')],['sync',t('cs.scope.sync')],['read sync',t('cs.scope.read_sync')],['read propose',t('cs.scope.read_propose')]]){const o=el('option','',l);o.value=v;scope.append(o)}
+    const name=el('input','field');name.placeholder=t('cs.key_placeholder');const scope=el('select','field');for(const [v,l] of [['read',t('cs.scope.read')],['sync',t('cs.scope.sync')],['read sync',t('cs.scope.read_sync')],['read propose',t('cs.scope.read_propose')],['flow','Power Automate']]){const o=el('option','',l);o.value=v;scope.append(o)}
     const days=el('input','field');days.type='number';days.min='1';days.max='365';days.value='90';
     const out=el('div','');
-    const mk=btn(t('cs.make_key'),'primary','key-round');mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;try{const r=await api('/v1/keys',{method:'POST',body:{name:name.value.trim(),scopes:scope.value.split(' '),expires_in_days:Math.max(1,Math.min(365,Number(days.value)||90))}});
-        await drawKeys();keys.append(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',r.api_key)]))}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}finally{mk.disabled=false}};
+    const mk=btn(t('cs.make_key'),'primary','key-round');mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;${/* A flow key (POST /v1/security/flow-keys) is shown as Power Automate takes it: with the word Bearer before it. */""}const flow=scope.value==='flow';try{const r=await api(flow?'/v1/security/flow-keys':'/v1/keys',{method:'POST',body:{name:name.value.trim(),...(flow?{}:{scopes:scope.value.split(' ')}),expires_in_days:Math.max(1,Math.min(365,Number(days.value)||90))}});
+        await drawKeys();keys.append(el('div','once',[el('b','',t('cs.shown_once')),t('cs.copy_now'),el('code','cmd',(flow?'Bearer ':'')+r.api_key)]))}catch(e){if(!(e instanceof Expired))keys.append(note(e.message,'bad'))}finally{mk.disabled=false}};
     keys.replaceChildren(el('h2','',t('cs.api_keys')),el('div','scroll',tbl),el('div','form-row',[fld(t('cs.name'),name),fld(t('cs.may'),scope),fld(t('cs.days'),days),el('div','',[mk])]),out,
       note(t('cs.keys_note')));
   }
@@ -2545,7 +2545,7 @@ async function connectionsView(q,one){const onPage=running();
     ${/* 21 Nov: a connection the company has opens its own page (the menu's Connected tab); else its set-up below. */""}
     mcp:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),claude:()=>CONN.claude?nav('#/claude',cw('open_tab')):to('claude'),'awx-codemode':()=>to('claude'),
     chatgpt:()=>null,cursor:()=>null,vscode:()=>null,gemini:()=>null,windsurf:()=>null,
-    rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,
+    rest:()=>owner&&session?to('keys',t('cs.cx.make_key')):null,sdks:()=>null,'zapier-make':()=>null,n8n:()=>null,'power-automate':()=>owner&&session?to('keys',t('cs.cx.make_key')):null,
     webhook:()=>may?to('webhook'):null,
     'xero-csv':()=>csv('xero'),'quickbooks-csv':()=>csv('quickbooks'),'exact-csv':()=>csv('exact'),
     xero:()=>offers('xero')&&owner?to('connect',t('cs.cx.connect')):null,exact:()=>offers('exact')&&owner?to('connect',t('cs.cx.connect')):null,

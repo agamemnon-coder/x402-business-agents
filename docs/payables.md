@@ -205,6 +205,9 @@ it reads what the receiving server found. One implementation, `src/lib/mailAuth.
 - **Fail.** Anything else a trusted server said, and an explicit `fail`, `softfail` or `permerror` from any server
   (a fail only adds care). The invoice gets the finding `sender_unverified` and waits for a person, who checks with
   the supplier on a number already on file. It is never paid alone.
+- **A flow.** A file that a flow in another program hands in ([Power Automate](integrations/power-automate.md)) comes with no
+  word about its sender. Its invoice gets the finding `came_by_flow` and waits for a person, whatever else is right with it, on every
+  later check, until an owner's passkey ends that hold. The key says that it is a flow; what is sent cannot say otherwise.
 - **No result.** Mail the runner pulls from Purser Cloud (`npm run cloud -- mail`) and mail into Purser Cloud's engine
   is held as a fail: Cloudflare writes its results into every message it routes. Elsewhere (a mailbox, a saved .eml)
   a message without a result is checked as before, unless `PURSER_MAIL_AUTH=required` holds those too.
