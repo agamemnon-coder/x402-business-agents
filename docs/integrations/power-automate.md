@@ -44,7 +44,7 @@ A flow that starts by itself runs on its owner's licence. One that somebody star
 once a minute is 1,440 a day, of the 40,000 that Premium has. Every five minutes is enough. In Azure Logic Apps you pay for each call.
 
 **First see whether you need it.** Without any of this Purser can mail you or post in Teams when a payment waits
-(Connections, Alerts), and it takes in invoices that you forward by mail. That needs no premium licence.
+(Connections, Alerts), and it takes in invoices that a rule in your mailbox sends on. That needs no premium licence.
 
 ## Set it up, once
 
