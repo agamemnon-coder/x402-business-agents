@@ -14,12 +14,12 @@ const WORDS = {
   en: {
     go: "Read it in English", busy: "One moment", close: "Close", to: "English", from: "from {n}", spine: "The paper's own figures", foot: "This helps you read. What counts is the invoice itself: Purser's checks and your signature use only that.",
     by: "Translated by Azure AI", hidden: "The paper does not show this", beside: "This is in the file, not on the paper", page: "page {n}", order: "This speaks to software. Purser does not do what it asks.", account: "This is about another account. Call the supplier on a number you already had.",
-    figures: "The figures came back different. Read the original here.", none: "No translation for this line.", cut: "It is longer than this. The rest stands on the invoice itself.", held: "Stopped", of: "{a} beside {b}",
+    figures: "The figures came back different. Read the original here.", none: "No translation for this line.", cut: "It is longer than this. The rest stands on the invoice itself.", spelled: "A number stands here in words: check it in the original.", part: "This is only the beginning of it.", more: "There is more hidden in this file than fits here.", held: "Stopped", of: "{a} beside {b}",
   },
   nl: {
     go: "Lees in het Nederlands", busy: "Een ogenblik", close: "Sluiten", to: "Nederlands", from: "uit het {n}", spine: "De cijfers van het papier", foot: "Dit helpt je lezen. Wat telt is de factuur zelf: alleen die gebruiken de controles van Purser en jouw handtekening.",
     by: "Vertaald door Azure AI", hidden: "Dit laat het papier niet zien", beside: "Dit staat in het bestand, niet op het papier", page: "pagina {n}", order: "Dit is tegen software gezegd. Purser doet niet wat er staat.", account: "Dit gaat over een andere rekening. Bel de leverancier op een nummer dat je al had.",
-    figures: "De cijfers kwamen anders terug. Lees hier het origineel.", none: "Voor deze regel is geen vertaling.", cut: "Hij is langer dan dit. De rest staat op de factuur zelf.", held: "Tegengehouden", of: "{a} naast {b}",
+    figures: "De cijfers kwamen anders terug. Lees hier het origineel.", none: "Voor deze regel is geen vertaling.", cut: "Hij is langer dan dit. De rest staat op de factuur zelf.", spelled: "Hier staat een getal in woorden: kijk het na in het origineel.", part: "Dit is alleen het begin ervan.", more: "Er is meer verborgen in dit bestand dan hier past.", held: "Tegengehouden", of: "{a} naast {b}",
   },
 } as const satisfies Record<"en" | "nl", Record<string, string>>;
 export type TranslateWord = keyof typeof WORDS.en;
@@ -44,7 +44,7 @@ export const TRANSLATE_CSS = `
 .bsd-r mark{background:#d6ebe9;box-shadow:inset 0 -2px 0 ${L.teal};color:inherit;border-radius:.2em;padding:.02em .16em;margin:0 -.04em;white-space:nowrap}
 .bsd-u .bsd-r{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start;gap:12px 0;padding:clamp(16px,2.2cqi,32px) 0;background:${L.ink};font-size:clamp(18px,2cqi,27px)}.bsd-u .bsd-r+.bsd-r{border-top:1px solid #2b4157}.bsd-u .bsd-r>p{padding-inline:clamp(16px,3cqi,44px)}.bsd-u .bsd-o{color:#a5b8c5}.bsd-u .bsd-t{color:#fff}
 .bsd-u .bsd-w{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;text-align:center;font-size:clamp(16px,1.5cqi,20px);line-height:1.3;font-weight:650;color:${D.red}}.bsd-i{display:block;width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
-.bsd-t.bsd-no{font-weight:500;font-size:.86em;color:${L.soft}}.bsd-u .bsd-t.bsd-no{color:#b9c8d3}
+.bsd-q{display:block;font-size:15px;font-weight:500;letter-spacing:0;line-height:1.4;color:${L.soft};margin-top:4px}.bsd-u .bsd-q{color:#b9c8d3}.bsd-t.bsd-no{font-weight:500;font-size:.86em;color:${L.soft}}.bsd-u .bsd-t.bsd-no{color:#b9c8d3}
 .bsd-e{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 30px;align-items:end;background:#e4edf0;padding:18px clamp(18px,3cqi,44px) 20px;font-size:17px;line-height:1.42}.bsd-e p:first-child{max-width:60ch;font-weight:620}.bsd-e p+p{color:${L.soft};font-size:15px;text-align:right}
 @media(hover:hover){.bsd-l .bsd-r:not(.bsd-sum):hover{background:rgba(0,127,120,.08)}}
 @container(max-width:720px){.bsd-h{display:flex;flex-direction:column-reverse;gap:4px}.bsd-h>i{display:none}.bsd-h .bsd-a{text-align:left;font-size:18px;letter-spacing:0;line-height:1.4;font-stretch:100%}.bsd-h .bsd-b{font-size:clamp(38px,14.6cqi,76px)}
@@ -65,7 +65,7 @@ function PurserTwo(d,o){
   const marked=(s)=>s.split(new RegExp('([0-9](?:[0-9.,:/ ]*[0-9])?(?: ?%)?)')).map((x,i)=>i%2?mk('mark','',x):x);
   const code=d.from.code;let n=0;
   const orig=(s,says)=>{const p=mk('p','bsd-o',says?marked(s):s);p.lang=code;p.dir='auto';return p};
-  const said=(r,says)=>{const p=mk('p','bsd-t'+(r.said===null?' bsd-no':''),r.said===null?(r.why==='figures'?w.figures:r.why==='name'?r.words:w.none):says?marked(r.said):r.said);p.style.setProperty('--n',String(Math.min(n++,26)));p.dir='auto';if(r.said!==null)p.dataset.aiGenerated='true';return p};
+  const said=(r,says)=>{const p=mk('p','bsd-t'+(r.said===null?' bsd-no':''),r.said===null?(r.why==='figures'?w.figures:r.why==='name'?r.words:w.none):says?marked(r.said):r.said);p.style.setProperty('--n',String(Math.min(n++,26)));p.dir='auto';if(r.said!==null)p.dataset.aiGenerated='true';if(r.spelled)p.append(mk('span','bsd-q',w.spelled));return p};
   const figures=(s)=>mk('p','bsd-f',(new RegExp('[0-9]').test(s)?s.split(' %').join('\u00a0%').split(' '):[s]).map((x)=>mk('i','',x)));
   const warn=(name,says)=>mk('p','bsd-w',[icon(name),mk('span','',says)]);
   const line=(r)=>r.kind==='name'?mk('li','bsd-r',[orig(r.words,false),mk('p','bsd-f',''),mk('p','bsd-t','')]):r.warns?mk('li','bsd-r',[warn('stop',w[r.warns]),orig(r.words+(r.figures?' '+r.figures:''),false),said(r,false)])
@@ -74,11 +74,11 @@ function PurserTwo(d,o){
   const sort=(r)=>r.warns?'bsd-u':r.kind==='says'?'bsd-p':'bsd-l',rows=d.rows.slice();const names=[];while(rows.length&&rows[0].kind==='name')names.push(rows.shift().words);
   const parts=[];let spine=false;for(const r of rows){const s=sort(r);let last=parts[parts.length-1];if(!last||last.s!==s){last={s,list:mk('ol','',[])};parts.push(last)}last.list.append(line(r))}
   const block=(x)=>{const e=mk('div',x.s,[x.s==='bsd-l'&&!spine?mk('p','bsd-m',w.spine):null,x.list]);if(x.s==='bsd-l')spine=true;return e};
-  const unseen=d.unseen.map((u)=>mk('li','bsd-r',[warn('eye',(u.beside?w.beside:w.hidden+', '+fill(w.page,u.page))+'.'+(u.warns?' '+w[u.warns]:'')),orig(u.words,false),said({said:u.said,why:u.said===null?'none':'',words:u.words},false)]));
+  const unseen=d.unseen.map((u)=>mk('li','bsd-r',[warn('eye',(u.beside?w.beside:w.hidden+', '+fill(w.page,u.page))+'.'+(u.part?' '+w.part:'')+(u.warns?' '+w[u.warns]:'')),orig(u.words,false),said({said:u.said,why:u.said===null?'none':'',words:u.words},false)]));
   const own=mk('p','bsd-a',d.from.own),to=mk('p','bsd-b',w.to);own.lang=code;to.id='bsd-h';to.setAttribute('role','heading');to.setAttribute('aria-level','2');
   const shut=mk('button','',w.close);shut.type='button';shut.onclick=o.close;
-  const head=mk('div','bsd-n',[mk('b','',d.title),...names.filter((x)=>x!==d.title).map((x)=>mk('span','',x))]);head.lang=code;
-  const sheet=mk('div','bsd-s',[head,unseen.length?mk('ol','bsd-u',unseen):null,...parts.map(block),d.cut?mk('p','bsd-n',w.cut):null,mk('div','bsd-e',[mk('p','',w.foot),mk('p','',w.by+', '+fill(w.from,d.from.name))])]);
+  const head=mk('div','bsd-n',[d.title?mk('b','',d.title):null,...names.filter((x)=>x!==d.title).map((x)=>mk('span','',x))]);head.lang=code;
+  const sheet=mk('div','bsd-s',[head,unseen.length?mk('ol','bsd-u',unseen):null,d.more_unseen?mk('p','bsd-n',w.more):null,...parts.map(block),d.cut?mk('p','bsd-n',w.cut):null,mk('div','bsd-e',[mk('p','',w.foot),mk('p','',w.by+', '+fill(w.from,d.from.name))])]);
   const e=mk('section','bsd',[mk('div','bsd-x',shut),mk('div','bsd-h',[own,mk('i','',[]),to]),sheet]);
   e.id='bsd';e.tabIndex=-1;e.setAttribute('aria-labelledby','bsd-h');return e}
 `;

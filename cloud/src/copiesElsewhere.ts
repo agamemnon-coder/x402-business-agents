@@ -77,7 +77,11 @@ export const ASKS: Readonly<Record<string, { person: Ask; company: Ask }>> = {
   },
   anthropic: both(MODEL), "aws-bedrock": both(MODEL), [AZURE]: both(MODEL),
   [TEXT_CHECK]: both(none("It checks the text of an invoice and, as Microsoft writes, keeps none of it.", "Die controleert de tekst van een factuur en bewaart daar volgens Microsoft niets van.")),
-  [TRANSLATOR]: both(none("It translates the words of an invoice and, as Microsoft writes, keeps none of them. What Purser kept of it went along here.", "Die vertaalt de woorden van een factuur en bewaart daar volgens Microsoft niets van. Wat Purser ervan bewaarde, ging hier mee.")),
+  // Only a company's erasure takes the kept translations along: a person's leaves the company's invoices, and what belongs to them, where they are.
+  [TRANSLATOR]: {
+    person: none("It translates the words of an invoice and, as Microsoft writes, keeps none of them. What Purser kept of a translation stays with the company's invoice.", "Die vertaalt de woorden van een factuur en bewaart daar volgens Microsoft niets van. Wat Purser van een vertaling bewaarde, blijft bij de factuur van het bedrijf."),
+    company: none("It translates the words of an invoice and, as Microsoft writes, keeps none of them. What Purser kept of a translation went along here.", "Die vertaalt de woorden van een factuur en bewaart daar volgens Microsoft niets van. Wat Purser van een vertaling bewaarde, ging hier mee."),
+  },
   resend: both({ way: "itself", ask: { en: "Resend says it keeps sent e-mail 30 days. Purser sends nothing more there.", nl: "Resend zegt verstuurde e-mail 30 dagen te bewaren. Purser stuurt daar niets meer heen." } }),
   twilio: {
     person: own({ en: "WhatsApp alerts belong to a number, not to a person. An owner of the company takes this person's number out in Settings, Alerts.", nl: "WhatsApp-meldingen horen bij een nummer, niet bij een persoon. Een eigenaar van het bedrijf haalt het nummer van deze persoon weg bij Instellingen, Meldingen." }),

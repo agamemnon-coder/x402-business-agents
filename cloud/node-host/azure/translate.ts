@@ -25,7 +25,7 @@ import { d1Sql, type Blobs, type Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import type { Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
-import { alreadyIn, hiddenWords, piecesOf, rowsWith, toAsk, unseenWith, withTotal, type Hidden, type Lang, type Row, type Unseen } from "./translateText.js";
+import { alreadyIn, hiddenWords, piecesOf, rowsWith, toAsk, unseenWith, warned, withTotal, type Lang, type Row, type Unseen } from "./translateText.js";
 import { charactersADay, type TranslateSettings } from "./translateSettings.js";
 import { CONSOLE_TRANSLATE_CSS, CONSOLE_TRANSLATE_JS } from "./translateView.js";
 
@@ -43,16 +43,18 @@ const LANGS = ["en", "nl"] as const;
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 
 /** Why there is no translation: in words for the person who asked, and never a word of Microsoft's. */
-type Why = "off" | "not_made_up" | "no_text" | "same" | "full" | "away";
+type Why = "off" | "not_made_up" | "no_text" | "same" | "closed" | "full" | "away";
 const SAYS: Record<Why, { status: 404 | 409 | 429 | 503; en: string; nl: string }> = {
   not_made_up: { status: 409, en: "This company's invoices are not sent to a translator.", nl: "De facturen van dit bedrijf gaan niet naar een vertaler." },
   off: { status: 409, en: "Your company reads its invoices without AI, so nothing goes to a translator either.", nl: "Je bedrijf leest facturen zonder AI. Daarom gaat er ook niets naar een vertaler." },
   no_text: { status: 409, en: "There is no text in this file that can be translated: it is a picture, or too long.", nl: "Er zit geen tekst in dit bestand die te vertalen is: het is een plaatje, of te lang." },
   same: { status: 409, en: "This invoice is in English already.", nl: "Deze factuur is al in het Nederlands." },
+  closed: { status: 409, en: "This file cannot be opened now, so there is nothing to translate.", nl: "Dit bestand is nu niet te openen. Daarom valt er niets te vertalen." },
   full: { status: 429, en: "That was enough translating for today. Tomorrow it works again.", nl: "Dat was genoeg vertaald voor vandaag. Morgen kan het weer." },
   away: { status: 503, en: "The translator gave no answer. Try again in a moment.", nl: "De vertaler gaf geen antwoord. Probeer het zo nog eens." },
 };
-export class NotTranslated extends Error { constructor(readonly why: Why) { super(why); } }
+/** `billed`: it went out, and what became of it is not known: Microsoft may well count it. */
+export class NotTranslated extends Error { constructor(readonly why: Why, readonly billed = false) { super(why); } }
 
 const Answer = z.array(z.object({ detectedLanguage: z.object({ language: z.string().regex(/^[a-z]{2,3}(?:-[A-Za-z]{2,8}){0,2}$/), score: z.number() }).optional(), translations: z.array(z.object({ text: z.string() })).length(1) }));
 interface Told { texts: string[]; from: string | null }
@@ -62,16 +64,18 @@ type Fetch = (url: string, init: RequestInit) => Promise<Response>;
 export function azureTranslator(o: { settings: TranslateSettings; token: TokenSource; fetch?: Fetch; sleep?: (ms: number) => Promise<void> }): Translator {
   const fetch_: Fetch = o.fetch ?? ((u, i) => fetch(u, i)), sleep = o.sleep ?? ((ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms); }));
   return { ask: async (texts, to, from) => {
-    const no = (why: string): NotTranslated => { logEvent("warn", "azure_translate_no_answer", { why, texts: texts.length }); return new NotTranslated("away"); };
+    if (!texts.length) throw new Error("a question about nothing");
+    const no = (why: string, billed = false): NotTranslated => { logEvent("warn", "azure_translate_no_answer", { why, texts: texts.length }); return new NotTranslated("away", billed); };
     for (let n = 1; ; n++) {
-      let r: Response;
+      let r: Response, token: string;
+      try { token = await o.token.get(); } catch { throw no("no_token"); }
       try {
-        r = await fetch_(`${EUROPE}&to=${to}${from ? `&from=${encodeURIComponent(from)}` : ""}`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(ANSWER_MS), headers: { authorization: `Bearer ${await o.token.get()}`, "ocp-apim-resourceid": o.settings.resource, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(texts.map((Text) => ({ Text }))) });
-      } catch { throw no("no_answer"); }
+        r = await fetch_(`${EUROPE}&to=${to}${from ? `&from=${encodeURIComponent(from)}` : ""}`, { method: "POST", redirect: "error", signal: AbortSignal.timeout(ANSWER_MS), headers: { authorization: `Bearer ${token}`, "ocp-apim-resourceid": o.settings.resource, "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(texts.map((Text) => ({ Text }))) });
+      } catch { throw no("no_answer", true); }
       if (r.status === 200) {
         let a;
-        try { a = Answer.parse(JSON.parse(new TextDecoder().decode(await readCapped(r, ANSWER_MAX, "Translator")))); } catch { throw no("unreadable"); }
-        if (a.length !== texts.length) throw no("not_all");
+        try { a = Answer.parse(JSON.parse(new TextDecoder().decode(await readCapped(r, ANSWER_MAX, "Translator")))); } catch { throw no("unreadable", true); }
+        if (a.length !== texts.length) throw no("not_all", true);
         // The language of most of it, by its letters.
         const by = new Map<string, number>();
         a.forEach((x, i) => { if (x.detectedLanguage) by.set(x.detectedLanguage.language, (by.get(x.detectedLanguage.language) ?? 0) + texts[i]!.length * x.detectedLanguage.score); });
@@ -90,9 +94,12 @@ export function azureTranslator(o: { settings: TranslateSettings; token: TokenSo
 interface Kept { v: 1; to: Lang; from: string; at: string; characters: number; answers: [string, string][] }
 const Kept = z.object({ v: z.literal(1), to: z.enum(LANGS), from: z.string(), at: z.string(), characters: z.number(), answers: z.array(z.tuple([z.string(), z.string()])) }).strict();
 
-export interface Translation { id: string; to: Lang; from: { code: string; name: string; own: string }; title: string; rows: Row[]; unseen: Unseen[]; cut: boolean; at: string }
+export interface Translation { id: string; to: Lang; from: { code: string; name: string; own: string }; title: string; rows: Row[]; unseen: Unseen[]; cut: boolean; /** There is more hidden in the file than is shown here. */ more_unseen: boolean; at: string }
 export interface TranslateDeps { settings: TranslateSettings; sql: Sql; blobs: Blobs; translator: Translator; now?: () => Date }
 
+const sameLanguage = (from: string, to: Lang): boolean => from.split("-")[0] === to;
+/** The supplier's name for the heading; one that speaks to software is no heading, and stands among the lines. */
+const plainTitle = (vendor: string): string => (warned(vendor) ? "" : (piecesOf(vendor, [vendor]).pieces[0]?.words ?? ""));
 const nameIn = (code: string, lang: string): string => { try { return new Intl.DisplayNames([lang], { type: "language" }).of(code) ?? code; } catch { return code; } };
 
 export class Translations {
@@ -106,10 +113,11 @@ export class Translations {
     if (await companyClaudeOff(this.d.sql, tenantId)) throw new NotTranslated("off");
   }
   /** The document's own words, read as the checks read them. Null: no such invoice in this company. */
-  private async read(tenantId: string, id: string): Promise<{ sha: string; text: string; hidden: Hidden[]; vendor: string; total: string; names: string[] } | null> {
+  private async read(tenantId: string, id: string): Promise<{ sha: string; text: string; hidden: ReturnType<typeof hiddenWords>; vendor: string; total: string; names: string[] } | null> {
     const db = new TenantDb(this.d.sql, tenantId), inv = await db.one<{ vendor: string; total: string | null; doc_sha256: string | null }>("invoices", { id }), doc = inv?.doc_sha256 ? await invoiceDocument(db, id) : null;
     if (!inv) return null;
-    const bytes = doc && await this.d.blobs.get(doc.blob_key);
+    let bytes: Uint8Array | null;
+    try { bytes = doc && await this.d.blobs.get(doc.blob_key); } catch (e) { logEvent("error", "azure_translate_closed", { tenant: tenantId, error: e instanceof Error ? e.name : "unknown" }); throw new NotTranslated("closed"); }
     if (!bytes) throw new NotTranslated("no_text");
     let read;
     try { read = await documentText(new Uint8Array(bytes), this); } catch { throw new NotTranslated("no_text"); }
@@ -119,65 +127,84 @@ export class Translations {
   }
   private key(tenantId: string, sha: string, to: Lang): string { return `t/${tenantId}/docs/${sha}.${to}.translation`; }
   private async kept(tenantId: string, sha: string, to: Lang): Promise<Kept | null> {
-    const b = await this.d.blobs.get(this.key(tenantId, sha, to));
-    if (!b) return null;
-    try { return Kept.parse(JSON.parse(new TextDecoder().decode(b))); } catch { return null; }
+    // One that does not open, or is not what was put there, is as none: it is asked anew.
+    try { const b = await this.d.blobs.get(this.key(tenantId, sha, to)); if (!b) return null; return Kept.parse(JSON.parse(new TextDecoder().decode(b))); } catch { return null; }
   }
 
-  /** Whether the page offers it: never a question to anybody outside. */
+  /** What there is to ask of a document, each text once. */
+  private texts(r: { text: string; names: string[]; hidden: ReturnType<typeof hiddenWords> }): { pieces: ReturnType<typeof piecesOf>["pieces"]; cut: boolean; texts: string[] } {
+    const { pieces, cut } = piecesOf(r.text, r.names);
+    return { pieces, cut, texts: [...new Set([...pieces.filter(toAsk).map((p) => p.words), ...r.hidden.all.map((h) => h.text)])] };
+  }
+  /** What was not answered yet; nothing, where it turned out to be in the reader's language. */
+  private missing(k: Kept | null, texts: readonly string[], to: Lang): string[] { if (k && sameLanguage(k.from, to)) return []; const had = new Set(k?.answers.map(([t]) => t)); return texts.filter((t) => !had.has(t)); }
+
+  /** Whether the page offers it: never a question to anybody outside. It never throws: the invoice it stands on is there without it. */
   async offer(tenantId: string, id: string, to: Lang): Promise<{ to: Lang; kept: boolean } | null> {
     try {
       await this.may(tenantId);
       const r = await this.read(tenantId, id);
       if (!r || alreadyIn(r.text, to)) return null;
-      return { to, kept: !!(await this.kept(tenantId, r.sha, to)) };
-    } catch (e) { if (e instanceof NotTranslated) return null; throw e; }
+      const k = await this.kept(tenantId, r.sha, to);
+      return { to, kept: !!k && !this.missing(k, this.texts(r).texts, to).length };
+    } catch (e) {
+      if (!(e instanceof NotTranslated)) logEvent("error", "azure_translate_offer", { tenant: tenantId, error: e instanceof Error ? e.name : "unknown" });
+      return null;
+    }
   }
 
   async of(tenantId: string, id: string, to: Lang): Promise<Translation | null> {
     await this.may(tenantId);
     const r = await this.read(tenantId, id);
     if (!r) return null;
-    const { pieces, cut } = piecesOf(r.text, r.names), key = this.key(tenantId, r.sha, to);
+    const { pieces, cut, texts } = this.texts(r), key = this.key(tenantId, r.sha, to);
     let k = await this.kept(tenantId, r.sha, to);
-    if (!k) {
-      if (alreadyIn(r.text, to)) throw new NotTranslated("same");
+    if (!k || this.missing(k, texts, to).length) {
+      if (!k && alreadyIn(r.text, to)) throw new NotTranslated("same");
       // Two people at once: one question.
       let one = this.going.get(key);
-      if (!one) { one = this.ask(tenantId, key, to, [...new Set([...pieces.filter(toAsk).map((p) => p.words), ...r.hidden.map((h) => h.text)])]).finally(() => { this.going.delete(key); }); this.going.set(key, one); }
+      if (!one) { one = this.ask(tenantId, r.sha, to, texts).finally(() => { this.going.delete(key); }); this.going.set(key, one); }
       k = await one;
     }
-    if (k.from.split("-")[0] === to) throw new NotTranslated("same");
-    const answers = new Map(k.answers);
-    return { id, to, from: { code: k.from, name: nameIn(k.from, to), own: nameIn(k.from, k.from) }, title: r.vendor, rows: withTotal(rowsWith(pieces, answers), r.total), unseen: unseenWith(r.hidden, answers), cut, at: k.at };
+    if (sameLanguage(k.from, to)) throw new NotTranslated("same");
+    const answers = new Map(k.answers), title = plainTitle(r.vendor);
+    return { id, to, from: { code: k.from, name: nameIn(k.from, to), own: nameIn(k.from, k.from) }, title, rows: withTotal(rowsWith(pieces, answers, to), r.total), unseen: unseenWith(r.hidden.all, answers, to), cut, more_unseen: r.hidden.more, at: k.at };
   }
 
-  /** Counted before it is asked, by day, for the company and for all; what was not answered is given back. */
-  private async ask(tenantId: string, key: string, to: Lang, texts: string[]): Promise<Kept> {
+  /**
+   * Counted before it is asked, by day, for the company and for all. Given back is what was never sent, or what Microsoft refused in plain figures: an answer
+   * that got lost or cannot be read may be billed all the same. What was answered is kept after each question, so nothing is asked and paid for twice.
+   */
+  private async ask(tenantId: string, sha: string, to: Lang, texts: string[]): Promise<Kept> {
     if (!texts.length) throw new NotTranslated("no_text");
-    const now = this.now(), day = Math.floor(now.getTime() / 86_400_000) * 86_400, all = texts.reduce((n, t) => n + t.length, 0), most = charactersADay(this.d.settings);
-    const counted: string[] = [], back = async (n: number): Promise<void> => { for (const b of counted) await bump(this.d.sql, b, day, -n).catch(() => 0); };
+    // Read again here: another one may have ended a moment ago.
+    const had = await this.kept(tenantId, sha, to), left = this.missing(had, texts, to).sort((a, b) => b.length - a.length);
+    if (had && !left.length) return had;
+    const now = this.now(), day = Math.floor(now.getTime() / 86_400_000) * 86_400, size = (t: readonly string[]): number => t.reduce((n, x) => n + x.length, 0), all = size(left), most = charactersADay(this.d.settings);
+    const counted: string[] = [], back = async (n: number): Promise<void> => { if (n > 0) for (const b of counted) await bump(this.d.sql, b, day, -n).catch(() => 0); };
     for (const [bucket, max] of [[`translate:${tenantId}`, Math.floor(most / SHARE)], ["translate", most]] as const) {
       counted.push(bucket);
       if (await bump(this.d.sql, bucket, day, all) > max) { await back(all); logEvent("warn", "azure_translate_full", { tenant: tenantId, of: bucket === "translate" ? "all" : "company", most: max }, now); throw new NotTranslated("full"); }
     }
-    const answers: [string, string][] = [];
-    let spent = 0, from: string | null = null;
+    const k: Kept = { v: 1, to, from: had?.from ?? "und", at: now.toISOString(), characters: had?.characters ?? 0, answers: [...(had?.answers ?? [])] };
+    let spent = 0;
     try {
-      const left = [...texts].sort((a, b) => b.length - a.length);
-      for (let n = FIRST; left.length; n = TEXTS) {
+      for (let n = k.answers.length ? TEXTS : FIRST; left.length; n = TEXTS) {
+        // Asked again each time: a company can switch AI off while this goes on.
+        await this.may(tenantId);
         const part: string[] = [];
-        for (let size = 0; left.length && part.length < n && size + left[0]!.length <= CHARACTERS; size += part.at(-1)!.length) part.push(left.shift()!);
-        const told = await this.d.translator.ask(part, to, from);
-        spent += part.reduce((s, t) => s + t.length, 0);
-        from ??= told.from;
-        part.forEach((t, i) => answers.push([t, told.texts[i]!]));
+        while (left.length && part.length < n && size(part) + left[0]!.length <= CHARACTERS) part.push(left.shift()!);
+        if (!part.length) throw new Error("a text that is longer than one question may be");
+        let told: Told;
+        try { told = await this.d.translator.ask(part, to, k.from === "und" ? null : k.from); } catch (e) { if (e instanceof NotTranslated && e.billed) spent += size(part); throw e; }
+        spent += size(part); k.characters += size(part);
+        if (k.from === "und") k.from = told.from ?? "und";
+        part.forEach((t, i) => k.answers.push([t, told.texts[i]!]));
+        await this.d.blobs.put(this.key(tenantId, sha, to), new TextEncoder().encode(JSON.stringify(k)), { mime: "application/json" });
         // It is in the reader's language after all: nothing more is asked.
-        if (from?.split("-")[0] === to) { await back(all - spent); break; }
+        if (sameLanguage(k.from, to)) break;
       }
-    } catch (e) { await back(all - spent); throw e; }
-    const k: Kept = { v: 1, to, from: from ?? "und", at: now.toISOString(), characters: spent, answers };
-    await this.d.blobs.put(key, new TextEncoder().encode(JSON.stringify(k)), { mime: "application/json" });
+    } finally { await back(all - spent); }
     logEvent("info", "azure_translated", { tenant: tenantId, characters: spent, to, from: k.from }, now);
     return k;
   }
@@ -241,7 +268,10 @@ export async function startTranslate(o: { settings: TranslateSettings; bindings:
   ROUTES.push(...translateRoutes({ sql, translations }));
   MORE_IN_CONSOLE.invoice = CONSOLE_TRANSLATE_JS;
   MORE_IN_CONSOLE.css += CONSOLE_TRANSLATE_CSS;
-  const timer = setInterval(() => { translations.sweep().catch((e: unknown) => { logEvent("error", "azure_translate_sweep", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }); }, DAY_MS);
+  const sweep = (): void => { translations.sweep().catch((e: unknown) => { logEvent("error", "azure_translate_sweep", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }); };
+  // At the start as well: a server that is started anew each day would never come to the next one.
+  sweep();
+  const timer = setInterval(sweep, DAY_MS);
   timer.unref();
   return { translations, stop: async () => { clearInterval(timer); } };
 }

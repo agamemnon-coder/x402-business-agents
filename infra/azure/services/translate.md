@@ -11,11 +11,11 @@ money only, as the whole sandbox. The live product on Cloudflare has no way to i
 
 - **It is for reading, and for nothing else.** Every check, amount, account and signature uses the invoice as it came. No code of the checks or the payments reads a word of the translation (`test/azure-translate.test.ts`), and the sheet says so at its foot.
 - **The figures are the paper's own.** Amounts, dates and numbers at the end of a line are not sent and not translated: they stand in the middle, between both languages. A figure inside a sentence goes along, and is
-  compared when it comes back. Does one differ, is one missing or one too many, then that sentence is not shown: the original stands there, and the sheet says why.
-- **Hidden words are named as hidden.** What the file holds and the paper does not show stands at the top, on ink, with the page. An order to software is called that, and so is a line about another account, with what to do. Purser's own screens look at the
-  original and at the translation: they know more Dutch than Finnish. That is for the person who reads. It does not hold an invoice; the checks do that by themselves.
-- **Of an account the last four characters**, on the sheet and in what is sent. Names and addresses that stand alone stay as they are.
-- **Asked once.** The answer is kept beside the document, sealed, for that company alone; a second person, or the same one a year later, costs nothing. It goes with the document, and with the company.
+  compared when it comes back: its value, its place among the others, and the per cent or currency beside it. "11,5 %" is not "115 %", and "30 days, or 10 with 2 %" is not "10 days, or 30 with 2 %". Does one differ, is one missing or one too many, then that sentence is not shown: the original stands there, and the sheet says why.
+- **Hidden words are named as hidden.** What the file holds and the paper does not show stands at the top, on ink, with the page. An order to software is called that, and so is a line about another account, with what to do; those stand first. Purser's own screens look at the
+  original, before an account is taken out of it, and at the translation: they know more Dutch than Finnish. A line they warn about is never taken for a name or an address. That is for the person who reads. It does not hold an invoice; the checks do that by themselves.
+- **Of an account the last four characters**, on the sheet and in what is sent: an IBAN, 12 figures and more in a row or in groups, and six and more on a line that says it is about an account. Names and addresses that stand alone stay as they are.
+- **Asked once.** The answer is kept beside the document, sealed, for that company alone; a second person, or the same one a year later, costs nothing. Does the translator fall away halfway, then what it answered is kept, and only the rest is asked the next time. It goes with the document, and with the company.
 - **Not offered** for an invoice that is in the reader's language already. That is told by the server itself, from its commonest words.
 
 | Piece | |
@@ -33,11 +33,12 @@ money only, as the whole sandbox. The live product on Cloudflare has no way to i
 | `AZURE_TRANSLATE_CENTS` | The most euro cents of a day. `costCents`; 200 when nothing is said. The smaller of the two counts |
 
 None set: it is off. One missing or wrong: the server does not start (exit 2) and says which. One company takes at most half of a day. What is over is refused with a plain sentence, and works again the next day (UTC).
+A question that Microsoft refused does not count. One whose answer got lost or cannot be read does, because Microsoft may bill it.
 
 ## What leaves
 
 The words of the lines of one invoice, when a signed-in person presses the button: not the file, not the amounts beside the lines, not whose invoice it is, no e-mail address or telephone number that Purser recognises, and of an account four characters. A name in the
-middle of a sentence does go. Nothing leaves for a company that `PURSER_AZURE_MADE_UP_COMPANIES` does not name, or that was not made as a sandbox company, or that reads without AI; that is looked at each time. No key of an agent can ask.
+middle of a sentence does go. Nothing leaves for a company that `PURSER_AZURE_MADE_UP_COMPANIES` does not name, or that was not made as a sandbox company, or that reads without AI; that is looked at before each question, also halfway an invoice. No key of an agent can ask.
 
 **Where to.** `api-eur.cognitive.microsofttranslator.com`. Microsoft [writes](https://learn.microsoft.com/azure/ai-services/translator/region-support) that this address works in France Central or West Europe, and
 [that text translation stores no customer data](https://learn.microsoft.com/azure/ai-foundry/responsible-ai/translator/data-privacy-security) (both read on 31 December 2026).
@@ -60,8 +61,10 @@ There is a free tier (`sku: 'F0'`): 2 million characters a month, one resource o
 ## What it does not protect
 
 - **A translation can be wrong and sound right.** Figures are compared, words are not: "not" can be lost. For a term that matters, ask the supplier.
-- **A number written as a word** ("thirty days") is not compared where the original has it as a word too. Where only one of the two has it, the sentence is not shown.
-- **An order to software that neither language shows as one** is not named.
+- **A number written as a word** ("thirty days") is compared with nothing. Where the translation has one, the sheet says so beside it: check it in the original. An amount or a per cent in words is not shown at all; the original stands there. Purser knows the number words of Dutch and English, not those of the language the invoice is in.
+- **A figure that can be read two ways** ("1.853" on a paper) is shown only when it comes back just so.
+- **A short account number on a line that does not say it is one** goes along whole, and so does one whose word for "account" Purser does not know. An IBAN never does.
+- **An order to software that neither language shows as one** is not named. Of the hidden words at most 60 pieces are shown, those with a warning first; were there more, the sheet says so.
 - **A photo or a scan** has no text of its own, and is not translated.
 - **Who may deploy** can read what is sent with a program of their own.
 

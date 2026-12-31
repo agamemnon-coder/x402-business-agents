@@ -42,3 +42,7 @@ it("where the part is off: no offer, no route, and the tab's page is as it was",
   expect((await c.req("GET", "/v1/teams/mine/AP-1?lang=nl", await auth())).json).not.toHaveProperty("read_in"); expect((await read("AP-1")).status).toBe(404);
   expect(await (await c.fetch("https://cloud.test/v1/teams/tab")).text()).not.toMatch(/function PurserTwo|bsd-s/);
 });
+it("8. a file that does not open takes only the offer away: the invoice, its checks and its reason stand there as ever", async () => {
+  await begin(); await paper(A, "AP-1"); const { get } = c.env.blobs; c.env.blobs.get = async () => { throw new Error("does not open"); };
+  try { const r = await c.req("GET", "/v1/teams/mine/AP-1?lang=nl", await auth()); expect(r).toMatchObject({ status: 200, json: { id: "AP-1", paper: expect.any(Object) as object } }); expect(r.json).not.toHaveProperty("read_in"); } finally { c.env.blobs.get = get; }
+});
