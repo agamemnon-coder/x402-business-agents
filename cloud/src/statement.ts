@@ -10,12 +10,17 @@ import type { TenantDb } from "./tenant.js";
 
 interface StatementCtx { db: TenantDb | null; params: string[]; caller: Caller | null; env: { engine?: (tenantId: string) => { statement(id: string, paid: { id: string; on: string | null }[], refused: string[]): Promise<StatementView | null> } | null } }
 
+/** What the company says it paid, or turned down, in its own process: it counts here as in the Finder (./finder.ts). */
+export async function saidOutside(db: TenantDb): Promise<{ paid: { id: string; on: string | null }[]; refused: string[] }> {
+  const marks = await db.select<{ invoice_id: string | null; did: string; paid_on: string | null }>("shadow_marks", { did: { in: ["paid", "rejected"] } }, { limit: 1000 });
+  return { paid: marks.flatMap((m) => (m.did === "paid" && m.invoice_id ? [{ id: m.invoice_id, on: m.paid_on }] : [])), refused: marks.flatMap((m) => (m.did === "rejected" && m.invoice_id ? [m.invoice_id] : [])) };
+}
+
 async function view(c: StatementCtx): Promise<StatementView | null> {
   const engine = c.env.engine?.(c.caller!.tenantId), id = c.params[0]!;
   if (!engine || !/^[A-Za-z0-9-]{1,40}$/.test(id)) return null;
-  // What the company says it paid, or turned down, in its own process counts here as in the Finder (./finder.ts).
-  const marks = await c.db!.select<{ invoice_id: string | null; did: string; paid_on: string | null }>("shadow_marks", { did: { in: ["paid", "rejected"] } }, { limit: 1000 });
-  return engine.statement(id, marks.flatMap((m) => (m.did === "paid" && m.invoice_id ? [{ id: m.invoice_id, on: m.paid_on }] : [])), marks.flatMap((m) => (m.did === "rejected" && m.invoice_id ? [m.invoice_id] : [])));
+  const { paid, refused } = await saidOutside(c.db!);
+  return engine.statement(id, paid, refused);
 }
 
 export function statementRoutes<C extends StatementCtx>(kit: { json(status: number, body: unknown): Response }): { method: "GET"; path: string; summary: string; need: "read"; run: (c: C) => Promise<Response> }[] {

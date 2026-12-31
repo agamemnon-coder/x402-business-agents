@@ -108,6 +108,18 @@ An invoice that comes in through the mailbox is held when its sender did not pas
 The headers come from the person's own computer. So what they say can add a hold and lift none: a pass only means that nothing is added. The server decides, and what is left out counts as "nobody looked". A held invoice goes on when an
 owner says in Purser, with the passkey, that they looked. Sent in once more by itself it stays held. The headers are read for this and not kept; of them the verdict in words stays with an invoice that is held for its sender.
 
+### In Excel
+
+Two things more, both of them reading ([officeExcel.ts](../../../cloud/node-host/azure/officeExcel.ts), and `officeExcelJs.ts` for what happens in the sheet):
+
+- **"Statement of account?"** lays the sheet that is open beside the books, with the comparison Purser has for a supplier's statement ([statement.md](../../../docs/statement.md)). The pane sends the cells as they are shown, 1,000 rows of 40 columns at most; code reads them, no
+  model; nothing of the sheet is filed or kept. The sheet has to call itself a statement and name the supplier as Purser knows it. The answer stands in the pane. **"Mark it in my sheet"** writes one column right of the list, with a word and a colour for each line, only where that column is empty.
+  "Take it away again" clears those cells, and only those that still hold what was put there. After the pane is closed the column is the person's to delete.
+- **"What is open?"** sets the open invoices as a table of Excel's own at the cell the person is in, only where all cells are empty: supplier, amount, currency, due date, state, what to know and a link to the invoice in Purser. The same payments and words as the tab, no account number. Pressed again it brings
+  that table up to date where it stands. It is a picture of that moment: Excel asks Purser nothing by itself.
+
+A supplier's words are set as text, in cells that were made text first, with Excel's own sign for text before them, so a supplier called `=HYPERLINK(...)` stays a name. Amounts are numbers, days are days.
+
 ### What works where
 
 From Microsoft's pages, read on 31 December 2026:

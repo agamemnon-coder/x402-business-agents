@@ -33,6 +33,7 @@ import { QuotaExceeded } from "../../src/storageQuota.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { liveAnswer, officeAnswer } from "./officeAnswer.js";
+import { excelRoutes } from "./officeExcel.js";
 import { officeSay, type OfficeWord } from "./officeWords.js";
 import type { Share } from "./teams.js";
 import { PANE_ICONS } from "./teamsIcons.gen.js";
@@ -119,7 +120,7 @@ export interface Pane {
   /** A person who may hand in here; or why not. */
   person(c: Ctx, share?: Share): Promise<Tied | Response>;
   /** The request's body, no larger than an upload's; or the answer that refuses it. */
-  body<T>(c: Ctx, l: Lang, schema: z.ZodType<T>): Promise<T | Response>;
+  body<T>(c: Ctx, l: Lang, schema: z.ZodType<T>, most?: number): Promise<T | Response>;
   handIn(c: Ctx, t: Tied, l: Lang, file: { name: string; base64: string }, holds: NonNullable<Caller["holds"]>): Promise<HandedIn | Response>;
 }
 
@@ -130,9 +131,9 @@ export function paneOf(d: OutlookDeps): Pane {
   return {
     lang,
     person: async (c, share = HAND) => { const t = await d.who(c, PANE_CLIENTS, share); return t instanceof Response || handsIn(t) ? t : json(403, { code: "role", say: officeSay(lang(c, t), "role") }); },
-    body: async (c, l, schema) => {
+    body: async (c, l, schema, most = UPLOAD_BODY_MAX_BYTES) => {
       if (!/^application\/json\s*(?:;|$)/i.test(c.req.headers.get("content-type") ?? "")) return no(l, 400, "body", "not_invoice");
-      const text = await cappedText(c.req, UPLOAD_BODY_MAX_BYTES);
+      const text = await cappedText(c.req, most);
       if (text === null) return no(l, 413, "too_large", "large");
       let raw: unknown = null;
       try { raw = JSON.parse(text); } catch { /* does not fit, below */ }
@@ -222,5 +223,6 @@ export function outlookRoutes(d: OutlookDeps): Route[] {
       const headers = headersOf(raw).filter((h) => (SENDER_FIELDS as readonly string[]).includes(h.name)).map((h) => `${h.name}: ${h.value}`).join("\r\n");
       return json(200, { files, left: all.length - files.length + m.other.filter((n) => !m.xml.some((x) => x.filename === n)).length, headers: headers.length > 64_000 ? "" : headers });
     } },
+    ...excelRoutes(d, pane),
   ];
 }

@@ -39,5 +39,5 @@ export function panePage(o: { origin: string; nonce: string; lang: Lang }): stri
   return `<!doctype html><html lang="${o.lang}" data-theme="default"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><style nonce="${o.nonce}">${officeTokens()}${OFFICE_CSS}${PANE_CSS}</style>
 <script nonce="${o.nonce}" src="${OFFICE_JS}"></script></head>
 <body><main id="main" aria-busy="true"><h1 class="of-h">${w.busy}</h1></main><p id="said" class="vh" role="status"></p><p id="over" class="over" hidden></p>
-<script nonce="${o.nonce}">${officeJs(["mail", "file-text"])}${PANE_JS.replace("__WORDS__", () => js(PAGE)).replace("__ORIGIN__", () => js(o.origin)).replace("__MOST__", () => String(DOCUMENT_MAX_BYTES))}</script></body></html>`;
+<script nonce="${o.nonce}">${officeJs(["file-check", "layout-dashboard"])}${PANE_JS.replace("__WORDS__", () => js(PAGE)).replace("__ORIGIN__", () => js(o.origin)).replace("__MOST__", () => String(DOCUMENT_MAX_BYTES))}</script></body></html>`;
 }

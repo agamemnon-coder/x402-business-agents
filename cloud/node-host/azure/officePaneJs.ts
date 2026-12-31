@@ -7,7 +7,9 @@
 // A pile is a queue, one paper at a time. A paper leaves the queue only on an answer: it is in, or Purser said why not. No answer: the same
 // paper again, for the same file is never taken in twice. A limit: it waits as long as Purser says, or stops where only another day helps.
 // Whatever did not go is named, and one press goes on with it. Nothing here moves that did not happen: each step, check and count is an answer.
-export const PANE_CSS = `.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+import { EXCEL_CSS, EXCEL_JS } from "./officeExcelJs.js";
+
+export const PANE_CSS = `${EXCEL_CSS}.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 main{max-width:1080px;margin:0 auto;padding:18px 16px 26px;container-type:inline-size}
 main .of-h{font-size:clamp(36px,min(12.6cqi,12vh),58px)}main .of-h.long{font-stretch:100%}main .of-p{margin-top:12px}
 /* The great moment of a screen stands on ink, edge to edge (PL.band). */
@@ -27,7 +29,7 @@ main .of-h{font-size:clamp(36px,min(12.6cqi,12vh),58px)}main .of-h.long{font-str
 .tray u{position:absolute;right:13px;bottom:46px;width:44px;display:flex;flex-direction:column-reverse;text-decoration:none}.tray u i{height:4px;background:#fff;box-shadow:0 0 0 1px rgba(11,28,44,.22);border-radius:1px 1px 0 0}
 .fly{position:fixed;z-index:9;width:58px;height:74px;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(11,28,44,.2),0 12px 22px -12px rgba(11,28,44,.5);pointer-events:none}
 .note{margin-top:14px;min-height:23px;font-size:16px;line-height:1.4;font-weight:600}
-.red{color:var(--red)}
+.cnt.red{color:var(--red)}
 /* What came of each. */
 .res{margin-top:26px}.res h2{display:flex;gap:9px;align-items:baseline;font-size:19px;font-weight:700;letter-spacing:-.02em}.res li{padding:13px 0;border-top:1.5px solid var(--line)}.res ul{margin-top:8px}.res .r{display:flex;justify-content:space-between;gap:2px 14px;flex-wrap:wrap;font-weight:660;font-size:17px;line-height:1.3}.res .r span{overflow-wrap:anywhere;min-width:0;unicode-bidi:isolate}.res .r b{white-space:nowrap;font-weight:700}.res .w{margin-top:3px;font-size:16px;line-height:1.38;color:var(--soft);overflow-wrap:anywhere}.res .stop .w{color:var(--red);font-weight:600}
 .res summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;font-size:18px;font-weight:680;letter-spacing:-.02em;cursor:pointer;border-top:1.5px solid var(--line);list-style:none}.res summary::-webkit-details-marker{display:none}.res summary b{font-weight:740;font-size:22px}.res details li:first-child{border-top:0;padding-top:2px}.res details ul{margin:0}
@@ -39,7 +41,7 @@ main .of-h{font-size:clamp(36px,min(12.6cqi,12vh),58px)}main .of-h.long{font-str
 export const PANE_JS = String.raw`
 (()=>{'use strict';
 const W=__WORDS__,ORIGIN=__ORIGIN__,MOST=__MOST__,O=window.Office,{el,icon}=PL,main=document.getElementById('main'),said=document.getElementById('said'),over=document.getElementById('over'),root=document.documentElement,calm=matchMedia('(prefers-reduced-motion: reduce)').matches;
-let lang=root.lang==='nl'?'nl':'en',host='',web=false,going=false,me='',opened=false,adding=null,extra=()=>[];
+let lang=root.lang==='nl'?'nl':'en',host='',web=false,going=false,me='',opened=false,adding=null,extra=()=>null;
 const w=(k,v)=>{let s=W[lang][k]||'';for(const a in v||{})s=s.split('{'+a+'}').join(String(v[a]));return s};
 const n1=(one,many,n)=>w(n===1?one:many,{n});
 const wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
@@ -159,7 +161,7 @@ async function start(){if(going)return;const old=kept();
   if(old.length)return show([PL.h(n1('old_h1','old_h',old.length)),PL.p(w('old')),el('div','act',[press(w('pick'),()=>input.click()),quiet(w('old_ok'),()=>{keep([]);start()})]),el('section','res',el('ul','',old.map((n)=>el('li','',el('p','r',el('span','',n))))))]);
   if(host==='Outlook')return mailStart();
   const name=docName(),send=press(w('send'),()=>one({name:name+(TAKES.test(name)?'':'.pdf'),looked:'document',get:async()=>{let p;try{p=await asPdf()}catch{return {none:()=>{page(w('no_pdf_h'),w('no_pdf',{app:host}),[press(w('pick'),()=>input.click())],{focus:true})}}}if(p.large)return {none:()=>fail(w('large'),null,true)};return {base64:b64(p.bytes)}}}));
-  show([PL.h(w('h_doc')),PL.p(w('p_'+host)),el('div','act',[send,picks(false)]),el('div','sheet',PL.blank({icon:'file-text',label:name})),...extra(),el('p','foot',w('foot'))])}
+  show([PL.h(w('h_doc')),PL.p(w('p_'+host)),el('div','act',[send,picks(false)]),extra()||el('div','sheet',PL.blank({icon:'file-text',label:name})),el('p','foot',w('foot'))])}
 async function mailStart(){const m=O.context.mailbox,item=m.item;let sel=[];
   if(has('Mailbox','1.15'))try{sel=await late(call(m,'getSelectedItemsAsync'),8000)}catch{sel=[]}
   if(going)return;const foot=el('p','foot',w('foot_mail')+' '+w('foot'));
@@ -175,6 +177,7 @@ const listen=()=>{const m=O.context.mailbox,E=O.EventType||{};if(!m||!m.addHandl
   on(E.DragAndDropEvent||'dragAndDropEvent',(e)=>{const d=e&&e.dragAndDropEventData;if(!d)return;if(d.type==='drop'){lift(false);const f=d.dataTransfer&&d.dataTransfer.files||[];took([...f].map((x)=>ofBlob(x.fileContent,x.name)))}else lift(true)});
   ${/* A pinned pane beside another mail, or more mails picked: the pane follows, except while a pile runs or its outcome stands there. */""}
   const again=()=>{if(!going&&opened&&!main.dataset.stay)start()};on(E.ItemChanged||'olkItemSelectedChanged',again);on(E.SelectedItemsChanged||'olkSelectedItemsChanged',again)};
+` + EXCEL_JS + String.raw`
 async function look(){main.setAttribute('aria-busy','true');let d;
   try{d=await ask('me',null,20000)}catch{return page(w('away_h'),w('away'),[press(w('again'),look),to(PL.link(w('open'),{tag:'a'}),ORIGIN+'/')])}
   if(d.may!==true)return shut(d);me=String(d.who||'');opened=true;await start()}

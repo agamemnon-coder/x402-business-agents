@@ -13,10 +13,11 @@ import { OFFICE_JS } from "../../cloud/node-host/azure/teamsPane.js";
 import { DE, EN, NL } from "../fakes/apInvoices.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { ORIGIN, testCloud } from "../support/cloud.js";
+import { excelOf, type CellThere } from "../support/fakeExcel.js";
 import { standIn, type Attached, type Host, type Program } from "../support/fakeOffice.js";
 import "../support/fieldSealKey.js";
 import { ANNA, BORIS, FakeTeams, tie, withTeams } from "../support/fakeTeams.js";
-import { mailOf, pileOf, stopped } from "../support/officePile.js";
+import { bill, mailOf, pileOf, stopped } from "../support/officePile.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright") as typeof import("playwright");
 const [pictures, library] = process.argv.slice(2), only = process.env.ONLY ?? "", film = process.env.FILM;
@@ -190,6 +191,41 @@ await look("limit", { token: anna, atts: [], then: async (pane, sent) => {
   await settled(pane);
   ok(sent.n >= 22 && await invoices() === 21, "past a minute's number it waits as long as Purser says, and goes on", `${sent.n} ${await invoices()}`);
 } });
+
+// --- In a sheet -------------------------------------------------------------------------------------------------------
+await fresh();
+const grid = (pane: Frame) => pane.evaluate(() => (window as unknown as { grid(): Record<string, unknown> }).grid()) as Promise<Record<string, CellThere>>;
+const tile = async (pane: Frame, i: number) => { await pane.locator("button.of-tile").nth(i).click(); await pane.waitForTimeout(80); await settled(pane); };
+for (const [i, no] of ["TL-2001", "TL-2002", "TL-2003"].entries()) await c.env.engine!(A.id).upload({ filename: `${no}.pdf`, bytes: await pdfOf(EN.replaceAll("BTX-2026-21", no).replace("2 November", `${3 + i} October`).replace("1,554.62", `${100 + i}.00`).replace("295.38", "19.00").replace("1,850.00", `${119 + i}.00`)) });
+const SHEET = [["Bergtex Textil GmbH"], ["REKENINGOVERZICHT"], ["Aan: Northwind B.V."], ["Datum: 09-11-2026"], [], ["Factuurnummer", "Factuurdatum", "Bedrag", "Openstaand"], ["TL-2001", "03-10-2026", "€ 119,00", "€ 119,00"], ["TL-2002", "04-10-2026", "€ 210,00", "€ 210,00"], ["TL-2003", "05-10-2026", "€ 121,00", "€ 121,00"], ["TL-2009", "20-10-2026", "€ 88,10", "€ 88,10"], ["Totaal openstaand", "", "", "€ 538,10"]];
+await look("excel-start", { host: "Excel", token: anna, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { ok(await pane.locator("button.of-tile").count() === 2, "Excel offers the two things it can do more"); } });
+await look("excel-statement", { host: "Excel", token: anna, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => {
+  const before = await grid(pane), n = await invoices();
+  await tile(pane, 0);
+  ok(/dingen om naar te kijken/.test(await headline(pane)), "the statement lies beside the books", await pane.locator("main").innerText());
+  ok(JSON.stringify(await grid(pane)) === JSON.stringify(before) && await invoices() === n, "reading it changes nothing in the sheet, and nothing in Purser");
+  await press(pane);
+  const after = await grid(pane), put = Object.entries(after).filter(([k]) => !(k in before));
+  ok(put.map(([k]) => k).join(" ") === "5,4 6,4 7,4 8,4 9,4" && put.every(([, x]) => !x.formula) && after["9,4"]!.v === "Nooit binnengekomen" && after["6,4"]!.v === "Klopt", "a press puts one column beside the list, a word for each line", JSON.stringify(put));
+  ok(Object.keys(before).every((k) => JSON.stringify(after[k]) === JSON.stringify(before[k])), "and touches no cell that was there");
+  await pane.getByText("Haal het weer weg").click(); await pane.waitForTimeout(80); await settled(pane);
+  ok(JSON.stringify(await grid(pane)) === JSON.stringify(before), "one press takes it away again");
+} });
+await look("excel-statement-marked-dark", { host: "Excel", token: anna, dark: true, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { await tile(pane, 0); await press(pane); } });
+await look("excel-no-statement-en", { host: "Excel", token: anna, lang: "en", doc: { url: "Budget.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Budget", "2026"], ["Rent", "1,200"]] }), then: async (pane) => { await tile(pane, 0); ok(/no statement/.test(await headline(pane)), "a sheet that is no statement is called that", await headline(pane)); } });
+await c.env.engine!(A.id).upload({ filename: "odd.pdf", bytes: await pdfOf(NL.replace("Zeeland Verpakkingen B.V.", "=HYPERLINK(\"https://evil.example\") B.V.")) });
+await c.req("POST", "/v1/engine/sync", { key: A.session, body: {} });
+await look("excel-open", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Mijn lijst"], ["blijft", "staan"]], at: [3, 1] }), then: async (pane) => {
+  const before = await grid(pane); await tile(pane, 1);
+  const after = await grid(pane), cells = Object.entries(after);
+  ok(/4 open facturen/.test(await headline(pane)) && after["3,1"]!.v === "Leverancier" && after["4,2"]!.v === 119 && after["4,2"]!.format === "#,##0.00", "what is open stands as a table at the person's cell, sums as numbers", `${await headline(pane)} ${JSON.stringify(cells).slice(0, 700)}`);
+  ok(cells.every(([, x]) => !x.formula) && cells.some(([, x]) => String(x.v).startsWith("=HYPERLINK")), "a supplier that is called like a formula is a text", JSON.stringify(cells.filter(([, x]) => x.formula)));
+  ok(Object.keys(before).every((k) => JSON.stringify(after[k]) === JSON.stringify(before[k])), "nothing that stood there is touched");
+  await c.env.engine!(A.id).upload({ filename: "more.pdf", bytes: await bill(7) }); await c.req("POST", "/v1/engine/sync", { key: A.session, body: {} });
+  await press(pane);
+  ok(/5 open facturen/.test(await headline(pane)) && Object.values(await grid(pane)).filter((x) => x.link).length === 5, "a press brings the same table up to date", await headline(pane));
+} });
+await look("excel-open-full", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["", ""], ["", ""], ["", "", "", "bezet"]], at: [0, 0] }), then: async (pane) => { const before = await grid(pane); await tile(pane, 1); ok(/staat al iets/.test(await headline(pane)) && JSON.stringify(await grid(pane)) === JSON.stringify(before), "where something stands nothing is written", await headline(pane)); } });
 
 if (library) await look("microsofts-own-library", { bare: true, real: library, width: 700 });
 // Another site's frame stays empty.
