@@ -15,7 +15,7 @@ export const ASK_WORDS = {
     on: "Asked on {day} by {name}.", on2: "Asked for the second time on {day} by {name}.", someone: "someone who is no longer here", from: "Ask again from {day}.", wait2: "No answer by {day}? Then call.",
     again: "No answer yet. This is a shorter second mail.", call: "Asked twice, no answer. Call the supplier.", call_go: "To the supplier", shut: "Close this question", closed: "This question is closed.",
     came: "This came in on {day}. Is it the corrected invoice?", came_n: "This came in on {day}.", old: "The old one", now: "The new one", amounts: "Amounts", missing: "What was missing", fits: "Fits now", wrong: "Still wrong", unsure: "Not checked",
-    look2: "Purser could not check this. Look at the new invoice yourself. Is it right? Then end the old one with \"Do not pay this\".", none: "Nothing more to ask by mail.", went: "This supplier sent another invoice since.", went_p: "Is it for the same thing? Then end this one with \"Do not pay this\". If not, close this question.", maybe: "May have been paid already: look at your bank first", above: "Above it says why this invoice is stopped.",
+    look2: "Purser could not check this. Look at the new invoice yourself. Is it right? Then end the old one with \"Do not pay this\".", none: "Nothing more to ask by mail.", went: "This supplier sent another invoice since.", went_p: "Is it for the same thing? Then end this one with \"Do not pay this\". If not, say so below and keep waiting.", not_same: "Not the same, keep waiting", other_bill: "another bill", e_not_other: "That is no later invoice of this supplier any more.", maybe: "May have been paid already: look at your bank first", above: "Above it says why this invoice is stopped.",
     take: "This one replaces the old one", then: "The old one is then never paid. An owner checks the new one with a passkey, and its payment is signed after that.", others: "Other invoices of this supplier", beside: "Compare {no}",
     e_not_askable: "There is nothing to ask about this invoice any more.", e_already_asked: "This was asked already.", e_after_second: "This was asked twice already. Call the supplier.", e_not_open: "This question is closed already.", e_other_invoice: "This supplier sent another invoice since. Look at that one first.",
   },
@@ -25,13 +25,16 @@ export const ASK_WORDS = {
     on: "Gevraagd op {day} door {name}.", on2: "Voor de tweede keer gevraagd op {day} door {name}.", someone: "iemand die hier niet meer is", from: "Vraag het opnieuw vanaf {day}.", wait2: "Op {day} nog geen antwoord? Bel dan.",
     again: "Nog geen antwoord. Dit is een kortere tweede mail.", call: "Twee keer gevraagd, geen antwoord. Bel de leverancier.", call_go: "Naar de leverancier", shut: "Sluit deze vraag", closed: "Deze vraag is gesloten.",
     came: "Dit kwam binnen op {day}. Is dit de verbeterde factuur?", came_n: "Dit kwam binnen op {day}.", old: "De oude", now: "De nieuwe", amounts: "Bedragen", missing: "Wat ontbrak", fits: "Klopt nu", wrong: "Nog fout", unsure: "Niet nagekeken",
-    look2: "Purser kon dit niet nakijken. Kijk zelf op de nieuwe factuur. Klopt hij? Sluit de oude dan af met \"Deze niet betalen\".", none: "Per mail valt er niets meer te vragen.", went: "Deze leverancier stuurde intussen een andere factuur.", went_p: "Is die voor hetzelfde? Sluit deze dan af met \"Deze niet betalen\". Zo niet, sluit dan deze vraag.", maybe: "Kan al betaald zijn: kijk eerst bij je bank", above: "Hierboven staat waarom deze factuur stilstaat.",
+    look2: "Purser kon dit niet nakijken. Kijk zelf op de nieuwe factuur. Klopt hij? Sluit de oude dan af met \"Deze niet betalen\".", none: "Per mail valt er niets meer te vragen.", went: "Deze leverancier stuurde intussen een andere factuur.", went_p: "Is die voor hetzelfde? Sluit deze dan af met \"Deze niet betalen\". Zo niet, zeg dat hieronder en blijf wachten.", not_same: "Niet dezelfde, blijf wachten", other_bill: "een andere factuur", e_not_other: "Dat is geen latere factuur van deze leverancier meer.", maybe: "Kan al betaald zijn: kijk eerst bij je bank", above: "Hierboven staat waarom deze factuur stilstaat.",
     take: "Deze komt in plaats van de oude", then: "De oude wordt dan nooit betaald. Een eigenaar kijkt de nieuwe na met een passkey, en daarna wordt de betaling nog getekend.", others: "Andere facturen van deze leverancier", beside: "Vergelijk {no}",
     e_not_askable: "Over deze factuur valt niets meer te vragen.", e_already_asked: "Dit was al gevraagd.", e_after_second: "Dit was al twee keer gevraagd. Bel de leverancier.", e_not_open: "Deze vraag was al gesloten.", e_other_invoice: "Deze leverancier stuurde intussen een andere factuur. Kijk daar eerst naar.",
   },
 } as const;
 /** What the later invoice says of the first one: apart, as its page does not load the rest. */
 export const ASK_LEAD_WORDS = { en: ["This looks like the answer to your question about {id}.", "Compare the two."], nl: ["Dit lijkt het antwoord op je vraag over {id}.", "Vergelijk ze."] } as const;
+
+/** On an invoice that can be paid, or waits for its signature, and may be the same bill as another one (./sameBill.ts, whose sentence it is). */
+export const TWO_WORDS = { en: ["See {id}", "Not the same"], nl: ["Bekijk {id}", "Niet dezelfde"] } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -43,6 +46,11 @@ const askw=(k,v)=>askPut(ASK_W[NL?'nl':'en'][k]??k,v);
 const ASK_L=` + json(ASK_LEAD_WORDS) + String.raw`;
 const askAt=(id)=>'/v1/invoices/'+encodeURIComponent(id)+'/question';
 const askDay=(iso)=>nb(day(iso));
+const ASK_2=` + json(TWO_WORDS) + String.raw`;
+${/** That this one (id) may be the same bill as another one of its supplier: the sentence, the way to that one, and the answer. d: the list's own `double`; done: the page is read again. */""}
+function askTwo(id,d,may,done){if(!d)return null;const [see,no]=ASK_2[NL?'nl':'en'],a=el('a','btn',see.replace('{id}',d.id)),bad=el('div',''),b=may&&!d.other_bill?btn(no,''):null;a.href='#/invoices/'+encodeURIComponent(d.id);bad.setAttribute('role','status');
+  if(b){b.dataset.act='not_same';b.onclick=async()=>{b.disabled=true;bad.replaceChildren();try{await api(askAt(d.asked),{method:'POST',body:{act:'not_same',other:d.asked===id?d.id:id}});await done()}catch(e){if(e instanceof Expired)return;b.disabled=false;bad.replaceChildren(note(e.message,'bad'))}}}
+  const box=el('div','two-bills',[note(d.says[NL?'nl':'en'],d.other_bill?'info':'warn'),el('div','acts',[a,b]),bad]);box.id='two-bills';return box}
 ${/** What was asked, a line for each, and whether it is right on this invoice: the worst that was found, and "not checked" where nobody could (fits: null). */""}
 const askPoints=(P)=>['amounts','missing'].flatMap((k)=>{const F=P.filter((p)=>(p.code==='missing_fields')===(k==='missing')).map((p)=>p.fits);if(!F.length)return [];const no=F.includes(false),ok=!no&&!F.includes(null);
   return [el('p',ok?'sq-ok':'sq-no',[ic(ok?'circle-check':no?'octagon-x':'info'),el('span','',[el('b','',askw(ok?'fits':no?'wrong':'unsure')),askw(k)])])]});
@@ -105,7 +113,9 @@ async function askView(v,o,box,Q0,lead){const R=v.hold?v.hold.reasons:[],first=l
         ${/* Its own page where the company has one supplier of this name; else the list. */""}
         api('/v1/engine/payees',{bg:true}).then((P)=>{const x=(P.items||[]).filter((y)=>y.name.trim().toLowerCase()===v.vendor.trim().toLowerCase());if(x.length===1)go.href='#/suppliers/'+encodeURIComponent(x[0].beneficiary_id)}).catch(()=>{})}
       k.push(Q.draft&&!came?lay(head,mail(Q)):el('div','sq-head',[...head,go?el('div','acts',go):null]));
-      if(Q.others.length){const at=el('div','');const d=el('details','sq-more',[el('summary','',askw('others')),el('ul','',Q.others.map((x)=>{const b=el('button','sq-q',askw('beside',{no:x.invoice_no||x.id}));b.type='button';b.onclick=()=>at.replaceChildren(two(x,Q,false));return el('li','',[b,el('span','',ma(x.currency,x.total)+', '+(x.unsure?askw('maybe'):statusWords(x.status)))])})),at]);d.open=went;k.push(d)}
+      if(Q.others.length){const at=el('div','');const d=el('details','sq-more',[el('summary','',askw('others')),el('ul','',Q.others.map((x)=>{const b=el('button','sq-q',askw('beside',{no:x.invoice_no||x.id}));b.type='button';b.onclick=()=>at.replaceChildren(two(x,Q,false));${/* One that goes on may be the corrected one: while nobody says that it is not, nobody waits for the supplier. */""}
+        const no=o.may&&!x.other_bill&&['ready','waiting_cfo','bank_file','paid','paid_elsewhere'].includes(x.status)?el('button','sq-q',askw('not_same')):null;if(no){no.type='button';no.dataset.act='not_same';no.setAttribute('aria-label',askw('not_same')+': '+(x.invoice_no||x.id));no.onclick=()=>send({act:'not_same',other:x.id},no)}
+        return el('li','',[b,el('span','',ma(x.currency,x.total)+', '+(x.unsure?askw('maybe'):statusWords(x.status))+(x.other_bill?', '+askw('other_bill'):'')),no])})),at]);d.open=went;k.push(d)}
       if(o.may){const b=el('button','sq-q',askw('shut'));b.type='button';b.dataset.act='close';b.onclick=()=>send({act:'close'},b);k.push(b)}}
     else if(Q.draft){
       ${/* A field that is missing: correcting what was read comes first, and the mail waits in a closed line under it. */""}

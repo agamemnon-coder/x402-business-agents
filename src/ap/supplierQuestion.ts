@@ -34,6 +34,8 @@ export interface AskView {
   account_ending?: string;
   /** What was read of its parts: on one invoice alone, never in the list. */
   reading?: { subtotal: string; tax: string };
+  /** The account it asks to be paid to, as its token or mark in the company's own copy; never its number. */
+  account?: string;
 }
 
 /** What only the supplier can put right. Exactly these. */
@@ -198,10 +200,12 @@ export function askAgainOn(today: string, due: string): string {
 /** Whether a later invoice can stand beside the first one as its better version: nothing else stops it, and nothing about it is in doubt. */
 const clean = (v: AskView): boolean => !v.credit_note && !v.correction && !v.debit_hold && !v.same_invoice && !v.findings.some((f) => doubt(f) || (stops(f) && !ASKABLE.has(f.code) && !COPY.has(f.code)));
 const later = (v: AskView, old: string, since: string): boolean => v.id !== old && v.status !== "rejected" && !!v.received_at && Date.parse(v.received_at) > Date.parse(since);
+/** Whether `v` came in after that moment, or at that very moment and was filed after `old`. */
+export const cameAfter = (v: AskView, old: string, since: string): boolean => v.id !== old && !!v.received_at && ((d) => d > 0 || d === 0 && v.id.localeCompare(old, "en", { numeric: true }) > 0)(Date.parse(v.received_at) - Date.parse(since));
 
 /**
- * The later invoices that look like the answer: received after the first question and stopped by the engine as this very
- * invoice again. The engine says so of the same supplier only, but for two cases that are left out here: another supplier's
+ * The later invoices that look like the answer: received after this one (`since`), whenever it was asked, and stopped by the engine as
+ * this very invoice again. The engine says so of the same supplier only, but for two cases that are left out here: another supplier's
  * invoice with the same number and total (same_invoice), and another number with the same total (twin_of), which a monthly
  * bill has too. Those a person can point at (others).
  */
@@ -211,19 +215,24 @@ export function answersTo(old: string, since: string, all: readonly AskView[]): 
     && !v.findings.some((f) => f.twin_of === old));
 }
 
-const supplier = (v: AskView): string => v.vendor.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+const words = (name: string): string => name.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+/** The least a name has to be to be the same one: these letters, whatever their case and spaces. The callers know more spellings, and the account (cloud/src/sameBill.ts sameSupplier). */
+export const sameWords = (a: string, b: string): boolean => words(a) !== "" && words(a) === words(b);
+export type Same = (a: AskView, b: AskView) => boolean;
 /** Whether an invoice goes its own way to its payment, or has gone it: no check holds it, and nobody refused it. */
 export const goesOn = (v: AskView): boolean => !HELD.has(v.status) && v.status !== "rejected";
 /**
  * This supplier's other later invoices, in every state but refused: for a person to point at one, never told as an answer. One of
  * them that goes on to be paid, or was paid, may be the corrected one under another number, which no check calls a copy: while
- * there is one, nobody waits for the supplier (cloud/src/questions.ts turnOf). Those first, then the newest.
+ * there is one, nobody waits for the supplier (cloud/src/questions.ts turnOf). Those first, then the newest. `since`: when the first
+ * one came in, not when it was asked: the corrected one may be there before anybody says that they asked.
  */
-export function othersOf(first: AskView, since: string, all: readonly AskView[]): AskView[] {
-  const who = supplier(first); if (!who) return [];
-  const mine = all.filter((v) => v.id !== first.id && !v.credit_note && supplier(v) === who && later(v, first.id, since)), told = new Set(answersTo(first.id, since, mine).map((v) => v.id));
-  return mine.filter((v) => !told.has(v.id)).sort((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.received_at!.localeCompare(a.received_at!) || b.id.localeCompare(a.id)).slice(0, 10);
+export function everyOther(first: AskView, since: string, all: readonly AskView[], same: Same): AskView[] {
+  const mine = all.filter((v) => v.id !== first.id && !v.credit_note && v.status !== "rejected" && cameAfter(v, first.id, since) && same(first, v)), told = new Set(answersTo(first.id, since, mine).map((v) => v.id));
+  return mine.filter((v) => !told.has(v.id)).sort((a, b) => Number(goesOn(b)) - Number(goesOn(a)) || b.received_at!.localeCompare(a.received_at!) || b.id.localeCompare(a.id));
 }
+/** The first ten of them: what a page lists. */
+export const othersOf = (first: AskView, since: string, all: readonly AskView[], same: Same): AskView[] => everyOther(first, since, all, same).slice(0, 10);
 /** Whether a person may point at it as the better one: not where something about its account, its sender or fraud is in doubt. */
 export const pointable = (v: AskView): boolean => !v.findings.some(doubt);
 

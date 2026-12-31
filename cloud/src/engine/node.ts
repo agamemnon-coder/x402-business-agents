@@ -232,7 +232,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
-      invoices: async () => { const h = await host(); await h.askSupplierBank(); return h.invoices(); },
+      invoices: async (o) => { const h = await host(); await h.askSupplierBank(); return h.invoices(o); },
       finder: async (paid, refused) => (await host()).finder(paid, refused),
       statement: async (id, paid, refused) => (await host()).statement(id, paid, refused),
       statementText: async (text, paid, refused) => (await host()).statementText(text, paid, refused),

@@ -3,135 +3,19 @@
 // (consoleToday.ts) speak of the same invoice, so after every step they are held against each other: whose turn it is, what is
 // ready, what waits. First the good way, with a clerk, an owner and a CFO; then the same way with things going wrong. The
 // stand-in bank, made-up suppliers, test money, nothing on the network. In a browser: test/browser/question-to-payday.check.ts.
-import { createServer, type Server } from "node:http";
-import type { AddressInfo } from "node:net";
-import { runInNewContext } from "node:vm";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { handle } from "../cloud/src/app.js";
-import { OWN_BANK_JS } from "../cloud/src/consoleOwnBank.js";
-import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
-import { TODAY_JS } from "../cloud/src/consoleToday.js";
+import { describe, expect, it, vi } from "vitest";
 import { closeEnded } from "../cloud/src/questions.js";
 import { paydayClock } from "../cloud/src/payday.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
-import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, boundProof, listedSession, ORIGIN, RP } from "./support/cloud.js";
-import { billText, paydayWorld } from "./support/paydayWorld.js";
-
-interface Ball { who: string; role?: string; since?: string }
-interface Asked { since: string; turn: "supplier" | "person"; next: string }
-interface Listed { id: string; status: string; asked?: Asked; findings: { code: string; level: string }[] }
-interface Row { id: string; tick: boolean; note: { en: string; nl: string } | null }
-interface Payday { next_payday: string | null; payday: string | null; now: Row[]; later: Row[]; first: { id: string; says: { en: string; nl: string } }[]; asked: { id: string; since: string }[]; requests: { id: string; status: string; expires_at: string }[]; waiting: number; quiet: boolean; totals: { currency: string; total: string }[] }
-interface Card { turn: string | null; draft: unknown; why_not: string | null; asked: { n: number; due: boolean; closed_why: string | null; answer_invoice_id: string | null }[]; candidates: { id: string; points: { fits: boolean | null }[] }[]; others: { id: string; status: string; unsure: boolean; points: { fits: boolean | null }[] }[] }
-interface Said { lines: { who: string; word: string; used: boolean; says: string; verdict: string }[]; ball: Ball }
-interface Home { k: string | null; n: number; held: Listed[]; asked: Listed[]; ready: Listed[]; sign: Listed[]; others: Listed[]; out: Listed[]; fresh: Listed[] }
-type Who = "owner" | "cfo" | "clerk";
-
-const page = runInNewContext(`const NL=true,S=null,toCents=(v)=>Math.round(Number(v)*100),isCn=(i)=>i.doc_kind==='credit_note'||!!i.credit_note;${OWN_BANK_JS};${OUTSIDE_JS};${TODAY_JS};({homeCount,heldWhy,heldNext,readyWhy})`,
-  { Intl, Date, setTimeout, document: { addEventListener: () => undefined }, addEventListener: () => undefined, el: () => ({}), ic: () => ({}) }) as { homeCount(m: object, items: object[], stands?: object): Home; heldWhy(i: object): string; heldNext(i: object): string; readyWhy(i: object): string };
-
-const NTFY = "https://ntfy.sh/purser-question-to-payday-topic", open: (() => void)[] = [];
-beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true }); });
-afterEach(() => { for (const f of open.splice(0)) f(); vi.restoreAllMocks(); });
-afterAll(() => { vi.useRealTimers(); });
-
-/** A company on a server of its own, with the people it has; every request of the test goes over HTTP. */
-async function company(now: string, people: readonly Who[] = ["owner"]) {
-  const w = await paydayWorld("noordkade", { now, clock: (d) => { vi.setSystemTime(d); }, key: !people.includes("cfo") }), { c, A } = w;
-  const server: Server = createServer((q, res) => void (async () => {
-    const chunks: Buffer[] = []; for await (const x of q) chunks.push(x as Buffer);
-    const r = await handle(new Request(`${ORIGIN}${q.url!}`, { method: q.method!, headers: q.headers as Record<string, string>, ...(chunks.length ? { body: Buffer.concat(chunks) } : {}) }), c.env);
-    res.writeHead(r.status, Object.fromEntries(r.headers)); res.end(Buffer.from(await r.arrayBuffer()));
-  })());
-  await new Promise<void>((r) => { server.listen(0, "127.0.0.1", () => { r(); }); });
-  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  open.push(() => { server.closeAllConnections(); server.close(); c.close(); });
-  c.req = async (method, path, o = {}) => {
-    const headers: Record<string, string> = { origin: ORIGIN, ...(o.body !== undefined ? { "content-type": "application/json" } : {}), ...(o.key ? { authorization: `Bearer ${o.key}` } : {}), ...(o.headers ?? {}) };
-    const res = await fetch(`${at}${path}`, { method, headers, ...(o.body !== undefined ? { body: JSON.stringify(o.body) } : {}) }), text = await res.text();
-    return { status: res.status, json: (text.startsWith("{") ? JSON.parse(text) : {}) as Record<string, unknown>, res };
-  };
-  const ids: Partial<Record<Who, string>> = { owner: A.owner }, keys: Record<string, string> = { owner: A.session };
-  for (const r of people) if (r !== "owner") { const p = await addPerson(c, "noordkade", A.session, r, r === "cfo" ? "Test CFO" : "Test Clerk"); ids[r] = p.id; keys[r] = p.session; }
-  const phone = new FakeAuthenticator("platform"); let count = 0;
-  if (ids.cfo) {
-    const s = await c.req("POST", "/v1/engine/passkey/start", { key: keys["cfo"]! }), f = await c.req("POST", "/v1/engine/passkey/finish", { key: keys["cfo"]!, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
-    if (f.status >= 300) throw new Error(JSON.stringify(f.json));
-  }
-  const sync = () => c.env.engine!(A.id).sync();
-  const get = async <T>(path: string, who: Who = "owner"): Promise<T> => { const r = await c.req("GET", path, { key: keys[who]! }); expect(r.status, `${path} ${JSON.stringify(r.json)}`).toBe(200); return r.json as T; };
-  const my = {
-    w, c, A, keys, get, sync,
-    /** The clock moves to then, and everybody signs in again. */
-    at: async (iso: string) => { w.later((Date.parse(iso) - c.clock.now.getTime()) / 60_000); for (const r of Object.keys(ids) as Who[]) keys[r] = await listedSession(c, { tenantId: A.id, userId: ids[r]!, role: r }); A.session = keys["owner"]!; },
-    bill: async (no: string, amount: string, due: string, o: { over?: number; foot?: string; text?: string; vendor?: string } = {}) => {
-      const text = o.text ?? billText({ no, amount, due, issued: "2026-12-10", ...(o.vendor ? { vendor: o.vendor } : {}) }), wrong = o.over ? text.replace(/^Total due .*$/m, `Total due EUR ${(Number(amount) + o.over).toFixed(2)}`) : text;
-      const r = await c.req("POST", "/v1/engine/documents", { key: keys["owner"]!, body: { filename: `${no}.pdf`, base64: (await pdfOf(o.foot ? `${wrong}\n${o.foot}` : wrong)).toString("base64") } });
-      expect(r.status, JSON.stringify(r.json)).toBe(200); await sync();
-      return (r.json.invoice as { id: string }).id;
-    },
-    ask: (id: string, who: Who = "owner") => c.req("POST", `/v1/invoices/${id}/question`, { key: keys[who]!, body: { act: "asked", lang: "nl" } }),
-    /** "This one replaces the old one", as the page presses it. */
-    replace: async (old: string, by: string, who: Who = "owner") => { const r = await c.req("POST", `/v1/engine/invoices/${old}/do-not-pay`, { key: keys[who]!, body: { reason: `replaced by ${by}` } }); await sync(); return r; },
-    carryOn: async (id: string) => {
-      const note = "it is the corrected invoice we asked for", proof = await boundProof(c, keys["owner"]!, A.ownerPasskey, { action: "clear_hold", target: id, text: note });
-      const r = await c.req("POST", `/v1/engine/invoices/${id}/hold-cleared`, { key: keys["owner"]!, body: { note, ...proof } }); expect(r.status, JSON.stringify(r.json)).toBe(200); await sync();
-    },
-    batch: async (list: string[]) => { const r = await c.req("POST", "/v1/engine/batch", { key: keys["owner"]!, body: { invoice_ids: list } }); await sync(); return r; },
-    sign: async (id: string) => {
-      if (!ids.cfo) { const r = await w.sign(id); await sync(); return r; }
-      const p = (await get<{ proposal: { terms_sha256: string; challenge: string } }>(`/v1/engine/proposals/${id}`, "cfo")).proposal;
-      const r = await c.req("POST", `/v1/engine/proposals/${id}/approve`, { key: keys["cfo"]!, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++count }) } }); await sync(); return r;
-    },
-    list: async () => (await get<{ items: Listed[] }>("/v1/invoices?limit=200")).items,
-    card: (id: string) => get<Card>(`/v1/invoices/${id}/question`), said: (id: string, who: Who = "owner") => get<Said>(`/v1/invoices/${id}/who-said?lang=nl`, who), payday: (who: Who = "owner") => get<Payday>("/v1/payday", who),
-    home: async (who: Who = "owner") => page.homeCount(await get("/v1/me", who), (await get<{ items: Listed[] }>("/v1/invoices?limit=200", who)).items, (await get<{ stands?: object }>("/v1/home", who)).stands),
-    agree: async (what: string) => {
-      const [items, home, pd, qs] = [await my.list(), await my.home(), await my.payday(), (await get<{ items: { invoice_id: string; turn: string; due: boolean; answer: string[] }[] }>("/v1/questions")).items], in_ = (l: readonly { id: string }[] | undefined, id: string) => !!l?.some((x) => x.id === id);
-      for (const i of items) {
-        const { ball } = await my.said(i.id), card = await my.card(i.id), q = qs.find((x) => x.invoice_id === i.id), say = `${what}: ${i.id} ${i.status} ${JSON.stringify({ ball, turn: card.turn, asked: i.asked })}`;
-        const supplier = ball.who === "supplier", live = card.asked.length > 0 && !card.asked.at(-1)!.closed_why;
-        // The supplier's turn: on the last line, on the card, in the list, on Home and on the payment day, or on none of them.
-        expect([card.turn === "supplier", i.asked?.turn === "supplier", q?.turn === "supplier", home.asked.some((a) => a.id === i.id && a.asked!.turn === "supplier"), in_(pd.asked, i.id)], say).toEqual(Array(5).fill(supplier));
-        // A question that is open names the invoice in every list, and one that is over in none.
-        expect([!!q, !!i.asked], say).toEqual([live, live]);
-        // Nobody is asked to look at what the supplier has, and nothing the supplier has is called ready.
-        const held = ["blocked", "needs_review", "needs_vendor"].includes(i.status);
-        expect([in_(home.held, i.id) || in_(home.fresh, i.id), in_(pd.first, i.id)], say).toEqual([held && !supplier, held && !supplier]);
-        // While it is the supplier's turn there is no mail to send and no answer to look at.
-        if (supplier) { expect(card, say).toMatchObject({ draft: null, candidates: [] }); expect(q, say).toMatchObject({ due: false, answer: [] }); }
-        if (held && !supplier) expect(ball.who, say).toBe("person");
-        // Ready is ready everywhere; a payment of it that may be out is a person's to look at.
-        expect([in_(home.ready, i.id), in_(pd.now, i.id) || in_(pd.later, i.id)], say).toEqual([i.status === "ready", i.status === "ready"]);
-        if (["paid", "rejected"].includes(i.status)) expect([ball.who, card.turn], say).toEqual(["nobody", null]);
-      }
-      // What waits for a signature waits on the payment day too; what somebody decided on, or may be out, does not.
-      const stands = (await get<{ stands: Record<string, unknown> }>("/v1/home")).stands; expect(pd.requests, what).toHaveLength(items.filter((i) => i.status === "waiting_cfo" && !stands[i.id]).length);
-      expect(pd.quiet && (pd.waiting > 0 || pd.first.length > 0 || pd.asked.length > 0), what).toBe(false);
-      return { items, home, pd, qs };
-    },
-  };
-  return my;
-}
-type Company = Awaited<ReturnType<typeof company>>;
-/** A bill whose one line says less than its total, and nothing of VAT: a person may carry on over that. */
-const lined = (no: string, line: string, total: string) => [
-  "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen, Germany", "", `INVOICE ${no}`, "Date: 10 December 2026", "Due date: 15 January 2027", "", "Bill to: Noordkade", "", `${"Description".padEnd(46)}Amount`,
-  `${"Down jackets, production lot November 2026".padEnd(46)}EUR ${line}`, "", `${"Total due".padEnd(46)}EUR ${total}`, "", "Pay by SWIFT to:", "Account name: Bergtex Textil GmbH", "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", `Payment reference: ${no}`].join("\n");
-/** Until the stand-in bank is done with what was signed. */
-const settle = async (x: Company) => { for (let n = 0; n < 4; n++) { x.w.later(1); await x.sync(); } };
-const status = async (x: Company, id: string) => (await x.list()).find((i) => i.id === id)!.status;
-/** What left for the bank, by the company's own copy of its ledger. */
-const transfers = (x: Company) => x.c.env.sql.all<{ invoice_id: string | null; status: string }>("SELECT invoice_id, status FROM payments WHERE tenant_id = ?", [x.A.id]);
+import { ORIGIN } from "./support/cloud.js";
+import { company, lined, NTFY, page, settle, status, told, transfers, type Asked, type Card, type Company, type Listed, type Payday, type Row, type Said, type Who } from "./support/questionCompany.js";
 
 describe("the good way, with a clerk, an owner and a CFO", { timeout: 120_000 }, () => {
   it("wrong, asked, answered, replaced, carried on, listed, one signature, paid once; and every screen says the same at each step", async () => {
     const x = await company("2026-12-14T09:00:00Z", ["owner", "cfo", "clerk"]);
     await x.w.target("ntfy", NTFY);
     expect((await x.c.req("POST", "/v1/payday", { key: x.keys["owner"]!, body: { weekday: 5, hour: 9, brief: true } })).status).toBe(200);
-    const old = await x.bill("NK-201", "595.00", "2026-12-19", { over: 35 }), other = await x.bill("NK-117", "238.00", "2026-12-18");
+    const other = await x.bill("NK-117", "238.00", "2026-12-18"); x.w.later(1); const old = await x.bill("NK-201", "595.00", "2026-12-19", { over: 35 });
     // 1. Stopped: a person's turn, and who said what names the checks and why.
     let s = await x.agree("stopped");
     expect(await x.said(old)).toMatchObject({ ball: { who: "person" } });
@@ -141,8 +25,8 @@ describe("the good way, with a clerk, an owner and a CFO", { timeout: 120_000 },
     // 2. Asked, by the clerk: the supplier's turn, everywhere. Nobody is told to look at it, and Home goes on with what is ready.
     x.w.later(1); expect((await x.ask(old, "clerk")).status).toBe(200);
     s = await x.agree("asked");
-    expect((await x.said(old)).ball).toEqual({ who: "supplier", since: "2026-12-14T09:01:00.000Z" });
-    expect(s.pd).toMatchObject({ first: [], asked: [{ id: old, since: "2026-12-14T09:01:00.000Z" }] }); expect(s.home).toMatchObject({ k: "ready", n: 1 });
+    expect((await x.said(old)).ball).toEqual({ who: "supplier", since: "2026-12-14T09:02:00.000Z" });
+    expect(s.pd).toMatchObject({ first: [], asked: [{ id: old, since: "2026-12-14T09:02:00.000Z" }] }); expect(s.home).toMatchObject({ k: "ready", n: 1 });
 
     // 3. The right one comes in: the turn comes back to a person at once, on the old one too, and it says what to do.
     await x.at("2026-12-16T09:00:00Z");
@@ -286,9 +170,6 @@ describe("the same way, with things going wrong", { timeout: 120_000 }, () => {
 });
 
 describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 }, () => {
-  /** What an owner is told before the passkey, when they would carry on with this one. */
-  const told = async (x: Company, id: string) => (await x.c.req("POST", "/v1/engine/hold-actions/challenge", { key: x.keys["owner"]!, body: { action: "clear_hold", target: id, text: "we agreed on this amount by phone" } })).json as { says: { en: string; nl: string } };
-
   it("the right one comes under another number and goes its own way: ready, waiting and paid, it is a person's turn, no second mail goes, and carrying on with the old one says that it is there", async () => {
     const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-301", "595.00", "630.00") });
     expect((await x.list()).find((i) => i.id === old)!.findings.filter((f) => f.level === "review").map((f) => f.code)).toEqual(["totals_mismatch"]);
@@ -320,6 +201,8 @@ describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 },
     await x.c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, 'pay-out', ?, 'SUBMITTED', '2026-12-18T00:00:00.000Z', 1, '{}', '')", [x.A.id, out]);
     const pd = await x.payday() as Payday & { maybe: Row[] };
     expect(pd.now.map((r) => r.id)).toEqual([fine]); expect(pd.maybe.map((r) => r.id)).toEqual([out]); expect(pd.totals).toEqual([{ currency: "EUR", total: "238.00" }]); expect(pd.quiet).toBe(false);
+    // Home counts one ready invoice, not two, and shows the other one apart.
+    expect(await x.home()).toMatchObject({ k: "ready", n: 1, ready: [{ id: fine }], unsure: [{ id: out }] });
     const alone = await x.batch([out]); expect(alone.status, JSON.stringify(alone.json)).toBe(409); expect(JSON.stringify(alone.json)).toMatch(/may have been paid already/);
     const both = await x.batch([out, fine]); expect(both.status).toBe(201); expect((both.json.planned as { id: string }[]).map((r) => r.id)).toEqual([fine]); expect(both.json.not_planned).toMatchObject([{ id: out, reason: expect.stringMatching(/look at your bank first/) }]);
     expect(await status(x, out)).toBe("ready");
@@ -335,13 +218,60 @@ describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 },
   });
 
   it("whose turn it is asks no engine: lists, who said what and Home say the same with one that never answers; the payment day reads its list once", async () => {
-    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }), other = await x.bill("NK-306", "119.00", "2026-12-19"); x.w.later(1); await x.ask(old);
+    const x = await company("2026-12-14T09:00:00Z"), other = await x.bill("NK-306", "119.00", "2026-12-19"); x.w.later(1); const old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }); x.w.later(1); await x.ask(old);
     const real = x.c.env.engine!, calls: string[] = []; let hangs = false;
     x.c.env.engine = (t) => new Proxy(real(t), { get: (o, k) => (...a: unknown[]) => { calls.push(String(k)); return hangs ? new Promise(() => undefined) : (Reflect.get(o, k) as (...b: unknown[]) => unknown)(...a); } });
     const count = async <T>(path: string) => { calls.length = 0; const r = await x.get<T>(path); return [calls.filter((k) => k === "invoices").length, r] as const; };
     expect((await count("/v1/payday"))[0]).toBe(1); hangs = true;
     for (const path of [`/v1/invoices/${other}`, `/v1/invoices/${old}`, "/v1/invoices?status=ready", `/v1/invoices/${other}/who-said?lang=nl`]) expect((await count(path))[0], path).toBe(0);
-    const [n, list] = await count<{ items: Listed[] }>("/v1/invoices?limit=200"); expect([n, list.items.find((i) => i.id === old)!.asked]).toEqual([0, { since: "2026-12-14T09:01:00.000Z", turn: "supplier", next: "wait" }]);
+    const [n, list] = await count<{ items: Listed[] }>("/v1/invoices?limit=200"); expect([n, list.items.find((i) => i.id === old)!.asked]).toEqual([0, { since: "2026-12-14T09:02:00.000Z", turn: "supplier", next: "wait" }]);
     expect((await count<Said>(`/v1/invoices/${old}/who-said?lang=nl`))[1].ball.who).toBe("supplier"); x.c.env.engine = real;
+  });
+});
+
+describe("a second reader's findings (31 Dec 2026); the orders of events are in ./question-orders.test.ts", { timeout: 120_000 }, () => {
+  const other = async (x: Company, id: string, not: string, who: Who = "owner") => x.c.req("POST", `/v1/invoices/${id}/question`, { key: x.keys[who]!, body: { act: "not_same", other: not } });
+  const logged = (x: Company) => x.c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'question.not_same'", [x.A.id]);
+
+  it("another trade name at the same account is the same supplier: it is found, and carrying on names it", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-501", "595.00", "630.00") }); await x.ask(old); x.w.later(9);
+    const right = await x.bill("", "", "", { text: lined("NK-88-B", "595.00", "595.00", "Reutlingen Handel GmbH") });
+    expect((await x.card(old)).others.map((o) => o.id)).toEqual([right]); expect((await told(x, old)).says.en).toContain(right);
+  });
+
+  it("not the same, keep waiting: refused for a key, an unknown one and another supplier's; then the supplier has the turn again, one row says who, and whoever carries on or signs still reads it", async () => {
+    const x = await company("2026-12-14T09:00:00Z", ["owner", "clerk", "cfo"]), old = await x.bill("", "", "", { text: lined("NK-502", "595.00", "630.00") });
+    expect(await other(x, old, "AP-0002")).toMatchObject({ status: 409, json: { code: "not_open" } }); await x.ask(old, "clerk"); x.w.later(9);
+    const next = await x.bill("", "", "", { text: lined("NK-90", "119.00", "119.00") }), theirs = await x.bill("", "", "", { text: lined("ST-9", "240.00", "240.00", "Stockline Data GmbH").replace("DE89 3704 0044 0532 0130 00", "NL91 ABNA 0417 1643 00") });
+    let s = await x.agree("the next bill came"); expect(s.items.find((i) => i.id === old)!.asked).toMatchObject({ turn: "person", next: "look" }); expect(await x.ask(old)).toMatchObject({ status: 409, json: { code: "other_invoice" } });
+    expect(await x.c.req("POST", `/v1/invoices/${old}/question`, { key: x.A.key, body: { act: "not_same", other: next } })).toMatchObject({ status: 403 });
+    for (const no of ["AP-9999", theirs, old]) expect(await other(x, old, no), no).toMatchObject({ status: 409, json: { code: "not_other" } });
+    expect((await x.c.req("POST", `/v1/invoices/${old}/question`, { key: x.keys["owner"]!, body: { act: "not_same" } })).status).toBe(400); expect(await logged(x)).toEqual([]);
+
+    const r = await other(x, old, next, "clerk"); expect(r.status, JSON.stringify(r.json)).toBe(200); expect((r.json as unknown as Card).others).toMatchObject([{ id: next, other_bill: true }]); expect((await other(x, old, next)).status).toBe(200);
+    const rows = await logged(x); expect(rows.map((e) => JSON.parse(e.detail_json) as object)).toEqual([{ invoice: old, other: next }]);
+    s = await x.agree("another bill"); expect((await x.said(old)).ball.who).toBe("supplier"); expect(s.pd.asked.map((a) => a.id)).toEqual([old]); expect([...s.pd.now, ...s.pd.later].find((a) => a.id === next)).toMatchObject({ note: null });
+    // Who carries on with the old one still reads that it is there, and one that comes after it is asked about again.
+    expect((await told(x, old)).says.nl).toContain(next); x.w.later(9); const third = await x.bill("", "", "", { text: lined("NK-91", "238.00", "238.00") });
+    s = await x.agree("and one more"); expect(s.items.find((i) => i.id === old)!.asked).toMatchObject({ turn: "person", next: "look" }); await other(x, old, third); await x.agree("another bill again");
+    // Carried on with: the two others need no look any more, and the CFO reads in the batch what was said of them.
+    await x.carryOn(old); const pd = await x.payday(), rows2 = [...pd.now, ...pd.later]; expect(rows2.map((a) => a.id).sort()).toEqual([old, next, third].sort()); for (const a of rows2) expect(JSON.stringify(a.note), a.id).not.toMatch(/corrected|verbeterde/);
+    await x.at(new Date(x.c.clock.now.getTime() + 60_000).toISOString());
+    const p = (await x.batch([old, next])).json.proposal as { id: string }, seen = await x.get<{ proposal: { batch_card: { lines: { warnings: string[] }[] } } }>(`/v1/engine/proposals/${p.id}`, "cfo");
+    for (const l of seen.proposal.batch_card.lines) expect(l.warnings.join(" ")).toMatch(/another bill|andere factuur/);
+  });
+
+  it("a payment asked for on the invoice's own page says it too, and a part of the engine's list is that part of the whole", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-504", "595.00", "630.00") }); x.w.later(3); await x.ask(old); await x.carryOn(old); x.w.later(9); const from = x.c.clock.now.toISOString(), right = await x.bill("", "", "", { text: lined("NK-92-B", "595.00", "595.00") });
+    const p = await x.c.req("POST", `/v1/engine/invoices/${right}/pay`, { key: x.keys["owner"]!, body: {} }); expect(p.status, JSON.stringify(p.json)).toBe(200); expect(JSON.stringify(p.json.proposal)).toMatch(/Is this it\?/); await x.sync();
+    const e = x.c.env.engine!(x.A.id), all = await e.invoices(); expect(all.map((i) => i.id)).toEqual([old, right]);
+    for (const i of all) { expect(await e.invoice(i.id)).toEqual(i); expect(await e.invoices({ ids: [i.id] })).toEqual([i]); }
+    expect([await e.invoices({ since: from }), await e.invoices({ without: ["waiting_cfo"] }), await e.invoices({ ids: [] }), await e.invoices({ ids: [old], since: from })]).toEqual([[all[1]], [all[0]], [], []]);
+  });
+
+  it("the list on the page is old: another amount than the one that was ticked is refused, and nothing is filed", async () => {
+    const x = await company("2026-12-18T09:00:00Z"), id = await x.bill("NK-503", "119.00", "2026-12-19"), post = (total: string, currency = "EUR") => x.c.req("POST", "/v1/engine/batch", { key: x.keys["owner"]!, body: { invoice_ids: [id], expected: [{ id, currency, total }] } });
+    for (const r of [await post("118.99"), await post("119.00", "USD")]) { expect(r).toMatchObject({ status: 409, json: { code: "amount_changed", changed: [id] } }); expect(r.json.error).toMatch(/is EUR 119\.00 now, not .*nothing was filed/); }
+    expect(await status(x, id)).toBe("ready"); expect((await post("119.00")).status).toBe(201);
   });
 });

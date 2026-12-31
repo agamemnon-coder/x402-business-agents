@@ -138,14 +138,15 @@ describe("refused", { timeout: 60_000 }, () => {
 });
 
 describe("what is not an answer, and that nothing in the engine changes", { timeout: 90_000 }, () => {
-  it("another supplier, a changed account, one that came before, a refused one, one of another company", async () => {
+  it("one that was there before it was asked is an answer too; another supplier, a changed account, a refused one, one of another company are none", async () => {
     const early = await upload(bill("SQ-10", { net: 400, total: "500.00" })), first = await upload(`${bill("SQ-10", { net: 400 })}\nFirst try`);
     await at("2026-12-23T10:01:00.000Z");
     expect((await say(early.id)).status).toBe(200);
     await at("2026-12-24T09:00:00.000Z");
     const none = async (what: string) => expect((await look(early.id)).candidates, what).toEqual([]);
-    await none("one that came before the question");
     expect(first.findings.some((f) => f.code === "duplicate")).toBe(true);
+    expect((await look(early.id)).candidates.map((x) => x.id), "it came in after the invoice, before anybody said that they asked").toEqual([first.id]);
+    expect((await no(first.id, "not this one")).status).toBe(200); await none("and it was refused");
     await upload(bill("SQ-10", { net: 400, total: "500.00", vendor: "Stockline Data GmbH", iban: OTHER, foot: "Two" })); await none("another supplier with the same number and total");
     await upload(bill("SQ-10", { net: 400, iban: OTHER, foot: "Three" })); await none("a changed account");
     const refused = await upload(bill("SQ-10", { net: 400, foot: "Four" }));
@@ -195,7 +196,7 @@ describe("what is not an answer, and that nothing in the engine changes", { time
     const next = await upload(bill("SQ-14", { net: 421, total: "531.00" }));
     const q = await look(old.id);
     expect(q.candidates).toEqual([]);
-    expect(q.others.find((v) => v.id === next.id)).toEqual({ id: next.id, invoice_no: "SQ-14", currency: "EUR", total: "531.00", received_at: expect.stringContaining("2026-12-24"), status: "blocked", unsure: false, points: [{ code: "sum_mismatch", fits: false }] });
+    expect(q.others.find((v) => v.id === next.id)).toEqual({ id: next.id, invoice_no: "SQ-14", currency: "EUR", total: "531.00", received_at: expect.stringContaining("2026-12-24"), status: "blocked", unsure: false, other_bill: false, points: [{ code: "sum_mismatch", fits: false }] });
   });
 });
 
@@ -213,7 +214,7 @@ describe("the good way", { timeout: 120_000 }, () => {
     await at("2026-12-29T10:00:00.000Z");
     const right = await upload(bill("SQ-20", { net: 500 }));
     expect(right.status).toBe("blocked");
-    expect((await look(old.id)).candidates).toEqual([{ id: right.id, invoice_no: "SQ-20", currency: "EUR", total: "595.00", received_at: expect.stringContaining("2026-12-29"), status: "blocked", unsure: false, points: [{ code: "sum_mismatch", fits: true }] }]);
+    expect((await look(old.id)).candidates).toEqual([{ id: right.id, invoice_no: "SQ-20", currency: "EUR", total: "595.00", received_at: expect.stringContaining("2026-12-29"), status: "blocked", unsure: false, other_bill: false, points: [{ code: "sum_mismatch", fits: true }] }]);
     expect((await open()).find((x) => x.invoice_id === old.id)).toMatchObject({ due: false, answer: [right.id] });
 
     // The one press that ends the old invoice: the route that exists. The new one is not ready and not payable by it.

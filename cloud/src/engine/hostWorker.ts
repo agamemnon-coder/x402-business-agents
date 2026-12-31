@@ -380,7 +380,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     },
     seed: async () => host.seed(),
     upload: async (doc) => host.upload(doc),
-    invoices: async () => { await host.askSupplierBank(); return host.invoices(); },
+    invoices: async (o) => { await host.askSupplierBank(); return host.invoices(o); },
     finder: async (paid, refused) => host.finder(paid, refused),
     statement: async (id, paid, refused) => host.statement(id, paid, refused),
     statementText: async (text, paid, refused) => host.statementText(text, paid, refused),

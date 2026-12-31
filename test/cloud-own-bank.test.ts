@@ -569,6 +569,10 @@ describe("a payment made by hand, without Purser's reference", () => {
     expect(now).toEqual({ ...was, unmatched_lines: [{ amount: i.total, currency: "EUR", on: bankDay() }] });
     expect(now.status).toBe("ready");
     expect(db().prepare("SELECT COUNT(*) AS n FROM bank_statement_entries WHERE iban_sha256 IS NOT NULL AND length(iban_sha256) <> 64").get()).toEqual({ n: 0 });
+    // The payment day gives it no box, and the route that makes a batch refuses it by the same rule (31 Dec 2026): alone 409, beside another one it is left out.
+    const day = (await get("/v1/payday")).json as unknown as Record<"now" | "later" | "maybe", { id: string }[]>, batch = (ids: string[]) => c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } });
+    expect([day.maybe.some((r) => r.id === i.id), [...day.now, ...day.later].some((r) => r.id === i.id)]).toEqual([true, false]);
+    expect(await batch([i.id])).toMatchObject({ status: 409, json: { code: "maybe_paid", not_planned: [{ id: i.id }] } }); expect((await invoice(i.id)).status).toBe("ready");
     // Another company of the same cloud sees nothing of it.
     const theirs = await bill(B);
     expect((await invoice(theirs.id, B)).unmatched_lines).toBeUndefined();

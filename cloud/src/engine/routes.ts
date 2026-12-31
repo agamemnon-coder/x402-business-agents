@@ -24,7 +24,8 @@ import { freshPasskey, stepUpPasskey, StepUpRequired } from "../stepUp.js";
 import { boundText, clearCheckOther, throwFileOther, HoldChallengeBody, HoldProof, startHoldAction, takeHoldAction, ownAccountText, type HoldStatement } from "../holdActions.js";
 import { BadRequest } from "../read.js";
 import { sentSince } from "../questions.js";
-import { MAYBE_PAID, maybePaid, withEarlier, withUnsettled } from "../billState.js";
+import { withDouble } from "../sameBill.js";
+import { billsAsked, MAYBE_PAID, mayBeOut, withEarlier, withUnsettled } from "../billState.js";
 import { INVOICES_STAY, notFound, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
 import { randomToken } from "../crypto.js";
 import { inboxRefusal } from "./inboxRefusal.js";
@@ -197,7 +198,8 @@ const Supplier = z.object({
   how: z.string().trim().min(20, "say how the account was confirmed: who you called, on which number from your own records").max(300),
   street: z.string().trim().min(1).max(120), city: z.string().trim().min(1).max(80), postcode: z.string().trim().min(1).max(20),
 }).strict();
-const Batch = z.object({ invoice_ids: z.array(z.string().min(1).max(64)).min(1).max(20) }).strict();
+const Batch = z.object({ invoice_ids: z.array(z.string().min(1).max(64)).min(1).max(20),
+  expected: z.array(z.object({ id: z.string().min(1).max(64), currency: z.string().min(1).max(8), total: z.string().min(1).max(24) }).strict()).max(20).optional() }).strict();
 /** Money in on the bank's simulation: at most 500.00 at a time (the daily caps apply on top at Airwallex). */
 const DepositIn = z.object({ amount: z.string().regex(/^\d{1,3}\.\d{2}$/, "an amount such as 25.00, at most 500.00") }).strict();
 /** The emergency stop: on (pull it) or off (lift it); either is a policy change the CFO approves with the passkey. */
@@ -601,7 +603,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     return engine ? run(c, engine) : err(404, "the engine is not switched on for this cloud");
   };
   /** What an older request of the same invoice is, beside the button that signs (../billState.ts). Display only: the engine decides about paying. */
-  const earlierSaid = async <T extends { id: string; kind: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => (c.db ? withEarlier(c.db, p, () => e.invoices()) : p);
+  const earlierSaid = async <T extends { id: string; kind: string; status: string }>(c: C, e: EngineApi, p: T): Promise<T> => {
+    const asked = c.db ? await billsAsked(c.db, p, () => e.invoices()) : null; if (!c.db || !asked) return p;
+    return withDouble(c.db, await withEarlier(c.db, p, () => e.invoices(), asked), asked.at, c.now, (o) => e.invoices(o));
+  };
   return [
     { method: "GET", path: "/v1/engine", summary: "Where the company's engine stands: the mode (test_money: it pays on a stand-in bank), the approval passkey, the stand-in bank's balances, and whether the audit and ledger chains verify. 404 on every /v1/engine route when the cloud runs no engine.", need: "read", run: on(async (c, e) => {
       // The caller's own approval keys (2 Dec: a person may hold more than one), the one to sign with first (past its
@@ -1062,7 +1067,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // A key is outside (an AI, a script): what it files is never paid alone, always filed for the CFO (claims review).
       const via = c.caller!.kind === "key" ? { channel: "rest" as const, key_id: c.caller!.principal } : undefined;
       const out = await e.propose(c.params[0]!, via, choice?.from);
-      return out.ok ? json(200, { proposal: out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
+      // It is filed: what could not be read now is read again where it is signed (GET /v1/engine/proposals/{id}), and there it is never left out.
+      return out.ok ? json(200, { proposal: c.db && !out.alone ? await withDouble(c.db, out.proposal, new Map([[out.proposal.id, inv.id]]), c.now, (o) => e.invoices(o)).catch(() => out.proposal) : out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request. `one_browser: true` when two people signed it in the same browser.", need: "read", run: on(async (c, e) => {
       const proposal = await e.proposal(c.params[0]!);
@@ -1594,19 +1600,20 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), person: user, how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
       return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
     }) },
-    { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already is left out (not_planned): look at the bank first.", need: "admin", run: on(async (c, e) => {
+    { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids (1 to 20 ready invoices), expected (optional: [{ id, currency, total }] as the person saw them; when one of them is another amount now, 409 amount_changed and nothing is filed) }. Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already, also by a line on the bank's statement, is left out (not_planned): look at the bank first. One that may be the same bill as another invoice of its supplier says so among its line's warnings.", need: "admin", run: on(async (c, e) => {
       const b = await kit.body(c, Batch, 4_000);
       const paused = await guarded(c, e, "batch", { invoices: b.invoice_ids });
       if (paused) return paused;
+      // Read once, for all that is asked of them below.
+      const asked = await e.invoices({ ids: b.invoice_ids });
+      // What the person had in front of them, when the page says it: another amount since is another payment than the one they ticked.
+      const now = new Map(asked.map((i) => [i.id, i])), moved = (b.expected ?? []).filter((x) => b.invoice_ids.includes(x.id) && ((i) => !i || i.currency !== x.currency || i.total !== x.total)(now.get(x.id)));
+      if (moved.length) return json(409, { error: `${moved.map((x) => `${x.id} ${((i) => (i ? `is ${i.currency} ${i.total} now, not ${x.currency} ${x.total}` : "is not there any more"))(now.get(x.id))}`).join("; ")}: look at the list again; nothing was filed`, code: "amount_changed", changed: moved.map((x) => x.id) });
       // A pilot company's test-money caps (../pilot.ts): over one, nothing is filed.
-      if (c.env.sql) {
-        const totals = (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => !!i).map((i) => i.total);
-        await pilotPrecheck(c.env.sql, c.caller!.tenantId, totals, c.now);
-      }
-      // One of which a payment may be out, by the company's own copy of the record, goes in no batch: a person looks at the bank first, and
-      // decides on its own page. The engine's own guard stands behind this; it does not know what an earlier copy of its ledger lost.
-      const asked = c.db ? (await Promise.all(b.invoice_ids.map((id) => e.invoice(id)))).filter((i): i is InvoiceView => i?.status === "ready") : [];
-      const maybe = c.db ? await maybePaid(c.db, asked.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null }))) : new Set<string>(), left = [...maybe].map((id) => ({ id, reason: MAYBE_PAID }));
+      if (c.env.sql) await pilotPrecheck(c.env.sql, c.caller!.tenantId, asked.map((i) => i.total), c.now);
+      // One of which a payment may be out goes in no batch: a person looks at the bank first, and decides on its own page. The payment day
+      // asks the same function. The engine's own guard stands behind this; it does not know what an earlier copy of its ledger lost.
+      const maybe = c.db ? await mayBeOut(c.db, asked) : new Set<string>(), left = [...maybe].map((id) => ({ id, reason: MAYBE_PAID }));
       const ids = b.invoice_ids.filter((id) => !maybe.has(id));
       if (!ids.length) return json(409, { error: `${left.map((x) => x.id).join(", ")}: ${MAYBE_PAID}; nothing was filed`, code: "maybe_paid", not_planned: left });
       const out = await e.proposeBatch(ids);

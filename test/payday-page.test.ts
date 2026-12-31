@@ -41,12 +41,16 @@ describe("one signature", () => {
   });
 });
 
-it("a list that is read again keeps what the person took off, and what they ticked", () => {
-  const pdOn = new Function("NL", "nb", "mc", "toCents", `${PAYDAY_JS}\nreturn pdOn`)(true) as (d: object, on: Set<string>, off: Set<string>) => Set<string>;
-  const D = { now: [{ id: "A", tick: true }, { id: "B", tick: true }, { id: "C", tick: false }, { id: "D", tick: false }] };
-  expect([...pdOn(D, new Set(), new Set())]).toEqual(["A", "B"]); expect([...pdOn(D, new Set(["A", "C"]), new Set(["B"]))]).toEqual(["A", "C"]);
+it("a list that is read again keeps what the person took off and what they ticked, and a new warning takes an automatic tick away", () => {
+  const { pdOn, pdRead } = new Function("NL", "nb", "mc", "toCents", `${PAYDAY_JS}\nreturn {pdOn,pdRead}`)(true) as { pdOn(d: object, own: Map<string, string>, off: Set<string>): Set<string>; pdRead(r: object): string };
+  const line = (id: string, tick: boolean, note: object | null = null, amount = "1.00") => ({ id, tick, note, amount, currency: "EUR" }), D = { now: [line("A", true), line("B", true), line("C", false), line("D", false)] }, none = new Map<string, string>();
+  expect([...pdOn(D, none, new Set())]).toEqual(["A", "B"]); expect([...pdOn(D, new Map([["C", pdRead(line("C", false))]]), new Set(["B"]))]).toEqual(["A", "C"]);
   // Read again while it was away, and there again: still off.
-  expect([...pdOn({ now: [{ id: "B", tick: true }] }, new Set(["A"]), new Set(["B"]))]).toEqual([]);
+  expect([...pdOn({ now: [line("B", true)] }, none, new Set(["B"]))]).toEqual([]);
+  // A warning came: what the list had ticked by itself goes, and what a person ticked before they could read it goes too.
+  const warned = { now: [line("A", false, { nl: "Kan dezelfde zijn" }), line("C", false, { nl: "Kan dezelfde zijn" })] };
+  expect([...pdOn(warned, new Map([["C", pdRead(line("C", false))]]), new Set())]).toEqual([]); expect([...pdOn(warned, new Map([["C", pdRead(warned.now[1]!)]]), new Set())]).toEqual(["C"]);
+  expect([...pdOn({ now: [line("C", false, null, "2.00")] }, new Map([["C", pdRead(line("C", false))]]), new Set())]).toEqual([]);
 });
 
 it("who is told is said as far as it is known", () => {

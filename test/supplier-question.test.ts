@@ -10,6 +10,7 @@ import { BANK_CODES } from "../cloud/src/apWork.js";
 import { CHECKS } from "../src/ap/detail.js";
 import { FINDING_CODES } from "../src/ap/checkerCore.js";
 import { answersTo, askable, askAgainOn, ASKABLE, draftOf, fits, gapCents, NEVER_ASK, OTHER_CODES, goesOn, othersOf, pointable, replacedBy, safeNumber, type AskView } from "../src/ap/supplierQuestion.js";
+import { sameSupplier } from "../cloud/src/sameBill.js";
 import { isBankDay } from "../src/lib/bankDays.js";
 import { CLEARABLE_HOLDS } from "../src/lib/holdClear.js";
 
@@ -32,6 +33,7 @@ function codesOfTheChecks(): Set<string> {
 }
 const CODES = [...codesOfTheChecks()].sort();
 
+const same = await sameSupplier();
 describe("no mail", () => {
   it("every code of the checks was decided on, once, and all that is about an account is refused at any level", () => {
     expect(CODES.length).toBeGreaterThan(80);
@@ -211,16 +213,23 @@ describe("the answer", () => {
     expect(askable(inv({ findings: [{ code: "missing_fields", level: "review", message: "needs a person: the total is 0.00: there is nothing to pay" }] }))).toEqual({ ok: false, why: "nothing_to_pay" });
   });
 
+  it("one supplier: the same name as people write it, or the same account under any name; never less than the same letters", () => {
+    const with_ = (vendor: string, account?: string): AskView => inv({ vendor, ...(account ? { account } : {}) });
+    for (const [a, b] of [["Bergtex Textil GmbH", " bergtex  TEXTIL gmbh "], ["Bergtex Textil GmbH", "BERGTEX TEXTIL G.m.b.H."], ["Bergtex Textil GmbH", "Bergtex Textil"], ["Müller & Söhne", "Mueller und Soehne"], ["台北", " 台北 "]] as const) expect(same(with_(a), with_(b)), `${a} ${b}`).toBe(true);
+    for (const [a, b] of [["Bergtex Textil GmbH", "Bergtex Textiles GmbH"], ["", ""], [" ", " "]] as const) expect(same(with_(a), with_(b)), `${a} ${b}`).toBe(false);
+    expect([same(with_("Bergtex Textil GmbH", "tok-1"), with_("Another trade name", "tok-1")), same(with_("A B.V.", "tok-1"), with_("C B.V.", "tok-2")), same(with_("A B.V."), with_("C B.V."))]).toEqual([true, false, false]);
+  });
+
   it("others: the same supplier's later invoices in every state but refused, those that go on to be paid first, at most ten, without what is told already", () => {
     const plain = (n: number, o: Partial<AskView> = {}) => inv({ id: `AP-${1000 + n}`, invoice_no: `TL-${n}`, received_at: new Date(Date.parse(after) + n * 1000).toISOString(), ...o });
     const all = [inv(), copy(), ...Array.from({ length: 12 }, (_, n) => plain(n)), plain(20, { vendor: "Another B.V." }), plain(21, { status: "paid" }), plain(22, { findings: [{ code: "possible_fraud", level: "block", message: "x" }] }), plain(23, { received_at: "2026-12-01T00:00:00.000Z" })];
-    expect(othersOf(inv(), AT, all).map((v) => v.id)).toEqual(["AP-1021", "AP-1022", ...Array.from({ length: 8 }, (_, n) => `AP-${1011 - n}`)]);
-    for (const [status, goes] of [["ready", true], ["waiting_cfo", true], ["bank_file", true], ["paid", true], ["paid_elsewhere", true], ["blocked", false], ["needs_review", false], ["needs_vendor", false]] as const) { const v = plain(1, { status, vendor: " TESTLIJN  b.v. " }); expect([othersOf(inv(), AT, [inv(), v]).length, goesOn(v)], status).toEqual([1, goes]); }
-    expect(othersOf(inv(), AT, [inv(), plain(1, { status: "rejected" })])).toEqual([]);
+    expect(othersOf(inv(), AT, all, same).map((v) => v.id)).toEqual(["AP-1021", "AP-1022", ...Array.from({ length: 8 }, (_, n) => `AP-${1011 - n}`)]);
+    for (const [status, goes] of [["ready", true], ["waiting_cfo", true], ["bank_file", true], ["paid", true], ["paid_elsewhere", true], ["blocked", false], ["needs_review", false], ["needs_vendor", false]] as const) { const v = plain(1, { status, vendor: " TESTLIJN  b.v. " }); expect([othersOf(inv(), AT, [inv(), v], same).length, goesOn(v)], status).toEqual([1, goes]); }
+    expect(othersOf(inv(), AT, [inv(), plain(1, { status: "rejected" })], same)).toEqual([]);
     // One in doubt is there to be seen, and not to be pointed at as the better one.
     expect([pointable(all.at(-2)!), pointable(plain(1))]).toEqual([false, true]);
     // Two invoices without a supplier's name are not of the same supplier.
-    for (const vendor of ["", " "]) expect(othersOf(inv({ vendor }), AT, [inv({ vendor }), plain(1, { vendor })])).toEqual([]);
+    for (const vendor of ["", " "]) expect(othersOf(inv({ vendor }), AT, [inv({ vendor }), plain(1, { vendor })], same)).toEqual([]);
   });
 });
 

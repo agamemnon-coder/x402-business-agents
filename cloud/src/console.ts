@@ -1529,7 +1529,9 @@ function payCard(o){
   const myIds=()=>((eng&&eng.my_passkeys)||[]).map((k)=>k.credential_id);
   ${/* A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it. */""}
   o.strays=obStrays().fill(i.unmatched_lines);
-  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...kids.filter(Boolean));
+  ${/* It may be the same bill as another one of its supplier (./sameBill.ts): before any button too, also while it waits for its signature. */""}
+  const two=()=>i.status==='ready'||i.status==='waiting_cfo'?askTwo(i.id,o.two&&o.two(),o.ap,route):null;
+  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...[two(),...kids].filter(Boolean));
   ${/* A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first. */""}
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   ${/* The Face ID window was closed: that nothing was paid, in one line; what may help is one tap away. In view, wherever the page stood. */""}
@@ -1540,7 +1542,7 @@ function payCard(o){
   ${/* The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
      phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last. */""}
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,p.one_browser?note(pmw('one_browser'),'warn'):null,...warningsOf(p).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
+  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,p.one_browser?note(pmw('one_browser'),'warn'):null,...warningsOf(p).filter((w)=>!(o.two&&o.two()&&o.two().says[NL?'nl':'en']===w)).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null])]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   ${/* Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch. */""}

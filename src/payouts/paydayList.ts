@@ -22,6 +22,8 @@ export interface PaydayInvoice {
   id: string; status: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string;
   findings: readonly { level: string; code: string; /** An owner carried on over it, with the passkey. */ cleared?: unknown }[];
   credit_note?: unknown; own_bank?: unknown; practice_copy?: unknown; practice?: boolean; uncertain?: boolean; /** Since when its supplier has to answer (cloud/src/questions.ts). */ with_supplier?: string;
+  /** Another invoice of this supplier that may be the same bill, after a corrected one was asked for (cloud/src/sameBill.ts). */
+  double?: { other_bill: boolean; says: { en: string; nl: string } };
   same_invoice?: { held: boolean }; debit_hold?: unknown; unmatched_lines?: readonly unknown[];
   printed_discount?: { until: string; purser_pays_all: boolean };
 }
@@ -70,8 +72,10 @@ const realDay = (s: string): string | null => {
 };
 /** Whether a check noted something about a ready invoice: a person decides on it, so it is not ticked. What an owner carried on over was decided. */
 export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info" && !f.cleared && f.code !== CLEARED_FINDING) || !!i.same_invoice?.held || !!i.debit_hold;
-/** Whether a payment of it may be out already: one began and nobody knows how it ended, or a line of a bank statement looks like it. */
-const mayBeOut = (i: PaydayInvoice): boolean => !!i.uncertain || !!i.unmatched_lines?.length;
+/** Whether another invoice of its supplier may be the same bill, and nobody said that it is not (cloud/src/sameBill.ts): a person reads that and ticks it, or not. */
+const mayBeTwo = (i: PaydayInvoice): boolean => !!i.double && !i.double.other_bill;
+/** Whether a payment of it may be out already: one began and nobody knows how it ended, or a line of a bank statement looks like it. The route that makes a batch asks the same (cloud/src/billState.ts mayBeOut). */
+const outOrNot = (i: PaydayInvoice): boolean => !!i.uncertain || !!i.unmatched_lines?.length;
 /** A company's own bill, for its real account: Purser does not pay it, and it waits for nobody here (../ap/ownBills.ts). */
 const isOwn = (i: PaydayInvoice): boolean => i.status === "blocked" && i.findings.some((f) => f.code === "sandbox_real_iban");
 const isCopy = (i: PaydayInvoice): boolean => !!i.practice_copy && typeof i.practice_copy === "object" && "of" in i.practice_copy;
@@ -88,8 +92,8 @@ export function paydayList<T extends PaydayInvoice>(invoices: readonly T[], toda
     const due = realDay(i.due_date), last = due && bankDayOnOrBefore(due), d = i.printed_discount, by = d && realDay(d.until);
     const early = d && by && bankDayOnOrBefore(by) < until ? { until: by, pays_all: d.purser_pays_all } : null;
     const why: PaydayRow["why"] = !last ? "no_date" : last < today ? "late" : last < until ? "due" : early ? "discount" : "later";
-    const row: PaydayRow = { id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, due, last, tick: why !== "no_date" && why !== "later" && !isNoted(i) && !mayBeOut(i), why, ...(early ? { discount: early } : {}) };
-    if (mayBeOut(i)) { maybe.push(row); continue; }
+    const row: PaydayRow = { id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, due, last, tick: why !== "no_date" && why !== "later" && !isNoted(i) && !mayBeTwo(i) && !outOrNot(i), why, ...(early ? { discount: early } : {}) };
+    if (outOrNot(i)) { maybe.push(row); continue; }
     if (why === "later") { later.push({ ...row, waits_until: weekday === null ? last! : paydayOnOrBefore(last!, weekday) }); continue; }
     now.push(row);
     if (/^\d{1,12}\.\d{2}$/.test(i.total)) sums.set(i.currency, (sums.get(i.currency) ?? 0) + toCents(i.total));

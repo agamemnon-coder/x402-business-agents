@@ -14,7 +14,7 @@ import type { SheetView, StatementView } from "../../../src/statement/ledger.js"
 import type { ProposeVia } from "../../../src/engine/requestedBy.js";
 export type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import type { PayeeOnFile } from "../../../src/engine/payeeOnFile.js";
-import type { InvoiceView, NegotiatedFacts, OrderRecord, OrdersView, PaySignedResult, PayeeView, ProposalView, ReconExceptionView, RemoveLineRefusal, Settled, StoppedFile, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
+import type { InvoicesAsked, InvoiceView, NegotiatedFacts, OrderRecord, OrdersView, PaySignedResult, PayeeView, ProposalView, ReconExceptionView, RemoveLineRefusal, Settled, StoppedFile, TermsView, UploadResult, VaultFile } from "../../../src/engine/host.js";
 import type { ComposeInput, ComposeRefusal, SupplierOnFile } from "../../../src/engine/tryWorld.js";
 import type { SandboxInvoice } from "../../../src/sandbox/generator.js";
 import type { BankFileView, NameCheckView, PasskeyFinished } from "../../../src/engine/host.js";
@@ -45,7 +45,7 @@ export type { AwxView, BankFileView, NameCheckView, PasskeyFinished };
 import type { FxQuoteNote } from "./liveFx.js";
 import type { PayoutNote, SimulateReason } from "./livePayout.js";
 
-export type { ComposeInput, ComposeRefusal, EngineEvent, InvoiceView, PaySignedResult, ProposalView, Settled, StoppedFile, SupplierOnFile, TermsView, UploadResult, VaultFile };
+export type { ComposeInput, ComposeRefusal, EngineEvent, InvoicesAsked, InvoiceView, PaySignedResult, ProposalView, Settled, StoppedFile, SupplierOnFile, TermsView, UploadResult, VaultFile };
 
 /** Where the engine stands: always test money (the stand-in bank), the approval passkey, the bank's balances, both chains. */
 export interface EngineStatus {
@@ -95,7 +95,8 @@ export interface EngineApi {
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
   upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; /** Handed in by a flow (../flow.ts), or without a look at who sent it: held for a person. */ came_by?: "flow" | "unseen" }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
-  invoices(): Promise<InvoiceView[]>;
+  /** All of them, or a part, read from the ledger once: only these ids, only what came in from a moment on, or none in these states. */
+  invoices(o?: InvoicesAsked): Promise<InvoiceView[]>;
   /** What the company's invoices say together (src/finder/ledger.ts): reads only. `paid`, `refused`: ids the company marked so in its own process. */
   finder(paid: string[], refused?: string[]): Promise<FinderResult>;
   /** A supplier's statement of account beside its invoices (src/statement/ledger.ts): reads only. Null: no such document in this company. */

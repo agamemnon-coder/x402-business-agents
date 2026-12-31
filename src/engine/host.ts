@@ -520,6 +520,16 @@ export interface ReconExceptionView {
 /** How many purchase orders one company's engine keeps. */
 const PO_MAX = 20_000;
 
+/** Which invoices of the list: only these, only what came in from this moment on, none in these states; each narrows it further. */
+export interface InvoicesAsked { ids?: readonly string[]; since?: string; without?: readonly string[] }
+
+/** One reading of the ledger, start to end without a pause: a question asked again for every invoice is prepared once. */
+function preparedOnce<T>(db: DB, read: () => T): T {
+  const own = Object.getOwnPropertyDescriptor(db, "prepare"), real = db.prepare, kept = new Map<string, ReturnType<DB["prepare"]>>();
+  db.prepare = ((sql: string) => { let s = kept.get(sql); if (!s) kept.set(sql, s = real.call(db, sql) as ReturnType<DB["prepare"]>); return s; }) as DB["prepare"];
+  try { return read(); } finally { if (own) Object.defineProperty(db, "prepare", own); else delete (db as { prepare?: unknown }).prepare; }
+}
+
 export interface InvoiceView {
   id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
   /** The invoice's own date and, once paid, when (14 Nov: /try's held answer shows when the earlier copy was paid). */
@@ -1409,12 +1419,18 @@ export class EngineHost {
     setSetting(db, "treasury", "eur_obligations", after, now);
   }
 
-  invoices(): InvoiceView[] {
+  /** The invoices, or a part of them: what is not asked for is left out before anything else is looked up about it. */
+  invoices(o: InvoicesAsked = {}): InvoiceView[] {
+    const ids = o.ids && new Set(o.ids), without = new Set(o.without ?? []), from = o.since === undefined ? null : Date.parse(o.since);
+    if (ids?.size === 0) return [];
     // One reading of the ledger for the whole list, not one for each invoice.
-    const all = apInvoices(this.deps.db), held = heldBills(this.deps.db), naming = namingIndex(all), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
-    const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
-    const named = this.namedOnce();
-    return all.map((i) => this.view(i, held, naming, links, history, named));
+    return preparedOnce(this.deps.db, () => {
+      const every = apInvoices(this.deps.db), all = every.filter((i) => (!ids || ids.has(i.id)) && !without.has(i.status) && (from === null || Date.parse(i.received_at) >= from)); if (!all.length) return [];
+      const held = heldBills(this.deps.db), naming = namingIndex(every), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
+      const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
+      const named = this.namedOnce();
+      return all.map((i) => this.view(i, held, naming, links, history, named));
+    });
   }
 
   /** The bills whose number a credit note names (../ap/fraudFacts.ts), read when something first asks for them and then kept: one view, or one list of them, reads them once at most. */

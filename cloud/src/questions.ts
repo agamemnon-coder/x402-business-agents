@@ -3,22 +3,25 @@
 // which findings, who, when, and the day to ask again.
 //   GET  /v1/questions                the open ones
 //   GET  /v1/invoices/{id}/question   one invoice's: whether there is a mail to send, what was asked, what may be the answer
-//   POST /v1/invoices/{id}/question   a signed-in person says "I asked it", or closes the question
+//   POST /v1/invoices/{id}/question   a signed-in person says "I asked it", closes the question, or says that a later invoice is another bill
 // Nothing here releases, rejects, corrects, proposes, approves or pays, and no check reads a row: the engine is only read.
 // The rules, the mail and the matching are ../../src/ap/supplierQuestion.ts; the page is ./consoleQuestion.ts. A question
-// ends by itself once its invoice is not held any more: said at once here, and written by the nightly run (closeEnded).
+// ends by itself once its invoice is not held any more: said at once here, and written by the nightly run (closeEnded). That the
+// corrected invoice may come after that, or came before the question, is ./sameBill.ts, which reads these rows too.
 import { z } from "zod";
 import { AuthError, type Caller } from "./auth.js";
 import type { EngineApi, InvoiceView } from "./engine/api.js";
-import { answersTo, ASKABLE, askable, askAgainOn, draftOf, fits, gapCents, goesOn, othersOf, overBecause, pointable, realDate, replacedBy, type AskView, type ClosedWhy, type Lang, type Mail } from "../../src/ap/supplierQuestion.js";
+import { answersTo, ASKABLE, askable, askAgainOn, draftOf, everyOther, fits, gapCents, goesOn, othersOf, overBecause, pointable, realDate, replacedBy, type AskView, type ClosedWhy, type Lang, type Mail, type Same } from "../../src/ap/supplierQuestion.js";
 import { businessDay } from "../../src/lib/businessDay.js";
 import { fromCents } from "../../src/lib/money.js";
 import { correctionViews } from "./a2aCorrections.js";
-import { maybePaid, ofMany } from "./billState.js";
+import { maybePaid } from "./billState.js";
+import { randomToken } from "./crypto.js";
+import { copiesOf, copiesSince, notSame, sameSupplier, withAccounts, type QuestionRow as Row } from "./sameBill.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
-const Question = z.object({ act: z.enum(["asked", "close"]), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict();
+const Question = z.object({ act: z.enum(["asked", "close", "not_same"]), other: z.string().min(1).max(64).optional(), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict().refine((b) => (b.act === "not_same") === (b.other !== undefined), { message: "other goes with act not_same, and only with that", path: ["other"] });
 export const QUESTION_BODIES: Record<string, z.ZodType> = { "POST /v1/invoices/{id}/question": Question };
 
 /** What a route here is handed. The engine is two reads and no more: another call does not compile. */
@@ -37,8 +40,7 @@ async function known(c: QuestionCtx): Promise<boolean> {
 }
 
 /** The most the list gives, and the most open rows one company is read for (two an invoice). */
-const LISTED = 100, OPEN_MAX = 5000, DAYS_MAX = 60;
-interface Row { invoice_id: string; n: 1 | 2; codes: string; lang: Lang; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: ClosedWhy | null; answer_invoice_id: string | null }
+const LISTED = 100, OPEN_MAX = 5000, DAYS_MAX = 60, NOT_SAME_MAX = 200;
 const codesOf = (r: Row): string[] => { try { const p = z.array(z.string()).safeParse(JSON.parse(r.codes)); return p.success ? p.data : []; } catch { return []; } };
 const engineOf = (c: QuestionCtx) => c.env.engine?.(c.caller!.tenantId) ?? null;
 const rowsOf = (db: TenantDb, id: string) => db.select<Row>("supplier_questions", { invoice_id: id }, { order: ["n"] });
@@ -56,13 +58,14 @@ async function withCorrections(db: TenantDb, items: readonly AskView[]): Promise
   const open = await correctionViews(db, items as readonly InvoiceView[], { reason: false });
   return items.map((v) => (open.has(v.id) ? { ...v, correction: true } : v));
 }
-interface Seen { v: AskView; rows: Row[]; all: AskView[] | null }
-/** One invoice, its questions, and the company's other invoices where a question of it is open; null where the engine does not have it. */
-async function see(c: QuestionCtx): Promise<Seen | null> {
+interface Seen { v: AskView; rows: Row[]; all: AskView[] | null; same: Same }
+const NO_ONE: Same = () => false;
+/** One invoice, its questions, and what came in from the day of that invoice on, where a question of it is open or `later` asks for it; null where the engine does not have it. */
+async function see(c: QuestionCtx, later = false): Promise<Seen | null> {
   const engine = engineOf(c), db = c.db!, id = c.params[0]!, one = await engine?.invoice(id);
   if (!engine || !one) return null;
-  const rows = await rowsOf(db, id), all = rows.some((r) => !r.closed_at) || (await db.count("a2a_corrections", { ended_at: null })) ? await withCorrections(db, await engine.invoices()) : null;
-  return { v: all?.find((x) => x.id === id) ?? one, rows, all };
+  const rows = await rowsOf(db, id), all = later || rows.some((r) => !r.closed_at) || (await db.count("a2a_corrections", { ended_at: null })) ? await withAccounts(db, await withCorrections(db, await engine.invoices(one.received_at ? { since: one.received_at } : {}))) : null;
+  return { v: all?.find((x) => x.id === id) ?? one, rows, all, same: all && rows.length ? await sameSupplier() : NO_ONE };
 }
 
 /**
@@ -70,45 +73,33 @@ async function see(c: QuestionCtx): Promise<Seen | null> {
  * page, who said what (./whoSaid.ts), the payment day (./payday.ts), the lists and Home all read this. The supplier's only while
  * there is something to wait for; a person's once an answer came in (`compare`), its day came (`again`, and after the second time
  * `call`), or no mail is right any more (`look`): it can put nothing right, or another later invoice of this supplier goes on to be
- * paid or was paid, which may be the corrected one under another number.
+ * paid or was paid, which may be the corrected one under another number, and nobody said yet that it is another bill.
  */
 export interface Turn { since: string; turn: "supplier" | "person"; next: "wait" | "compare" | "again" | "call" | "look" }
-const wentOn = (v: AskView, first: Row, all: readonly AskView[]): boolean => { const x = othersOf(v, first.asked_at, all)[0]; return !!x && goesOn(x); };
-function turnOf(v: AskView, first: Row, last: Row, all: readonly AskView[], today: string): Turn & { answer: string[] } {
-  const answer = answersTo(v.id, first.asked_at, all).slice(0, 10).map((x) => x.id), over = today >= last.ask_again_on, can = askable(v).ok;
-  const next = answer.length ? "compare" : wentOn(v, first, all) ? "look" : over && last.n === 2 ? "call" : !can ? "look" : over ? "again" : "wait";
+const wentOn = (v: AskView, rows: readonly Row[], all: readonly AskView[], same: Same): boolean => { const no = notSame(rows); return everyOther(v, sinceOf(v, rows[0]!), all, same).some((x) => goesOn(x) && !no.has(x.id)); };
+/** From when on another invoice may be the corrected one: from the day this one came in, as it can be there before anybody says that they asked. */
+const sinceOf = (v: AskView, first: Row): string => v.received_at || first.asked_at;
+function turnOf(v: AskView, rows: readonly Row[], all: readonly AskView[], today: string, same: Same): Turn & { answer: string[] } {
+  const first = rows[0]!, last = rows.at(-1)!, answer = answersTo(v.id, sinceOf(v, first), all).slice(0, 10).map((x) => x.id), over = today >= last.ask_again_on, can = askable(v).ok;
+  const next = answer.length ? "compare" : wentOn(v, rows, all, same) ? "look" : over && last.n === 2 ? "call" : !can ? "look" : over ? "again" : "wait";
   return { since: last.asked_at, turn: next === "wait" ? "supplier" : "person", next, answer };
 }
 interface Open extends Turn { v: AskView; row: Row; answer: string[] }
 /** `ids`: only these invoices. `all`: the company's invoices as its engine has them, where the caller read those already. */
 interface Asking { ids?: readonly string[]; all?: readonly InvoiceView[] }
-interface CopyRow { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; received_at: string; doc_sha256: string | null; body_json: string }
-interface CopyFinding { code: string; level: string; detail?: string; of?: string; twin_of?: string; replaced_by?: string; other_supplier?: true }
-/** An invoice of the company's own copy of the record, as the rules read the engine's view of it (../../src/engine/host.ts): the lists, Home and every last line are read from that copy, so whose turn it is comes from the very same rows, and no engine is asked for it. */
-function copyView(r: CopyRow): AskView {
-  let b: Record<string, unknown> = {}; try { b = JSON.parse(r.body_json) as Record<string, unknown> ?? {}; } catch { /* nothing is known of its checks: below */ }
-  const found = Array.isArray(b["findings"]) ? (b["findings"] as CopyFinding[]).filter((f) => !!f && typeof f.code === "string") : [{ code: "unreadable", level: "review" } as CopyFinding], text = (x: unknown) => (typeof x === "string" ? x : "");
-  const findings = found.map((f) => ({ level: text(f.level), code: f.code, message: text(f.detail), ...(f.twin_of ? { twin_of: f.twin_of } : {}), ...(f.replaced_by ? { replaced_by: f.replaced_by } : {}), ...(f.of ? { earlier: { id: f.of } } : {}) }));
-  // doc_sha256: what a correction by the supplier's own agent is known by (./a2aCorrections.ts).
-  return { ...{ doc_sha256: r.doc_sha256 }, id: r.id, status: r.status, vendor: r.vendor, invoice_no: r.invoice_no, currency: r.currency, total: r.total, due_date: r.due_date, received_at: r.received_at, read_by: text(b["read_by"]), findings,
-    hold: { reasons: found.filter((f) => f.level !== "warn" && f.level !== "info").map((f) => ({ code: f.code, detail: text(f.detail), of: f.of ?? f.twin_of ?? null })), next: null },
-    ...(b["doc_kind"] === "credit_note" || b["credit_note"] ? { credit_note: true } : {}), ...(found.some((f) => f.other_supplier) ? { same_invoice: { others: [] } } : {}) };
-}
-/** The invoices with an open question, and all that came in since the first of those questions: what `turnOf` looks at. */
+/** The invoices with an open question, and all that came in since the first of those: what `turnOf` looks at. */
 async function ofCopy(db: TenantDb, rows: readonly Row[]): Promise<AskView[]> {
-  const since = rows.reduce((m, r) => (r.asked_at < m ? r.asked_at : m), rows[0]!.asked_at), ids = [...new Set(rows.map((r) => r.invoice_id))], out = new Map<string, AskView>();
-  for (const r of await db.select<CopyRow>("invoices", { received_at: { op: ">", v: since } })) out.set(r.id, copyView(r));
-  for (const r of await ofMany(ids.filter((id) => !out.has(id)), (id) => db.select<CopyRow>("invoices", { id }))) out.set(r.id, copyView(r));
-  return [...out.values()];
+  const asked = await copiesOf(db, rows.map((r) => r.invoice_id)), since = asked.reduce<string | null>((m, v) => (m === null || v.received_at! < m ? v.received_at! : m), null);
+  return since === null ? [] : [...new Map([...asked, ...await copiesSince(db, since)].map((v) => [v.id, v])).values()];
 }
 /** Every invoice of which a question is open, by its id. */
 async function openTurns(db: TenantDb, now: Date, o: Asking = {}): Promise<Map<string, Open>> {
   const out = new Map<string, Open>(); if (o.ids?.length === 0) return out;
   const of = o.ids && new Set(o.ids), rows = (o.ids?.length === 1 ? (await rowsOf(db, o.ids[0]!)).filter((r) => !r.closed_at) : await openRows(db)).filter((r) => !of || of.has(r.invoice_id));
   if (!rows.length) return out;
-  const all = await withCorrections(db, o.all ?? await ofCopy(db, rows)), today = businessDay(now), by = new Map(all.map((v) => [v.id, v]));
-  const last = new Map(rows.map((r) => [r.invoice_id, r])), first = new Map([...rows].reverse().map((r) => [r.invoice_id, r]));
-  for (const [id, row] of last) { const v = by.get(id); if (v && !overBecause(v.status)) out.set(id, { v, row, ...turnOf(v, first.get(id)!, row, all, today) }); }
+  const all = await withCorrections(db, o.all ? await withAccounts(db, o.all) : await ofCopy(db, rows)), today = businessDay(now), by = new Map(all.map((v) => [v.id, v])), same = await sameSupplier();
+  const each = new Map<string, Row[]>(); for (const r of rows) each.set(r.invoice_id, [...(each.get(r.invoice_id) ?? []), r]);
+  for (const [id, mine] of each) { const v = by.get(id); if (v && !overBecause(v.status)) out.set(id, { v, row: mine.at(-1)!, ...turnOf(v, mine, all, today, same) }); }
   return out;
 }
 export const askedTurns = async (db: TenantDb, now: Date, o: Asking = {}): Promise<Map<string, Turn>> =>
@@ -119,12 +110,17 @@ export async function withAsked<T>(db: TenantDb, items: readonly T[], now: Date)
   return items.map((i): T & { asked?: Turn } => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i as T & { asked?: Turn }; });
 }
 
-/** What an owner is told before they carry on with a stopped invoice: this supplier's later invoices, as it may be the same bill twice. Empty: there is none. */
+/** An amount as it may stand in a sentence before a passkey: a plain amount in a currency of three letters, else nothing. */
+const plainSum = (v: AskView): string => (/^\d{1,12}\.\d{2}$/.test(v.total) && /^[A-Z]{3}$/.test(v.currency) ? `${v.currency} ${v.total}, ` : "");
+/**
+ * What an owner is told before they carry on with a stopped invoice: this supplier's later invoices, as it may be the same bill twice.
+ * Every one that came in after this one, whenever its supplier was asked, and also one a person called another bill. Null: there is none.
+ */
 export async function sentSince(db: TenantDb, engine: Pick<EngineApi, "invoices">, v: InvoiceView): Promise<{ en: string; nl: string } | null> {
-  const first = (await rowsOf(db, v.id))[0], since = first?.asked_at ?? v.received_at; if (!since || !first && !v.findings.some((f) => ASKABLE.has(f.code))) return null;
-  const all = await engine.invoices(), some = [...othersOf(v, since, all), ...answersTo(v.id, since, all)]; if (!some.length) return null;
-  const out = await maybePaid(db, some.map((x) => ({ id: x.id, status: x.status, proposal_id: (x as InvoiceView).proposal?.id ?? null })));
-  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${x.currency} ${x.total}, ${STATES[l][x.status === "ready" && out.has(x.id) ? "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
+  const since = v.received_at; if (!since || !(await rowsOf(db, v.id)).length && !v.findings.some((f) => ASKABLE.has(f.code))) return null;
+  const all = await withAccounts(db, await engine.invoices({ since })), me = all.find((x) => x.id === v.id) ?? v, some = [...othersOf(me, since, all, await sameSupplier()), ...answersTo(v.id, since, all)]; if (!some.length) return null;
+  const out = await maybePaid(db, some.map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
+  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${plainSum(x)}${STATES[l][x.status === "ready" && out.has(x.id) ? "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
   return { en: `This supplier sent another invoice since: ${list("en")}. If it is for the same thing, do not carry on with this one: it would be paid twice.`,
     nl: `Deze leverancier stuurde daarna nog een factuur: ${list("nl")}. Is die voor hetzelfde, ga dan niet door met deze: dan wordt het twee keer betaald.` };
 }
@@ -138,7 +134,7 @@ function refusal(s: Seen, today: string): "not_askable" | "already_asked" | "aft
   const last = s.rows.at(-1);
   if (last?.closed_at) return "not_open";
   // "We do not have it yet" may be untrue: a person looks at that one first.
-  if (last && s.all && wentOn(s.v, s.rows[0]!, s.all)) return "other_invoice";
+  if (last && s.all && wentOn(s.v, s.rows, s.all, s.same)) return "other_invoice";
   if (last?.n === 2) return "after_second";
   if (last && today < last.ask_again_on) return "already_asked";
   return askable(s.v).ok ? null : "not_askable";
@@ -152,24 +148,23 @@ async function answer(c: QuestionCtx, had?: Seen) {
   const company = why ? "" : (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.db!.tenantId]))?.name ?? "";
   const mail = (l: Lang): Mail => draftOf(v, company, l, first ? businessDay(first.asked_at) : null)!;
   const codes = [...new Set(rows.flatMap(codesOf))], live = !!first && !first.closed_at && !ended, gap = gapCents(v);
-  const others = live ? othersOf(v, first.asked_at, all ?? []) : [], out = await maybePaid(c.db!, others.filter((x) => x.status !== "paid").map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
-  // Its parts stand on the one invoice, not in the list: without them no amount is said to fit.
-  const side = async (x: AskView) => {
-    const reading = codes.some((k) => k !== "missing_fields") ? (await engineOf(c)!.invoice(x.id))?.reading : undefined;
-    return { id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, status: x.status, unsure: out.has(x.id), points: (pointable(x) ? codes : []).map((code) => ({ code, fits: fits(code, { ...x, reading }, v) })) };
-  };
+  const since = first ? sinceOf(v, first) : "", no = notSame(rows), others = live ? othersOf(v, since, all ?? [], s.same) : [], answers = live ? answersTo(v.id, since, all ?? []).slice(0, 10) : [], out = await maybePaid(c.db!, others.filter((x) => x.status !== "paid").map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
+  // Without its parts (the subtotal and the tax, as the engine read them) no amount is said to fit.
+  const side = (x: AskView) => ({ id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, status: x.status, unsure: out.has(x.id), other_bill: no.has(x.id), points: (pointable(x) ? codes : []).map((code) => ({ code, fits: fits(code, x, v) })) });
   return {
-    on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, turn: live ? turnOf(v, first, rows.at(-1)!, all ?? [], today).turn : null, gap: gap === null ? null : fromCents(gap),
+    on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, turn: live ? turnOf(v, rows, all ?? [], today, s.same).turn : null, gap: gap === null ? null : fromCents(gap),
     asked: rows.map((r) => ({ n: r.n, lang: r.lang, codes: codesOf(r), asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
       closed_at: r.closed_at, closed_why: r.closed_why ?? ended, answer_invoice_id: r.answer_invoice_id ?? (ended && all ? replacedBy(v.id, all) : null) })),
-    candidates: live ? await Promise.all(answersTo(v.id, first.asked_at, all ?? []).slice(0, 10).map(side)) : [], others: await Promise.all(others.map(side)),
+    candidates: answers.map(side), others: others.map(side),
   };
 }
 
 /** The open questions whose invoice is still held, those that are due first. Due: the day came, and there is a second mail to send or, after that, a call to make. */
 async function openOnes(c: QuestionCtx) {
-  const engine = engineOf(c); if (!engine || !(await c.db!.count("supplier_questions", { closed_at: null }))) return [];
-  const items = [...(await openTurns(c.db!, c.now, { all: await engine.invoices() })).values()].sort((a, b) => a.row.ask_again_on.localeCompare(b.row.ask_again_on) || a.v.id.localeCompare(b.v.id)).slice(0, LISTED);
+  const engine = engineOf(c), ids = engine ? [...new Set((await openRows(c.db!)).map((r) => r.invoice_id))] : []; if (!engine || !ids.length) return [];
+  // As the engine has them now: those invoices, and what came in since the first of them.
+  const since = (await engine.invoices({ ids })).reduce<string | null>((m, v) => (v.received_at && (m === null || v.received_at < m) ? v.received_at : m), null); if (since === null) return [];
+  const items = [...(await openTurns(c.db!, c.now, { all: await engine.invoices({ since }) })).values()].sort((a, b) => a.row.ask_again_on.localeCompare(b.row.ask_again_on) || a.v.id.localeCompare(b.v.id)).slice(0, LISTED);
   const name = await namesOf(c.db!, items.map((i) => i.row.asked_by)), today = businessDay(c.now);
   return items.map(({ row: r, v, answer, turn }) => ({ invoice_id: v.id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on && (r.n === 2 || askable(v).ok), turn, answer }));
 }
@@ -192,6 +187,7 @@ export async function closeEnded(sql: Sql, tenantId: string, invoices: readonly 
 const SAID = {
   not_askable: "there is nothing on this invoice that only its supplier can put right; nothing was recorded", already_asked: "this supplier was asked already and the day to ask again has not come; nothing was recorded",
   other_invoice: "this supplier sent another invoice since, which goes on to be paid or was paid: look at that one first; nothing was recorded",
+  not_other: "that is no other later invoice of this supplier; nothing was recorded",
   after_second: "this supplier was asked twice: call them; nothing was recorded", not_open: "no question about this invoice is open; nothing was recorded",
 } as const;
 
@@ -203,13 +199,22 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
   return [
     { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), turn (supplier: wait for them; person: an answer came in, the day came, another later invoice of theirs goes on or was paid, or a mail can put nothing right any more), answer (ids of invoices that may be the answer) }] }.",
       run: async (c) => kit.json(200, { items: await openOnes(c) }) },
-    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices in every state but refused, the same way with status, and unsure: it may have been paid already; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
+    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices in every state but refused, the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
       run: async (c) => ((await known(c)) ? kit.json(200, await answer(c)) : unknown()) },
-    { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, or closes the question (a key is refused, 403): { act: asked or close, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid), after_second, not_open. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
+    { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, closes the question, or says that a later invoice of this supplier (other, its id) is another bill and not the corrected one, also once the question is over (a key is refused, 403): { act: asked, close or not_same, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
       run: async (c) => {
         const by = person(c.caller!), b = await kit.body(c, Question, 500), db = c.db!, at = c.now.toISOString(), id = c.params[0]!, today = businessDay(c.now);
         if (!(await known(c))) return unknown();
-        const s = await see(c);
+        const s = await see(c, b.act === "not_same");
+        // Not the corrected one: nobody is asked about it again, and the wait for the supplier goes on. It stays named where somebody signs.
+        if (b.act === "not_same") {
+          const first = s?.rows[0]; if (!s || !first) return no("not_open");
+          const at0 = sinceOf(s.v, first), is = s.all!.find((x) => x.id === b.other); if (!is || !everyOther(s.v, at0, s.all!, s.same).includes(is) && !answersTo(id, at0, s.all!).includes(is)) return no("not_other");
+          const had = notSame(s.rows);
+          if (!had.has(is.id)) await db.apply([db.callerGuard(c.caller!, at), db.update("supplier_questions", { invoice_id: id, n: first.n }, { not_same: JSON.stringify([...had, is.id].slice(-NOT_SAME_MAX)) }),
+            db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind: "question.not_same", actor: by, detail_json: JSON.stringify({ invoice: id, other: is.id }) })]);
+          return kit.json(200, await answer(c));
+        }
         if (b.act === "close") {
           if (!s || !s.rows.some((r) => !r.closed_at)) return no("not_open");
           const ended = overBecause(s.v.status);

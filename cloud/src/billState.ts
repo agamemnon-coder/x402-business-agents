@@ -93,6 +93,16 @@ export async function withUnsettled<T extends { id: string }>(db: TenantDb, item
 export async function maybePaid(db: TenantDb, bills: readonly Bill[]): Promise<Set<string>> {
   return new Set([...await unsettledOf(db, bills)].filter(([, u]) => u.length).map(([id]) => id));
 }
+/**
+ * Of these invoices of the engine, the ready ones of which a payment may be out: by the company's own copy (maybePaid), or because a line on
+ * the bank's statement looks like it (`unmatched_lines`). The one answer to "may it go into a batch": the payment day gives these no box
+ * (./payday.ts) and POST /v1/engine/batch leaves them out. Asked once for a whole list.
+ */
+export async function mayBeOut(db: TenantDb, all: readonly { id: string; status: string; proposal?: { id: string } | null; unmatched_lines?: readonly unknown[] }[]): Promise<Set<string>> {
+  const ready = all.filter((i) => i.status === "ready"), out = await maybePaid(db, ready.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })));
+  for (const i of ready) if (i.unmatched_lines?.length) out.add(i.id);
+  return out;
+}
 /** Why such an invoice is left out of a batch: the words of the page, too. */
 export const MAYBE_PAID = "it may have been paid already: look at your bank first";
 
@@ -107,17 +117,26 @@ export function earlierOf(unsettled: readonly Unsettled[], proposalId: string): 
 
 /** The kinds that pay an invoice; a batch holds only these. */
 const PAYS_INVOICE: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "payment_batch"]);
-interface Signable { id: string; kind: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
-/** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
- *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. An invoice that is
- *  paid or in a file in that copy, or that nobody names, is not known. Display only: the engine decides. */
-export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
-  if (p.status !== "PENDING_APPROVAL" || !PAYS_INVOICE.has(p.kind)) return p;
+export interface Signable { id: string; kind: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
+export interface BillsAsked { ids: string[]; at: Map<string, string>; done: Set<string> }
+type Known = () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>;
+/** The invoice of each request in a proposal that waits, by the request's id, and those that are paid or in a file in the company's copy. Null: it pays no invoice, or waits no more. */
+export async function billsAsked(db: TenantDb, p: Signable, engine: Known): Promise<BillsAsked | null> {
+  if (p.status !== "PENDING_APPROVAL" || !PAYS_INVOICE.has(p.kind)) return null;
   const ids = p.batch_card ? p.batch_card.lines.map((l) => l.id) : [p.id], at = new Map<string, string>(), done = new Set<string>();
   const named = async (status: string[]): Promise<void> => { for (const i of await db.select<{ id: string; status: string; body_json: string }>("invoices", { status: { in: status } })) {
     const q = obj(i.body_json).proposal_id; if (typeof q === "string" && ids.includes(q)) { at.set(q, i.id); if (i.status !== "waiting_cfo") done.add(q); } } };
   await named(["waiting_cfo"]); if (at.size < ids.length) await named(["paid", "bank_file"]);
   if (at.size < ids.length) for (const i of await engine()) if (i.proposal && ids.includes(i.proposal.id)) at.set(i.proposal.id, i.id);
+  return { ids, at, done };
+}
+
+/** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
+ *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. An invoice that is
+ *  paid or in a file in that copy, or that nobody names, is not known. Display only: the engine decides. `had`: the invoices, where the caller read them already. */
+export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: Known, had?: BillsAsked): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
+  const asked = had ?? await billsAsked(db, p, engine); if (!asked) return p;
+  const { ids, at, done } = asked;
   const open = await unsettledOf(db, [...at].map(([proposal_id, id]) => ({ id, status: "waiting_cfo", proposal_id })));
   const earlier = ids.flatMap((proposal_id) => { const id = at.get(proposal_id), state = (id ? earlierOf(open.get(id)!, proposal_id) : "unknown") ?? (done.has(proposal_id) ? "unknown" : null); return state ? [{ proposal_id, state }] : []; });
   return earlier.length ? { ...p, earlier } : p;

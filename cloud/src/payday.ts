@@ -22,13 +22,14 @@ import { isNoted, isStopped, paydayList, paydayOf, paydayOnOrBefore, type Payday
 import { dispatchTold, liveTargetsOf, type AlertProviders } from "./alerts.js";
 import { AuthError, type Caller } from "./auth.js";
 import { pendingUntil, type ActivationId } from "./activation.js";
-import { maybePaid, ofMany, unsettledOf } from "./billState.js";
+import { mayBeOut, ofMany, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { raisesEvents } from "./engine/events.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { askedTurns } from "./questions.js";
+import { doublesOf } from "./sameBill.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -57,8 +58,8 @@ function sentence(key: string, of = ""): { en: string; nl: string } {
   return { en: say("en"), nl: say("nl") };
 }
 const reason = (i: PaydayInvoice) => { const { key, of } = heldReason(i as unknown as HeldInvoice); return sentence(key, of); };
-/** Why a ready one is not ticked: its supplier collects it, a twin of it, or what a check noted. */
-const note = (i: PaydayInvoice) => (i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : isNoted(i) ? reason(i) : null);
+/** Why a ready one is not ticked: another invoice may be the same bill, its supplier collects it, a twin of it, or what a check noted. */
+const note = (i: PaydayInvoice) => (i.double && !i.double.other_bill ? i.double.says : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : isNoted(i) ? reason(i) : null);
 
 /** Whether somebody hears a message now: a target past its first day, on a channel this cloud can send on. */
 async function heard(sql: Sql, tenantId: string, now: Date, p: AlertProviders | undefined): Promise<boolean> {
@@ -75,18 +76,22 @@ async function asks(c: PaydayCtx, tenantId: string, hears: boolean): Promise<boo
   return false;
 }
 
-/** Of these invoices, the ready ones of which a payment may be out all the same (./billState.ts): a person looks first. */
-const outAlready = (db: TenantDb, all: readonly { id: string; status: string; proposal?: { id: string } | null }[]): Promise<Set<string>> =>
-  maybePaid(db, all.filter((i) => i.status === "ready").map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })));
 const withSupplier = (t: { since: string; turn: string } | undefined) => (t?.turn === "supplier" ? { with_supplier: t.since } : {});
+
+/** What is paid or refused is in no group here, so nothing more is looked up about it. */
+const DONE = ["paid", "paid_elsewhere", "rejected"];
+/** The company's open invoices for that day, each with what the page and the message go by: whether a payment of it may be out, whether its supplier has to answer, and whether it may be the same bill as another one. */
+async function listed(db: TenantDb, engine: Pick<EngineApi, "invoices">, now: Date) {
+  const all = await engine.invoices({ without: DONE }), open = await mayBeOut(db, all), turns = await askedTurns(db, now), two = await doublesOf(db, now);
+  return { all, turns, by: new Map(all.map((i) => { const double = two.get(i.id); return [i.id, { ...i, uncertain: open.has(i.id), ...withSupplier(turns.get(i.id)), ...(double ? { double } : {}) } as PaydayInvoice]; })) };
+}
 
 async function paydayView(c: PaydayCtx) {
   const who = c.caller!, id = who.tenantId, engine = c.env.engine?.(id), s = await c.db!.one<Setting>("payday_settings", {});
   const person = who.kind === "session" && !who.via, today = businessDay(c.now), day = s?.weekday ?? null, hears = await heard(c.env.sql, id, c.now, c.env.alerts);
   const base = { setting: s && { weekday: s.weekday, hour: s.hour, brief: !!s.brief }, may_set: person && !!who.user && who.role === "owner", may_file: person && who.scopes.has("admin"), heard: hears, told: await asks(c, id, hears), today };
   if (!engine) return { on: false, ...base, next_payday: null, payday: null, now: [], later: [], maybe: [], first: [], first_all: 0, asked: [], totals: [], waiting: 0, requests: [], quiet: false };
-  const all = await engine.invoices(), open = await outAlready(c.db!, all), turns = await askedTurns(c.db!, c.now, { all });
-  const by = new Map(all.map((i) => [i.id, { ...i, uncertain: open.has(i.id), ...withSupplier(turns.get(i.id)) } as PaydayInvoice]));
+  const { all, by } = await listed(c.db!, engine, c.now);
   // What was filed and nobody signed yet: it is in no group, and the page says that it is there. One whose time is over is free again
   // once its engine looked (POST /v1/engine/sync): the page asks for that itself (./everyone.ts ranOut).
   const requests = all.flatMap((i) => (i.status === "waiting_cfo" && i.proposal?.status === "PENDING_APPROVAL" ? [{ id: i.proposal.id, status: i.proposal.status, expires_at: i.proposal.expires_at ?? "" }] : []));
@@ -293,11 +298,11 @@ async function tellDay(env: ClockEnv, now: Date): Promise<number> {
     let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, out = { lapsed: 0, unsure: false };
     // What came by mail in the night is in the lists only once its engine told them.
     const engine = env.engine?.(s.tenant_id); await engine?.sync();
-    const all = payday && engine ? await engine.invoices() : null, turns = await askedTurns(db, now, all ? { all } : {});
+    const day = payday && engine ? await listed(db, engine, now) : null, turns = day?.turns ?? await askedTurns(db, now);
     if (payday) {
-      if (!all) continue;
+      if (!day) continue;
       // As on the page: one of which a payment may be out is not called ready, and its money is in no total. It waits for a person.
-      const open = await outAlready(db, all), list = paydayList(all.map((i) => ({ ...i, uncertain: open.has(i.id), ...withSupplier(turns.get(i.id)) })) as PaydayInvoice[], today, s.weekday);
+      const list = paydayList([...day.by.values()], today, s.weekday);
       ready = list.now.length; held = list.first_all + list.maybe.length; totals = list.totals;
     } else { news = await stoppedSince(db, last); out = await lapsedSince(db, last); }
     const questions = [...turns.values()].filter((t) => t.next === "again" || t.next === "call").length;
