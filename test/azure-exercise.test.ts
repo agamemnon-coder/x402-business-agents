@@ -85,10 +85,12 @@ describe("the record of the long one", () => {
   });
   it("is of the whole of it: every way to break it, after each step of a payment, and its faults are the ones it names", () => {
     expect(r.form).toBe("long");
-    expect(r.steps.map((s) => s.step)).toEqual(Array.from({ length: r.steps_of_a_payment }, (_, i) => i + 1));
+    // Each one of them; the last one or two are there in some payments only.
+    expect(r.steps_of_a_payment).toBeGreaterThan(50);
+    expect(r.steps.map((s) => s.step).slice(0, r.steps_of_a_payment)).toEqual(Array.from({ length: r.steps_of_a_payment }, (_, i) => i + 1));
     const bank = LONG.bank * LONG.each;
     expect(Object.fromEntries(r.failures.map((f) => [f.id, f.times]))).toEqual({
-      load: 1, hostile: 4, "killed-at-each-step": r.steps_of_a_payment, "killed-at-random": LONG.random, "bank-late": bank, "bank-twice": bank, "bank-lost": bank, "bank-unheard": bank, "bank-silent": expect.any(Number) as number,
+      load: 1, hostile: 4, "killed-at-each-step": r.steps.length, "killed-at-random": LONG.random, "bank-late": bank, "bank-twice": bank, "bank-lost": bank, "bank-unheard": bank, "bank-silent": expect.any(Number) as number,
       "disk-full": LONG.full, "write-refused": expect.any(Number) as number, "lease-taken": LONG.takeovers, frozen: LONG.frozen, "copy-silent": 3, "stores-away": 6, "lease-silent": 1, "vault-silent": 1, "killed-real-time": LONG.realClock,
     });
     expect(Object.values(r.faults).reduce((a, b) => a + b, 0)).toBe(r.wrong.length);

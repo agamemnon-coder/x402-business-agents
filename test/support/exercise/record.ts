@@ -26,7 +26,7 @@ export const ExerciseRecord = z.object({
   load: z.object({ companies: n, seconds: n, paid: n, unsigned: n, refused_signatures: n, no_answer: n.describe("requests with no answer or a 5xx"), answers: z.record(z.string(), n), all: speed, routes: z.record(z.string(), z.object({ requests: n, p50_ms: ms, p95_ms: ms, p99_ms: ms }).strict()) }).strict(),
   hostile: z.object({ what: z.array(z.object({ file: z.string(), mb: ms, answer: z.string(), paid: z.boolean() }).strict()), others: speed, others_no_answer: n }).strict(),
   steps: z.array(z.object({ step: n, after: z.string(), stood: z.string().describe("the payout's row in the dead server's files") }).strict()).describe("each step of one payment after which a server was killed"),
-  steps_of_a_payment: n,
+  steps_of_a_payment: n.describe("every step up to this one was tried; two payments may differ by one or two at the end"),
   failures: z.array(Failure),
   bills: z.object({ handed_in: n, paid: n, waiting: n, unsigned: n, refused: n, reasons: z.record(z.string(), n) }).strict(),
   bank: z.object({ transfers: n }).strict(),

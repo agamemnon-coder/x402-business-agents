@@ -23,7 +23,7 @@ own machines, not on Azure. The figures are those of one run, on ${r.at.slice(0,
 ## In short
 
 We broke it **${n(times)} times** while payments were under way. ${n(r.bills.handed_in)} bills were handed in, and the made-up bank paid ${n(r.bank.transfers)} of them.
-Of the others ${n(r.bills.unsigned)} were never signed, ${n(r.bills.refused)} were held for a person, with the reason, and ${n(r.bills.waiting)} were signed and still in the minutes in which a person can take a payment back.
+Of the others: never signed ${n(r.bills.unsigned)}; held for a person, who is told why, ${n(r.bills.refused)}; signed, and still in the minutes in which a person can take a payment back, ${n(r.bills.waiting)}.
 
 | The question | The answer |
 |---|---|
@@ -32,10 +32,10 @@ Of the others ${n(r.bills.unsigned)} were never signed, ${n(r.bills.refused)} we
 | Did a bill or a payment get lost? | ${r.faults.lost ? `**Yes, ${r.faults.lost} times**` : "No"} |
 | Did one stay stuck, with nobody told? | ${r.faults.stuck ? `**Yes, ${r.faults.stuck} times**` : "No. Each one was paid, or stood there with the reason"} |
 | Did a company see something of another's? | ${r.faults.crossed ? `**Yes, ${r.faults.crossed} times**` : "Never"} |
-| Do each company's books still hold together, line by line? | ${r.faults.chain ? `**No: ${r.faults.chain} times they did not**` : "Yes, each one, after each time"} |
+| Do each company's books still hold together, line by line? | ${r.faults.chain ? `**No: ${r.faults.chain} times they did not**` : "Yes, each time we looked: after every death of the server, and at the end"} |
 
 We do not take the server's word for it. The made-up bank keeps a list of its own, each company's people keep a list of what they signed, and a separate
-program compares those two with the server's books.
+program compares those two with the server's books. ${broke.reduce((x, f) => x + f.asked_again, 0) ? `The bank was asked ${n(broke.reduce((x, f) => x + f.asked_again, 0))} times for a payment it had made already, and refused.` : "The bank was never even asked for a payment it had made already."}
 ${wrong ? `\n**What went wrong in this run:**\n\n${r.wrong.map((w) => `- ${w}`).join("\n")}\n` : ""}
 ## What we broke, and what happened
 
@@ -47,10 +47,10 @@ doing anything.
 ${broke.map((f) => `| ${f.what[0]!.toUpperCase()}${f.what.slice(1)} | ${n(f.times)} | ${n(f.payments)} | ${span(f.back_ms)} | ${f.settled_ms ? span(f.settled_ms) : "nothing was left open"}${f.by_hand ? `; ${n(f.by_hand)} after a person pressed again` : ""} | ${total(f.faults)} |`).join("\n")}
 
 Only one server may pay at a time. When one dies, the next waits until the dead one's permission is over, which takes up to a minute, and a payment that was cut off is looked at again two
-minutes after it began. Where we killed the server we moved its clock forward instead of waiting for that.${real ? ` In the row that says that nobody moves the clock we waited: the next server answered after ${span(real.back_ms)}, and the last payment was finished after ${span(real.settled_ms)}. That is what it would be like.` : ""}
+minutes after it began. Where we killed the server we moved its clock forward instead of waiting for that.${real ? ` In the row that says that nobody moves the clock we waited: the next server answered after ${span(real.back_ms)}, and the last payment was finished after ${span(real.settled_ms)}.` : ""}
 ${odd.length ? `\n**Not as we expected, though nothing was lost by it:**\n\n${odd.map((o) => `- ${o}`).join("\n")}\n` : ""}
-**One payment, step by step.** From the signature to the last note about it, one payment writes ${n(r.steps_of_a_payment)} things down, one after the other, or asks the bank. We killed the server after
-${r.steps.length === r.steps_of_a_payment ? "each one of them" : `${n(r.steps.length)} of them`}: ${n(before)} times before the payment was begun, ${n(between)} times while it was at the bank, and ${n(after)} times after it was paid and before everything about it was written down. Each of those payments was made once.
+**One payment, step by step.** From the signature to the last note about it, one payment writes about ${n(r.steps_of_a_payment)} things down, one after the other, or asks the bank. We killed the server after
+${r.steps.slice(0, r.steps_of_a_payment).every((s, i) => s.step === i + 1) ? "each one of them" : "some of them"}: ${n(before)} times before the payment was begun, ${n(between)} times while it was at the bank, and ${n(after)} times after it was paid and before everything about it was written down. Each of those bills was paid, once.
 
 ## Many companies at once
 
@@ -84,6 +84,7 @@ ${FOUND.map((f) => `- ${f}`).join("\n")}
 - **Nothing about Azure.** No part of this ran there. Azure's stores were stand-ins on the same machine, which answer as Microsoft's papers say they do.
 - **No power cut.** We killed the program, never the machine. A disk that says "written" too early would not be noticed here.
 - **A full disk was played, not real.** The database was told that it may not grow. A real full disk can also refuse to write over what is there.
+- **Not the size of the server meant for Azure.** That one gets one core and 2 GB. This machine has more, and a program takes more memory where there is more, so the figures above say neither how fast it is there nor whether 2 GB are enough.
 - **The bank is made up.** It is Purser's own, in the same program. For this exercise it writes down outside the server what it paid, as a real bank would.
 - **One run.** The seed (${r.seed}) decides what is broken and when; what happens at the same moment differs each time. A fault that shows once in a thousand times can stay unseen.
 - **Few companies, and young ones.** Nobody here has years of bills.
