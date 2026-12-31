@@ -2,6 +2,7 @@
 // everything that is wrong is said at once and never a value; a part that does not start leaves the others and the server as they
 // are; without the notices the mailboxes get their own clock; and Copilot is not left out quietly. No network.
 import Database from "better-sqlite3";
+import { fallbackRecorded } from "../src/compliance/recordedServices.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
@@ -39,9 +40,10 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
-    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
+    // One may not be on yet: its row in the register is not whole (test/azure-translate.test.ts has its settings).
+    expect(Object.entries(parts!).filter(([, v]) => !v).map(([k]) => k)).toEqual(fallbackRecorded("azure-translator") ? [] : ["translate"]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
     // Half of what Container Apps tells its containers is not that platform.
     expect(readAll({ ...SETTINGS, CONTAINER_APP_NAME: "purser" }, { serves: true }).parts!.onAzure).toBe(false);
@@ -65,6 +67,11 @@ describe("the settings of all of them", () => {
     expect(readParts(SHIELD).shield).toEqual({ endpoint: SHIELD.AZURE_SHIELD_ENDPOINT, identity: ID });
     for (const n of Object.keys(SHIELD)) expect(problems(() => readParts({ ...SHIELD, [n]: "" })), n).toEqual([expect.stringContaining(`${n} is not set`) as string]);
     expect(problems(() => readParts({ ...WHOLE.fraudlab, AZURE_FRAUDLAB_KEY: SECRET }))).toEqual(["AZURE_FRAUDLAB_KEY is no setting of the fraud lab here"]);
+  });
+
+  it("the translator, whole, is refused for as long as its row in the register is not", () => {
+    const whole = { AZURE_TRANSLATE_RESOURCE: `/subscriptions/${ID}/resourceGroups/x/providers/Microsoft.CognitiveServices/accounts/purser-translate-x`, AZURE_TRANSLATE_IDENTITY: ID, AZURE_TRANSLATE_CHARACTERS: "200000", AZURE_TRANSLATE_CENTS: "200" };
+    expect(problems(() => readParts(whole))).toEqual(fallbackRecorded("azure-translator") ? [] : [expect.stringContaining("azure-translator") as string]);
   });
 
   it("notices of mailboxes there are none of; readers that would never be asked", () => {

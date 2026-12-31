@@ -51,7 +51,7 @@ const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
     b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace('"microsoft-azure": false', '"microsoft-azure": true'); if (t.match(/azure[a-z-]*": true/g)?.length !== 2) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });
@@ -476,6 +476,14 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
   });
 });
 
+describe("an invoice in one's own language", () => {
+  it("the owner reads an invoice in Dutch beside itself, with no account but its last four, and it is asked once", async () => {
+    const id = String((await items("/v1/engine/invoices"))[0]!.id), read = () => post(`/v1/translate/invoices/${id}`, { to: "nl" }), r = await read(), said = JSON.stringify(r.json), account = KNOWN.replace(/ /g, "");
+    expect(r.status, said).toBe(200); expect(said).toContain("Vertaald: "); expect(said).toContain(`…${account.slice(-4)}`); expect(said.replace(/\s/g, "")).not.toContain(account);
+    const asked = w.asked.translate; expect((await read()).json).toEqual(r.json); expect(w.asked.translate).toBe(asked);
+  });
+});
+
 describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () => {
   it("says that every part is on, when the ones with a clock last gave a sign of life, and nothing of the company that was at work all the while", async () => {
     type State = { running_since: string; parts: { name: string; on: boolean; started: boolean; life: Record<string, unknown> | string | null }[] };
@@ -532,6 +540,8 @@ describe("one of them away at a time, in one server", { timeout: 240_000 }, () =
       // What asks these two is not due for hours or days: Microsoft takes the token no more, and wants the subscription renewed.
       if (s === "entra") w.ms.access.clear();
       if (s === "notices") await w.subs.life(sub, "reauthorizationRequired");
+      // And this one only when somebody reads an invoice.
+      if (s === "translate") expect(await post(`/v1/translate/invoices/${String((await items("/v1/engine/invoices")).at(-1)!.id)}`, { to: "nl" })).toMatchObject({ status: 503, json: { code: "away" } });
       await notice();
       // Long enough for every part to have met it: their minutes are seconds here.
       await new Promise((ok) => setTimeout(ok, 6_000));

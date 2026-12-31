@@ -7,6 +7,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { readAll } from "../cloud/node-host/azure/parts.js";
 import { TEAMS_NAMES } from "../cloud/node-host/azure/teamsSettings.js";
+import { readTranslateSettings } from "../cloud/node-host/azure/translateSettings.js";
 import { readFraudLabJobSettings } from "../cloud/node-host/azure/fraudLabSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
 import { isLiveHost, MADE_UP, SettingsRefusedHere } from "../cloud/node-host/settings.js";
@@ -26,7 +27,7 @@ const IPS = { yes: [["203.0.113.7"], ["203.0.113.0/24", "198.51.100.4/30"]], no:
 const NO_MODEL = [{ ...READ, version: "2026-1-2" }, { ...READ, model: "Made Up" }, { ...READ, input_usd_per_million: 0 }, { ...READ, output_usd_per_million: 10_001 }, { ...READ, reasoning: "no" }, { ...READ, max_output_tokens: 100 }, { ...READ, max_output_tokens: 700.5 }, { ...READ, max_tokens: 700 }, { model: "x" }, "made-up", { ...READ, version: undefined }];
 
 /** For each value: what is right, and what is not. */
-const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
+const ALL: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "vault.keys": { yes: [["settings-1"], ["settings-1", "settings-2"]], no: [["Settings 1"], ["settings-1", "settings-1"], "settings-1"] },
   "monitor.tell": { yes: ["owner@made-up.example", "o@a.nl, second@made-up.example"], no: ["owner", "a@b.c", "owner@made-up.example,", ["owner@made-up.example"]] },
   "monitor.budgetAMonth": { yes: [0, 150], no: [0.5, -1, 150.5, "150"] },
@@ -51,6 +52,8 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "readers.deploymentType": { yes: ["DataZoneStandard", "Standard"], no: ["GlobalStandard"] },
   "readers.from": IPS,
   "readers.evaluator": { yes: [GUID], no: NO_GUID },
+  "translate.characters": { yes: [1_000, 200_000, 2_000_000], no: [999, 2_000_001, 1_000.5, "200000", true] },
+  "translate.costCents": { yes: [1, 200, 2_000], no: [0, 2_001, 1.5, "200"] },
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
@@ -59,7 +62,9 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "auditCopy.store": { yes: ["file", "database"], no: ["files", "Database", "file ", ["file"], true] },
   "evidence.administrator": { yes: [GUID, OTHER], no: NO_GUID },
 };
-const RULES = LIST.parts.flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
+/** A part that cannot be on yet is asked nothing by the three below: its own code is asked for it (the end of this file). */
+const CAN_BE_ON = new Set(can().split(" ")), PROBES = Object.fromEntries(Object.entries(ALL).filter(([at]) => CAN_BE_ON.has(at.split(".")[0]!)));
+const RULES = LIST.parts.filter((p) => CAN_BE_ON.has(p.name)).flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
 /** All values at once, each with its first right one but for those named. */
 const values = (over: Record<string, unknown> = {}): Record<string, Record<string, unknown>> => { const out: Record<string, Record<string, unknown>> = { companies: ["fraud-lab", "live-stage"] as never }; for (const { at, part, key } of RULES) (out[part] ??= {})[key] = at in over ? over[at] : PROBES[at]!.yes[0]; return out; };
 const world = () => running({ environment: true, keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } } as unknown as World);
@@ -70,15 +75,21 @@ const refused = (v: object): string[] => {
   return [...o.said.matchAll(/^::error::(\S+) in AZURE_PARTS_VALUES is not right$/gm)].map((m) => m[1]!).sort();
 };
 
+/** What parts.bicep makes of the values of a part whose numbers go to the server alone. */
+const s_ = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? "");
+const MORE = {
+  translate: (v: Record<string, unknown>) => ({ AZURE_TRANSLATE_RESOURCE: `/subscriptions/${GUID}/resourceGroups/x/providers/Microsoft.CognitiveServices/accounts/purser-translate-x`, AZURE_TRANSLATE_IDENTITY: GUID, AZURE_TRANSLATE_CHARACTERS: s_(v.characters), AZURE_TRANSLATE_CENTS: s_(v.costCents) }),
+};
 /** The settings the templates make of these values, as far as they depend on them (parts.bicep, services/*.bicep). */
 function settings(v: Record<string, Record<string, unknown>>, companies = "bakery-test,live-stage"): Record<string, string> {
-  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, fraudlab, live } = v as Record<string, Record<string, unknown>>;
+  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, translate, fraudlab, live } = v as Record<string, Record<string, unknown>>;
   const proof = (p: unknown, n: { identity: string; secret: string }) => (p === "identity" ? { [n.identity]: GUID } : p === "secret" ? { [n.secret]: "a-made-up-client-secret" } : {});
   return {
     AZURE_MAIL_CONTAINER: "https://pursermailx.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-x.servicebus.windows.net", AZURE_MAIL_IDENTITY: GUID, AZURE_MAIL_DOMAIN: s(mail!.domain),
     [M365_NAMES.tenant]: s(m365!.directory), [M365_NAMES.client]: s(m365!.clientId), ...proof(m365!.proof, M365_NAMES),
     [TEAMS_NAMES.tenant]: s(teams!.directory), [TEAMS_NAMES.client]: s(teams!.clientId), ...proof(teams!.proof, TEAMS_NAMES),
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
+    ...(CAN_BE_ON.has("translate") ? MORE.translate(translate!) : {}),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
     ...(v.auditCopy!.store === "database" ? { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com" } : { AZURE_AUDIT_COPY_BLOBS: "https://purserblobsx.blob.core.windows.net/audit-copy" }), AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
     AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: s(live!.company), AZURE_LIVE_DAY: s(live!.day),
@@ -95,6 +106,8 @@ const starts = ({ [LAB]: lab, ...env }: Record<string, string>): string => { con
 function limits(part: string, key: string) {
   if (part === "vault") return { type: "array" };
   // A switch in the server and no template of its own: the server refuses the rest (cloud/node-host/azure/liveSettings.ts).
+  // As is the most of a day of the translator (translateSettings.ts).
+  if (part === "translate") return { type: "int" };
   if (part === "live") return { type: key === "day" ? "int" : "string" };
   const parts = readFileSync("infra/azure/parts.bicep", "utf8"), block = new RegExp(`\\nmodule ${part} [\\s\\S]*?\\n}\\n`).exec(parts)![0];
   const param = key === "tell" ? "tell" : new RegExp(`^ +(\\w+): .*values\\.\\?${part}\\.\\?${key}\\b`, "m").exec(block)?.[1];
@@ -193,4 +206,12 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     expect(limits("monitor", "tell")).toMatchObject({ type: "string", minLength: 6 });
     expect(limits("teams", "proof").allowed).toEqual(["identity", "secret"]);
   });
+});
+
+it("the translator, which may not be on yet: parts.json and the server take the same numbers, and no others", () => {
+  for (const [at, p] of Object.entries(ALL).filter(([k]) => k.startsWith("translate."))) {
+    const key = at.split(".")[1]!, rule = LIST.parts.find((x) => x.name === "translate")!.values[key]!, takes = (x: unknown): boolean => typeof x === "number" && (!rule.whole || Number.isInteger(x)) && x >= rule.min! && x <= rule.max!;
+    for (const x of [...p.yes, ...p.no.filter((y) => typeof y === "number")]) { let ok = true; try { readTranslateSettings(MORE.translate({ characters: 1_000, costCents: 1, [key]: x }), true); } catch { ok = false; } expect([at, x, ok]).toEqual([at, x, takes(x)]); }
+    expect([at, p.yes.every(takes), p.no.some(takes)]).toEqual([at, true, false]);
+  }
 });

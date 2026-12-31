@@ -96,6 +96,14 @@ module shield 'services/shield.bicep' = if (contains(on, 'shield')) {
   }
 }
 
+module translate 'services/translate.bicep' = if (contains(on, 'translate')) {
+  name: 'part-translate'
+  params: {
+    tags: union(tags, { part: 'translate' })
+    serverPrincipalId: server.properties.principalId
+  }
+}
+
 module mail 'services/mail.bicep' = if (contains(on, 'mail')) {
   name: 'part-mail'
   params: {
@@ -203,6 +211,14 @@ output settings array = concat(
     ? [
         { name: 'AZURE_SHIELD_ENDPOINT', value: shield!.outputs.endpoint }
         { name: 'AZURE_SHIELD_IDENTITY', value: server.properties.clientId }
+      ]
+    : [],
+  contains(on, 'translate')
+    ? [
+        { name: 'AZURE_TRANSLATE_RESOURCE', value: translate!.outputs.resource }
+        { name: 'AZURE_TRANSLATE_IDENTITY', value: server.properties.clientId }
+        { name: 'AZURE_TRANSLATE_CHARACTERS', value: string(values.?translate.?characters ?? 200000) }
+        { name: 'AZURE_TRANSLATE_CENTS', value: string(values.?translate.?costCents ?? 200) }
       ]
     : [],
   fraudlab.?outputs.settings ?? [],

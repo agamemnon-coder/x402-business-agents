@@ -12,7 +12,7 @@
 //   with the lease    the monitor, so the log of whatever starts after it reaches Azure
 //                     the nightly backup, which only reads the server's own files and has nothing in common with the others
 //                     Copilot, Microsoft 365, Teams: they change the Worker's routes and its page, so before the first
-//                     request. Teams after Microsoft 365: it adds its card to that one's. Then two more with routes and nothing
+//                     request. The translator before Teams, whose paper it is read on too. Teams after Microsoft 365: it adds its card to that one's. Then two more with routes and nothing
 //                     else in common with these: the fraud lab's page, and the ledger of proofs
 //                     the mail, and then the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
 //                     work in begins when everything that deals with it is there
@@ -37,7 +37,7 @@ import { logEvent } from "../../src/log.js";
 import type { Sql } from "../../src/store.js";
 import type { Bindings } from "../../src/worker.js";
 import type { TextOpinion } from "../../../src/ap/textOpinion.js";
-import { azureElsewhere } from "../../../src/azure/elsewhere.js";
+import { azureElsewhere, TRANSLATOR } from "../../../src/azure/elsewhere.js";
 import { readersFor, type AzureReaders } from "../../../src/azure/readers.js";
 import type { NodeHost } from "../host.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
@@ -57,6 +57,7 @@ import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, ty
 import { STORAGE_RESOURCE } from "./mailDrop.js";
 import { promptShield, readShieldSettings, shieldToken, type ShieldSettings } from "./shield.js";
 import { readTeamsSettings, TeamsSettingsRefused, type TeamsSettings } from "./teamsSettings.js";
+import { readTranslateSettings, type TranslateSettings } from "./translateSettings.js";
 
 type Env = Record<string, string | undefined>;
 
@@ -70,6 +71,8 @@ export interface PartsSettings {
   copilot: boolean;
   m365: M365Settings | null;
   teams: TeamsSettings | null;
+  /** An invoice in the reader's own language, to read and for nothing else (./translate.ts). */
+  translate: TranslateSettings | null;
   mail: MailSettings | null;
   events: EventsSettings | null;
   /** The page's; the attack itself is a job of its own (./fraudLabJob.ts). */
@@ -92,7 +95,7 @@ const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused
 const SAID_AGAIN_MS = 3_600_000;
 const ABOUT = "AZURE_ABOUT_PAGE";
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
-const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE)_|^AZURE_READERS(?:_IDENTITY)?$/;
+const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|TRANSLATE|FRAUDLAB|AUDIT_COPY|EVIDENCE)_|^AZURE_READERS(?:_IDENTITY)?$/;
 
 function readReaders(env: Env): PartsSettings["readers"] {
   const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
@@ -133,7 +136,7 @@ export function readParts(env: Env): PartsSettings {
     }
   };
   const p = {
-    readers: read(readReaders), shield: read(readShieldSettings), monitor: read(readMonitorSettings), backup: read(readBackupSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings),
+    readers: read(readReaders), shield: read(readShieldSettings), monitor: read(readMonitorSettings), backup: read(readBackupSettings), copilot: read(readCopilotSettings) ?? false, m365: read(readM365Settings), teams: read(readTeamsSettings), translate: read(readTranslateSettings),
     mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false,
     madeUp: read(readMadeUp) ?? [],
   };
@@ -188,12 +191,12 @@ export function azureParts(p: PartsSettings): Parts {
   const readers = p.readers && theReaders(p.readers.text, (resource) => managedIdentity({ resource, clientId: p.readers!.identity }));
   // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
-  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield, !!p.backup);
+  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield, !!p.backup, p.translate ? [TRANSLATOR] : []);
   const shield = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) }), copy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
   // Where a visitor can send an invoice, both are heard on their way: whether they were really asked about it, and for how long.
   const ears = p.live && new Ears(), opinion = shield && (ears ? ears.opinion(shield) : shield), auditCopy = copy && (ears ? ears.copy(copy) : copy);
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
-  const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof),
+  const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof), translate: p.translate && managedIdentity({ resource: "https://cognitiveservices.azure.com", clientId: p.translate.identity }),
     fraudlab: p.fraudlab && managedIdentity({ resource: "https://storage.azure.com/", clientId: p.fraudlab.identity }), evidence: p.evidence && evidenceToken(p.evidence) };
 
   return {
@@ -210,15 +213,16 @@ export function azureParts(p: PartsSettings): Parts {
           return null;
         }
       };
-      const { monitor, backup, m365, teams, fraudlab, evidence, events } = p;
+      const { monitor, backup, m365, teams, translate, fraudlab, evidence, events } = p;
       // As infra/azure/parts.json calls them: the picture in Azure says "off" of the others.
-      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "fraudlab", "auditCopy", "evidence", "about"] as const).map((k) => p[k] && k)].filter((k) => typeof k === "string");
+      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "translate", "fraudlab", "auditCopy", "evidence", "about"] as const).map((k) => p[k] && k)].filter((k) => typeof k === "string");
       if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers, on, ...(times ? { times } : {}) }).start());
       if (backup) await begin("backup", () => startBackup({ settings: backup, token: tokens.backup!, sql, host, docs: bindings.DOCS!, commit: bindings.GIT_SHA }));
       // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
       if (p.copilot) (await import("./copilot.js")).startCopilot();
       const boxes = m365 && await begin("m365", async () => (await import("./m365.js")).startM365({ settings: m365, bindings, proof: tokens.m365, clock: !events }));
-      if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams }));
+      const reads = translate && await begin("translate", async () => (await import("./translate.js")).startTranslate({ settings: translate, bindings, token: tokens.translate! }));
+      if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams, translations: reads?.translations ?? null }));
       const lab = fraudlab && await begin("fraudlab", async () => (await import("./fraudLab.js")).startFraudLab({ settings: fraudlab, token: tokens.fraudlab! }));
       if (evidence) await begin("evidence", async () => (await import("./evidence.js")).startEvidence({ settings: evidence, bindings, token: tokens.evidence! }));
       const drop = mail && await begin("mail", () => mail.start(worker, bindings));

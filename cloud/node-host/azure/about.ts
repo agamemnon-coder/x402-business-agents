@@ -31,7 +31,7 @@ const DRILL_READ_MS = 3 * 3_600_000;
 const MONITOR_LATE_MS = 15 * 60_000, MAIL_LATE_MS = 130 * 60_000;
 
 /** The parts, in the order of infra/azure/parts.json; this page is not among them. */
-export const PART_NAMES = ["vault", "monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "fraudlab", "auditCopy", "evidence"] as const;
+export const PART_NAMES = ["vault", "monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "translate", "fraudlab", "auditCopy", "evidence"] as const;
 export type PartName = (typeof PART_NAMES)[number];
 
 /** The last sign of life of a part that has one. `late`: longer ago than it should be. */
@@ -95,7 +95,7 @@ export async function aboutState(o: AboutOptions): Promise<AboutState> {
   const t = (o.now ?? (() => new Date()))(), now = t.getTime(), late = (at: string | null, most: number): boolean => now - (at ? Date.parse(at) : o.since) > most;
   const s = o.settings, on: Record<PartName, boolean> = {
     vault: o.vault, monitor: !!s.monitor, backup: !!s.backup, mail: !!s.mail, m365: !!s.m365, events: !!s.events, teams: !!s.teams, copilot: s.copilot,
-    readers: !!s.readers, shield: !!s.shield, fraudlab: !!s.fraudlab, auditCopy: !!s.auditCopy, evidence: !!s.evidence,
+    readers: !!s.readers, shield: !!s.shield, translate: !!s.translate, fraudlab: !!s.fraudlab, auditCopy: !!s.auditCopy, evidence: !!s.evidence,
   };
   const signs: Partial<Record<PartName, () => Promise<Life | null>>> = {
     vault: async () => ({ of: "vault", keys_opened_at: iso(o.since) }),

@@ -37,13 +37,15 @@ import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
 import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
 import { TAB_CLIENTS, TabRefused, TabTokens } from "./teamsToken.js";
 import { invoiceAnswer } from "./teamsPaper.js";
+import { ASKS, toOf, translationAnswer, type Translations } from "./translate.js";
+import { TRANSLATE_CSS, TRANSLATE_JS, translateWord } from "./translateView.js";
 import { INVOICE_ID, paymentsOf, tabAnswer } from "./teamsView.js";
 import { say } from "./teamsWords.js";
 
 type Route = (typeof ROUTES)[number];
 type Ctx = Parameters<Route["run"]>[0];
 
-export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date }
+export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date; /** The paper in the reader's language (./translate.ts), where that part is on. */ translations?: Translations | null }
 export interface Teams { routes: Route[]; /** One round: rows that are no tie any more go, then everybody's messages, one person after the other. */ round(): Promise<void>; /** Nothing new is sent from here on. */ halt(): void }
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
@@ -53,6 +55,8 @@ const PER_ADDRESS = 120, PER_PERSON = 30;
 /** The same for single invoices, one after the other down the list, and for what a pane follows while Purser reads (./teamsOutlook.ts): each its own share, so none takes another's. */
 export interface Share { of: string; address: number; person: number }
 const EACH: Share = { of: "teams-one", address: 400, person: 90 };
+/** A paper in the reader's language: as often as in the portal. */
+const READS: Share = { of: "teams-read", address: 60, person: ASKS.max };
 
 /** An owner or the CFO, signed in with their passkey: never a key, an agent or another sign-in. */
 function person(c: Ctx): { tenantId: string; user: string; owner: boolean } {
@@ -124,7 +128,7 @@ export function teams(d: TeamsDeps): Teams {
     ...outlookRoutes({ sql, origin, who: tiedOf }),
     { method: "GET", path: "/v1/teams/tab", summary: "The page of Purser's tab in Microsoft Teams, Outlook and the Microsoft 365 app. It holds nothing of a company; only those may show it in a frame.", need: "public", run: async (c) => {
       const nonce = randomToken(16);
-      return new Response(tabPage({ origin, nonce, theme: themeOf(c.url.searchParams.get("theme")), lang: langOf(c.url.searchParams.get("lang")) }), { status: 200, headers: tabHeaders(nonce) });
+      return new Response(tabPage({ origin, nonce, theme: themeOf(c.url.searchParams.get("theme")), lang: langOf(c.url.searchParams.get("lang")), ...(d.translations ? { more: { css: TRANSLATE_CSS, js: TRANSLATE_JS } } : {}) }), { status: 200, headers: tabHeaders(nonce) });
     } },
     { method: "GET", path: "/v1/teams/mine", summary: "What waits for the person whose Microsoft account this is: supplier, amount, due date, what the checks said and the state, in words. Authorization: Bearer <the token Teams, Outlook or Microsoft 365 gives the tab>, for an owner or CFO who tied that account in Purser. It only reads.", need: "public", run: async (c) => {
       const t = await tiedOf(c, TAB_CLIENTS);
@@ -140,8 +144,16 @@ export function teams(d: TeamsDeps): Teams {
       const signed = async (proposal: string) => { try { return (await c.env.engine?.(t.tenant_id).proposal(proposal))?.signed_note ?? null; } catch { return null; } };
       const one = INVOICE_ID.test(id) ? await invoiceAnswer(sql, { tenantId: t.tenant_id, role: t.role }, id, { now: c.now, origin, lang: lang ? langOf(lang) : t.lang, signed }) : null;
       // The same answer for one that is not there and one of another company.
-      return one ? json(200, one) : json(404, { error: "no such invoice", code: "not_there" });
+      if (!one) return json(404, { error: "no such invoice", code: "not_there" });
+      const offer = await d.translations?.offer(t.tenant_id, id, one.lang);
+      return json(200, offer ? { ...one, read_in: { to: offer.to, go: translateWord(offer.to, "go") } } : one);
     } },
+    ...(d.translations ? [{ method: "POST", path: "/v1/teams/mine/{id}/translation", summary: "The words of one invoice beside themselves in the reader's language, for the person whose Microsoft account this is: { to: nl or en }, as on POST /v1/translate/invoices/{id}. For reading only: no check, amount or signature uses it. Authorization as on /v1/teams/mine.", need: "public", run: async (c: Ctx): Promise<Response> => {
+      const t = await tiedOf(c, TAB_CLIENTS, READS);
+      if (t instanceof Response) return t;
+      const to = toOf(await body(c, z.unknown()));
+      return to ? translationAnswer(d.translations!, t.tenant_id, c.params[0]!, to) : json(400, { error: "{ to } is nl or en", code: "to" });
+    } } satisfies Route] : []),
     { method: "GET", path: "/v1/teams", summary: "Purser in Teams, for a signed-in owner or CFO: whether their Teams account is tied and until when, their messages' settings, and for an owner whose accounts are tied besides. Never a token.", need: "read", run: async (c) => json(200, await view(person(c))) },
     { method: "POST", path: "/v1/teams/tie", summary: "Start tying one's own Teams account: answers Microsoft's sign-in address. A signed-in owner or CFO after a fresh passkey assertion.", need: "read", run: async (c) => { const p = await personNow(c); await body(c, z.object({}).strict()); return json(200, await ties.start(p.tenantId, p.user)); } },
     { method: "GET", path: "/v1/teams/callback", summary: "Where Microsoft sends the browser back: hands the code and the state to the console, in the part of the address no server sees. Stores nothing.", need: "public", run: async (c) => {
@@ -196,10 +208,10 @@ const EVERY_MS = 60_000, STOP_MS = 3_000;
  * console's page and its clock. After startM365 where both are on: that one sets the page's card, and this one adds its own to it.
  * `stop`: nothing new is sent, and the message under way is waited for, three seconds at most: a server that stops has payments to finish.
  */
-export async function startTeams(o: { settings: TeamsSettings; bindings: Bindings; proof: TokenSource | null; everyMs?: number }): Promise<{ stop(): Promise<void> }> {
+export async function startTeams(o: { settings: TeamsSettings; bindings: Bindings; proof: TokenSource | null; everyMs?: number; translations?: Translations | null }): Promise<{ stop(): Promise<void> }> {
   const b = o.bindings, sql = d1Sql(b.DB);
   await useSealingKeys(b, sql).ready();
-  const it = teams({ settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
+  const it = teams({ translations: o.translations ?? null, settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
   await teamsTables(sql);
   ROUTES.push(...it.routes);
   for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;

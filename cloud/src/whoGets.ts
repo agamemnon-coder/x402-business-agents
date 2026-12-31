@@ -11,7 +11,7 @@
 // new service cannot be left out. Every query carries the tenant id.
 import type { ConnectEnv } from "./connect.js";
 import REGISTER from "../../docs/compliance/third-parties.json" with { type: "json" };
-import { AZURE, notHere, TEXT_CHECK } from "./aiReader.js";
+import { AZURE, notHere, TEXT_CHECK, TRANSLATOR } from "./aiReader.js";
 import { bedrockInUse } from "./pilotAgreement.js";
 import { companyClaudeOff, isPilot } from "./pilotReads.js";
 import type { Sql } from "./store.js";
@@ -78,6 +78,8 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   [AZURE]: () => "always",
   // Azure's second check of an invoice's text, on the sandbox there that has it and nowhere else (notHere). A company that reads without AI sends nothing to it.
   [TEXT_CHECK]: claude,
+  // An invoice read in one's own language there, by a press on it, and not by a company that reads without AI.
+  [TRANSLATOR]: claude,
   "aws-bedrock": (u) => (bedrockInUse() ? claude(u) : "off"),
   // Every owner's security notice goes by e-mail where this deployment has an e-mail service; an alert only where set.
   // Where Cloudflare sends the mail, nothing goes to Resend.
@@ -119,7 +121,7 @@ export const NEVER: Readonly<Record<string, string>> = {
   "fido-metadata": PUBLIC_LIST, "globalsign-crl": PUBLIC_LIST,
 };
 
-const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock", TEXT_CHECK];
+const CLAUDE_SWITCH = "#/pilot", CLAUDE = ["anthropic", "aws-bedrock", TEXT_CHECK, TRANSLATOR];
 const placeOf = (p: Provider): Place => (/created in the EU jurisdiction/.test(p.location) ? "eu_in_part" : p.transfer.data_country === "US" ? "us" : null);
 
 /** Every service that gets, or could get, this company's data, sorted; the register's own words for what and where. */
