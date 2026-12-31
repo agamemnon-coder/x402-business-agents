@@ -11,7 +11,7 @@ It is off until `vault` is in `AZURE_PARTS` ([azure.md](../../../docs/azure.md#t
 secrets can enable a plain version again and read it. The setup identity may write them. The same holds once the wrapping was taken off. Only six new
 keys would end it, and there is no job that changes them: a sandbox with nothing to keep is better made anew.
 
-**State on 31 December 2026: on in the sandbox on Azure since the day before ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486)).** The server started there with its keys unwrapped by the vault, twice. Changing the wrapping key, and taking the wrapping off, were only tried on stand-ins. Test money only, as the whole sandbox.
+**State on 31 December 2026: on in the sandbox on Azure since the first start, the day before ([run 8](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52771633245)).** The server started three times with it. No log says in so many words that the vault opened the keys: without that the server does not start, and it answered. Changing the wrapping key, and taking the wrapping off, were only tried on stand-ins. Test money only, as the whole sandbox.
 
 ## What it does for a customer
 

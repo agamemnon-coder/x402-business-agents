@@ -437,7 +437,10 @@ describe("the setup's program, with files", () => {
     await expect(job(["accept", CO, "4", at.hash])).rejects.toThrow("this row was accepted before, and the company went on from it: nothing was changed");
     expect([await back.refusal(), store.accepted(CO).length]).toEqual([olderWords(7, 4), 1]);
     await expect(job(["accept", CO, "4", at.hash, "yes"])).rejects.toThrow("accept <company> <row> <hash> [again]");
-    expect(await job(["accept", CO, "4", at.hash, "again"])).toMatchObject({ restart: 2, row: 4 });
+    // Also when another row was accepted since: any time before is before.
+    expect(await job(["accept", CO, "7", newest(db).hash])).toMatchObject({ restart: 2, row: 7 });
+    await expect(job(["accept", CO, "4", at.hash])).rejects.toThrow("this row was accepted before");
+    expect(await job(["accept", CO, "4", at.hash, "again"])).toMatchObject({ restart: 3, row: 4 });
     expect(await back.refusal()).toBeNull();
   });
   it("an empty ledger can be accepted too, and the server itself can accept nothing", async () => {

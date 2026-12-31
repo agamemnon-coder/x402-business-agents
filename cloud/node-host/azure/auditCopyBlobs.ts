@@ -88,7 +88,7 @@ export interface BlobsCopy {
   /** Throws NotKept, or anything else where that is not known, unless the rule is on both containers and this identity adds to `adds` alone, and changes nothing. */
   kept(adds: "rows" | "accepted"): Promise<void>;
   store(): CopyStore;
-  /** By the job's identity: the company goes on from this row, under the next number. False: this very row was the last one accepted, and nothing was written; `again` writes it all the same. */
+  /** By the job's identity: the company goes on from this row, under the next number. False: this very row was accepted before, and nothing was written; `again` writes it all the same. */
   accept(company: string, seq: number, hash: string, again: boolean): Promise<boolean>;
   /** By the job's identity: that a file can be made and added to with this right and under this rule. Its one line stays. */
   tryAdding(): Promise<void>;
@@ -128,9 +128,9 @@ export function blobsCopy(o: BlobsOptions): BlobsCopy {
     return { name, length, additions: whole(r, "x-ms-blob-committed-block-count"), etag };
   }
 
-  /** The last lines of a file, at most two, exactly as it was when it was looked at. */
-  async function lastLines(at: string, f: File, width: number, signal: AbortSignal): Promise<string[]> {
-    const what = "the end of a file of the copy could not be read", from = Math.max(0, f.length - 2 * width), bytes = f.length - from;
+  /** The last lines of a file, at most two or so many, exactly as it was when it was looked at. */
+  async function lastLines(at: string, f: File, width: number, signal: AbortSignal, most = 2): Promise<string[]> {
+    const what = "the end of a file of the copy could not be read", from = Math.max(0, f.length - most * width), bytes = f.length - from;
     const r = await ask("GET", `${at}/${f.name}`, signal, { headers: { range: `bytes=${from}-${f.length - 1}`, "if-match": f.etag } });
     if (r.status !== 206 || r.headers.get("content-range") !== `bytes ${from}-${f.length - 1}/${f.length}`) { await done(r); throw unexpected(what, r); }
     let text: string | null;
@@ -263,7 +263,8 @@ export function blobsCopy(o: BlobsOptions): BlobsCopy {
     accept: async (company, seq, hash, again) => {
       if (!COMPANY.test(company) || !HASH.test(hash)) throw new Error("that is not a company's id, or not a row's hash");
       const signal = inTime(), { file, last } = await acceptedOf(company, signal);
-      if (file && last.seq === seq && last.hash === hash && !again) return false;
+      // Any time before, not the last time alone: what was paid since that row would be forgotten all the same.
+      if (file?.length && !again && (await lastLines(acceptedAt, file, GO_ON_BYTES, signal, file.length / GO_ON_BYTES)).some((l) => l.endsWith(` ${digits(seq, 15)} ${hash}\n`))) return false;
       if (!file) await make(acceptedAt, company, company, signal);
       await append(acceptedAt, company, file?.length ?? 0, `${digits(last.restart + 1, 9)} ${digits(seq, 15)} ${hash}\n`, signal);
       return true;

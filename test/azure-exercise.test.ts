@@ -32,6 +32,8 @@ async function plant(e: Ended): Promise<void> {
   await changed(e, "a second transfer for one bill", () => ({ taken: [...e.taken, { ...mine, transfer: { ...mine.transfer, requestId: "another", id: "tr_another" } }] }));
   await changed(e, "a payment nobody signed", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, metadata: "0".repeat(64) } } : t)) }));
   await changed(e, "a cent more at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, amountCents: t.transfer.amountCents + 1 } } : t)) }));
+  await changed(e, "another payee at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, beneficiaryId: "someone-else" } } : t)) }));
+  await changed(e, "another currency at the bank", () => ({ taken: e.taken.map((t) => (t === mine ? { ...t, transfer: { ...t.transfer, currency: "USD" } } : t)) }));
   await changed(e, "paid in the ledger, and not at the bank", () => ({ taken: e.taken.filter((t) => t !== mine) }));
   await changed(e, "a bill that is gone", ({ ledger }) => { ledger(`PRAGMA foreign_keys = OFF; DELETE FROM ap_invoices WHERE invoice_no = '${no}'`); });
   await changed(e, "a payout left half way", ({ ledger }) => { ledger(`UPDATE transfers SET status = 'SUBMITTING' WHERE invoice_no LIKE '${no}%'`); });
@@ -64,6 +66,8 @@ describe("the short exercise", () => {
     ["a second transfer for one bill", ["paid_twice", "lost"], /was paid 2 times at the bank/],
     ["a payment nobody signed", ["unsigned"], /no phone of its company signed those terms/],
     ["a cent more at the bank", ["unsigned", "lost"], /a bill of/],
+    ["another payee at the bank", ["unsigned"], /to another payee than the one that was signed for/],
+    ["another currency at the bank", ["unsigned"], /in USD, and EUR was signed for/],
     ["paid in the ledger, and not at the bank", ["lost"], /the bank never took it in/],
     ["a bill that is gone", ["lost"], /was taken in, and is nowhere/],
     ["a payout left half way", ["stuck"], /nothing says why/],

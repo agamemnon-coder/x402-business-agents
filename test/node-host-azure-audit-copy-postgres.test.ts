@@ -85,7 +85,9 @@ describe.skipIf(!havePostgres)("the copy of the audit logs, on a real PostgreSQL
     const back = await copy().follow(id, ledgers.make(id, 0, backup));
     await expect(job("accept", id, "4", at.hash)).rejects.toThrow("this row was accepted before, and the company went on from it: nothing was changed");
     expect(await back.refusal()).toBe(olderWords(7, 4));
-    expect(await job("accept", id, "4", at.hash, "again")).toMatchObject({ restart: 2, row: 4 });
+    expect(await job("accept", id, "7", newest(db).hash)).toMatchObject({ restart: 2, row: 7 });
+    await expect(job("accept", id, "4", at.hash)).rejects.toThrow("this row was accepted before");
+    expect(await job("accept", id, "4", at.hash, "again")).toMatchObject({ restart: 3, row: 4 });
     expect(await back.refusal()).toBeNull();
   });
   it("a person accepts exactly one ledger: it goes on, any other stays refused, and the rows from before are still there", async () => {

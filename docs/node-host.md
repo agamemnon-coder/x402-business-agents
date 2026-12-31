@@ -3,7 +3,7 @@
 Purser Cloud runs on Cloudflare: each company's engine lives in a Durable Object with a database of its own. The Node host
 (`cloud/node-host/`) runs that same object, `cloud/src/engine/object.ts`, unchanged, on Node with its storage on a disk.
 An HTTP server around it gives the Worker's own handlers, `cloud/src/worker.ts`, to a browser, in one container.
-It is a second, separate sandbox. **Test money only**, made-up invoices only. It has never been deployed; [azure.md](azure.md) says how it is meant to be. The Worker does not import it, and its bundle is as it was.
+It is a second, separate sandbox. **Test money only**, made-up invoices only. It runs on Azure since 30 December 2026; [azure.md](azure.md) says how, and what is not proven there. The Worker does not import it, and its bundle is as it was.
 
 ## What is where
 

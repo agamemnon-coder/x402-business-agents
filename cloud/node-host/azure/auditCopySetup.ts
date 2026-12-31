@@ -29,7 +29,7 @@ import { SettingsRefusedHere } from "../settings.js";
 import { BLOBS_RESOURCE, blobsCopy, COPY_BLOBS, type BlobsOptions } from "./auditCopyBlobs.js";
 import { newestOf, PG_HOST, PG_RESOURCE } from "./auditCopyDatabase.js";
 import { pgSession, type PgOptions, type PgSession } from "./auditCopyPg.js";
-import { LAST_ACCEPTED, ACCEPT, DATABASE, DATABASE_THERE, MAKE_DATABASE, MAKE_ROLE, ROLE_IS, ROLE_THERE, SETUP, WHO_CONNECTS } from "./auditCopySql.js";
+import { ACCEPT, ACCEPTED_ONCE, DATABASE, DATABASE_THERE, MAKE_DATABASE, MAKE_ROLE, ROLE_IS, ROLE_THERE, SETUP, WHO_CONNECTS } from "./auditCopySql.js";
 
 type Env = Record<string, string | undefined>;
 const ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -104,8 +104,7 @@ export async function auditCopyJob(args: readonly string[], env: Env, parts: Set
 
   return inDatabase(DATABASE, async (s) => {
     // Given twice, for one because its answer was lost, it changes nothing: where the company has not gone on, what follows is the answer.
-    const [last] = what === "accept" && word !== "again" ? (await s.run([{ sql: LAST_ACCEPTED, values: [company] }]))[0]!.rows : [];
-    const before = last?.[0] === String(Number(row)) && last[1] === hash;
+    const before = what === "accept" && word !== "again" && (await one(s, ACCEPTED_ONCE, [company, row, hash]))[0] !== "0";
     if (what === "accept" && !before) {
       const [done] = await s.run([{ sql: ACCEPT, values: [company, row, hash] }]);
       if (done?.did !== "INSERT 0 1") throw new Error("the database did not say that it was accepted");

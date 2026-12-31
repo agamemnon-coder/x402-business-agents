@@ -22,7 +22,7 @@ export interface Orders {
 export type BankHow = "late" | "twice" | "lost" | "unheard" | "silent";
 export interface Measured { still_ms: number; still_p99_ms: number; memory_mb: number }
 /** A transfer as the made-up bank wrote it down the moment it took it in. */
-export interface Taken { at: string; pid: number; transfer: { id: string; requestId: string; amountCents: number; currency: string; metadata: string; reference?: string } }
+export interface Taken { at: string; pid: number; transfer: { id: string; requestId: string; amountCents: number; currency: string; beneficiaryId?: string; metadata: string; reference?: string } }
 
 /** The program, built into `dir`/app, with that one call in both. */
 export async function buildForExercise(dir: string): Promise<string> {

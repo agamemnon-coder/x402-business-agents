@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { verifyChains } from "../../../cloud/src/restore.js";
 import { verifyAuditChain } from "../../../src/audit/log.js";
 import { verifyLedger } from "../../../src/ledger/core.js";
+import { termsHash, type Terms } from "../../../src/lib/terms.js";
 import { foreign, type Firm } from "./firm.js";
 import type { Taken } from "./lane.js";
 
@@ -67,6 +68,15 @@ export async function check(dir: string, firms: readonly Firm[], taken: readonly
           if (p.status !== "PAID") out.begun++;
           else if (!there) wrong("lost", `${p.invoice_no} is PAID in ${f.mark}'s ledger, and the bank never took it in`);
           if (there && Math.round(Number(p.amount) * 100) !== there.amountCents) wrong("lost", `${p.invoice_no}: the ledger says ${p.amount}, the bank ${there.amountCents} cents`);
+        }
+        // To whom, and in which money: the terms whose hash the phone signed say it, and the bank's line has to say the same.
+        const terms = new Map((db.prepare("SELECT terms_json FROM proposals").all() as { terms_json: string }[]).map((r) => JSON.parse(r.terms_json) as Terms).map((t) => [termsHash(t), t] as const));
+        for (const { transfer: t } of taken) {
+          if (signed.get(t.metadata) !== f) continue;
+          const is = terms.get(t.metadata), no = t.reference ?? t.requestId;
+          if (!is) wrong("lost", `the terms that were signed for ${no} are not in ${f.mark}'s ledger`);
+          else if (!t.beneficiaryId || t.beneficiaryId !== is.beneficiary_id) wrong("unsigned", `the bank paid ${no} to another payee than the one that was signed for`);
+          else if (t.currency !== is.currency) wrong("unsigned", `the bank paid ${no} in ${t.currency}, and ${String(is.currency)} was signed for`);
         }
         const known = new Set(payouts.map((p) => p.request_id));
         for (const { transfer: t } of taken) if (signed.get(t.metadata) === f && !known.has(t.requestId)) wrong("lost", `the bank paid ${t.reference ?? t.requestId} for ${f.mark}, and its ledger has no payout for it`);

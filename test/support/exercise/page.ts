@@ -28,11 +28,11 @@ Of the others: never signed ${n(r.bills.unsigned)}; held for a person, who is to
 | The question | The answer |
 |---|---|
 | Was a bill paid twice? | ${r.faults.paid_twice ? `**Yes, ${r.faults.paid_twice} times**` : "Never"} |
-| Was anything paid without its signature? | ${r.faults.unsigned ? `**Yes, ${r.faults.unsigned} times**` : "Never"} |
+| Was anything paid without its signature, or to another payee, or another amount, than was signed for? | ${r.faults.unsigned ? `**Yes, ${r.faults.unsigned} times**` : "Never"} |
 | Did a bill or a payment get lost? | ${r.faults.lost ? `**Yes, ${r.faults.lost} times**` : "No"} |
 | Did one stay stuck, with nobody told? | ${r.faults.stuck ? `**Yes, ${r.faults.stuck} times**` : "No. Each one was paid, or stood there with the reason"} |
 | Did a company see something of another's? | ${r.faults.crossed ? `**Yes, ${r.faults.crossed} times**` : "Never"} |
-| Do each company's books still hold together, line by line? | ${r.faults.chain ? `**No: ${r.faults.chain} times they did not**` : "Yes, each time we looked: after every death of the server, and at the end"} |
+| Do each company's books still hold together, line by line? | ${r.faults.chain ? `**No: ${r.faults.chain} times they did not**` : "Yes, each time we looked: after the server was killed, and at the end of each part"} |
 
 We do not take the server's word for it. The made-up bank keeps a list of its own, each company's people keep a list of what they signed, and a separate
 program compares those two with the server's books. ${broke.reduce((x, f) => x + f.asked_again, 0) ? `The bank was asked ${n(broke.reduce((x, f) => x + f.asked_again, 0))} times for a payment it had made already, and refused.` : "The bank was never even asked for a payment it had made already."}
@@ -50,7 +50,7 @@ Only one server may pay at a time. When one dies, the next waits until the dead 
 minutes after it began. Where we killed the server we moved its clock forward instead of waiting for that.${real ? ` In the row that says that nobody moves the clock we waited: the next server answered after ${span(real.back_ms)}, and the last payment was finished after ${span(real.settled_ms)}.` : ""}
 ${odd.length ? `\n**Not as we expected, though nothing was lost by it:**\n\n${odd.map((o) => `- ${o}`).join("\n")}\n` : ""}
 **One payment, step by step.** From the signature to the last note about it, one payment writes about ${n(r.steps_of_a_payment)} things down, one after the other, or asks the bank. We killed the server after
-${r.steps.slice(0, r.steps_of_a_payment).every((s, i) => s.step === i + 1) ? "each one of them" : "some of them"}: ${n(before)} times before the payment was begun, ${n(between)} times while it was at the bank, and ${n(after)} times after it was paid and before everything about it was written down. Each of those bills was paid, once.
+${r.steps.slice(0, r.steps_of_a_payment).every((s, i) => s.step === i + 1) ? "each one of them" : "some of them"}: ${n(before)} times before the payment was begun, ${n(between)} times while it was at the bank, and ${n(after)} times after it was paid and before everything about it was written down.${wrong ? "" : " Each of those bills was paid, once."}
 
 ## Many companies at once
 

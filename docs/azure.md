@@ -5,9 +5,9 @@ on Cloudflare: other keys, another address, another database, and passkeys made 
 [Node host](node-host.md). The templates are in `infra/azure/`, and one workflow, `.github/workflows/azure-deploy.yml`, applies them by hand.
 
 **State on 31 December 2026: the server runs on Azure since 30 December, with three parts on: `vault`, `monitor` and `mail`.** It first started in [run 8](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52771633245); [run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486) put a new version in its place
-with the first two, and [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336) with the third. Each time it answered over https as the commit that was deployed. **That is all that is seen yet:** no invoice came through `mail`, no alarm rang, and nothing ran in a real Microsoft 365.
-The other parts are written and tested against stand-ins. Two runs were refused by Azure and left the running server alone: [run 11](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52835627848) (no room in the region for the database of `auditCopy`) and [run 13](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52852929692) (two faults in the templates, repaired since, and
-one kind of thing that this subscription may not make there). What the runs showed, and what they did not, is [at the end](#not-proven-until-it-has-run).
+with the first two, and [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336) with the third. Each time it answered over https as the commit that was deployed. **That is all that the logs show.** By our own word, since no log can say it: no invoice came through `mail`, no alarm rang, and nothing ran in a real Microsoft 365.
+The other parts are written and tested against stand-ins. Two runs were refused by Azure and left the running server alone: [run 11](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52835627848) (no room in the region for the database of `auditCopy`) and [run 13](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52852929692) (two faults in the templates, repaired here since and not tried on Azure again, and
+a refusal that Azure calls `RequestDisallowedByAzure`; for which piece is not known yet). What the runs showed, and what they did not, is [at the end](#not-proven-until-it-has-run).
 
 **In this page:** [the parts, their prices and their switches](#the-parts) · [what it costs](#what-it-costs-a-month) · [to deploy](#to-deploy) · [keys](#keys) ·
 [what is not protected](#what-is-not-protected) · [to stop](#to-stop-and-to-remove-everything)
@@ -354,7 +354,7 @@ What the parts leave outside that group, and nothing above takes away:
 ## Not proven until it has run
 
 **Seen since, on 30 December 2026:** Container Apps fills in the keys from a vault that only its own subnet may reach, for the server and for the job that looks at the settings first. A version can be stopped while it has all the traffic, and its container is
-gone within some 75 seconds; the new one was healthy about 100 seconds later ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486), [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336): so the server was away for at most three minutes each time). GitHub's identity may give the roles these templates give, and may make the environment and what `mail.bicep` makes.
+gone within some 75 seconds; the new one was healthy about 100 seconds later ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486), [run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336): so the server was away for at most three minutes each time). GitHub's identity may give the roles that the server and these three parts need, and may make the environment and what `mail.bicep` made then.
 
 Not seen yet:
 

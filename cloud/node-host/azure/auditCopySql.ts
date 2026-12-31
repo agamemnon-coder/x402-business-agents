@@ -124,8 +124,8 @@ export const SETUP = [
   "GRANT INSERT (company, restart, seq, prev_hash, row_hash) ON purser_audit.chain TO purser_server",
 ] as const;
 
-/** The last row a person accepted of a company, or none. */
-export const LAST_ACCEPTED = "SELECT x.seq::text, x.row_hash FROM purser_audit.accepted AS x WHERE x.company = $1::text ORDER BY x.restart DESC LIMIT 1";
+/** Whether a person accepted this very row of a company before, the last time or any time. */
+export const ACCEPTED_ONCE = "SELECT count(*)::text FROM purser_audit.accepted AS x WHERE x.company = $1::text AND x.seq = $2::bigint AND x.row_hash = $3::text";
 
 /** A person lets a company go on from the row they name, under the next number. By the role that owns the tables, and no other. */
 export const ACCEPT = `INSERT INTO purser_audit.accepted (company, restart, seq, row_hash)

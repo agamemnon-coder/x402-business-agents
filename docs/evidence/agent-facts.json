@@ -40,7 +40,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.1.1",
       "record": "package.json",
-      "record_sha256": "8dc2ea4939b6a7b59de20e7c1de52fd74285252cbda5d0eb4109c7c2a9a3d62f"
+      "record_sha256": "ccf5c7cc274b438f5cc8a8f7018edd93264e8aab49493a9a91d6010708b47cda"
     },
     {
       "id": "attacks-stopped",
@@ -134,5 +134,5 @@
       "record_sha256": "9d6f248674dc1b92c0a18d3926607921e9856ed87485ecd4d1b1fcf7f4de23cc"
     }
   ],
-  "bundle_sha256": "16fb04d408b62768be2dd89a32a33838b144992b5b090ea894c15d61fe05ca93"
+  "bundle_sha256": "e4f701c3dd749ea3f752f649116c0b826b45297cd2114a75447050ce31ce9653"
 }

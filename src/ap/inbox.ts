@@ -451,6 +451,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   const claim = doc.mail?.claim;
   const told: Collects[] = [...(claim ? [{ from: "mail" as const, says: claim }] : []), ...(doc.collects ? [doc.collects] : [])];
   const message = doc.message || (doc.mail?.words ?? "");
+  /** Whether its sender passed. One that was cut off in a mail that did not is held for it, whoever hands the same file in (31 Dec 2026). */
+  const keptAuth = known ? keptMeta(db, bytes).sender_auth : undefined, cameWith = senderFinding(keptAuth) ? keptAuth : doc.meta?.sender_auth;
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
@@ -646,7 +648,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));
-    const sent = senderFinding(meta?.sender_auth);
+    const sent = senderFinding(cameWith);
     if (sent) findings.push(sent);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
@@ -683,7 +685,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   let lastSaid = "";
   const checksRun = (): CodeChecks => {
     const from = performance.now(), run = codeChecks(), ms = since(from), codes = (warn: boolean) => [...new Set(run.findings.filter((f) => (f.level === "warn") === warn).map((f) => f.code))];
-    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: meta?.sender_auth ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
+    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: cameWith ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
     if (all !== lastSaid) audit(db, "system", "ap.checks", sha, { doc_sha256: sha, passed, failed, noted, ms }, (deps.now ?? (() => new Date()))());
     lastSaid = all;
     return run;

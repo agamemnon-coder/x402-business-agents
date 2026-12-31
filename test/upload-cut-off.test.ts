@@ -33,4 +33,25 @@ describe("an invoice cut off while it is filed", { timeout: 30_000 }, () => {
     expect((await next.invoices()).filter((i) => i.invoice_no === "CUT-1")).toHaveLength(1);
     expect(await next.propose(again.invoice!.id)).toMatchObject({ ok: true });
   });
+
+  // What the file came with is kept with it. A mail whose sender did not pass holds its invoice for a person, whoever hands the same file in.
+  it("cut off in a mail whose sender did not pass: handed in by a person it is held as it would have been, and not paid", async () => {
+    const db = openDb(":memory:"), docs = new Map<string, Buffer>(), bytes = await pdfOf(BILL);
+    useDocStore(db, { put: (sha: string, b: Uint8Array) => { docs.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p: string) => docs.get(p)! } as never);
+    const rail = standInBank({ load: () => null, save: () => undefined });
+    const open = () => new EngineHost({ db, reader: parserOnly, rails: { rail, sim: rail }, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Test Co", lang: "en" }, vault: null, feed: null });
+    let reached = false;
+    chaos.at = (p) => (p === "ap.ingest:filed" ? (reached = true, new Promise<void>(() => undefined)) : undefined);
+    void open().upload({ bytes, filename: "mailed.pdf", sender_auth: "fail: SPF fail, DKIM none, DMARC fail" });
+    await vi.waitFor(() => { expect(reached).toBe(true); }, { timeout: 20_000 });
+    chaos.at = null;
+
+    // By hand, and in another mail that did pass: the first one's word stands.
+    for (const more of [{}, { sender_auth: "pass" }]) {
+      const again = await open().upload({ bytes, filename: "by-hand.pdf", ...more });
+      expect(again.invoice!.findings.map((f) => f.code)).toContain("sender_unverified");
+      expect(again.invoice!.status).not.toBe("ready");
+      expect(await open().propose(again.invoice!.id)).toMatchObject({ ok: false });
+    }
+  });
 });
