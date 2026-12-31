@@ -162,6 +162,8 @@ Did somebody leave who had the flows? Do both. When an owner leaves Purser, the 
 
 **Is the key stolen?** Revoke it. Whoever had it could read which invoices were open: supplier, amount, date and why one was held. And they could hand
 in files, which Purser checks as any other. They could not pay, approve, release or change anything.
+Which files came in with it, you see in Purser under **Settings**, **Security**, in the security events: *A flow in another program handed in a file*, each with
+the key's number, the invoice and the file's own hash (its SHA-256). Look at those invoices. They are held until a person looked at them.
 
 ## Good to know
 

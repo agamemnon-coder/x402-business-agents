@@ -346,6 +346,25 @@ describe("a file from a flow goes in as an upload does", () => {
     expect((await post(`/v1/engine/invoices/${id}/pay`, {})).json).toMatchObject({ proposal: { status: "PENDING_APPROVAL" } });
   });
 
+  it("each file is one security event: which key, which invoice and the file's own hash, never its name or a word of the supplier's", { timeout: 60_000 }, async () => {
+    const k = await flowKey(A), sha = (x: Buffer) => createHash("sha256").update(x).digest("hex");
+    const events = async () => (await c.env.sql.all<{ actor: string; detail_json: string }>("SELECT actor, detail_json FROM security_events WHERE tenant_id = ? AND kind = 'flow.document_handed_in' ORDER BY at, id", [A.id])).map((e) => ({ actor: e.actor, detail: JSON.parse(e.detail_json) as Record<string, unknown> }));
+    const r = await send(k.key, NEW, "Weber secret name.pdf");
+    expect(await events()).toEqual([{ actor: k.id, detail: { key_id: k.id, invoice_id: r.json.id, document_sha256: sha(NEW), already_there: false } }]);
+    expect(JSON.stringify(await events())).not.toMatch(/Weber|secret name|BTX|\.pdf|DE02/i);
+    // The same again is another event; what was refused is none, for nothing of it came in.
+    c.clock.now = new Date(c.clock.now.getTime() + 1_000);
+    await send(k.key, NEW);
+    await send(k.key, Buffer.from("MZ a program"), "x.pdf"); await send(k.key, emlWith(PDF), "mail.eml");
+    expect((await events()).map((e) => e.detail.already_there)).toEqual([false, true]);
+    // An owner reads them with the others, and B's owner reads none of A's.
+    const read = async (t: TestTenant) => JSON.stringify((await c.req("GET", "/v1/security/events?limit=100", { key: t.session })).json);
+    expect(await read(A)).toContain(sha(NEW)); expect(await read(B)).not.toContain("flow.document_handed_in");
+    // By a person, the ordinary way, it is no event of a flow.
+    await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "a.pdf", base64: PDF.toString("base64") } });
+    expect(await events()).toHaveLength(2);
+  });
+
   it("a file that was on file already stays as it was", { timeout: 60_000 }, async () => {
     const k = await flowKey(A), first = await c.req("POST", "/v1/engine/documents", { key: A.session, body: { filename: "a.pdf", base64: PDF.toString("base64") } });
     expect(first.json.invoice).toMatchObject({ status: "ready" });

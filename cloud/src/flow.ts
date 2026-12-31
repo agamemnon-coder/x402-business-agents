@@ -27,6 +27,7 @@ import { noFormula } from "../../src/lib/csv.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
+import { randomToken } from "./crypto.js";
 import { noteEngineCompany } from "./edge/autopilot.js";
 import { ON_ITS_WAY, paymentStands, standsOf, type Standing } from "./portalHome.js";
 import type { Sql } from "./store.js";
@@ -207,7 +208,9 @@ export interface FlowKit<C extends FlowCtx> {
   handIn(c: C): Promise<Response>;
 }
 
-const Filed = z.object({ kind: z.string(), invoice: z.object({ id: z.string() }).nullish() });
+/** The security event for each file that came in by a flow. */
+export const FLOW_FILE_EVENT = "flow.document_handed_in";
+const Filed = z.object({ kind: z.string(), sha256: z.string().regex(/^[0-9a-f]{64}$/), invoice: z.object({ id: z.string() }).nullish() });
 
 export function flowRoutes<C extends FlowCtx>(kit: FlowKit<C>): { method: "GET" | "POST"; path: string; summary: string; need: "read"; run(c: C): Promise<Response> }[] {
   const told = async (c: C): Promise<{ lang: Lang; origin: string }> => ({ origin: c.env.origin, lang: (await c.env.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [c.caller!.tenantId]))?.language === "en" ? "en" : "nl" });
@@ -235,8 +238,12 @@ export function flowRoutes<C extends FlowCtx>(kit: FlowKit<C>): { method: "GET" 
       const caller: Caller = { ...who, scopes: new Set(["read", "ap"]) };
       const r = await kit.handIn({ ...c, params: [], caller, url: at, req: new Request(at, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ filename: f.filename, base64: f.content }) }) });
       if (!r.ok) return r;
-      const out = Filed.parse(await r.json()), id = out.invoice?.id ?? "", i = id ? (await flowOpen(c.db!, { ...o, only: id })).items[0] : undefined;
-      return kit.json(200, { already_there: out.kind === "duplicate_document", id, state: i?.state ?? "other", says: i?.says ?? SAYS[o.lang][id ? "other" : "not_yet"], link: i?.link ?? `${c.env.origin}/#/invoices${id ? `/${encodeURIComponent(id)}` : ""}` } satisfies z.infer<typeof FlowHandedIn>);
+      const out = Filed.parse(await r.json()), id = out.invoice?.id ?? "", already_there = out.kind === "duplicate_document";
+      // What this key brought in, for whoever looks after a key was stolen: the invoice and the file's own hash. Not the file's name and no word of
+      // the supplier's: those come from outside. One that cannot be written fails the request; the file is there, and sent again it is written then.
+      await c.db!.apply([c.db!.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at: c.now.toISOString(), kind: FLOW_FILE_EVENT, actor: who.principal, detail_json: JSON.stringify({ key_id: who.principal, invoice_id: id || null, document_sha256: out.sha256, already_there }) })]);
+      const i = id ? (await flowOpen(c.db!, { ...o, only: id })).items[0] : undefined;
+      return kit.json(200, { already_there, id, state: i?.state ?? "other", says: i?.says ?? SAYS[o.lang][id ? "other" : "not_yet"], link: i?.link ?? `${c.env.origin}/#/invoices${id ? `/${encodeURIComponent(id)}` : ""}` } satisfies z.infer<typeof FlowHandedIn>);
     } },
   ];
 }
