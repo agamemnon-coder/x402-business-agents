@@ -148,7 +148,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // With the vault on, the keys are never made in plain because its list was left empty.
     expect((r.world().foundationGiven as { wrappingKeys: { value: string[] } }).wrappingKeys.value).toEqual(["settings-1"]);
     const given = (r.world().partsGiven as { values: { value: Record<string, object> } }).values.value;
-    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false, where: "global" }]);
+    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false, where: "westeurope" }]);
   });
 
   it("each rule is at least as narrow as the template's own limit", () => {

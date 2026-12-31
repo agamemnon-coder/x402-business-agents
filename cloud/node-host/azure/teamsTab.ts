@@ -6,7 +6,6 @@
 //
 // The one script that is not Purser's is Microsoft's own for tabs, from Microsoft's address, held to the exact file by its hash
 // (https://www.npmjs.com/package/@microsoft/teams-js, 2.60.0, its README). Teams shows no tab without it.
-import { FAMILY } from "../../../src/ui/family.js";
 import { OFFICE_CSS, officeJs, officeTokens } from "./officeLook.js";
 import type { Lang } from "./teamsWords.js";
 
@@ -36,8 +35,6 @@ const WORDS = {
   nl: { title: "Wat wacht er op mij", list: "Facturen", back: "Terug naar de lijst", pen: "Nog niet getekend", none_t: "Alles is klaar", tie_t: "Nog niet gekoppeld", away_t: "Een ogenblik", token_t: "Niet ingelogd", outside_t: "Niet in Teams", none: "Wat binnenkomt, wordt eerst gecontroleerd. Heeft iets jou nodig, dan staat het hier.", gone: "Deze factuur is nu niet te tonen. Open hem in Purser.", busy: "Een ogenblik", again: "Kijk opnieuw", tie_h: "Koppel dit account één keer", tie: "Purser weet nog niet van wie dit Microsoft-account is. In Purser koppel je het met je passkey. Daarna zie je hier wat er op je wacht.", tie_b: "Koppel in Purser", away_h: "Purser kan nu niet kijken", away: "Er is op dit moment niets bekend. Probeer het opnieuw, of open Purser.", open_b: "Open Purser", token_h: "Microsoft zei niet wie je bent", token: "Log hier in met je werkaccount en open deze pagina opnieuw.", outside_h: "Deze pagina hoort in Teams of Outlook", outside: "Open Purser in Microsoft Teams, Outlook of Microsoft 365, of ga naar Purser zelf.", old: "Dit is van daarnet. Purser kan nu niet kijken." },
 } as const satisfies Record<Lang, Record<string, string>>;
 
-/** For the pane beside a mail (./teamsPane.ts). */
-const colours = (t: "light" | "dark"): string => { const f = FAMILY[t]; return `--bg:${f.ground};--sheet:${f.sheet};--line:${f.line};--ink:${f.ink};--soft:${f.soft};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--hover:${f.tint};color-scheme:${t}`; };
 const CSS = `${officeTokens()}${OFFICE_CSS}
 main{min-height:100dvh}main:has(>h1){padding:clamp(24px,5vw,64px)}
 .two{display:grid;grid-template-columns:minmax(0,1fr)}
