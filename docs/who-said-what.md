@@ -10,7 +10,7 @@ It is reading only. No model writes it, nothing in the engine reads it, and ther
 |---|---|
 | The rules: events in, at most seven lines out | [src/ui/whoSaid.ts](../src/ui/whoSaid.ts), pure |
 | The route, `GET /v1/invoices/{id}/who-said` | [cloud/src/whoSaid.ts](../cloud/src/whoSaid.ts) |
-| The column on the page | [cloud/src/consoleWhoSaid.ts](../cloud/src/consoleWhoSaid.ts) |
+| The column on the page, a file of its own that comes after it | [cloud/src/consoleWhoSaid.ts](../cloud/src/consoleWhoSaid.ts) |
 | The reader, the second reader and the Coder on the Agents page | [cloud/src/agentRoster.ts](../cloud/src/agentRoster.ts), [cloud/src/consoleData.ts](../cloud/src/consoleData.ts) |
 
 ## The three rules
@@ -44,8 +44,9 @@ Two lines do not rest on their row alone, because the invoice moves on and no su
 
 A signature that was cancelled, ran out of time or needs a new one is struck through too, and says which.
 
-The last line, `ball`, comes from the invoice as it stands: held is a person's, held with an open question to the supplier is the
-supplier's, waiting for a signature is the CFO's (or an owner's in a company with no CFO), signed and on its way is Purser's, and
+The last line, `ball`, comes from the invoice as it stands: held is a person's, held is the
+supplier's only while its question waits for an answer ([supplier-questions.md](supplier-questions.md), "Whose turn it is"), an invoice
+that takes the place of a refused one is an owner's, waiting for a signature is the CFO's (or an owner's in a company with no CFO), signed and on its way is Purser's, and
 paid or refused is nobody's. Where the company pays from its own bank, Purser sends nothing: after the signature a person uploads
 the file, once that bank has the payment it is nobody's turn (`at: "bank"`), and once it is booked it is done.
 
@@ -64,4 +65,4 @@ question was asked more than once. `agreed` and `disputed` say in one word how i
   that name, and got no other role since. The name is compared on the server and is not in the answer. In every other case, such as
   an approval on a company's own runner, the line says "a person".
 
-Tests: `test/who-said.test.ts`, `test/who-said-cloud.test.ts`, `test/who-said-moved.test.ts`, `test/browser/who-said.check.ts`.
+Tests: `test/who-said.test.ts`, `test/who-said-cloud.test.ts`, `test/who-said-moved.test.ts`, `test/question-to-payday.test.ts`, `test/browser/who-said.check.ts`.

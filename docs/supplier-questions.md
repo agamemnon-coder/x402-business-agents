@@ -15,7 +15,23 @@ press that ends the old one. Code writes all of it. No model is asked, and Purse
 4. The corrected invoice comes in. Its own page says that it looks like the answer. The first one shows both side by side,
    and of each point asked whether it fits now, is still wrong, or could not be checked.
 5. "This one replaces the old one" marks the old invoice as not to be paid. The new one then waits for an owner's passkey,
-   and its payment for its own signature. That press pays nothing.
+   and its payment for its own signature. That press pays nothing. From then on every screen says what the new one is ("Takes
+   the place of AP-0001: an owner checks it"), not that somebody refused it.
+
+## Whose turn it is
+
+One function says it (`turnOf` in [cloud/src/questions.ts](../cloud/src/questions.ts)), and every screen reads it: this page, the last
+line of [who said what](who-said-what.md), the [payment day](payday.md), the list of invoices (`asked`) and Home.
+
+| The open question | Whose turn | `next` |
+|---|---|---|
+| asked, its day has not come, no answer | the supplier's | `wait` |
+| an answer came in, right or wrong | a person's | `compare` |
+| the day came | a person's | `again`, after the second time `call` |
+| a mail can put nothing right any more: the reading was corrected, something about the account was found, the supplier's agent sends a correction | a person's | `look` |
+
+While it is the supplier's turn the invoice stays stopped, but nobody is told to look at it: Home and the menu do not count it,
+and the payment day lists it under "With the supplier". When the invoice is not stopped any more, the question is over at once.
 
 ## When there is no mail
 
@@ -58,11 +74,14 @@ looks like that too. It stands under "Other invoices of this supplier", and a pe
 |---|---|
 | The rules, the mail, the day, the matching (pure) | [src/ap/supplierQuestion.ts](../src/ap/supplierQuestion.ts) |
 | The rows and the three routes | [cloud/src/questions.ts](../cloud/src/questions.ts) |
-| The page's part and Home's line | [cloud/src/consoleQuestion.ts](../cloud/src/consoleQuestion.ts) |
+| The page's part, a file that only a stopped invoice loads | [cloud/src/consoleQuestion.ts](../cloud/src/consoleQuestion.ts) |
+| Home's line, from the list itself | `askedFold` in [cloud/src/consoleToday.ts](../cloud/src/consoleToday.ts) |
 | Closing what ended, each night | `closeEnded`, called in [cloud/src/edge/autopilot.ts](../cloud/src/edge/autopilot.ts) |
 
 Only a signed-in person with the right to handle invoices says "I asked it"; a key, an agent and an AI connection get 403.
 No check, hold or payment reads a row of `supplier_questions`.
 
 Tests: `test/supplier-question.test.ts`, `test/supplier-question-cloud.test.ts` and, in a browser,
-`npx tsx test/browser/supplier-question.check.ts [folder for pictures]`.
+`npx tsx test/browser/supplier-question.check.ts [folder for pictures]`. The whole way, from the wrong invoice to one payment on
+the payment day, with every screen held against the others and eight ways it goes wrong: `test/question-to-payday.test.ts`, and in a
+browser on `npm run local`: `npx tsx test/browser/question-to-payday.check.ts [folder]`.

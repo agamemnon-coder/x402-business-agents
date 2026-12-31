@@ -105,6 +105,29 @@ components:
                   - sent
                   - another
                   - unread
+        asked:
+          type: object
+          required:
+            - since
+            - turn
+            - next
+          description: "Only while a question to its supplier about this invoice is open: since when, whose turn it is now, and what comes next."
+          properties:
+            since:
+              type: string
+            turn:
+              type: string
+              enum:
+                - supplier
+                - person
+            next:
+              type: string
+              enum:
+                - wait
+                - compare
+                - again
+                - call
+                - look
     InvoiceDetail:
       allOf:
         - $ref: "#/components/schemas/Invoice"
@@ -10758,7 +10781,7 @@ paths:
       operationId: listSupplierQuestions
       tags:
         - Company
-      summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), answer (ids of invoices that may be the answer) }] }."
+      summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), turn (supplier: wait for them; person: an answer came in, the day came, or a mail can put nothing right any more), answer (ids of invoices that may be the answer) }] }."
       security:
         - bearer:
             - read
@@ -10781,7 +10804,7 @@ paths:
       operationId: getSupplierQuestion
       tags:
         - Company
-      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
+      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
       parameters:
         - name: id
           in: path
@@ -10862,7 +10885,7 @@ paths:
       operationId: getPayday
       tags:
         - Company
-      summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), totals: [{ currency, total }], waiting (how many wait for a signature), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing."
+      summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), asked (held, and its supplier has to answer: { id, vendor, invoice_no, amount, currency, since }), totals: [{ currency, total }], waiting (how many wait for a signature), requests (each of those that nobody signed: { id, status, expires_at }), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing."
       security:
         - bearer:
             - read
@@ -10932,7 +10955,7 @@ paths:
       operationId: getWhoSaid
       tags:
         - Company
-      summary: "What each agent, Purser's checks and a person said of one invoice, from the company's own log: { recorded (false: the log holds none of it), lines: [{ who, verdict, says, used (false: it did not count), overruled_by, rule, own_words (a model's own reason, as data), at }], ball: { who: purser, person, supplier or nobody, role, since } (who has to do something now) }. People stand by their role, never by name. It only reads."
+      summary: "What each agent, Purser's checks and a person said of one invoice, from the company's own log: { recorded (false: the log holds none of it), agreed (every voice said yes), disputed (something was overruled, or two readings differed), lines: [{ who, verdict, name and word (the same in words, in the language of ?lang=en or nl), says, used (false: it did not count), overruled_by, rule, own_words (a model's own reason, as data), times (when it was asked more than once), at }], ball: { who: purser, person, supplier or nobody, role, since, at (bank: the company's own bank has the payment) } (who has to do something now) }. People stand by their role, never by name. It only reads."
       parameters:
         - name: id
           in: path

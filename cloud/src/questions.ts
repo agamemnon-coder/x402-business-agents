@@ -91,7 +91,7 @@ export const askedTurns = async (db: TenantDb, engine: Pick<EngineApi, "invoices
 /** The invoices of a list with `asked` beside those of which a question is open. A list never fails for it: without the answer it says nothing of a question. */
 export async function withAsked<T>(db: TenantDb, items: readonly T[], engine: Pick<EngineApi, "invoices"> | null | undefined, now: Date): Promise<(T & { asked?: Turn })[]> {
   const at = await askedTurns(db, engine, now).catch(() => new Map<string, Turn>());
-  return items.map((i) => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i; });
+  return items.map((i): T & { asked?: Turn } => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i as T & { asked?: Turn }; });
 }
 
 /** Why "I asked it" is refused now; null: it may be said. */

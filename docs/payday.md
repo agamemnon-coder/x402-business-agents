@@ -13,10 +13,12 @@ It is code, without a model, and test money only. Nothing is on until an owner s
 | Pay now | ready, and late or with its last day before the next payment day; or a discount the supplier prints ends before it |
 | Can wait | ready, with the last payment day it can wait for |
 | Look at these first | stopped by a check, at most ten, with the reason Home gives |
+| With the supplier | stopped too, and its supplier was asked for a better one: nobody has to look until that comes ([supplier-questions.md](supplier-questions.md)) |
 
 - The last day of an invoice is its due date, or the bank day before it when no euro payment runs that day: a weekend, or one
   of the six days on which TARGET is closed (`src/lib/bankDays.ts`). The payment day moves in the same way.
-- No tick is set for an invoice without a due date, or one that a check noted something about. A person sets it.
+- No tick is set for an invoice without a due date, or one that a check noted something about. A person sets it. What an owner
+  carried on over with the passkey is decided, so it takes no tick away.
 - Never on the list: a credit note, a company's own bill with a real account, a practice copy, an invoice paid at the own
   bank, and anything that waits for a signature.
 - Without a fixed day the page looks a week ahead.
@@ -26,7 +28,9 @@ The button calls `POST /v1/engine/batch`, the route that was there. Each invoice
 was paid, refused or stopped in between stays out, with the engine's reason. The page signs nothing: it links to the batch's
 own page. It does not promise that there is enough money; a line that does not fit is left out.
 
-What was filed and nobody signed yet is in none of the groups. The page says how many wait for a signature and leads to them.
+What was filed and nobody signed yet is in none of the groups. The page says how many wait for a signature and leads to them. When
+the time of a request is over while the page is open, or was over before it opened, the page asks the engine to follow its payments
+and lists what is free again; only for somebody who may file.
 That nothing is due is said only when nothing waits, nothing is stopped and no open invoice is due in the days it looks at.
 One signature is promised only for one batch. After the press the page says that the request goes to the company's channels
 when a target, a chat channel or the webhook is on; that somebody read it, Purser does not know.
@@ -45,7 +49,8 @@ currency, for one lapsed request its invoice's number, and one link to Purser. N
 - One row in `told_messages` is written before a message is sent, so there is at most one a day, and one for each request that
   ran out. A stop in between loses a message; it never sends two.
 - An hour that was missed is made up for later that day, never the next day.
-- A new supplier is counted by itself, not as stopped.
+- A new supplier is counted by itself, not as stopped. An invoice whose supplier has to answer is not counted as waiting for a person.
+- "Time to ask a supplier again" counts only questions whose day came without an answer, on an invoice that is still stopped.
 - An invoice of which a payment may be out already, or of which nobody knows, is not counted as ready and its money is in no
   total: it waits for a person, as on the page. When its request ran out, the message never says that nothing was paid and
   never asks for a new request, but to look in Purser first.
@@ -61,4 +66,4 @@ by itself.
 ## Checks
 
 `npx vitest run test/payday-list.test.ts test/payday-page.test.ts test/payday-cloud.test.ts test/payday-message.test.ts`, and in a browser
-`npx tsx test/browser/payday.check.ts <folder>`.
+`npx tsx test/browser/payday.check.ts <folder>`. The way of one wrong invoice up to here: `test/question-to-payday.test.ts`.
