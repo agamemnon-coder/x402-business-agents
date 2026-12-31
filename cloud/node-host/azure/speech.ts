@@ -20,6 +20,7 @@ import { langOf } from "../../src/ask/plain.js";
 import { maskAccounts, QUESTION_MAX, tidy } from "../../src/ask/core.js";
 import { DEMO_END, DEMO_NAME, DEMO_TENANT, ensureDemoCompany, GUEST_USER, isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
+import { ownInvoicesRefusal } from "../../src/pilotAgreement.js";
 import { companyClaudeOff } from "../../src/pilotReads.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
@@ -40,7 +41,7 @@ const DAY = 86_400;
 const HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff", "x-robots-tag": "noindex" };
 const json = (status: number, body: unknown, more: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers: { ...HEADERS, "content-type": "application/json; charset=utf-8", ...more } });
 const NO = {
-  here: [403, "this is pressed on Purser's own page"], person: [403, "this is for a person who is signed in"], guest: [403, "the demo company is read at the visitor's door"], ai_off: [403, "your company reads without AI, so no voice goes to Azure either"],
+  here: [403, "this is pressed on Purser's own page"], person: [403, "this is for a person who is signed in"], guest: [403, "the demo company is read at the visitor's door"], real: [403, "speech is for made-up companies here"], ai_off: [403, "your company reads without AI, so no voice goes to Azure either"],
   form: [400, "send half a minute of sound at most: WAV, 16,000 samples a second, 16 bits, one channel"], short: [400, "that was too short to hear"], long: [413, "at most half a minute at a time"], silent: [422, "nothing was heard: is the microphone on?"],
   words: [400, "send { text, seal, part }"], seal: [403, "Purser reads out only an answer it gave itself, for a quarter of an hour"], part: [404, "there is no such piece"],
   minute: [429, "wait a minute and try again"], day: [429, "this was your share for today; you can still type and read"], money: [429, "today's budget for speech is used; you can still type and read"], away: [503, "speech does not answer now; you can still type and read"], nothing: [422, "no words were heard"],
@@ -83,6 +84,8 @@ export function speechRoutes(o: SpeechOptions): Route[] {
       if (!caller || caller.kind !== "session" || !caller.user) return "person";
       if (caller.user === GUEST_USER || isDemoTenant(caller.tenantId)) return "guest";
       if (await companyClaudeOff(c.env.sql, caller.tenantId)) return "ai_off";
+      // As with the model: of a company that is not one of the made-up ones no word goes there (../../src/pilotAgreement.ts).
+      if (await ownInvoicesRefusal(c.env.sql, caller.tenantId, c.now)) return "real";
       who = { tenantId: caller.tenantId, key: `${caller.tenantId}:${caller.user}` };
     }
     return (await withinRate(c.env.sql, `speech-minute-${what}:${who.key}`, c.now, { windowSec: 60, max: EACH.minute[what] })) ? who : "minute";

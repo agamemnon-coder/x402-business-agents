@@ -28,12 +28,12 @@ export async function readToday(db: TenantDb, l: SpeechLang, today: string): Pro
       : `${count(sign.length, l)} ${sign.length === 1 ? "invoice waits" : "invoices wait"} for your signature${sign.length > 1 ? `, ${total} together` : ""}.` });
   for (const w of sign.slice(0, EACH.sign)) {
     const late = !!w.due && w.due.slice(0, 10) < today;
-    lines.push({ text: `${w.vendor}: ${money(w.currency, w.cents, l)}${w.due ? (nl ? `, ${late ? "had betaald moeten zijn op" : "te betalen voor"} ${day(w.due, l)}` : `, ${late ? "was due on" : "due on"} ${day(w.due, l)}`) : ""}.`, item: { ...w, state: "sign" } });
+    lines.push({ text: `${w.vendor}, ${money(w.currency, w.cents, l)}${w.due ? (nl ? `, ${late ? "had betaald moeten zijn op" : "te betalen voor"} ${day(w.due, l)}` : `, ${late ? "was due on" : "due on"} ${day(w.due, l)}`) : ""}.`, item: { ...w, state: "sign" } });
   }
   if (sign.length > EACH.sign) lines.push({ text: nl ? `En nog ${sign.length - EACH.sign}.` : `And ${sign.length - EACH.sign} more.` });
   if (held.length) {
     lines.push({ text: nl ? `${count(held.length, l)} ${held.length === 1 ? "factuur wordt" : "facturen worden"} vastgehouden. Daar wordt niets van betaald.` : `${count(held.length, l)} ${held.length === 1 ? "invoice is" : "invoices are"} held. Nothing of that is paid.` });
-    for (const w of held.slice(0, EACH.held)) lines.push({ text: `${w.vendor}: ${money(w.currency, w.cents, l)}. ${w.why ?? ""}`.replace(/\s*\.?\s*$/, "."), item: { ...w, state: "held" } });
+    for (const w of held.slice(0, EACH.held)) lines.push({ text: `${w.vendor}, ${money(w.currency, w.cents, l)}. ${w.why ?? ""}`.replace(/\s*\.?\s*$/, "."), item: { ...w, state: "held" } });
     if (held.length > EACH.held) lines.push({ text: nl ? `En nog ${held.length - EACH.held}.` : `And ${held.length - EACH.held} more.` });
   }
   if (sign.length) lines.push({ text: nl ? "Tekenen doe je zelf, in Purser. Met je stem kan dat niet." : "You sign yourself, in Purser. Your voice can't." });

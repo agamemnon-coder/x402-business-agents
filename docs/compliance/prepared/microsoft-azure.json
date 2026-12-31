@@ -3,10 +3,12 @@
   "row": {
     "id": "microsoft-azure",
     "name": "Microsoft (Azure)",
-    "service": "Runs Purser's second sandbox, keeps its data and reads its invoices: Container Apps, storage, Azure OpenAI and Document Intelligence. Made-up invoices and test money only",
+    "service": "Runs Purser's second sandbox, keeps its data and reads its invoices: Container Apps, storage, Azure OpenAI, Document Intelligence and Azure AI Speech. Made-up invoices and test money only",
     "functions": [
       "Runs that sandbox and keeps everything in it",
       "Azure OpenAI reads an invoice into typed data; code checks it",
+      "Azure OpenAI answers a person's question about their company's books in Ask Purser; code checks each sentence",
+      "Azure AI Speech turns what a person says while they hold a button into text, and reads an answer out loud",
       "Document Intelligence reads a scan a second time; its reading is only compared",
       "Never approves, pays or holds a payment key"
     ],
@@ -17,9 +19,13 @@
       {
         "level": "Restricted",
         "what": "Everything that sandbox keeps, and the text and pages of its invoices to read: made-up suppliers, accounts and amounts, and the names and passkeys of the people who try it"
+      },
+      {
+        "level": "Restricted",
+        "what": "A question somebody asks, the records needed to answer it, and the sound of their voice while they hold the button. The sound and its text are not kept"
       }
     ],
-    "location": "Sweden Central. Document Intelligence works in the region of its resource and keeps a document and its result for 24 hours unless they are deleted, which Purser asks for at once. A Data Zone deployment of Azure OpenAI can be processed anywhere in the EU, a Global one anywhere: to confirm which one was made",
+    "location": "Sweden Central. Document Intelligence works in the region of its resource and keeps a document and its result for 24 hours unless they are deleted, which Purser asks for at once. A Data Zone deployment of Azure OpenAI can be processed anywhere in the EU, a Global one anywhere: to confirm which one was made. Speech stays in the region of its resource, which the template takes in the EU only",
     "contract": "none negotiated: Azure's standard terms on the owner's subscription",
     "substitutes": "The live product on Cloudflare; Purser's parser, or Claude, as the reader",
     "transfer": {
@@ -34,7 +40,9 @@
         "https://go.microsoft.com/fwlink/p?LinkID=2184913",
         "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-learn",
         "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/openai/data-privacy",
-        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/document-intelligence/data-privacy-security"
+        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/document-intelligence/data-privacy-security",
+        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security",
+        "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/text-to-speech/data-privacy-security"
       ],
       "not_verified": [
         "the company on Purser's own subscription: the one named here is what the subscription agreement for a customer in Europe says; the invoice of the subscription names it",

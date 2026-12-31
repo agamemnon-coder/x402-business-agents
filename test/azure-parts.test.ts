@@ -36,6 +36,7 @@ const VALUES = {
   events: { stateDigests: ["ab".repeat(32)] },
   teams: { directory: GUID, clientId: OTHER, proof: "identity" },
   readers: { read: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 }, review: { model: "other", version: "2026-01-03", reasoning: true, input_usd_per_million: 2, output_usd_per_million: 8 }, usdPer1000Pages: 10 },
+  ask: { model: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 } },
   fraudlab: { company: "fraud-lab" },
   live: { company: "live-stage" },
   evidence: { administrator: OTHER },
@@ -167,7 +168,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
 
   it("the values on the page are of the form that is taken, with the empty ones in it", () => {
     const sample = /```json\n([\s\S]*?)```/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.replace(/<(?:object|tenant|application) id>/g, GUID).replace("<SHA-256 of the word>", "ab".repeat(32));
-    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } }), { fresh: true }).run("what_if", { PARTS: can.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)) });
+    const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } }), { fresh: true }).run("what_if", { PARTS: can.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)).replace('{ "...": "" }', model) });
     expect(o.status, o.said).toBe(0);
     expect(o.said).not.toContain("no invoice will be taken in");
   });
@@ -531,8 +532,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP)_[A-Z]+\b|\bAZURE_READERS(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b/g))].filter((n) => !/_MIAL_/.test(n));
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

@@ -58,6 +58,7 @@ export interface SpeechCalls {
   say(text: string, lang: SpeechLang): Promise<Uint8Array>;
 }
 
+// eslint-disable-next-line no-control-regex -- the three control characters that XML may have
 const xml = (s: string): string => s.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, " ").replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** The text as the service takes it: words and nothing that is markup. */
 export const ssmlOf = (text: string, lang: SpeechLang): string => `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${VOICE[lang][0]}"><voice name="${VOICE[lang][1]}">${xml(text)}</voice></speak>`;

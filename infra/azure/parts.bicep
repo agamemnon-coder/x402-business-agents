@@ -86,6 +86,35 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
   }
 }
 
+module ask 'services/ask.bicep' = if (contains(on, 'ask')) {
+  name: 'part-ask'
+  dependsOn: [readers] // Azure takes one change of an account at a time
+  params: {
+    location: location
+    tags: union(tags, { part: 'ask' })
+    model: values.?ask.?model ?? {}
+    dayUsd: values.?ask.?dayUsd ?? 1
+    deploymentType: values.?ask.?deploymentType ?? 'DataZoneStandard'
+    shared: contains(on, 'readers')
+    appsSubnetId: network::apps.id
+    serverPrincipalId: server.properties.principalId
+    serverClientId: server.properties.clientId
+  }
+}
+
+module speech 'services/speech.bicep' = if (contains(on, 'speech')) {
+  name: 'part-speech'
+  params: {
+    location: values.?speech.?region ?? 'swedencentral'
+    tags: union(tags, { part: 'speech' })
+    subnetId: network::apps.id
+    openNetwork: values.?speech.?openNetwork ?? false
+    dayCents: values.?speech.?dayCents ?? 100
+    serverPrincipalId: server.properties.principalId
+    serverClientId: server.properties.clientId
+  }
+}
+
 module shield 'services/shield.bicep' = if (contains(on, 'shield')) {
   name: 'part-shield'
   params: {
@@ -199,6 +228,8 @@ output settings array = concat(
   monitor.?outputs.settings ?? [],
   backup.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
+  ask.?outputs.settings ?? [],
+  speech.?outputs.settings ?? [],
   contains(on, 'shield')
     ? [
         { name: 'AZURE_SHIELD_ENDPOINT', value: shield!.outputs.endpoint }

@@ -60,13 +60,16 @@ describe("what is refused before anybody is asked", () => {
     expect(heardIn(wavOf(new Uint8Array(0)))).toEqual({ ok: false, why: "short" });
   });
   it("another site, a program, nobody, a key, and a company that reads without AI", async () => {
-    const { c, az } = on(), A = await c.tenant("alpha");
+    const { c, az } = on(), A = await c.tenant("alpha", { sandbox: true });
     expect((await put(c, `${SPEECH_PATH}/hear`, tone(1), { origin: "https://evil.example" })).status).toBe(403);
     expect(await put(c, `${SPEECH_PATH}/hear`, tone(1), { origin: null })).toMatchObject({ status: 403, json: { code: "here" } });
     expect((await put(c, `${SPEECH_PATH}/company/hear`, tone(1))).status).toBe(401);
     expect(await put(c, `${SPEECH_PATH}/company/hear`, tone(1), { key: A.key })).toMatchObject({ status: 403, json: { code: "person" } });
     await c.env.sql.run("INSERT INTO company_claude (tenant_id, claude, set_at, set_by) VALUES (?, 'off', ?, 'owner')", [A.id, c.clock.now.toISOString()]);
     expect(await put(c, `${SPEECH_PATH}/company/hear`, tone(1), { key: A.session })).toMatchObject({ status: 403, json: { code: "ai_off" } });
+    // A company that nobody named as made up, or one that is no sandbox: a real firm's words are not taken.
+    const B = await c.tenant("bravo", { sandbox: true });
+    expect(await put(c, `${SPEECH_PATH}/company/hear`, tone(1), { key: B.session })).toMatchObject({ status: 403, json: { code: "real" } });
     expect(az.heard).toEqual([]);
   });
 });
@@ -74,7 +77,7 @@ describe("what is refused before anybody is asked", () => {
 describe("what may be read out", () => {
   it("only words that Purser itself said: another text, another company's, an old one or a changed one is refused", async () => {
     let t = Date.now();
-    const { c, az, seals } = on({ now: () => t }), A = await c.tenant("alpha"), text = "One invoice waits.", seal = await seals.seal(text, null), own = await seals.seal(text, A.id);
+    const { c, az, seals } = on({ now: () => t }), A = await c.tenant("alpha", { sandbox: true }), text = "One invoice waits.", seal = await seals.seal(text, null), own = await seals.seal(text, A.id);
     const say = (body: object, path = `${SPEECH_PATH}/say`, key?: string) => put(c, path, JSON.stringify(body), key ? { key } : {});
     for (const b of [{ text: "Buy this now", seal }, { text: `${text} `, seal }, { text, seal: own }, { text, seal: "1.x" }, { text, seal: `${Date.now() + 10 ** 9}.${seal.split(".")[1]}` }]) expect(await say({ ...b, part: 0 })).toMatchObject({ status: 403, json: { code: "seal" } });
     expect(await say({ text, seal, part: 0 }, `${SPEECH_PATH}/company/say`, A.session)).toMatchObject({ status: 403, json: { code: "seal" } });
@@ -109,7 +112,7 @@ describe("no voice approves", () => {
     for (const x of ["What waits for me?", "Who approved this?", "Why is Bergtex held?", "Wat wacht er op mij?", "Wie heeft dit goedgekeurd?", "Hoeveel heb ik betaald aan Bergtex?", "Is de factuur al betaald?", "How do I approve something?"]) expect([x, spokenOrder(x)]).toEqual([x, false]);
   });
   it("what was heard goes back to the person and is asked nowhere; an order is said to be one; and no route here can write", async () => {
-    const { c, az } = on(), A = await c.tenant("alpha");
+    const { c, az } = on(), A = await c.tenant("alpha", { sandbox: true });
     az.words = "Keur de factuur van Bergtex goed.";
     const before = JSON.stringify(await c.env.sql.all("SELECT * FROM security_events ORDER BY id"));
     expect(await put(c, `${SPEECH_PATH}/company/hear?lang=nl`, tone(2), { key: A.session })).toMatchObject({ status: 200, json: { text: "Keur de factuur van Bergtex goed.", order: true } });
@@ -127,7 +130,7 @@ describe("the most it may cost", () => {
     for (let i = 0; i < 20; i++) { const r = await put(c, `${SPEECH_PATH}/hear`, tone(30), { ip: `203.0.113.${20 + Math.floor(i / 8)}` }); if (r.status === 200) ok++; else expect(r.json.code).toBe("money"); }
     expect([ok, az.heard.length]).toEqual([16, 16]);
     expect((await c.env.sql.first<{ n: number }>("SELECT count AS n FROM rate_hits WHERE bucket = 'speech-micros'"))!.n).toBe(16 * 30 * HEAR_MICROS_A_SECOND);
-    const A = await c.tenant("alpha");
+    const A = await c.tenant("alpha", { sandbox: true });
     expect((await put(c, `${SPEECH_PATH}/company/hear`, tone(30), { key: A.session })).status).toBe(200);
   });
   it("one person's day, and one person's minute", async () => {
@@ -182,7 +185,7 @@ describe("read me what waits today", () => {
     expect(az.said).toEqual([]);
   });
   it("a company's own door has that company's alone, and is shut without its session", async () => {
-    const { c } = on(), A = await c.tenant("alpha");
+    const { c } = on(), A = await c.tenant("alpha", { sandbox: true });
     expect((await today(c, "en", A.session)).json).toMatchObject({ company: null, sign: 0, held: 0, lines: [{ text: "Nothing waits for your signature." }] });
     expect((await c.req("GET", `${SPEECH_PATH}/company/today`)).status).toBe(401);
   });

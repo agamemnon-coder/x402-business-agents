@@ -43,7 +43,7 @@ const drawRings=(canvas)=>{const g=canvas.getContext('2d'),N=22,past=new Array(N
     g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,w,w);const now=level();past.unshift(now);past.length=N*3;const on=now>=0&&canvas.parentNode&&canvas.parentNode.classList.contains('on'),css=getComputedStyle(canvas),grey=css.getPropertyValue('--soft'),teal=css.getPropertyValue('--teal');
     const b=canvas.nextSibling,r0=(b?b.offsetWidth/2:w*.25)+w*.014,step=(w*.5-r0-w*.03)/N;g.lineWidth=1.15;
     for(let i=0;i<N;i++){const v=STILL?0:Math.max(0,past[i*2]||0),r=r0+i*step+Math.sin(i*2.4)*.8;g.globalAlpha=(on?.5+Math.min(.5,v*1.5):.34+.3*Math.abs(Math.sin(i*1.7)));g.strokeStyle=on&&v>.05?teal:grey;g.beginPath();
-      for(let a=0;a<=96;a++){const k=a/96*Math.PI*2,q=r+(v?Math.sin(k*(3+i%4)+i*.6)*v*step*3.4+Math.sin(k*7-i)*v*step*1.6:0),x=w/2+Math.cos(k)*q,y=w/2+Math.sin(k)*q;a?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}
+      for(let a=0;a<=180;a++){const k=a/180*Math.PI*2,q=r+(v?(Math.sin(k*6+i*.22)*.62+Math.sin(k*10-i*.13)*.38)*v*step*3.1*(.35+.65*i/N):0),x=w/2+Math.cos(k)*q,y=w/2+Math.sin(k)*q;a?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}
     g.globalAlpha=1;if(!STILL)requestAnimationFrame(draw)};
   requestAnimationFrame(draw);return{again:()=>requestAnimationFrame(draw),stop:()=>{run=false}}};
 
@@ -138,7 +138,7 @@ const ofCard=(r)=>({id:r.id,vendor:r.vendor,invoice_no:r.invoice_no,currency:r.c
 
 const told=(q,text,src,done,steps,cards)=>{
   ${/* The outcome is the headline: the first sentence, and the rest under it. */""}
-  const m=/^([^\n]{8,170}?[.!?:])(?=\s|$)((?:\s*\[(?:\d{1,2}|AP-[A-Z0-9-]+)\])*)[.:]?\s*/.exec(text)||/^([^\n]{8,170}?)((?:\s*\[\d{1,2}\])+)[.:]\s*/.exec(text),first=m?m[1]:text.length<170?text:'',rest=first?text.slice(m?m[0].length:text.length):text;
+  const m=/^([^\n]{8,170}?(?:[.!?](?=\s+[A-ZÀ-Þ€\d]|\s*(?:\n|$)|\s*\[)|:(?=\s*\n)))((?:\s*\[(?:\d{1,2}|AP-[A-Z0-9-]+)\])*)[.:]?\s*/.exec(text)||/^([^\n]{8,170}?)((?:\s*\[\d{1,2}\])+)[.:]\s*/.exec(text),first=m?m[1]:text.length<170?text:'',rest=first?text.slice(m?m[0].length:text.length):text;
   const h=big(plain(first).replace(/:$/,'.')||W.heard),refused=done.mode==='refused';h.className+=refused?' red':'';if(done.ai_generated)h.dataset.aiGenerated='true';
   const cited=done.cited||[],used=src.filter((s)=>cited.includes(s.n)),who=el('p','tk-who',(done.ai_generated&&done.provenance?W.by_model.replace('{m}',done.provenance.model):W.by_code)+(done.note?' '+done.note:'')+(C.voice&&done.say?' '+W.voice:''));
   const act=el('div','tk-act'),again=()=>home();let on=false;

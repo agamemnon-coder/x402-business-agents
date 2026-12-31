@@ -13,6 +13,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { SETTINGS_TEXT } from "./fakes/azure.js";
+import { ASK_SETTINGS } from "./fakes/azureAsk.js";
 import { BACKUP } from "./support/fakeBlobs.js";
 import { SETTINGS } from "./support/nodeHttpHost.js";
 
@@ -20,6 +21,8 @@ const ID = "11111111-2222-4333-8444-555555555555", SECRET = "hunter2-hunter2-hun
 /** Each part's settings, whole. */
 const WHOLE = {
   readers: { AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: ID },
+  ask: { AZURE_ASK: JSON.stringify(ASK_SETTINGS), AZURE_ASK_IDENTITY: ID },
+  speech: { AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${ID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: ID, AZURE_SPEECH_DAY_CENTS: "100" },
   monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
   backup: BACKUP,
   copilot: { [COPILOT_NAME]: "on" },
@@ -39,7 +42,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
@@ -166,6 +169,22 @@ describe("as the server runs them", () => {
     expect(a.opinion).toBeNull();
     // One function, asked twice: the Worker and the engines are given the same one (../cloud/src/aiReader.ts refuses two).
     expect(a.elsewhere).toBe(a.elsewhere);
+  });
+
+  it("a model for Ask and a voice that may not be asked yet: code answers, nobody's voice goes anywhere, the log says why, and the screen to ask on is there", async () => {
+    const a = only("ask", "speech");
+    expect(events("azure_ask_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
+    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("not recorded in full") as string }]);
+    const there = a.elsewhere();
+    expect([there.ask, there.speaks, there.connect]).toEqual([undefined, undefined, undefined]);
+    expect(there.named("If Claude is on for your company, your question and the records needed to answer it go to Claude (Anthropic) in the United States. If it is off, Purser's code answers and nothing is sent.")).toBe("Purser's code answers, and nothing is sent to an AI.");
+    const run = await a.start(world()), paths = ROUTES.map((r) => r.path);
+    expect(paths.filter((p) => p.startsWith("/v1/speech"))).toEqual(["/v1/speech/today", "/v1/speech/company/today"]);
+    const page = await ROUTES.find((r) => r.path === "/v1/azure/ask")!.run({ url: new URL("https://x.invalid/v1/azure/ask") } as never), html = await page.text();
+    expect(page.headers.get("permissions-policy")).toContain("microphone=()");
+    expect(html).not.toContain("stand-in-asks"); expect(html).toContain('"voice":false');
+    await run.stop();
+    expect(ROUTES.filter((r) => r.path.startsWith("/v1/speech") || r.path === "/v1/azure/ask")).toEqual([]);
   });
 
   it("the copy of the audit logs is the engines', and asks nobody before one of them does; without its settings there is none", () => {
