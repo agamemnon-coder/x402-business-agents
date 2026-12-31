@@ -14,7 +14,7 @@ money only, as the whole sandbox. The live product on Cloudflare has no way to i
   compared when it comes back: its value, its place among the others, and the per cent or currency beside it. "11,5 %" is not "115 %", and "30 days, or 10 with 2 %" is not "10 days, or 30 with 2 %". Does one differ, is one missing or one too many, then that sentence is not shown: the original stands there, and the sheet says why.
 - **Hidden words are named as hidden.** What the file holds and the paper does not show stands at the top, on ink, with the page. An order to software is called that, and so is a line about another account, with what to do; those stand first. Purser's own screens look at the
   original, before an account is taken out of it, and at the translation: they know more Dutch than Finnish. A line they warn about is never taken for a name or an address. That is for the person who reads. It does not hold an invoice; the checks do that by themselves.
-- **Of an account the last four characters**, on the sheet and in what is sent: an IBAN, 12 figures and more in a row or in groups, and six and more on a line that says it is about an account. Names and addresses that stand alone stay as they are.
+- **Of an account the last four characters**, on the sheet and in what is sent: an IBAN, 12 figures and more in one piece or in the groups accounts are written in, and six and more on a line that says it is about an account, whatever dash or comma stands with it. Invoice numbers, days, years and amounts stay as they are; an amount is a number with decimals or in groups of three. One table in `test/azure-translate.test.ts` holds what is cut and what stays. Names and addresses that stand alone stay as they are.
 - **Asked once.** The answer is kept beside the document, sealed, for that company alone; a second person, or the same one a year later, costs nothing. Does the translator fall away halfway, then what it answered is kept, and only the rest is asked the next time. It goes with the document, and with the company.
 - **Not offered** for an invoice that is in the reader's language already. That is told by the server itself, from its commonest words.
 
@@ -22,6 +22,7 @@ money only, as the whole sandbox. The live product on Cloudflare has no way to i
 |---|---|
 | `translate.bicep` | The resource, without keys, and the one role on it for the server |
 | `cloud/node-host/azure/translate.ts` | Asks, counts, keeps, and the two routes |
+| `cloud/node-host/azure/translateMask.ts` | What is cut out of a line before it goes anywhere, and what stays |
 | `cloud/node-host/azure/translateText.ts` | What is words and what is figures; what may be shown |
 | `cloud/node-host/azure/translateView.ts` | The sheet, the same one in the portal and in Teams |
 
@@ -63,7 +64,8 @@ There is a free tier (`sku: 'F0'`): 2 million characters a month, one resource o
 - **A translation can be wrong and sound right.** Figures are compared, words are not: "not" can be lost. For a term that matters, ask the supplier.
 - **A number written as a word** ("thirty days") is compared with nothing. Where the translation has one, the sheet says so beside it: check it in the original. An amount or a per cent in words is not shown at all; the original stands there. Purser knows the number words of Dutch and English, not those of the language the invoice is in.
 - **A figure that can be read two ways** ("1.853" on a paper) is shown only when it comes back just so.
-- **A short account number on a line that does not say it is one** goes along whole, and so does one whose word for "account" Purser does not know. An IBAN never does.
+- **A day that comes back written another way** ("14.12.2026" as "14 December 2026") is refused, and so are 500 kr that come back as 500 SEK: the original stands there. A range may come back with another dash or as its two ends ("10–14", "10-14", "10 to 14").
+- **A short account number on a line that does not say it is one** goes along whole. So does one whose word for "account" Purser does not know, one behind a word for an invoice, a customer or a telephone, and one written as an amount is ("532.013.000"). An IBAN never does.
 - **An order to software that neither language shows as one** is not named. Of the hidden words at most 60 pieces are shown, those with a warning first; were there more, the sheet says so.
 - **A photo or a scan** has no text of its own, and is not translated.
 - **Who may deploy** can read what is sent with a program of their own.

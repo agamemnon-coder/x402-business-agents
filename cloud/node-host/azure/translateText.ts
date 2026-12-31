@@ -6,13 +6,11 @@
 //
 // Nothing here asks anybody anything. What it is given is a document's text, and what comes back is data too: cut, without control signs,
 // and read once more by Purser's own screen for orders to software (../../../src/policy/injection.ts), which knows more Dutch than Finnish.
-import { findInjections, visibleText } from "../../../src/policy/injection.js";
+import { findInjections } from "../../../src/policy/injection.js";
 import { bankChangeLine } from "../../../src/policy/fraudCore.js";
-import { namesAccount } from "../../../src/policy/multilingual.js";
-import { plainDigits } from "../../../src/policy/numerals.js";
 import { LINE_MAX } from "../../../src/ap/textBounds.js";
-import { minimiseForModel } from "../../../src/lib/modelMinimise.js";
-import { fewMarks } from "../../../src/lib/marks.js";
+import { accountsMasked } from "../../../src/lib/personalData.js";
+import { dashes, masked, plain } from "./translateMask.js";
 
 /** `name`: a name or an address, which nobody translates. `row`: words with figures behind them. `says`: a sentence. `line`: any other words. */
 export type Kind = "name" | "row" | "says" | "line";
@@ -30,36 +28,22 @@ export const MOST_UNSEEN = 60;
 /** Lines are joined to one sentence up to here, and a translation longer than this is not one. */
 const JOIN_MOST = 2_000, ANSWER_MOST = 3 * LINE_MAX;
 
-/** One line as a person sees it: no sign that cannot be seen, and every figure in the figures we know, whatever its script or width. */
-const plain = (s: string): string => plainDigits(fewMarks(visibleText(s)).normalize("NFKC")).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu, " ").replace(/\s+/gu, " ").trim();
-const lastFour = (n: string): string => `…${n.replace(/\D/g, "").slice(-4)}`;
-/** Words for an account that the house's own list does not have (../../../src/policy/multilingual.ts). */
-const ACCOUNT = /tilinumero|tilille|tililtä|(?<!\p{L})tili(?!\p{L})|konto(?:nummer|nr)|bankkonto|bankgiro|plusgiro|(?<!\p{L})iban/iu;
-/** What stands on such a line and is no account: a day, an amount in groups of three or with its cents, a number with a currency beside it. */
-const DAY_OR_SUM = /^(?:\d{1,2}[./-]\d{1,2}[./-]\d{4}|\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,3}(?:\.\d{3})+|\d+\.\d{2})$/, SUM_BEFORE = /(?:[€$£]|(?<!\p{L})(?:EUR|USD|GBP|PLN|zł)) ?$/u, SUM_AFTER = /^ ?(?:[€$£%]|(?:EUR|USD|GBP|PLN|zł|euro)(?!\p{L}))/u;
-/**
- * The same with accounts, addresses and card numbers cut as wherever a text leaves Purser: an IBAN by the house's own rule; 12 figures and more in a row,
- * or in groups of four; and on a line that says that it is about an account, six and more. The last four stay.
- */
-function masked(line: string): string {
-  const s = minimiseForModel(line).replace(/(?<!\d|\d[.,])\d(?:[ -]?\d){11,}(?!\d|[.,]\d)/g, lastFour).replace(/(?<!\d)\d{2,4}(?:[ .\-/]\d{4}){2,}(?:[ .\-/]\d{1,4})?(?!\d|[.,]\d)/g, lastFour);
-  return namesAccount(line) || ACCOUNT.test(line) ? s.replace(/(?<![\d…]|\d[.,/-])\d(?:[ .\-/]?\d){5,}(?!\d|[.,/-]\d)/g, (n, at: number) => (DAY_OR_SUM.test(n) || SUM_BEFORE.test(s.slice(0, at)) || SUM_AFTER.test(s.slice(at + n.length)) ? n : lastFour(n))) : s;
-}
-
 /** Purser's own screens, over the words with their accounts in them: "pay to NL91…" is an order, "pay to …4300" would pass. */
 export function warned(...texts: (string | null | undefined)[]): Warns | "" {
-  for (const t of texts) if (t && findInjections(t).length) return "order";
-  for (const t of texts) if (t && bankChangeLine(t)) return "account";
+  // With every dash the same, in the signs a program would read, and with each account in one piece: the screens know "NL91ABNA…", not "NL91-ABNA-…".
+  const all = [...new Set(texts.flatMap((t) => { if (!t) return []; const flat = dashes(t); return [flat, flat.normalize("NFKC"), withAccount(accountsMasked(flat))]; }))];
+  if (all.some((t) => findInjections(t).length)) return "order";
+  if (all.some((t) => bankChangeLine(t))) return "account";
   return "";
 }
 /** For the screens alone: an answer has the last four of an account, and an account that is nobody's stands there in its place. */
-const withAccount = (s: string | undefined): string => (s ?? "").replace(/…[0-9A-Za-z]{4}(?![0-9A-Za-z])/g, "NL91ABNA0417164300");
+function withAccount(s: string | undefined): string { return (s ?? "").replace(/…[0-9A-Za-z]{4}(?![0-9A-Za-z])/g, "NL91ABNA0417164300"); }
 
 const letters = (s: string): string[] => s.match(/\p{L}{2,}/gu) ?? [];
 /** Whether there is anything in it to translate: a word that is more than a unit or a code. */
 const worded = (s: string): boolean => letters(s).some((w) => w.length > 2);
 const SIGN = "[€$£¥₺₴₽]|zł|kr|Kč|Ft|lei|лв|EUR|USD|GBP|PLN|SEK|NOK|DKK|CZK|HUF|RON|BGN|CHF|JPY|TRY|UAH";
-const FIGURE = new RegExp(`^(?:${SIGN}|%|[-+]|(?=[^\\s]*\\d)[-+(]?(?:${SIGN})?[\\p{L}\\d]{0,6}[-/.]?[\\d…][\\d….,:/'’()\\p{Lu}-]*(?:%|${SIGN})?)$`, "u");
+const FIGURE = new RegExp(`^(?:${SIGN}|%|[-+]|(?=[^\\s]*\\d)[-+(]?(?:${SIGN})?[\\p{L}\\d]{0,6}[-/.]?[\\d…][\\d….,:/'’()\\p{Lu}\\p{No}\\p{Pd}]*(?:%|${SIGN})?)$`, "u");
 /** The words of a line, and the figures at the end of it. */
 function cut(line: string): { words: string; figures: string } {
   const all = line.split(" ");
@@ -110,20 +94,30 @@ export const toAsk = (p: Piece): boolean => p.kind !== "name" && worded(p.words)
 
 // --- The figures in a text, by what they are worth ---
 
-/** What a figure is of. A word that is not here is no unit: then the figure has none, on that side. */
+/** What a figure is of, by its sign or its word: those words whole, for "levering" is no lev and "Frankrijk" no franc. A word that is not here is no unit. */
 const UNITS: readonly [string, string][] = [
-  ["%", String.raw`%|percent|per cent|procent\p{L}*|prosent\p{L}*|prozent|pour cent|por ciento|per cento|τοις εκατό`], ["EUR", String.raw`€|eur|euro\p{L}*|ευρώ|ευρω`], ["PLN", String.raw`zł|pln|zloty\p{L}*|złot\p{L}*`], ["USD", String.raw`\$|usd|dollar\p{L}*|dolar\p{L}*`], ["GBP", String.raw`£|gbp|pond|pound\p{L}*`],
-  ["KR", String.raw`kr|sek|nok|dkk|kron\p{L}*`], ["CZK", String.raw`kč|czk|korun\p{L}*`], ["HUF", String.raw`ft|huf|forint\p{L}*`], ["RON", String.raw`lei|leu|ron`], ["BGN", String.raw`лв|bgn|lev\p{L}*`], ["CHF", String.raw`chf|frank\p{L}*|franc\p{L}*`], ["JPY", String.raw`¥|jpy|yen`], ["TRY", String.raw`₺|try|lira\p{L}*`], ["UAH", String.raw`₴|uah`],
+  ["%", String.raw`%|per ?cent|procent(?:en|u|om|ach|y)?|prosent(?:ti|tia|in|tiin)|prozent|pour cent|por ciento|per cento|τοις εκατό`], ["EUR", String.raw`€|eur|euro(?:a|n|ja|s|t)?|ευρώ|ευρω`], ["PLN", String.raw`zł|pln|zlot(?:y|ys|ies)|złot(?:y|e|ych|ego)`],
+  ["USD", String.raw`\$|usd|dollar(?:s|i|ia|in)?|dolar(?:y|a|ów)?|δολάρια`], ["GBP", String.raw`£|gbp|pond|pounds?|puntaa?`], ["KR", String.raw`kr\.?|kron(?:e|en|er|or|a|ur)|kruunua?`], ["CZK", String.raw`kč|czk|korun[ay]?`],
+  ["HUF", String.raw`huf|ft|forint(?:s|ów|ia)?`], ["RON", String.raw`lei|leu`], ["BGN", String.raw`лв\.?|bgn|leva?`], ["CHF", String.raw`chf|frank(?:en)?|francs?`], ["JPY", String.raw`¥|yen`], ["TRY", String.raw`₺|lira`], ["UAH", String.raw`₴`],
 ];
 const unitAt = (at: "before" | "after"): [string, RegExp][] => UNITS.map(([u, w]) => [u, at === "after" ? new RegExp(`^ ?(?:${w})(?!\\p{L})`, "iu") : new RegExp(`(?<!\\p{L})(?:${w}) ?$`, "iu")]);
 const AFTER = unitAt("after"), BEFORE = unitAt("before");
-const NUMBER = /…[0-9A-Za-z]{4}(?![0-9A-Za-z])|(?:(?<=^|[\s(:])[-−])?\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?(?!\d)|(?:(?<=^|[\s(:])[-−])?\d+(?:[.,:/'’-]\d+)*/g;
+/** The code of a currency says more than its sign: 500 NOK is not 500 SEK, and a Canadian dollar no Australian one. */
+const CODES = new Set(Intl.supportedValuesOf("currency"));
+const CODE_AFTER = /^ ?(?:[€$£¥] ?)?(\p{Lu}{3}|\p{Lu}{1,2}\$)(?!\p{L})/u, CODE_BEFORE = /(?<!\p{L})(\p{Lu}{3}|\p{Lu}{1,2}\$) ?(?:[€$£¥] ?)?$/u;
+const code = (m: RegExpExecArray | null): [string, string] | undefined => (m && (m[1]!.endsWith("$") || CODES.has(m[1]!)) ? [m[1] === "US$" ? "USD" : m[1]!, m[0]] : undefined);
+const NUMBER = /…[0-9A-Za-z]{4}(?![0-9A-Za-z])|(?:(?<=^|[\s(:])-)?(?:\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?(?!\d)|\d+(?:[.,:/'’-]\d+)*)\p{No}*|\p{No}+/gu;
+/** Two numbers or two days with a dash between them are those two: "10-14 dagen" comes back as "10 tot 14 dagen" too. */
+const ENDS = String.raw`(\d{1,2}[./]\d{1,2}[./]\d{4}|\d{1,3})`, RANGE = new RegExp(String.raw`(?<![\d.,:/'’-])${ENDS}-${ENDS}(?!\d|[.,:/'’-]\d|\p{No})`, "gu");
+const HALVES: Record<string, string> = { "¼": "25", "½": "50", "¾": "75" };
 /**
  * What a number is worth. One that can be read two ways ("1.853") is what it says in `to`, the language of the answer, whose sign for thousands and for decimals
  * is known; on the paper nobody knows, so there it keeps its own form. A date is its day, month and year in that order.
  */
 function worth(form: string, to?: Lang): string {
-  const minus = /^[-−]/.test(form) ? "-" : "", n = form.replace(/^[-−]/, "").replace(/[ '’]/g, "");
+  const minus = form.startsWith("-") ? "-" : "", n = form.replace(/^-/, "").replace(/[ '’]/g, "");
+  const half = /^(\d*)([¼½¾])$/.exec(n);
+  if (half) return `${minus}${half[1] ? String(BigInt(half[1])) : "0"}.${HALVES[half[2]!]}`;
   if (/^\d+$/.test(n)) return minus + (/^0\d/.test(n) ? n : String(BigInt(n)));
   if (/^\d{1,2}[./-]\d{1,2}[./-](?:\d{4}|\d{2})$/.test(n)) return minus + n.split(/[./-]/).map((x) => x.padStart(2, "0")).join("-");
   // Groups of three with one sign, and one or two decimals behind another; or those alone.
@@ -136,13 +130,15 @@ function worth(form: string, to?: Lang): string {
 interface Figure { form: string; worth: string; unit: string }
 /** In the order they stand in, each with the per cent or the currency beside it. */
 function figuresIn(s: string, to?: Lang): Figure[] {
-  const t = plain(s);
+  // "m²" is "m2"; behind a figure a raised one stays what it is, a note or a power.
+  const t = dashes(plain(s)).replace(RANGE, "$1 | $2").replace(/(?<=\p{L})[²³₂₃]/gu, (x) => x.normalize("NFKC"));
   // What a sign belongs to is settled once: in "1.554,62 euro 12.12.2026" the euro is the amount's, and not the day's.
   let used = 0;
   return [...t.matchAll(NUMBER)].map((m) => {
-    const end = m.index + m[0].length, after = AFTER.map(([u, re]) => [u, re.exec(t.slice(end))?.[0]] as const).find(([, x]) => x), before = after ? undefined : BEFORE.find(([, re]) => re.test(t.slice(used, m.index)));
-    used = end + (after?.[1]?.length ?? 0);
-    return { form: m[0], worth: m[0].startsWith("…") ? m[0] : worth(m[0], to), unit: after?.[0] ?? before?.[0] ?? "" };
+    const end = m.index + m[0].length, rest = t.slice(end), had = t.slice(used, m.index);
+    const after = code(CODE_AFTER.exec(rest)) ?? AFTER.map(([u, x]): [string, string] => [u, x.exec(rest)?.[0] ?? ""]).find(([, x]) => x), before = after ? undefined : code(CODE_BEFORE.exec(had))?.[0] ?? BEFORE.find(([, x]) => x.test(had))?.[0];
+    used = end + (after?.[1].length ?? 0);
+    return { form: m[0], worth: m[0].startsWith("…") ? m[0] : worth(m[0], to), unit: after?.[0] ?? before ?? "" };
   });
 }
 /**
