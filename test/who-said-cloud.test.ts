@@ -1,6 +1,7 @@
 // "Who said what" on an invoice, over the test cloud (GET /v1/invoices/{id}/who-said, cloud/src/whoSaid.ts): the refusals,
 // then real runs with a scripted Claude, then the nightly month: every decision the ledger calls overridden is shown once,
 // and no other. No network, no model, test money.
+import { writeSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { agentsOf } from "../cloud/src/consoleData.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -173,7 +174,8 @@ describe("the nightly month, in stand-in mode", () => {
       expect(shown).toEqual(inLedger);
       const count = (x: Record<string, string[]>) => Object.values(x).flat().length;
       expect(count(inLedger)).toBeGreaterThan(0);
-      console.log(`overridden in the ledger: ${count(inLedger)} of ${invoices.length} invoices; shown: ${count(shown)}`);
+      // Straight to the terminal: vitest keeps what a passing test logs to itself.
+      writeSync(1, `overridden in the ledger: ${count(inLedger)} of ${invoices.length} invoices; shown: ${count(shown)}\n`);
     } finally { c.close(); }
   }, 100_000);
 });
