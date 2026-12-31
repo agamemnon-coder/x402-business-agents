@@ -46,7 +46,7 @@ const statement = (id: string, over: { AMOUNT?: string } = {}): string => {
 
 const asset = c.env.asset!;
 c.env.asset = async (p) => (p === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : asset(p));
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const clerk = await addPerson(c, "veldhoven-bikes", t.session, "clerk", "Clara");
 let signs = 1000, first = true;
 
