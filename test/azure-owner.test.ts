@@ -127,7 +127,7 @@ function owner(more: Partial<Azure>, args: string[], typed = "", tools = process
   mkdirSync(join(at, "tmp"), { recursive: true }); writeFileSync(world, JSON.stringify({ secrets: {}, open: [], rights: [], ...more })); writeFileSync(calls, "");
   const again = (words: string[], input = "") => {
     const r = spawnSync("bash", ["infra/azure/owner.sh", ...words], { encoding: "utf8", input, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, WORLD: world, CALLS: calls, TMPDIR: join(at, "tmp"), HOME: at, PURSER_TOOLS: tools, POLL_SECONDS: "0", OWNER_TRIES: "5" } });
-    return { status: r.status, out: r.stdout, said: r.stderr, world: JSON.parse(readFileSync(world, "utf8")) as Azure, calls: readFileSync(calls, "utf8"), /** What is left in the temporary folder, without the cache that tsx keeps there. */ left: spawnSync("ls", ["-A", join(at, "tmp")], { encoding: "utf8" }).stdout.replace("tsx-0\n", "") };
+    return { status: r.status, out: r.stdout, said: r.stderr, world: JSON.parse(readFileSync(world, "utf8")) as Azure, calls: readFileSync(calls, "utf8"), /** What is left in the temporary folder, without the cache that tsx keeps there. */ left: spawnSync("ls", ["-A", join(at, "tmp")], { encoding: "utf8" }).stdout.replace(/^tsx-(?:cache-)?\d+\n/gm, "") };
   };
   return { ...again(args, typed), again, at };
 }
