@@ -52,6 +52,7 @@ module monitor 'services/monitor.bicep' = if (contains(on, 'monitor')) {
     budgetAMonth: values.?monitor.?budgetAMonth ?? 1
     budgetFrom: values.?monitor.?budgetFrom ?? '2027-01-01'
     site: open ? 'https://${names.app}.${environment.properties.defaultDomain}' : ''
+    lab: contains(on, 'fraudlab') ? values.?fraudlab.?company ?? '' : ''
   }
 }
 
