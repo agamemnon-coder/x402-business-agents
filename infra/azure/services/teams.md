@@ -202,6 +202,13 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 - **At most 12 new messages an hour for one person**, so a heap of false invoices does not ring all day. The rest follow, and the tab has them all.
 - **Words from an invoice are words.** Links, markup and hidden characters are taken out, and what is left stands in a piece of text in which Teams reads no markup.
 
+## When Azure refuses the bot in West Europe
+
+A bot can be kept in West Europe or outside the regions (`global`); in Europe there is no other. A subscription that may use a few regions only, such as a sponsored one, can get `RequestDisallowedByAzure`
+for it, and the deployment then says that `teams` was left out. Write `teams@global` in `AZURE_PARTS` in place of `teams`; no value has to be given again. (`"where": "global"` among the values of `teams` is the same.)
+**What that changes:** Microsoft no longer promises that what the bot itself keeps stays in the EU. The messages go through it: supplier, amount and why a payment waits. For a sandbox with made-up companies that
+is no loss; for a real company, use a subscription that takes West Europe.
+
 ## What it does not protect, and does not do
 
 - **What was sent stays in Teams.** Suppliers and amounts stand in the person's chat, under the rules of their Microsoft 365 (retention, search by an

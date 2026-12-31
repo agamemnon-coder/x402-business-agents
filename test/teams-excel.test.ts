@@ -62,7 +62,7 @@ describe("a statement that is open in Excel", () => {
   it("a row that is too long to read is said to be left out, and never taken for one that is not there", async () => {
     const rows = sheet(); rows.splice(6, 0, ["TL-2008", "04-10-2026", "€ 75,00", "€ 75,00", "x".repeat(400)]);
     const r = await lay(rows);
-    expect(r.json.notes.join(" ")).toContain("One line could not be read");
+    expect((r.json.notes as string[]).join(" ")).toContain("One line could not be read");
   });
   it("the same number of another year is asked about with its day", () => {
     const view = { stop: "", newer: null, check: "fits", total: null, currency: "EUR", left_out: 0, loose_payments: 0, currency_from: "statement", as_of: "2027-01-31", supplier: "Bergtex Textil GmbH", marks: [], draft: null,

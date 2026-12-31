@@ -37,7 +37,7 @@ const WORDS = {
 } as const satisfies Record<Lang, Record<string, string>>;
 
 /** For the pane beside a mail (./teamsPane.ts). */
-export const colours = (t: "light" | "dark"): string => { const f = FAMILY[t]; return `--bg:${f.ground};--sheet:${f.sheet};--line:${f.line};--ink:${f.ink};--soft:${f.soft};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--hover:${f.tint};color-scheme:${t}`; };
+const colours = (t: "light" | "dark"): string => { const f = FAMILY[t]; return `--bg:${f.ground};--sheet:${f.sheet};--line:${f.line};--ink:${f.ink};--soft:${f.soft};--link:${f.tealText};--red:${f.red};--amber:${f.amber};--hover:${f.tint};color-scheme:${t}`; };
 const CSS = `${officeTokens()}${OFFICE_CSS}
 main{min-height:100dvh}main:has(>h1){padding:clamp(24px,5vw,64px)}
 .two{display:grid;grid-template-columns:minmax(0,1fr)}

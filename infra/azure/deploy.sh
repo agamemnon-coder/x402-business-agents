@@ -148,7 +148,9 @@ parts_read() {
   # An empty value is none, for the templates and the server as well.
   jq -n --arg names "${PARTS:-}" --argjson values "$given" --slurpfile list "$PARTS_LIST" '
     def none: . == null or . == "" or . == [];
-    [$names | splits("[\\s,]+") | select(. != "")] as $asked | ($list[0].parts | map(.name)) as $known
+    # "teams@global": Teams with its bot outside the regions, for a subscription that may make none in West Europe (services/teams.md). No value has to be given anew for it.
+    [$names | splits("[\\s,]+") | select(. != "")] as $said | ($said | map(if . == "teams@global" then "teams" else . end)) as $asked | ($list[0].parts | map(.name)) as $known
+    | ($values | if ($said | index("teams@global")) and ((.teams // {}) | type == "object") then .teams = ((.teams // {}) + { where: "global" }) else . end) as $values
     | { on: [$known[] | select(. as $n | $asked | index($n))], values: ($values | map_values(if type == "object" then with_entries(select(.value | none | not)) else . end)), unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
   problems=$(jq -r --slurpfile list "$PARTS_LIST" --arg ranges "${ALLOWED_RANGES:-}" '
     # The same as the server and the templates ask, no looser: once the new server refuses, the old one is stopped.

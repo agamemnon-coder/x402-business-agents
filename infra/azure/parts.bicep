@@ -141,6 +141,7 @@ module teams 'services/teams.bicep' = if (contains(on, 'teams')) {
     clientId: values.?teams.?clientId ?? (contains(on, 'teams') ? '' : nothing.id)
     proof: values.?teams.?proof ?? (contains(on, 'teams') ? '' : 'secret')
     messages: values.?teams.?messages ?? true
+    botLocation: values.?teams.?where ?? 'westeurope'
     botName: 'purser-${uniqueString(resourceGroup().id)}'
     serverId: server.id
     serverClientId: server.properties.clientId

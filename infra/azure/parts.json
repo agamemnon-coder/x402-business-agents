@@ -56,7 +56,7 @@
         "directory": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
         "clientId": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
         "proof": { "is": "text", "like": "^(identity|secret)$", "must": true },
-        "messages": { "is": "switch" }
+        "messages": { "is": "switch" }, "where": { "is": "text", "like": "^(westeurope|global)$" }
       }
     },
     {

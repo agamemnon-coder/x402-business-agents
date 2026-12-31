@@ -151,6 +151,20 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect(rig({} as World, { fresh: true }).run("what_if", { ...all({ m365: { ...VALUES.m365, proof: "identity" } }, "vault m365"), WHAT: "first start" }).status).toBe(0);
   });
 
+  it("teams@global is Teams with its bot outside the regions, and nothing else is changed by it", () => {
+    const given = (parts: string, v: object = { teams: VALUES.teams }) => {
+      const r = rig(there({ keys: { ...keys(), "teams-client-secret": "v1" } }), { fresh: true }), first = r.run("parts_same", { PARTS: parts, PARTS_VALUES: JSON.stringify(v), SHOWN: "x" });
+      const o = r.run("parts", { PARTS: parts, PARTS_VALUES: JSON.stringify(v) }); return { first, o, on: (r.world().partsGiven as { on?: { value: string[] }; values?: { value: Record<string, unknown> } } | undefined) };
+    };
+    const plain = given("vault teams"), global = given("vault teams@global");
+    expect(plain.o.status, plain.o.said).toBe(0); expect(global.o.status, global.o.said).toBe(0);
+    expect(plain.on!.on!.value).toEqual(["teams"]); expect(global.on!.on!.value).toEqual(["teams"]);
+    expect(plain.on!.values!.value.teams).toEqual(VALUES.teams);
+    expect(global.on!.values!.value.teams).toEqual({ ...VALUES.teams, where: "global" });
+    for (const [parts, says] of [["vault teams teams@global", "names a part twice"], ["vault mail@global", "a part that there is not"], ["vault teams@europe", "a part that there is not"]] as const) expect(given(parts).first.said, parts).toContain(says);
+    expect(given("vault teams@global", {}).first.said).toContain("teams is on and was not given directory");
+  });
+
   it("the values on the page are of the form that is taken, with the empty ones in it", () => {
     const sample = /```json\n([\s\S]*?)```/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.replace(/<(?:object|tenant|application) id>/g, GUID).replace("<SHA-256 of the word>", "ab".repeat(32));
     const model = JSON.stringify(VALUES.readers.read), o = rig(there({ keys: { ...keys(), "m365-client-secret": "v1", "teams-client-secret": "v1", "azure-events-state": "v1", "fraud-lab-key": "v1" } }), { fresh: true }).run("what_if", { PARTS: can.join(" "), PARTS_VALUES: sample.replace('{ "...": "" }', model).replace('{ "...": "" }', JSON.stringify(VALUES.readers.review)) });

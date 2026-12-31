@@ -44,6 +44,7 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "teams.clientId": { yes: [OTHER], no: NO_GUID },
   "teams.proof": { yes: ["identity", "secret"], no: ["password"] },
   "teams.messages": { yes: [true, false], no: ["no", 1] },
+  "teams.where": { yes: ["westeurope", "global"], no: ["swedencentral", "Global"] },
   "readers.read": { yes: [READ], no: NO_MODEL },
   "readers.review": { yes: [REVIEW], no: [...NO_MODEL.map((m) => (typeof m === "object" && m.model === "made-up" ? { ...m, model: "other" } : m)), /* the same as the first: two of one name in the template */ READ] },
   "readers.usdPer1000Pages": { yes: [10, 10_000], no: [0, 0.5, 10_001, "10"] },
@@ -147,7 +148,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // With the vault on, the keys are never made in plain because its list was left empty.
     expect((r.world().foundationGiven as { wrappingKeys: { value: string[] } }).wrappingKeys.value).toEqual(["settings-1"]);
     const given = (r.world().partsGiven as { values: { value: Record<string, object> } }).values.value;
-    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false }]);
+    expect([given.mail, Object.keys(given.readers!).sort(), given.teams]).toEqual([{}, ["read", "review", "usdPer1000Pages"], { directory: GUID, clientId: OTHER, proof: "identity", messages: false, where: "global" }]);
   });
 
   it("each rule is at least as narrow as the template's own limit", () => {
