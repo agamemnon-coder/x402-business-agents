@@ -9,7 +9,7 @@
 // sign-in and no passkey, so an owner's own tick for uploads in the portal (../../src/ownReadConsent.ts) does not count for it.
 //
 // And whether anybody looked at who sent it. Everything that comes in here is held until a person did (came_unseen), except two things
-// a person has open in front of them: a document in Word, Excel or PowerPoint, and the invoice of the one mail beside the pane, where that mail's
+// a person has in front of them: a document that is open in Word, Excel or PowerPoint or the one file they chose there, and the invoice of the one mail beside the pane, where that mail's
 // own headers say that its sender passed. Those headers come from the person's machine: they can add a hold (a sender that did not
 // pass: sender_unverified) and lift none. More than LOOKS a minute is no looking, whatever the pane says.
 import { z } from "zod";
@@ -91,9 +91,10 @@ export const SENDER_FIELDS = ["authentication-results", "arc-authentication-resu
 export function mailSays(headers: string): NonNullable<Caller["holds"]> {
   const raw = Buffer.from(`${headers.replace(/\r?\n(?:[ \t]*\r?\n)+/g, "\r\n")}\r\n\r\n`, "utf8"), by = mailAuthRecord(raw, { trusted: [], required: false }).mail_auth_by;
   if (by === undefined) return { unseen: true };
-  // Microsoft's servers write no name of their own before the results, so whichever stands there is taken: it can only hold.
-  const said = senderAuthOf(raw, by);
-  return said.verdict === "pass" ? {} : { sender: said.verdict === "fail" ? senderAuthWords(said) : "fail (the mail's own headers could not be read)" };
+  // Any server's "no" holds it. A "yes" counts only in the form of Microsoft's own servers, which write the results without a name before
+  // them or with their own: under another name, where the mailbox's server added nothing, it may be the sender who wrote it.
+  const said = senderAuthOf(raw, by), microsoft = by === "mx.microsoft.com" || /^(?:spf|dkim|dmarc|arc|compauth)=/.test(by);
+  return said.verdict === "pass" ? (microsoft ? {} : { unseen: true }) : { sender: said.verdict === "fail" ? senderAuthWords(said) : "fail (the mail's own headers could not be read)" };
 }
 
 /** Who hands it in, for the upload's own code: this person, with reading and handing in and nothing more, and what is known of how it came. */
@@ -188,7 +189,7 @@ export function outlookRoutes(d: OutlookDeps): Route[] {
       const shut = await ownInvoicesRefusal(sql, t.tenant_id, c.now);
       return shut ? refusal(shut, pane.lang(c, t))! : json(200, { may: true, who: (await sha256Hex(`purser/office-pane/v1\0${t.tenant_id}\0${t.user_id}`)).slice(0, 16) });
     } },
-    { method: "POST", path: "/v1/teams/outlook/send", summary: `One file, handed in as this person's upload: { name, base64, looked?, headers? }, a PDF, a photo or an e-invoice (XML) of at most 15 MB. Authorization as on /v1/teams/outlook/me. The same agreement, limits, scan and checks as POST /v1/engine/documents, and the same file again answers the invoice that is there. looked: "document" (it is open in Word, Excel or PowerPoint) or "mail" (it is attached to the mail that is open; headers: what that mail's server wrote about its sender). Without it, for more than ${LOOKS} a minute, and for a mail whose headers say nothing, the invoice is held until a person looked at it (came_unseen); one whose headers show no pass is held for its sender. Nothing here lifts a hold. At most ${SENDS} a minute and ${DAY_PERSON} a day. Answers { kind (new or there), doc, answer: the verdict, the paper, the checks and why }. It approves and pays nothing.`, need: "public", run: async (c) => {
+    { method: "POST", path: "/v1/teams/outlook/send", summary: `One file, handed in as this person's upload: { name, base64, looked?, headers? }, a PDF, a photo or an e-invoice (XML) of at most 15 MB. Authorization as on /v1/teams/outlook/me. The same agreement, limits, scan and checks as POST /v1/engine/documents, and the same file again answers the invoice that is there. looked: "document" (it is open in Word, Excel or PowerPoint, or it is the one file a person chose there) or "mail" (it is attached to the mail that is open; headers: what that mail's server wrote about its sender). Without it, for more than ${LOOKS} a minute, and for a mail whose headers say nothing, the invoice is held until a person looked at it (came_unseen); one whose headers show no pass is held for its sender. Nothing here lifts a hold. At most ${SENDS} a minute and ${DAY_PERSON} a day. Answers { kind (new or there), doc, answer: the verdict, the paper, the checks and why }. It approves and pays nothing.`, need: "public", run: async (c) => {
       const t = await pane.person(c);
       if (t instanceof Response) return t;
       const l = pane.lang(c, t), company = t.tenant_id;

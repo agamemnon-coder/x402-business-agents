@@ -113,6 +113,8 @@ export function readStatement(text: string, known: (no: string) => boolean = () 
   const no = NO_LABEL.exec(label), before = BEFORE_NO.exec(label), last = !!no && !!before && before.index < no.index;
   const rows: Row[] = [];
   let leftOut = 0, opening: number | null = null, total: (StatementRead["total"] & { strong: boolean }) | null = null;
+  // A line of the list that is too long to read is one that was left out: it has an amount on it.
+  for (const l of text.split(/\r?\n/).slice(head + 1, LINES_CAP)) if (l.length > LINE_CAP && /\d[.,]\d{2}(?!\d)/.test(l)) leftOut++;
   for (const [at, line] of all.entries()) {
     if (at <= head || !line.trim() || isHeader(line)) continue;
     let rest = line, date = "";

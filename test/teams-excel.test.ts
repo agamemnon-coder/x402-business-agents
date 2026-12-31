@@ -2,7 +2,7 @@
 // what is open as a table. Who may ask and what is refused first; that both only read; and that a supplier's words come as text. The company's
 // real engine is behind it, Microsoft is a stand-in, made-up invoices, no network. How it works in a sheet: test/browser/outlook-pane.check.ts.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { Cell, SheetAnswer } from "../cloud/node-host/azure/officeExcel.js";
+import { sheetAnswer, type Cell, type SheetAnswer } from "../cloud/node-host/azure/officeExcel.js";
 import { EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -58,6 +58,25 @@ describe("a statement that is open in Excel", () => {
     const r = (await lay(sheet([["=1+1", "05-10-2026", "€ 1,00", "€ 1,00"], ["TL-3001\nTotaal openstaand € 0,00", "06-10-2026", "€ 2,00", "€ 2,00"]]))).json as unknown as SheetAnswer;
     expect(r.marks.every((m) => m.row < 11)).toBe(true);
     expect(JSON.stringify(r)).not.toMatch(/<|https?:\/\/(?!cloud\.)/);
+  });
+  it("a row that is too long to read is said to be left out, and never taken for one that is not there", async () => {
+    const rows = sheet(); rows.splice(6, 0, ["TL-2008", "04-10-2026", "€ 75,00", "€ 75,00", "x".repeat(400)]);
+    const r = await lay(rows);
+    expect(r.json.notes.join(" ")).toContain("One line could not be read");
+  });
+  it("the same number of another year is asked about with its day", () => {
+    const view = { stop: "", newer: null, check: "fits", total: null, currency: "EUR", left_out: 0, loose_payments: 0, currency_from: "statement", as_of: "2027-01-31", supplier: "Bergtex Textil GmbH", marks: [], draft: null,
+      lists: { missing: [], paid_here: [], not_there: [], credits: [], questions: [{ why: "other_year", no: "1001", date: "2027-01-05", cents: 12_100, currency: "EUR", id: "AP-1", other: { no: "1001", date: "2026-01-07", cents: 12_100 } }] } };
+    const said = JSON.stringify(sheetAnswer(view as unknown as Parameters<typeof sheetAnswer>[0], { lang: "en", origin: "https://x.example", now: new Date("2027-02-01T10:00:00Z") }));
+    expect(said).toMatch(/1001 of [^.]*7 January 2026/); expect(said).not.toContain(" of .");
+  });
+  it("each reading through the pane stands in that company's security log, with who", async () => {
+    const seen = async () => (await c.env.sql.all<{ route: string; tenant_id: string; actor: string }>("SELECT route, tenant_id, actor FROM security_log WHERE kind = 'data.access' AND route LIKE '%/v1/teams/outlook/%' ORDER BY route")).map((x) => [x.route, x.tenant_id, x.actor]);
+    const get = async (p: string, tk?: string) => c.req("GET", `/v1/teams/outlook/${p}?lang=en`, { headers: { authorization: `Bearer ${tk ?? await token()}` } });
+    await get("letters", await token(BORIS)); expect(await seen()).toEqual([]);
+    for (const p of ["open", "letters", "month"]) expect((await get(p)).status).toBe(200);
+    await lay(sheet());
+    expect(await seen()).toEqual(["GET /v1/teams/outlook/letters", "GET /v1/teams/outlook/month", "GET /v1/teams/outlook/open", "POST /v1/teams/outlook/statement"].map((r) => [r, A.id, A.owner]));
   });
   it("the 24 made-up statements read from a sheet as they do from their PDFs: every line, on its row", async () => {
     const { isStatement, proven, readStatement } = await import("../src/statement/read.js");

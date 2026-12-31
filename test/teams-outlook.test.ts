@@ -192,6 +192,14 @@ describe("whether anybody looked at who sent it", () => {
   it("words in a header end no hold and start none of their own: only a result counts", () => {
     for (const h of ["", "Subject: spf=pass dkim=pass dmarc=pass", "\r\n\r\nAuthentication-Results: x", "X-Purser: looked"]) expect(["unseen", "sender"].some((k) => k in mailSays(h)), h).toBe(true);
   });
+  it("a pass under a name that is not Microsoft's is one the sender may have written: nobody knows, and it is held; no pass under any name holds it for its sender", () => {
+    const from = "\r\nFrom: Bergtex <post@bergtex.example>";
+    for (const by of ["evil.example", "mx.google.com", "mx.microsoft.com.evil.example"]) {
+      expect(mailSays(`Authentication-Results: ${by}; spf=pass smtp.mailfrom=bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example${from}`), by).toEqual({ unseen: true });
+      expect(mailSays(`Authentication-Results: ${by}; dmarc=fail header.from=bergtex.example${from}`), by).toHaveProperty("sender");
+    }
+    expect(mailSays(`Authentication-Results: mx.microsoft.com; dmarc=pass header.from=bergtex.example${from}`)).toEqual({});
+  });
   it(`more than ${LOOKS} in a minute is no looking: the rest is held, whatever the pane says`, async () => {
     const seen: boolean[] = [];
     for (let i = 0; i < LOOKS + 2; i++) seen.push((await codes(answer(await send(await pdfOf(NL.replaceAll("4471", String(4_500 + i)).replace("400,00", `${400 + i},00`).replace("484,00", `${484 + i},00`)))).id)).includes("came_unseen"));
