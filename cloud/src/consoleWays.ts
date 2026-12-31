@@ -7,7 +7,10 @@
 //   passkey are the ones the server bound, and the page works out what is signed from that very list.
 //
 // Where looking cannot end the hold (a changed account, a copy, a cap, stopped payments), the button is the step that
-// does, with one sentence why. What an invoice says is shown as text, never as markup.
+// does, with one sentence why. What only the supplier can put right gets the finished mail to it, under
+// that sentence (./consoleQuestion.ts, whose script and css stand in these two). What an invoice says is shown as text, never as markup.
+
+import { ASK_CSS, ASK_JS } from "./consoleQuestion.js";
 
 export const WAYS_WORDS = {
   en: {
@@ -134,7 +137,7 @@ function waysCard(v,o){
     b.dataset.act='go_'+c;acts.push(b)}
   ${/* The call and its form stand here, under what to do: then the sentence and the way to Call-backs, which lead to the same form, go (./consoleBillCall.ts). */""}
   const lead=el('p','lead',own==='check'||own&&(w.say==='reject'||w.say==='supplier')?ownNext(v):wyw(w.say,{of:w.of||d&&d.of||''})),call=o.call||null;if(call)call.got=()=>{lead.remove();for(const a of acts)if(a.dataset.act==='go_callback')a.remove()};
-  const quiet=newSup(v);
+  const quiet=newSup(v),ask=askPart(v,o,lead);
   ${/* A company's own invoice with a real account (./consolePaidElsewhere.ts): what to do about it, never the sandbox's own stop as if something were wrong. */""}
   const all=own?h.reasons.filter((r)=>ownFindings(v).some((f)=>f.code===r.code)):h.reasons;
   ${/* The same words of a bill found twice, on it and in its mail: shown once. Where a person signs over the reasons, each stands. */""}
@@ -155,9 +158,9 @@ function waysCard(v,o){
   if(quiet){if(!acts.length)return null;box.className='ways ways-q';box.replaceChildren(...acts,no);return box}
   box.replaceChildren(...[why.length?el('h2','ways-h',[ic('octagon-x'),wyw('h')]):null,
     why.length?el('ul','ways-why',why.map((r)=>el('li','',el('span','',[...wyReason(r,h.clear),...wyCredit(v,r)])))):null,
-    el('h2','ways-now',own?oww(own):wyw('now')),lead,call,
+    el('h2','ways-now',own?oww(own):wyw('now')),lead,call,w.go==='fix'?null:ask,
     waysFixed(h)?waysSee():null,
-    acts.length?el('div','acts',acts):null,form.box,no].filter(Boolean));
+    acts.length?el('div','acts',acts):null,form.box,no,w.go==='fix'?ask:null].filter(Boolean));
   return box}
 ${/** Under the reason that a credit note names this bill: what a person did with that note since, and who ends the wait. Nothing for any other. Pure but for the elements. */""}
 const wyCredit=(v,r)=>r.code==='credited_by_note'?(v.credited_by||[]).filter((c)=>c.id===r.of).map((c)=>el('p','fine',wyw('cr_'+c.is,{id:c.id,day:nb(day(c.at))}))):[];
@@ -177,7 +180,7 @@ const wyReason=(r,signs,now)=>{const p=wyPlain(r);if(p)return [p,wyExact(r.detai
 ${/** Findings nobody could follow (29 Dec 2026), in plain words that say no more than the record, with what is on record one tap under them; '' for any other. How many lines were not understood is said too. Pure. */""}
 const wyPlain=(r)=>{const d=String(r&&r.detail||''),c=r&&r.code,n=/, and (\d+) more lines? Purser's checks cannot read: /.exec(d);return c==='sender_unverified'?wyw('p_mail'):c==='hidden_text'?wyw('p_hid'):c==='text_not_read'&&/none of the lines an invoice writes about itself/.test(d)?wyw(n?'p_lines':'p_line',n&&{n:+n[1]+1}):''};
 const wyExact=(text,open,signs)=>{const d=el('details','ways-rec',[el('summary','',wyw(signs?'recorded':'noted')),el('p','',text)]);d.open=open;return d};
-`;
+` + ASK_JS;
 
 export const WAYS_CSS = `
 .ways { margin: 0 0 20px; } .ways h2 { margin: 0 0 6px; } .ways-h { display: flex; align-items: center; gap: 9px; } .ways-h .ic, .ways-h svg { display: block; width: 20px; height: 20px; } .ways-why + .ways-now { margin-top: 22px; } .ways .bill-call { margin: 0; } .ways .bill-call > p:first-child { margin-top: 0; font-size: 17px; line-height: 1.5; } .signed-in #view .ways p.lead { margin: 0; max-width: 72ch; } .ways > .acts { margin-top: 16px; }
@@ -186,4 +189,4 @@ export const WAYS_CSS = `
 #as-received { scroll-margin-top: 76px; } .ways > .ways-see { margin-top: 14px; width: 100%; min-height: 44px; } @media (min-width: 981px) { .ways > .ways-see { display: none; } }
 .findings li > div { min-width: 0; } .ways-rec { margin-top: 3px; color: var(--muted); font-size: 13px; } .ways-rec summary { cursor: pointer; padding: 6px 0; width: max-content; max-width: 100%; list-style: none; display: inline-flex; align-items: center; gap: 8px; } .ways-rec summary::-webkit-details-marker { display: none; } .ways-rec summary::before { content: ""; flex: none; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); } .ways-rec[open] summary::before { transform: rotate(45deg); } .signed-in #view .ways .ways-rec p { margin: 2px 0 6px; font-size: 13px; }
 @media (max-width: 760px) { .ways .acts .btn { width: 100%; min-height: 44px; } }
-`;
+` + ASK_CSS;

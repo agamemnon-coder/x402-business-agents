@@ -10758,7 +10758,7 @@ paths:
       operationId: listSupplierQuestions
       tags:
         - Company
-      summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come), answer (ids of invoices that may be the answer) }] }."
+      summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), answer (ids of invoices that may be the answer) }] }."
       security:
         - bearer:
             - read
@@ -10781,7 +10781,7 @@ paths:
       operationId: getSupplierQuestion
       tags:
         - Company
-      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, points: [{ code, fits }] }] (later invoices that may be the answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
+      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
       parameters:
         - name: id
           in: path
