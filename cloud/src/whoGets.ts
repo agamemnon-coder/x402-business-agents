@@ -35,7 +35,7 @@ type Provider = { id: string; name: string; service: string; location: string; c
 const PROVIDERS = (REGISTER as { providers: Provider[] }).providers;
 
 /** What a company switched on, read once. */
-interface Uses { claude: boolean; /** A pilot company has a switch for Claude (POST /v1/pilot/program/claude). */ claudeSwitch: boolean; alerts: Set<string>; hooks: Set<string>; signIn: Set<string>; books: Set<string>; push: string[]; keys: Set<string>; evidence: boolean; airwallex: boolean }
+interface Uses { claude: boolean; /** A pilot company has a switch for Claude (POST /v1/pilot/program/claude). */ claudeSwitch: boolean; alerts: Set<string>; hooks: Set<string>; signIn: Set<string>; books: Set<string>; push: string[]; keys: Set<string>; evidence: boolean; airwallex: boolean; /** Purser in Teams or Microsoft 365, where a host of its own has those parts (cloud/node-host/azure/): messages about payments, paid invoices and their proof. */ microsoft: boolean }
 
 async function usesOf(sql: Sql, tenantId: string): Promise<Uses> {
   // A table this deployment has not made yet (they are made on first use) holds nothing for anyone.
@@ -55,6 +55,7 @@ async function usesOf(sql: Sql, tenantId: string): Promise<Uses> {
     push: await col("SELECT DISTINCT endpoint AS v FROM headless_push_subs WHERE tenant_id = ? AND removed_at IS NULL"),
     keys: new Set(await col("SELECT provider AS v FROM tenant_keys WHERE tenant_id = ?")),
     evidence: (await col("SELECT id AS v FROM evidence_sinks WHERE tenant_id = ?")).length > 0,
+    microsoft: [...await col("SELECT user_id AS v FROM teams_ties WHERE tenant_id = ? LIMIT 1"), ...await col("SELECT person AS v FROM m365_connections WHERE tenant_id = ? AND status = 'connected'")].length > 0,
     airwallex: [...await col("SELECT id AS v FROM awx_accounts WHERE tenant_id = ? LIMIT 1"), ...await col("SELECT agent AS v FROM agent_cards WHERE tenant_id = ? LIMIT 1"), ...await col("SELECT key AS v FROM awx_act_spend WHERE tenant = ? LIMIT 1")].length > 0,
   };
 }
@@ -84,7 +85,7 @@ export const RULES: Readonly<Record<string, (u: Uses, d: Deployment) => Group>> 
   twilio: (u) => when(u.alerts.has("whatsapp")),
   slack: (u) => when(u.alerts.has("slack") || u.hooks.has("slack")),
   ntfy: (u) => when(u.alerts.has("ntfy")),
-  microsoft: (u) => when(u.alerts.has("teams") || u.hooks.has("teams") || u.signIn.has("microsoft") || pushes(u, "notify.windows.com")),
+  microsoft: (u) => when(u.microsoft || u.alerts.has("teams") || u.hooks.has("teams") || u.signIn.has("microsoft") || pushes(u, "notify.windows.com")),
   google: (u) => when(u.signIn.has("google") || pushes(u, "fcm.googleapis.com")),
   apple: (u) => when(u.signIn.has("apple") || pushes(u, "push.apple.com")),
   mozilla: (u) => when(pushes(u, "updates.push.services.mozilla.com")),
