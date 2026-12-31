@@ -16,7 +16,7 @@ export const ASK_WORDS = {
     again: "No answer yet. This is a shorter second mail.", call: "Asked twice, no answer. Call the supplier.", call_go: "To the supplier", shut: "Close this question", closed: "This question is closed.",
     came: "This came in on {day}. Is it the corrected invoice?", came_n: "This came in on {day}.", old: "The old one", now: "The new one", amounts: "Amounts", missing: "What was missing", fits: "Fits now", wrong: "Still wrong", unsure: "Not checked",
     look2: "Purser could not check this. Look at the new invoice yourself. Is it right? Then end the old one with \"Do not pay this\".", none: "Nothing more to ask by mail.", above: "Above it says why this invoice is stopped.",
-    take: "This one replaces the old one", then: "The old one is then never paid. An owner checks the new one with a passkey; then you sign the payment yourself.", others: "Other invoices of this supplier", beside: "Compare {no}",
+    take: "This one replaces the old one", then: "The old one is then never paid. An owner checks the new one with a passkey, and its payment is signed after that.", others: "Other invoices of this supplier", beside: "Compare {no}",
     answer: "This looks like the answer to your question about {id}.", two: "Compare the two.",
     e_not_askable: "There is nothing to ask about this invoice any more.", e_already_asked: "This was asked already.", e_after_second: "This was asked twice already. Call the supplier.", e_not_open: "This question is closed already.",
   },
@@ -27,15 +27,15 @@ export const ASK_WORDS = {
     again: "Nog geen antwoord. Dit is een kortere tweede mail.", call: "Twee keer gevraagd, geen antwoord. Bel de leverancier.", call_go: "Naar de leverancier", shut: "Sluit deze vraag", closed: "Deze vraag is gesloten.",
     came: "Dit kwam binnen op {day}. Is dit de verbeterde factuur?", came_n: "Dit kwam binnen op {day}.", old: "De oude", now: "De nieuwe", amounts: "Bedragen", missing: "Wat ontbrak", fits: "Klopt nu", wrong: "Nog fout", unsure: "Niet nagekeken",
     look2: "Purser kon dit niet nakijken. Kijk zelf op de nieuwe factuur. Klopt hij? Sluit de oude dan af met \"Deze niet betalen\".", none: "Per mail valt er niets meer te vragen.", above: "Hierboven staat waarom deze factuur stilstaat.",
-    take: "Deze komt in plaats van de oude", then: "De oude wordt dan nooit betaald. De nieuwe kijkt een eigenaar na met een passkey; daarna teken je de betaling zelf.", others: "Andere facturen van deze leverancier", beside: "Vergelijk {no}",
+    take: "Deze komt in plaats van de oude", then: "De oude wordt dan nooit betaald. Een eigenaar kijkt de nieuwe na met een passkey, en daarna wordt de betaling nog getekend.", others: "Andere facturen van deze leverancier", beside: "Vergelijk {no}",
     answer: "Dit lijkt het antwoord op je vraag over {id}.", two: "Vergelijk ze.",
     e_not_askable: "Over deze factuur valt niets meer te vragen.", e_already_asked: "Dit was al gevraagd.", e_after_second: "Dit was al twee keer gevraagd. Bel de leverancier.", e_not_open: "Deze vraag was al gesloten.",
   },
 } as const;
 /** Home's own words, apart: Home does not carry the page's. */
 export const ASK_HOME_WORDS = {
-  en: { due1: "1 supplier has not answered yet", duen: "{n} suppliers have not answered yet", came: "An answer to your question came in", again: "Ask again", call: "Call them", see: "Compare the two" },
-  nl: { due1: "1 leverancier heeft nog niet geantwoord", duen: "{n} leveranciers hebben nog niet geantwoord", came: "Er is een antwoord op je vraag", again: "Vraag het opnieuw", call: "Bel ze", see: "Vergelijk ze" },
+  en: { due1: "1 supplier has not answered yet", duen: "{n} suppliers have not answered yet", came: "An answer to your question came in" },
+  nl: { due1: "1 leverancier heeft nog niet geantwoord", duen: "{n} leveranciers hebben nog niet geantwoord", came: "Er is een antwoord op je vraag" },
 } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -95,7 +95,7 @@ function askPart(v,o,lead){
   function draw(Q){
     const last=Q.asked[Q.asked.length-1],live=last&&!last.closed_at,k=[];
     if(last&&!live)k.push(el('p','sq-own sq-end',askw('closed')));
-    else if(live){const n=last.n===2,told=askw(n?'on2':'on',{day:askDay(last.asked_at),name:last.asked_by_name||askw('someone')}),call=n&&last.due,came=Q.candidates.length,over=!n&&last.due&&!Q.draft;
+    else if(live){const n=last.n===2,told=askw(n?'on2':'on',{day:askDay(last.asked_at),name:last.asked_by_name||askw('someone')}),call=n&&last.due,came=Q.candidates.length,over=!n&&!Q.draft&&Q.turn==='person';
       const head=came?[el('p','sq-own',told)]:[el('h3','sq-h',last.due?askw(n?'call':over?'none':'again'):askw(n?'wait2':'from',{day:askDay(last.ask_again_on)})),el('p','sq-own',over?askw('above')+' '+told:told)];
       if(came)k.push(...Q.candidates.map((x)=>two(x,Q,true)));
       const go=call&&!came?el('a','btn big primary',askw('call_go')):null;
@@ -118,7 +118,7 @@ ${/** Home's one closed line: suppliers whose day has come, and answers that cam
 function askLine(box){const live=running(),w=(k)=>ASK_H[NL?'nl':'en'][k];
   api('/v1/questions',{bg:true}).then((D)=>{if(!live())return;const came=D.items.filter((x)=>x.answer.length),due=D.items.filter((x)=>x.due&&!x.answer.length),n=new Set(due.map((x)=>x.vendor)).size;if(!came.length&&!n)return;
     const d=el('details','td-fold',[el('summary','',[came.length?w('came'):null,n?(n===1?w('due1'):w('duen').replace('{n}',n)).replace(/^(\d+) /,'$1\u00a0'):null].filter(Boolean).join('. ')),
-      el('ul','fi-ev',[...came,...due].map((x)=>{const a=el('a','',x.vendor+(x.invoice_no?' · '+x.invoice_no:''));a.href='#/invoices/'+encodeURIComponent(x.invoice_id)+'?at=ways';return el('li','',[a,el('span','amt',w(x.answer.length?'see':x.n===2?'call':'again'))])}))]);
+      el('ul','fi-ev',[...came,...due].map((x)=>{const a=el('a','',x.vendor+(x.invoice_no?' · '+x.invoice_no:''));a.href='#/invoices/'+encodeURIComponent(x.invoice_id)+'?at=ways';return el('li','',[a,el('span','amt',td(x.answer.length?'n_compare':x.n===2?'n_call':'n_again'))])}))]);
     d.id='td-asked';box.prepend(d);box.hidden=false}).catch(()=>{})}
 `;
 

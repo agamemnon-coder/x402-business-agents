@@ -23,6 +23,8 @@ export const API_SCHEMAS: Record<string, Schema> = {
       vendor: S, invoice_no: S, due_date: { type: "string", description: "YYYY-MM-DD" }, currency: S, total: { type: "string", description: "A decimal amount, like 1309.00" }, status: S,
       unsettled: { type: "array", description: "The payment requests of this invoice that may have paid it, or whose state is not known. Empty: none of them did. Not on a paid invoice.",
         items: { type: "object", required: ["proposal_id", "why"], properties: { proposal_id: S, why: { type: "string", enum: ["out", "sent", "another", "unread"] } } } },
+      asked: { type: "object", required: ["since", "turn", "next"], description: "Only while a question to its supplier about this invoice is open: since when, whose turn it is now, and what comes next.",
+        properties: { since: S, turn: { type: "string", enum: ["supplier", "person"] }, next: { type: "string", enum: ["wait", "compare", "again", "call", "look"] } } },
     },
   },
   InvoiceDetail: {

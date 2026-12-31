@@ -6,18 +6,20 @@
 //           has no due date, is here too, without a tick: a person sets it.
 //   later   ready, and the payment day it can wait for.
 //   first   stopped by a check: a person looks first.
+//   asked   stopped too, and its supplier was asked for a better one: nobody here has to look until that comes.
 //
 // The last day of an invoice is its due date, or the bank day before it when no payment runs that day (../lib/bankDays.ts).
 // Never here: a credit note, a company's own bill with a real account, a practice copy, one that is paid at the own bank, and
 // anything that waits for a signature.
 import { bankDayOnOrBefore } from "../lib/bankDays.js";
+import { CLEARED_FINDING } from "../lib/holdClear.js";
 import { fromCents, toCents } from "../lib/money.js";
 
 /** What the list reads of an invoice: the engine's own view of it (../engine/host.ts InvoiceView). `uncertain`: a payment of it may be out. */
 export interface PaydayInvoice {
   id: string; status: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string;
-  findings: readonly { level: string; code: string }[];
-  credit_note?: unknown; own_bank?: unknown; practice_copy?: unknown; practice?: boolean; uncertain?: boolean;
+  findings: readonly { level: string; code: string; /** An owner carried on over it, with the passkey. */ cleared?: unknown }[];
+  credit_note?: unknown; own_bank?: unknown; practice_copy?: unknown; practice?: boolean; uncertain?: boolean; /** Since when its supplier has to answer (cloud/src/questions.ts). */ with_supplier?: string;
   same_invoice?: { held: boolean }; debit_hold?: unknown; unmatched_lines?: readonly unknown[];
   printed_discount?: { until: string; purser_pays_all: boolean };
 }
@@ -33,7 +35,7 @@ export interface PaydayRow {
   /** In `later`: the last payment day it can wait for, or without one its last day. */
   waits_until?: string;
 }
-export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; first: T[]; first_all: number; totals: { currency: string; total: string }[];
+export interface PaydayList<T extends PaydayInvoice> { next: string | null; now: PaydayRow[]; later: PaydayRow[]; first: T[]; first_all: number; asked: T[]; totals: { currency: string; total: string }[];
   /** Nothing is stopped, and nothing that is still open is due before the next payment day, or without one in the days looked ahead, the last included. Only then may a page say so. */
   quiet: boolean }
 
@@ -64,8 +66,8 @@ const realDay = (s: string): string | null => {
   const t = /^\d{4}-\d{2}-\d{2}$/.test(s) ? Date.parse(`${s}T00:00:00Z`) : NaN;
   return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === s ? s : null;
 };
-/** Whether a check noted something about a ready invoice: a person decides on it, so it is not ticked. */
-export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info") || !!i.uncertain || !!i.same_invoice?.held || !!i.debit_hold || !!i.unmatched_lines?.length;
+/** Whether a check noted something about a ready invoice: a person decides on it, so it is not ticked. What an owner carried on over was decided. */
+export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info" && !f.cleared && f.code !== CLEARED_FINDING) || !!i.uncertain || !!i.same_invoice?.held || !!i.debit_hold || !!i.unmatched_lines?.length;
 /** A company's own bill, for its real account: Purser does not pay it, and it waits for nobody here (../ap/ownBills.ts). */
 const isOwn = (i: PaydayInvoice): boolean => i.status === "blocked" && i.findings.some((f) => f.code === "sandbox_real_iban");
 const isCopy = (i: PaydayInvoice): boolean => !!i.practice_copy && typeof i.practice_copy === "object" && "of" in i.practice_copy;
@@ -87,9 +89,9 @@ export function paydayList<T extends PaydayInvoice>(invoices: readonly T[], toda
     now.push(row);
     if (/^\d{1,12}\.\d{2}$/.test(i.total)) sums.set(i.currency, (sums.get(i.currency) ?? 0) + toCents(i.total));
   }
-  const first = invoices.filter(isStopped).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const stopped = invoices.filter(isStopped).sort((a, b) => (a.id < b.id ? -1 : 1)), first = stopped.filter((i) => !i.with_supplier), asked = stopped.filter((i) => i.with_supplier);
   // One without a day that could be read may be due.
   const due = (i: T): boolean => { const d = realDay(i.due_date); return !d || (next ? d < next : d <= until); };
-  const quiet = !first.length && !invoices.some((i) => !OVER.has(i.status) && !i.credit_note && !isCopy(i) && due(i));
-  return { next, quiet, now: now.sort(byLastDay), later: later.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
+  const quiet = !stopped.length && !invoices.some((i) => !OVER.has(i.status) && !i.credit_note && !isCopy(i) && due(i));
+  return { next, quiet, now: now.sort(byLastDay), later: later.sort(byLastDay), first: first.slice(0, PAYDAY_FIRST), first_all: first.length, asked: asked.slice(0, PAYDAY_FIRST), totals: [...sums].sort(([a], [b]) => (a < b ? -1 : 1)).map(([currency, c]) => ({ currency, total: fromCents(c) })) };
 }

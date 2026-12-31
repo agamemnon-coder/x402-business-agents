@@ -177,7 +177,7 @@ import { portalHomeRoutes } from "./portalHome.js";
 import { ANSWER_MAX, answeredAt, answerNote, ANSWERS_PER_NOTE, NoteAnswer, NoteAnswerRefused, notesOf, type OwnerNote, withAnswers } from "./noteAnswers.js";
 import { statementRoutes } from "./statement.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
-import { QUESTION_BODIES, questionRoutes } from "./questions.js";
+import { QUESTION_BODIES, questionRoutes, withAsked } from "./questions.js";
 import { PAYDAY_BODIES, paydayRoutes } from "./payday.js";
 import { whoSaidRoutes } from "./whoSaid.js";
 import { INCIDENT_BODIES, incidentRoutes, readsRecord } from "./incidents.js";
@@ -2265,8 +2265,8 @@ export const ROUTES: Route[] = [
     return json(200, out);
   } },
 
-  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withOwn(db(c), await withUnsettled(db(c), p.items as { id: string }[])) }); } },
-  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withOwn(db(c), await withUnsettled(db(c), [r as { id: string }])))[0]) : notFound("invoice"); } },
+  { method: "GET", path: "/v1/invoices", summary: "Supplier invoices; filter by status, due_from, due_to; paginated (limit, cursor).", need: "read", run: async (c) => { const p = await listInvoices(db(c), c.url.searchParams); return json(200, { ...p, items: await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), p.items as { id: string }[])), c.env.engine?.(c.caller!.tenantId), c.now) }); } },
+  { method: "GET", path: "/v1/invoices/{id}", summary: "One invoice, with its earlier versions.", need: "read", run: async (c) => { const r = await oneInvoice(db(c), c.params[0]!); return r ? json(200, (await withAsked(db(c), await withOwn(db(c), await withUnsettled(db(c), [r as { id: string }])), c.env.engine?.(c.caller!.tenantId), c.now))[0]) : notFound("invoice"); } },
   { method: "GET", path: "/v1/invoices/{id}/document", summary: "The invoice's document, as received.", need: "read", run: async (c) => {
     const d = await invoiceDocument(db(c), c.params[0]!);
     const bytes = d && (await c.env.blobs.get(d.blob_key));

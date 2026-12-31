@@ -64,6 +64,36 @@ async function see(c: QuestionCtx): Promise<Seen | null> {
   return { v: all?.find((x) => x.id === id) ?? one, rows, all };
 }
 
+/**
+ * Whose turn an invoice is whose supplier was asked, while that question is open. The one place that says it: the invoice's own
+ * page, who said what (./whoSaid.ts), the payment day (./payday.ts), the lists and Home all read this. The supplier's only while
+ * there is something to wait for; a person's once an answer came in (`compare`), its day came (`again`, and after the second time
+ * `call`), or a second mail can put nothing right any more (`look`).
+ */
+export interface Turn { since: string; turn: "supplier" | "person"; next: "wait" | "compare" | "again" | "call" | "look" }
+function turnOf(v: AskView, first: Row, last: Row, all: readonly AskView[], today: string): Turn & { answer: string[] } {
+  const answer = answersTo(v.id, first.asked_at, all).slice(0, 10).map((x) => x.id), over = today >= last.ask_again_on, can = askable(v).ok;
+  const next = answer.length ? "compare" : over && last.n === 2 ? "call" : !can ? "look" : over ? "again" : "wait";
+  return { since: last.asked_at, turn: next === "wait" ? "supplier" : "person", next, answer };
+}
+interface Open extends Turn { v: AskView; row: Row; answer: string[] }
+/** Every invoice of which a question is open, by its id. The engine is asked only where there is one. */
+async function openTurns(db: TenantDb, engine: Pick<EngineApi, "invoices"> | null | undefined, now: Date): Promise<Map<string, Open>> {
+  const rows = engine ? await openRows(db) : [], out = new Map<string, Open>();
+  if (!engine || !rows.length) return out;
+  const all = await withCorrections(db, await engine.invoices()), today = businessDay(now), by = new Map(all.map((v) => [v.id, v]));
+  const last = new Map(rows.map((r) => [r.invoice_id, r])), first = new Map([...rows].reverse().map((r) => [r.invoice_id, r]));
+  for (const [id, row] of last) { const v = by.get(id); if (v && !overBecause(v.status)) out.set(id, { v, row, ...turnOf(v, first.get(id)!, row, all, today) }); }
+  return out;
+}
+export const askedTurns = async (db: TenantDb, engine: Pick<EngineApi, "invoices"> | null | undefined, now: Date): Promise<Map<string, Turn>> =>
+  new Map([...await openTurns(db, engine, now)].map(([id, { since, turn, next }]) => [id, { since, turn, next }]));
+/** The invoices of a list with `asked` beside those of which a question is open. A list never fails for it: without the answer it says nothing of a question. */
+export async function withAsked<T>(db: TenantDb, items: readonly T[], engine: Pick<EngineApi, "invoices"> | null | undefined, now: Date): Promise<(T & { asked?: Turn })[]> {
+  const at = await askedTurns(db, engine, now).catch(() => new Map<string, Turn>());
+  return items.map((i) => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i; });
+}
+
 /** Why "I asked it" is refused now; null: it may be said. */
 function refusal(s: Seen, today: string): "not_askable" | "already_asked" | "after_second" | "not_open" | null {
   const last = s.rows.at(-1);
@@ -73,7 +103,7 @@ function refusal(s: Seen, today: string): "not_askable" | "already_asked" | "aft
   return askable(s.v).ok ? null : "not_askable";
 }
 
-const NONE = { on: false as const, draft: null, why_not: null, gap: null, asked: [], candidates: [], others: [] };
+const NONE = { on: false as const, draft: null, why_not: null, turn: null, gap: null, asked: [], candidates: [], others: [] };
 async function answer(c: QuestionCtx, had?: Seen) {
   const s = had ?? await see(c);
   if (!s) return NONE;
@@ -87,7 +117,7 @@ async function answer(c: QuestionCtx, had?: Seen) {
     return { id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, points: codes.map((code) => ({ code, fits: fits(code, { ...x, reading }, v) })) };
   };
   return {
-    on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, gap: gap === null ? null : fromCents(gap),
+    on: true as const, draft: why ? null : { nl: mail("nl"), en: mail("en") }, why_not: why === "not_askable" && !ask.ok ? ask.why : why, turn: live ? turnOf(v, first, rows.at(-1)!, all ?? [], today).turn : null, gap: gap === null ? null : fromCents(gap),
     asked: rows.map((r) => ({ n: r.n, lang: r.lang, codes: codesOf(r), asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on,
       closed_at: r.closed_at, closed_why: r.closed_why ?? ended, answer_invoice_id: r.answer_invoice_id ?? (ended && all ? replacedBy(v.id, all) : null) })),
     candidates: live ? await Promise.all(answersTo(v.id, first.asked_at, all ?? []).slice(0, 10).map(side)) : [], others: live ? await Promise.all(othersOf(v, first.asked_at, all ?? []).map(side)) : [],
@@ -96,15 +126,9 @@ async function answer(c: QuestionCtx, had?: Seen) {
 
 /** The open questions whose invoice is still held, those that are due first. Due: the day came, and there is a second mail to send or, after that, a call to make. */
 async function openOnes(c: QuestionCtx) {
-  const engine = engineOf(c), db = c.db!, rows = engine ? await openRows(db) : [];
-  if (!engine || !rows.length) return [];
-  const all = await withCorrections(db, await engine.invoices()), today = businessDay(c.now), by = new Map(all.map((v) => [v.id, v]));
-  const last = new Map(rows.map((r) => [r.invoice_id, r])), first = new Map([...rows].reverse().map((r) => [r.invoice_id, r]));
-  const items = [...last.values()].flatMap((r) => { const v = by.get(r.invoice_id); return v && !overBecause(v.status) ? [{ r, v }] : []; })
-    .sort((a, b) => a.r.ask_again_on.localeCompare(b.r.ask_again_on) || a.r.invoice_id.localeCompare(b.r.invoice_id)).slice(0, LISTED);
-  const name = await namesOf(db, items.map((i) => i.r.asked_by));
-  return items.map(({ r, v }) => ({ invoice_id: r.invoice_id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on && (r.n === 2 || askable(v).ok),
-    answer: answersTo(v.id, first.get(v.id)!.asked_at, all).slice(0, 10).map((x) => x.id) }));
+  const items = [...(await openTurns(c.db!, engineOf(c), c.now)).values()].sort((a, b) => a.row.ask_again_on.localeCompare(b.row.ask_again_on) || a.v.id.localeCompare(b.v.id)).slice(0, LISTED);
+  const name = await namesOf(c.db!, items.map((i) => i.row.asked_by)), today = businessDay(c.now);
+  return items.map(({ row: r, v, answer, turn }) => ({ invoice_id: v.id, vendor: v.vendor, invoice_no: v.invoice_no, n: r.n, asked_at: r.asked_at, asked_by_name: name(r.asked_by), ask_again_on: r.ask_again_on, due: today >= r.ask_again_on && (r.n === 2 || askable(v).ok), turn, answer }));
 }
 
 /**
@@ -133,9 +157,9 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
   const no = (code: keyof typeof SAID) => kit.json(409, { error: SAID[code], code });
   const unknown = () => kit.json(404, { error: "no such invoice in this company", code: "not_found" });
   return [
-    { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), answer (ids of invoices that may be the answer) }] }.",
+    { method: "GET", path: "/v1/questions", need: "read", summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), turn (supplier: wait for them; person: an answer came in, the day came, or a mail can put nothing right any more), answer (ids of invoices that may be the answer) }] }.",
       run: async (c) => kit.json(200, { items: await openOnes(c) }) },
-    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
+    { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices, the same way: never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
       run: async (c) => ((await known(c)) ? kit.json(200, await answer(c)) : unknown()) },
     { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, or closes the question (a key is refused, 403): { act: asked or close, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, after_second, not_open. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
       run: async (c) => {

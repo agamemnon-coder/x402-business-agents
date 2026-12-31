@@ -17,7 +17,7 @@ export const PAYDAY_WORDS = {
   en: {
     h: "Payment day", on: "Payment day, {day}", off: "What can be paid now", back: "Home", once: "You sign once.", cfo_once: "The CFO signs once.", n1: "1 invoice, {amt}.", n: "{n} invoices, {amt}.", and: " and ",
     ready1: "It is ready, and nothing is paid before the signature.", readyn: "They are ready, and nothing is paid before the signature.", must: "An owner gets them ready to sign.", pick_h: "Tick what you want to pay.", none_h: "Nothing has to be paid now.", none_next: "The next payment day is {day}.", none: "Nothing is due in the next seven days.", none_ready_h: "Nothing is ready to pay now.", none_first: "First look at what was stopped.", wait1: "1 invoice waits for a signature.", waitn: "{n} invoices wait for a signature.", wait_l: "Nothing is paid without a signature.", wait_go: "Go to the signature", no_engine: "Purser pays nothing for this company here.",
-    now: "Pay now", later: "Can wait", first: "Look at these first", sheet: "To pay", go0: "Get ready to sign", go1: "Get this one ready to sign", go: "Get these {n} ready to sign", going: "Checking each one again", cut: "The first {max} go now. The next {n} follow after the signature.", pickday: "Choose a fixed payment day",
+    now: "Pay now", later: "Can wait", first: "Look at these first", asked: "With the supplier", asked_s: "Asked on {day}.", sheet: "To pay", go0: "Get ready to sign", go1: "Get this one ready to sign", go: "Get these {n} ready to sign", going: "Checking each one again", cut: "The first {max} go now. The next {n} follow after the signature.", pickday: "Choose a fixed payment day",
     due_same: "Due {day}.", due: "Due {due}, so {last} is the last day.", late: "Was due {day}.", late_soon: "Due {due}. The last day was {last}.", no_date: "No due date read.", disc: "Discount until {day}.", disc_all: "Purser pays the full amount.", wait: "Can wait until {day}.", today: "today", tomorrow: "tomorrow", yesterday: "yesterday", tick: "Pay {vendor}, {amt}",
     more1: "One more on Invoices", more: "{n} more on Invoices", why: "See why",
     until: "Ready to sign until {time}.", in1: "1 payment, {amt}.", inn: "{n} payments, {amt}.", sign: "Sign", look: "Look at the batch", cfo: "The CFO signs. The request goes to your channels.", cfo_no: "The CFO signs. Purser tells nobody now, so pass it on yourself.", after: "Nothing was paid yet. When the time is over, nothing is paid, and you can ask again.", left: "Left out:", low: "Too little money would be left in the account.", rest: "Go on with the rest", none_ready: "Nothing could be made ready.",
@@ -26,7 +26,7 @@ export const PAYDAY_WORDS = {
   nl: {
     h: "Betaaldag", on: "Betaaldag, {day}", off: "Wat er nu betaald kan worden", back: "Start", once: "Je tekent één keer.", cfo_once: "De CFO tekent één keer.", n1: "1 factuur, {amt}.", n: "{n} facturen, {amt}.", and: " en ",
     ready1: "Hij staat klaar. Zonder handtekening wordt er niets betaald.", readyn: "Ze staan klaar. Zonder handtekening wordt er niets betaald.", must: "Een eigenaar zet ze klaar om te tekenen.", pick_h: "Vink aan wat je wilt betalen.", none_h: "Er hoeft nu niets betaald.", none_next: "De volgende betaaldag is {day}.", none: "De komende zeven dagen vervalt er niets.", none_ready_h: "Er staat nu niets klaar om te betalen.", none_first: "Kijk eerst naar wat is tegengehouden.", wait1: "1 factuur wacht op een handtekening.", waitn: "{n} facturen wachten op een handtekening.", wait_l: "Zonder handtekening wordt er niets betaald.", wait_go: "Naar de handtekening", no_engine: "Purser betaalt hier niets voor dit bedrijf.",
-    now: "Nu betalen", later: "Kan wachten", first: "Eerst naar kijken", sheet: "Te betalen", go0: "Klaarzetten om te tekenen", go1: "Zet deze klaar om te tekenen", go: "Zet deze {n} klaar om te tekenen", going: "Elke factuur wordt opnieuw gecontroleerd", cut: "De eerste {max} gaan nu. De volgende {n} kunnen na de handtekening.", pickday: "Kies een vaste betaaldag",
+    now: "Nu betalen", later: "Kan wachten", first: "Eerst naar kijken", asked: "Bij de leverancier", asked_s: "Gevraagd op {day}.", sheet: "Te betalen", go0: "Klaarzetten om te tekenen", go1: "Zet deze klaar om te tekenen", go: "Zet deze {n} klaar om te tekenen", going: "Elke factuur wordt opnieuw gecontroleerd", cut: "De eerste {max} gaan nu. De volgende {n} kunnen na de handtekening.", pickday: "Kies een vaste betaaldag",
     due_same: "Vervalt {day}.", due: "Vervalt {due}, dus {last} is de laatste dag.", late: "Verviel {day}.", late_soon: "Vervalt {due}. De laatste dag was {last}.", no_date: "Geen vervaldatum gelezen.", disc: "Korting tot {day}.", disc_all: "Purser betaalt het volle bedrag.", wait: "Kan wachten tot {day}.", today: "vandaag", tomorrow: "morgen", yesterday: "gisteren", tick: "Betaal {vendor}, {amt}",
     more1: "Nog één bij Facturen", more: "Nog {n} bij Facturen", why: "Bekijk waarom",
     until: "Klaar om te tekenen tot {time}.", in1: "1 betaling, {amt}.", inn: "{n} betalingen, {amt}.", sign: "Tekenen", look: "Bekijk de batch", cfo: "De CFO tekent. Het verzoek gaat naar jullie kanalen.", cfo_no: "De CFO tekent. Purser stuurt nu niemand bericht, dus geef het zelf door.", after: "Er is nog niets betaald. Is de tijd voorbij, dan wordt er niets betaald en vraag je het opnieuw.", left: "Niet meegenomen:", low: "Er zou te weinig geld op de rekening blijven.", rest: "Verder met de rest", none_ready: "Er kon niets worden klaargezet.",
@@ -80,7 +80,7 @@ async function paydayView(){
     catch(e){if(e instanceof Expired||!live())return;b.disabled=false;b.removeAttribute('aria-busy');const no=(e.body&&e.body.not_planned)||[];
       said.replaceChildren(note(no.length?pdw('none_ready'):e.message,'bad'),no.length?pdLeft(no):'');return}
     if(!live())return;const inn=new Set((r.planned||[]).map((x)=>x.id));
-    filed={p:r.proposal,rows:D.now.filter((x)=>inn.has(x.id)),left:r.not_planned||[]};said.replaceChildren();draw();const h=page.querySelector('h1');h.focus();h.scrollIntoView({block:'nearest'})};
+    filed={p:r.proposal,rows:D.now.filter((x)=>inn.has(x.id)),left:r.not_planned||[]};said.replaceChildren();draw();const h=page.querySelector('h1');h.focus();h.scrollIntoView({block:'nearest'});ranOut([filed.p],live,again)};
   const pdLeft=(no)=>el('div','pday-left',[el('h2','',pdw('left')),el('ul','',no.map((x)=>{const r=D.now.find((y)=>y.id===x.id);return el('li','',[r?el('b','',[pdName(r),' ',pdAmt(r)]):el('b','',x.id),el('span','',/under its floor|is needed .* is free/.test(x.reason)?pdw('low'):nx(x.reason))])}))]);
   ${/* What it is about, in one sentence, and the one button. Live: a tick changes both. */""}
   const h1=(s)=>{const h=el('h1','',s);h.tabIndex=-1;return h};
@@ -108,7 +108,8 @@ async function paydayView(){
     else out.push(el('div','pday-top'+(D.now.length?'':' pday-none'),[head(),D.now.length?sheet():null]));
     out.splice(1,0,said);
     if(!filed){const g=[lines('pday-later',pdw('later'),D.later.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdWhen(r,D.today)),r.note?el('span','pday-s pday-note',[ic('triangle-alert'),pdSay(r.note)]):null]),pdAmt(r)]))),
-      lines('pday-first',pdw('first'),D.first.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdSay(r.says)+'.')]),pdAmt(r)])),D.first_all>D.first.length?(()=>{const n=D.first_all-D.first.length,a=el('a','pday-q',pdw(n===1?'more1':'more',{n}));a.href='#/invoices?f=held';return a})():null)].filter(Boolean);
+      lines('pday-first',pdw('first'),D.first.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdSay(r.says)+'.')]),pdAmt(r)])),D.first_all>D.first.length?(()=>{const n=D.first_all-D.first.length,a=el('a','pday-q',pdw(n===1?'more1':'more',{n}));a.href='#/invoices?f=held';return a})():null),
+      lines('pday-asked',pdw('asked'),D.asked.map((r)=>el('li','',[el('div','pday-m',[pdName(r),el('span','pday-s',pdw('asked_s',{day:nb(pdFmt(r.since.slice(0,10),{day:'numeric',month:'long'}))}))]),pdAmt(r)])))].filter(Boolean);
       if(g.length)out.push(el('div','pday-two',g));if(D.on)out.push(setting())}
     page.replaceChildren(...out)}
   ${/* The day, the hour and the short message: an owner's; everybody else reads what was chosen. */""}
@@ -125,7 +126,7 @@ async function paydayView(){
     moved();const deaf=el('a','pday-q',pdw('deaf_b'));deaf.href='#/connections?at=alerts';
     return el('section','pday-set',[days,el('div','pday-how',[says,el('div','pday-f',[el('label','',[el('span','',pdw('hour')),hour]),el('label','pday-b',[brief,el('span','',pdw('brief'))])]),
       D.heard?null:el('div','pday-deaf',[ic('triangle-alert'),el('p','',[el('b','',pdw('deaf_h')),' ',pdw('deaf')]),may?deaf:null]),may?el('div','pday-do',[save,ok]):el('p','pday-l',pdw('owner'))])])}
-  draw()}
+  draw();ranOut(D.requests,live,again)}
 const pdDays=()=>PDW[NL?'nl':'en'].days;
 ${/** Which payment day this browser opened: Home says it once. */""}
 const pdKey=()=>'purser.payday.'+((S&&S.slug)||'');

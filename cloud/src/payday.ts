@@ -18,7 +18,7 @@ import { z } from "zod";
 import { addBankDays, isBankDay } from "../../src/lib/bankDays.js";
 import { BUSINESS_ZONE, businessDay } from "../../src/lib/businessDay.js";
 import { fromCents, toCents } from "../../src/lib/money.js";
-import { isStopped, paydayList, paydayOf, paydayOnOrBefore, type PaydayInvoice, type PaydayRow } from "../../src/payouts/paydayList.js";
+import { isNoted, isStopped, paydayList, paydayOf, paydayOnOrBefore, type PaydayInvoice, type PaydayRow } from "../../src/payouts/paydayList.js";
 import { dispatchTold, liveTargetsOf, type AlertProviders } from "./alerts.js";
 import { AuthError, type Caller } from "./auth.js";
 import { pendingUntil, type ActivationId } from "./activation.js";
@@ -28,6 +28,7 @@ import type { EngineApi } from "./engine/api.js";
 import { raisesEvents } from "./engine/events.js";
 import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
+import { askedTurns } from "./questions.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -57,7 +58,7 @@ function sentence(key: string, of = ""): { en: string; nl: string } {
 }
 const reason = (i: PaydayInvoice) => { const { key, of } = heldReason(i as unknown as HeldInvoice); return sentence(key, of); };
 /** Why a ready one is not ticked: a payment of it may be out, its supplier collects it, a twin of it, or what a check noted. */
-const note = (i: PaydayInvoice) => (i.uncertain || i.unmatched_lines?.length ? sentence("at_unfinished") : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : i.findings.some((f) => f.level !== "info") ? reason(i) : null);
+const note = (i: PaydayInvoice) => (i.uncertain || i.unmatched_lines?.length ? sentence("at_unfinished") : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : isNoted(i) ? reason(i) : null);
 
 /** Whether somebody hears a message now: a target past its first day, on a channel this cloud can send on. */
 async function heard(sql: Sql, tenantId: string, now: Date, p: AlertProviders | undefined): Promise<boolean> {
@@ -79,15 +80,19 @@ async function maybePaid(db: TenantDb, all: readonly { id: string; status: strin
   return new Set((await withUnsettled(db, all.filter((i) => i.status === "ready").map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })))).filter((i) => i.unsettled?.length).map((i) => i.id));
 }
 
+const withSupplier = (t: { since: string; turn: string } | undefined) => (t?.turn === "supplier" ? { with_supplier: t.since } : {});
+
 async function paydayView(c: PaydayCtx) {
   const who = c.caller!, id = who.tenantId, engine = c.env.engine?.(id), s = await c.db!.one<Setting>("payday_settings", {});
   const person = who.kind === "session" && !who.via, today = businessDay(c.now), day = s?.weekday ?? null, hears = await heard(c.env.sql, id, c.now, c.env.alerts);
   const base = { setting: s && { weekday: s.weekday, hour: s.hour, brief: !!s.brief }, may_set: person && !!who.user && who.role === "owner", may_file: person && who.scopes.has("admin"), heard: hears, told: await asks(c, id, hears), today };
-  if (!engine) return { on: false, ...base, next_payday: null, payday: null, now: [], later: [], first: [], first_all: 0, totals: [], waiting: 0, quiet: false };
-  const all = await engine.invoices(), open = await maybePaid(c.db!, all);
-  const by = new Map(all.map((i) => [i.id, { ...i, uncertain: open.has(i.id) } as PaydayInvoice]));
-  // What was filed and nobody signed yet: it is in no group, and the page says that it is there.
-  const waiting = all.filter((i) => i.status === "waiting_cfo" && i.proposal?.status === "PENDING_APPROVAL" && !(i.proposal.expires_at && Date.parse(i.proposal.expires_at) <= c.now.getTime())).length;
+  if (!engine) return { on: false, ...base, next_payday: null, payday: null, now: [], later: [], first: [], first_all: 0, asked: [], totals: [], waiting: 0, requests: [], quiet: false };
+  const all = await engine.invoices(), open = await maybePaid(c.db!, all), turns = await askedTurns(c.db!, engine, c.now);
+  const by = new Map(all.map((i) => [i.id, { ...i, uncertain: open.has(i.id), ...withSupplier(turns.get(i.id)) } as PaydayInvoice]));
+  // What was filed and nobody signed yet: it is in no group, and the page says that it is there. One whose time is over is free again
+  // once its engine looked (POST /v1/engine/sync): the page asks for that itself (./everyone.ts ranOut).
+  const requests = all.flatMap((i) => (i.status === "waiting_cfo" && i.proposal?.status === "PENDING_APPROVAL" ? [{ id: i.proposal.id, status: i.proposal.status, expires_at: i.proposal.expires_at ?? "" }] : []));
+  const waiting = requests.filter((p) => !(p.expires_at && Date.parse(p.expires_at) <= c.now.getTime())).length;
   const l = paydayList([...by.values()], today, day), row = (r: PaydayRow) => ({ ...r, note: note(by.get(r.id)!) });
   const last = day === null ? null : paydayOnOrBefore(today, day);
   return {
@@ -96,7 +101,8 @@ async function paydayView(c: PaydayCtx) {
     payday: last && addBankDays(last, 1) >= today ? last : null,
     now: l.now.map(row), later: l.later.map(row),
     first: l.first.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, says: reason(i) })), first_all: l.first_all, totals: l.totals,
-    waiting, quiet: l.quiet && !waiting,
+    asked: l.asked.map((i) => ({ id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency, since: i.with_supplier! })),
+    waiting, requests, quiet: l.quiet && !waiting,
   };
 }
 
@@ -114,7 +120,7 @@ interface Kit<C> { json(status: number, body: unknown): Response; body<T>(c: C, 
 export interface PaydayRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "admin"; run: (c: C) => Promise<Response> }
 export function paydayRoutes<C extends PaydayCtx>(kit: Kit<C>): PaydayRoute<C>[] {
   return [
-    { method: "GET", path: "/v1/payday", need: "read", summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), totals: [{ currency, total }], waiting (how many wait for a signature), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing.",
+    { method: "GET", path: "/v1/payday", need: "read", summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), asked (held, and its supplier has to answer: { id, vendor, invoice_no, amount, currency, since }), totals: [{ currency, total }], waiting (how many wait for a signature), requests (each of those that nobody signed: { id, status, expires_at }), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing.",
       run: async (c) => kit.json(200, await paydayView(c)) },
     { method: "POST", path: "/v1/payday", need: "admin", summary: "A signed-in owner sets the payment day (a key is refused, 403): { weekday: 1 Monday to 5 Friday, or null for no fixed day, hour: 7 to 18 in Amsterdam, brief: a short message on other working days when something was stopped or not signed in time }. It only says when the company is told: nothing is filed, approved or paid by it.",
       run: async (c) => { const by = owner(c.caller!); await setPayday(c, await kit.body(c, Payday, 500), by); return kit.json(200, await paydayView(c)); } },
@@ -294,13 +300,14 @@ async function tellDay(env: ClockEnv, now: Date): Promise<number> {
     let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, out = { lapsed: 0, unsure: false };
     // What came by mail in the night is in the lists only once its engine told them.
     const engine = env.engine?.(s.tenant_id); await engine?.sync();
+    const turns = await askedTurns(db, engine, now);
     if (payday) {
       if (!engine) continue;
       // As on the page: one of which a payment may be out is not called ready, and its money is in no total. It waits for a person.
-      const all = await engine.invoices(), open = await maybePaid(db, all), list = paydayList(all as PaydayInvoice[], today, s.weekday), sure = list.now.filter((r) => !open.has(r.id));
+      const all = await engine.invoices(), open = await maybePaid(db, all), list = paydayList(all.map((i) => ({ ...i, ...withSupplier(turns.get(i.id)) })) as PaydayInvoice[], today, s.weekday), sure = list.now.filter((r) => !open.has(r.id));
       ready = sure.length; held = list.first_all + list.now.length - sure.length; totals = totalsOf(sure);
     } else { news = await stoppedSince(db, last); out = await lapsedSince(db, last); }
-    const questions = await db.count("supplier_questions", { closed_at: null, ask_again_on: { op: "<=", v: today } });
+    const questions = [...turns.values()].filter((t) => t.next === "again" || t.next === "call").length;
     const off = [...await db.select<{ disabled_at: string | null }>("webhooks", {}), ...await db.select<{ disabled_at: string | null }>("chat_hooks", {})].some((h) => h.disabled_at);
     // The day is taken also when it has nothing to say: what comes in later today is for the next message.
     if (!(await claim(db, [key], now))) continue;

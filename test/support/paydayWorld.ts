@@ -33,7 +33,7 @@ export function billText(o: { no: string; amount: string; due: string; issued: s
     `Subtotal ${c} ${eur(net)}`, `VAT 19% ${c} ${eur(total - net)}`, `Total due ${c} ${eur(total)}`, `IBAN: ${o.iban ?? "DE89 3704 0044 0532 0130 00"}`, `BIC: ${o.bic ?? "COBADEFFXXX"}`, `Payment reference: ${o.no}`].join("\n");
 }
 
-export async function paydayWorld(slug: string, o: { events?: boolean; now?: string; /** Moves the machine's clock too: the engine reads that one. */ clock?: (d: Date) => void } = {}): Promise<PaydayWorld> {
+export async function paydayWorld(slug: string, o: { events?: boolean; now?: string; /** Moves the machine's clock too: the engine reads that one. */ clock?: (d: Date) => void; /** False: the owner makes no approval key, as in a company whose CFO signs. */ key?: boolean } = {}): Promise<PaydayWorld> {
   const c = testCloud({ engine: true, engineEvents: o.events ?? true });
   // The engine reads the machine's clock and the cloud its own: a test that moves the time moves both.
   const at = (d: Date) => { c.clock.now = d; o.clock?.(d); };
@@ -42,9 +42,11 @@ export async function paydayWorld(slug: string, o: { events?: boolean; now?: str
   let counter = 0;
   c.env.retryDelayMs = 0;
   c.env.outbound = async (url, init) => { out.push({ url, body: String(init.body), title: (init.headers as Record<string, string> | undefined)?.title ?? "" }); return new Response("{}"); };
-  const start = (await c.req("POST", "/v1/engine/passkey/start", { key: A.session })).json;
-  const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.code, credential: phone.register({ challenge: start.challenge as string, origin: ORIGIN, rpId: RP }) } });
-  if (fin.status >= 300) throw new Error(JSON.stringify(fin.json));
+  if (o.key !== false) {
+    const start = (await c.req("POST", "/v1/engine/passkey/start", { key: A.session })).json;
+    const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.code, credential: phone.register({ challenge: start.challenge as string, origin: ORIGIN, rpId: RP }) } });
+    if (fin.status >= 300) throw new Error(JSON.stringify(fin.json));
+  }
   const slugs = new Map([[A.id, slug]]);
   const w: PaydayWorld = {
     signIn: async (t = A) => {

@@ -13,10 +13,11 @@ import { companyHasCfo, type Caller } from "./auth.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { ON_ITS_WAY, standsOf } from "./portalHome.js";
+import { askedTurns } from "./questions.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export interface WhoSaidCtx { db: TenantDb | null; now: Date; url: URL; params: string[]; caller: Caller | null; env: { sql: Sql; engine?: (tenantId: string) => Pick<EngineApi, "invoice"> } }
+export interface WhoSaidCtx { db: TenantDb | null; now: Date; url: URL; params: string[]; caller: Caller | null; env: { sql: Sql; engine?: (tenantId: string) => Pick<EngineApi, "invoice" | "invoices"> } }
 
 /** Who has to do something now. `role`: which person, where that is known. `since`: when the supplier was asked. `at`: the company's own bank has the payment and has not booked it yet. */
 export interface Ball { who: "purser" | "person" | "supplier" | "nobody"; role?: "owner" | "cfo"; since?: string; at?: "bank" }
@@ -74,8 +75,10 @@ async function ballOf(c: WhoSaidCtx, i: { id: string; status: string; body: Reco
   if (DONE.has(i.status) || i.body["credit_accepted_at"] || (credit && typeof credit === "object" && (credit as { accepted?: unknown }).accepted)) return { who: "nobody" };
   const signs = async (): Promise<Ball> => ({ who: "person", role: await companyHasCfo(c.env.sql, c.caller!.tenantId) ? "cfo" : "owner" });
   if (HELD.has(i.status)) {
-    const asked = (await db.select<{ asked_at: string }>("supplier_questions", { invoice_id: i.id, closed_at: null, answer_invoice_id: null }, { order: ["n"], desc: true, limit: 1 }))[0];
-    return asked ? { who: "supplier", since: asked.asked_at } : { who: "person" };
+    const asked = (await askedTurns(db, c.env.engine?.(c.caller!.tenantId), c.now)).get(i.id);
+    if (asked?.turn === "supplier") return { who: "supplier", since: asked.since };
+    // It takes the place of one that was refused: only an owner ends that, with the passkey.
+    return heldReason({ ...i.body, id: i.id, status: i.status, findings: findingsOf(i.body) ?? [] } as HeldInvoice).key === "w_instead" ? { who: "person", role: "owner" } : { who: "person" };
   }
   // Paid from the company's own bank (src/payouts/ownBank.ts): the read model says bank_file until the invoice is paid, whatever
   // became of the file. A person uploads it, and never once more while that bank has it or booked it.
