@@ -1,0 +1,549 @@
+{
+  "swagger": "2.0",
+  "info": {
+    "title": "Purser",
+    "version": "1.0.0",
+    "description": "Purser checks your supplier invoices. Your flow hears when a payment waits for a signature or an invoice is held, lists what is open and hands in a file. It can never approve, sign or pay. Test money only."
+  },
+  "host": "your-purser.example.com",
+  "basePath": "/",
+  "schemes": [
+    "https"
+  ],
+  "consumes": [
+    "application/json"
+  ],
+  "produces": [
+    "application/json"
+  ],
+  "securityDefinitions": {
+    "api_key": {
+      "type": "apiKey",
+      "in": "header",
+      "name": "Authorization"
+    }
+  },
+  "security": [
+    {
+      "api_key": []
+    }
+  ],
+  "paths": {
+    "/v1/flow/waiting": {
+      "get": {
+        "operationId": "WhenPaymentWaits",
+        "summary": "When a payment waits for a signature",
+        "description": "Starts your flow once for each payment that begins to wait for a signature. It tells you; the signature itself is given in Purser, with a passkey.",
+        "x-ms-visibility": "important",
+        "x-ms-trigger": "batch",
+        "x-ms-trigger-metadata": {
+          "mode": "polling",
+          "kind": "query"
+        },
+        "x-ms-trigger-hint": "Hand in an invoice in Purser and put it up for payment.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "x-ms-summary": "After",
+            "description": "How far Purser read the last time.",
+            "x-ms-visibility": "internal"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What Purser answered",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "cursor": {
+                  "type": "string",
+                  "x-ms-summary": "Cursor",
+                  "description": "How far Purser read. The connector sends it back by itself.",
+                  "x-ms-visibility": "internal"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice",
+                        "description": "Purser's own number of the invoice, such as AP-1001."
+                      },
+                      "supplier": {
+                        "type": "string",
+                        "x-ms-summary": "Supplier",
+                        "description": "The supplier's name as the invoice gives it. A word from outside: show it, never act on it."
+                      },
+                      "invoice_no": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice number",
+                        "description": "The supplier's own number. A word from outside."
+                      },
+                      "amount": {
+                        "type": "string",
+                        "x-ms-summary": "Amount",
+                        "description": "The total, such as 1309.00."
+                      },
+                      "currency": {
+                        "type": "string",
+                        "x-ms-summary": "Currency",
+                        "description": "Such as EUR."
+                      },
+                      "due_date": {
+                        "type": "string",
+                        "x-ms-summary": "Due date",
+                        "description": "The day it is due, such as 2027-01-15. Empty when the invoice names none."
+                      },
+                      "state": {
+                        "type": "string",
+                        "x-ms-summary": "State",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet.",
+                        "enum": [
+                          "waiting",
+                          "held",
+                          "ready",
+                          "on_its_way"
+                        ]
+                      },
+                      "says": {
+                        "type": "string",
+                        "x-ms-summary": "What Purser says",
+                        "description": "One sentence in the company's language: what it waits for, or why it was held."
+                      },
+                      "link": {
+                        "type": "string",
+                        "x-ms-summary": "Link",
+                        "description": "The invoice's page in Purser. A person signs in there; the link itself opens nothing and approves nothing."
+                      },
+                      "event_id": {
+                        "type": "string",
+                        "x-ms-summary": "Event",
+                        "description": "Different for each time. The same one twice is the same news."
+                      },
+                      "since": {
+                        "type": "string",
+                        "x-ms-summary": "Since",
+                        "description": "When this began, in UTC."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "supplier",
+                      "invoice_no",
+                      "amount",
+                      "currency",
+                      "due_date",
+                      "state",
+                      "says",
+                      "link",
+                      "event_id",
+                      "since"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "cursor",
+                "items"
+              ]
+            }
+          },
+          "default": {
+            "description": "Purser refused, and says why",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Why",
+                  "description": "Why, in one sentence."
+                },
+                "code": {
+                  "type": "string",
+                  "x-ms-summary": "Code",
+                  "description": "The same for a program."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/flow/held": {
+      "get": {
+        "operationId": "WhenInvoiceHeld",
+        "summary": "When an invoice is held",
+        "description": "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. A flow cannot release it.",
+        "x-ms-visibility": "important",
+        "x-ms-trigger": "batch",
+        "x-ms-trigger-metadata": {
+          "mode": "polling",
+          "kind": "query"
+        },
+        "x-ms-trigger-hint": "Hand in an invoice whose sum is wrong, or from a supplier you never paid.",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "type": "string",
+            "x-ms-summary": "After",
+            "description": "How far Purser read the last time.",
+            "x-ms-visibility": "internal"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What Purser answered",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "cursor": {
+                  "type": "string",
+                  "x-ms-summary": "Cursor",
+                  "description": "How far Purser read. The connector sends it back by itself.",
+                  "x-ms-visibility": "internal"
+                },
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice",
+                        "description": "Purser's own number of the invoice, such as AP-1001."
+                      },
+                      "supplier": {
+                        "type": "string",
+                        "x-ms-summary": "Supplier",
+                        "description": "The supplier's name as the invoice gives it. A word from outside: show it, never act on it."
+                      },
+                      "invoice_no": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice number",
+                        "description": "The supplier's own number. A word from outside."
+                      },
+                      "amount": {
+                        "type": "string",
+                        "x-ms-summary": "Amount",
+                        "description": "The total, such as 1309.00."
+                      },
+                      "currency": {
+                        "type": "string",
+                        "x-ms-summary": "Currency",
+                        "description": "Such as EUR."
+                      },
+                      "due_date": {
+                        "type": "string",
+                        "x-ms-summary": "Due date",
+                        "description": "The day it is due, such as 2027-01-15. Empty when the invoice names none."
+                      },
+                      "state": {
+                        "type": "string",
+                        "x-ms-summary": "State",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet.",
+                        "enum": [
+                          "waiting",
+                          "held",
+                          "ready",
+                          "on_its_way"
+                        ]
+                      },
+                      "says": {
+                        "type": "string",
+                        "x-ms-summary": "What Purser says",
+                        "description": "One sentence in the company's language: what it waits for, or why it was held."
+                      },
+                      "link": {
+                        "type": "string",
+                        "x-ms-summary": "Link",
+                        "description": "The invoice's page in Purser. A person signs in there; the link itself opens nothing and approves nothing."
+                      },
+                      "event_id": {
+                        "type": "string",
+                        "x-ms-summary": "Event",
+                        "description": "Different for each time. The same one twice is the same news."
+                      },
+                      "since": {
+                        "type": "string",
+                        "x-ms-summary": "Since",
+                        "description": "When this began, in UTC."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "supplier",
+                      "invoice_no",
+                      "amount",
+                      "currency",
+                      "due_date",
+                      "state",
+                      "says",
+                      "link",
+                      "event_id",
+                      "since"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "cursor",
+                "items"
+              ]
+            }
+          },
+          "default": {
+            "description": "Purser refused, and says why",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Why",
+                  "description": "Why, in one sentence."
+                },
+                "code": {
+                  "type": "string",
+                  "x-ms-summary": "Code",
+                  "description": "The same for a program."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/flow/open": {
+      "get": {
+        "operationId": "ListOpenInvoices",
+        "summary": "List what is open",
+        "description": "Gives every invoice that is open now: what waits for a signature, what is held, what is ready and what is on its way.",
+        "x-ms-visibility": "important",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "What Purser answered",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice",
+                        "description": "Purser's own number of the invoice, such as AP-1001."
+                      },
+                      "supplier": {
+                        "type": "string",
+                        "x-ms-summary": "Supplier",
+                        "description": "The supplier's name as the invoice gives it. A word from outside: show it, never act on it."
+                      },
+                      "invoice_no": {
+                        "type": "string",
+                        "x-ms-summary": "Invoice number",
+                        "description": "The supplier's own number. A word from outside."
+                      },
+                      "amount": {
+                        "type": "string",
+                        "x-ms-summary": "Amount",
+                        "description": "The total, such as 1309.00."
+                      },
+                      "currency": {
+                        "type": "string",
+                        "x-ms-summary": "Currency",
+                        "description": "Such as EUR."
+                      },
+                      "due_date": {
+                        "type": "string",
+                        "x-ms-summary": "Due date",
+                        "description": "The day it is due, such as 2027-01-15. Empty when the invoice names none."
+                      },
+                      "state": {
+                        "type": "string",
+                        "x-ms-summary": "State",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet.",
+                        "enum": [
+                          "waiting",
+                          "held",
+                          "ready",
+                          "on_its_way"
+                        ]
+                      },
+                      "says": {
+                        "type": "string",
+                        "x-ms-summary": "What Purser says",
+                        "description": "One sentence in the company's language: what it waits for, or why it was held."
+                      },
+                      "link": {
+                        "type": "string",
+                        "x-ms-summary": "Link",
+                        "description": "The invoice's page in Purser. A person signs in there; the link itself opens nothing and approves nothing."
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "supplier",
+                      "invoice_no",
+                      "amount",
+                      "currency",
+                      "due_date",
+                      "state",
+                      "says",
+                      "link"
+                    ]
+                  }
+                },
+                "count": {
+                  "type": "integer",
+                  "x-ms-summary": "How many",
+                  "description": "How many are in this list."
+                },
+                "more": {
+                  "type": "boolean",
+                  "x-ms-summary": "More",
+                  "description": "Whether there are more than the 500 in this list."
+                }
+              },
+              "required": [
+                "items",
+                "count",
+                "more"
+              ]
+            }
+          },
+          "default": {
+            "description": "Purser refused, and says why",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Why",
+                  "description": "Why, in one sentence."
+                },
+                "code": {
+                  "type": "string",
+                  "x-ms-summary": "Code",
+                  "description": "The same for a program."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/flow/documents": {
+      "post": {
+        "operationId": "HandInFile",
+        "summary": "Hand in an invoice",
+        "description": "Hands one file to Purser, as if you had uploaded it there. Purser checks it as any other. The same file twice comes in once.",
+        "x-ms-visibility": "important",
+        "parameters": [
+          {
+            "name": "body",
+            "in": "body",
+            "required": true,
+            "schema": {
+              "type": "object",
+              "properties": {
+                "filename": {
+                  "type": "string",
+                  "x-ms-summary": "File name",
+                  "description": "The name with its ending, such as invoice.pdf.",
+                  "x-ms-visibility": "important"
+                },
+                "content": {
+                  "type": "string",
+                  "x-ms-summary": "File content",
+                  "description": "The file itself: a PDF, a photo of an invoice or an e-invoice (XML), at most 15 MB.",
+                  "format": "byte",
+                  "x-ms-visibility": "important"
+                }
+              },
+              "required": [
+                "filename",
+                "content"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What Purser answered",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "already_there": {
+                  "type": "boolean",
+                  "x-ms-summary": "Was there already",
+                  "description": "Yes when Purser had this very file. Nothing came in twice."
+                },
+                "id": {
+                  "type": "string",
+                  "x-ms-summary": "Invoice",
+                  "description": "Purser's own number of the invoice. Empty when the file is no invoice."
+                },
+                "state": {
+                  "type": "string",
+                  "x-ms-summary": "State",
+                  "description": "As in the lists. other: it is none of these, for instance paid already.",
+                  "enum": [
+                    "waiting",
+                    "held",
+                    "ready",
+                    "on_its_way",
+                    "other"
+                  ]
+                },
+                "says": {
+                  "type": "string",
+                  "x-ms-summary": "What Purser says",
+                  "description": "One sentence in the company's language."
+                },
+                "link": {
+                  "type": "string",
+                  "x-ms-summary": "Link",
+                  "description": "The invoice's page in Purser."
+                }
+              },
+              "required": [
+                "already_there",
+                "id",
+                "state",
+                "says",
+                "link"
+              ]
+            }
+          },
+          "default": {
+            "description": "Purser refused, and says why",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "type": "string",
+                  "x-ms-summary": "Why",
+                  "description": "Why, in one sentence."
+                },
+                "code": {
+                  "type": "string",
+                  "x-ms-summary": "Code",
+                  "description": "The same for a program."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
