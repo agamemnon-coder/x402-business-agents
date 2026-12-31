@@ -42,7 +42,7 @@ import { DEMO_END, DEMO_TENANT, ensureDemoCompany, GUEST_USER, isDemoTenant } fr
 import { tellEveryOwner, type OwnerNoticeEnv } from "../ownerNotice.js";
 import { ASK_COPY, citedIn, docsAnswer, HISTORY_TURN_MAX, OFF_WORDS, plainChunk, promptMessages, publicWords, QUESTION_MAX, retrieve, screenQuestion, sentenceGate, sourcesBlock, SYSTEM, COMPANY_SYSTEM, TOP_K, maskAccounts, screenHistory, tidy, uncited, type OffReason, type Turn } from "./core.js";
 import { promptSize } from "../../../src/lib/promptSize.js";
-import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, setAskCompanyLive, type AskReservation } from "./limits.js";
+import { ASK_FILE_TOKENS_MAX, askCompanyLive, askDayOpen, askQuota, askRate, askSwitches, askTally, questionWorstMicros, reserveAnswer, roundWorstMicros, saidTo, setAskCompanyLive, type AskReservation } from "./limits.js";
 import { ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, type ApiMessage, type AskModel, type Block, type ToolDef } from "./model.js";
 import { cardOf, demoDetail } from "./cards.js";
 import { ASK_CONTEXT_KINDS, CONTEXT_ID, contextLine, ownContextLine, parseContext, type AskContext } from "./context.js";
@@ -98,7 +98,7 @@ function streamed(c: AskCtx, run: (line: (o: unknown) => void) => Promise<void>,
   const enc = new TextEncoder();
   // What is on the screen at the end may be read out loud, where a host can do that (../aiReader.ts Speaks): its seal goes along.
   let shown = "";
-  const seal = async (end: Record<string, unknown>) => ({ ...end, ...(shown.trim() ? { say: await elsewhere()!.speaks!.seal(shown, c.caller?.tenantId ?? null) } : {}) });
+  const seal = async (end: Record<string, unknown>) => ({ ...end, ...(shown.trim() ? { say: await elsewhere()!.speaks!.seal(shown, saidTo(c.req.headers, c.caller?.tenantId ?? null)) } : {}) });
   let last: Promise<unknown> = Promise.resolve();
   const put = (o: unknown) => { void w.write(enc.encode(`${JSON.stringify(o)}\n`)).catch(() => undefined); };
   const line = (o: unknown) => {

@@ -33,8 +33,8 @@ export interface Elsewhere {
   /** What is true of copies there, for the row about backups. */
   backups: Record<"en" | "nl", Kept>;
 }
-/** `seal`: for the words on the screen, whole, and the company they were said to (null: a visitor). */
-export interface Speaks { seal(text: string, tenantId: string | null): Promise<string> }
+/** `seal`: for the words on the screen, whole, and whom they were said to (./ask/limits.ts saidTo): a company, or a visitor's network. */
+export interface Speaks { seal(text: string, whose: string): Promise<string> }
 export interface Placed { ELSEWHERE?: (() => Elsewhere) | undefined }
 let from: Placed["ELSEWHERE"] | null = null, given: Elsewhere | null = null;
 

@@ -14,7 +14,7 @@ import { bump, withinRate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import { TenantDb } from "../tenant.js";
 import { ALL_SHARE, expireStale, underCeiling, visitorsTurns, type Ceiling } from "../engine/spend.js";
-import { addressKey, addressPrefix48 } from "../try/start.js";
+import { addressKey, addressPrefix, addressPrefix48 } from "../try/start.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import type { Sql } from "../store.js";
 import { HISTORY_TURN_MAX, HISTORY_TURNS, QUESTION_MAX, SYSTEM, TOP_K } from "./core.js";
@@ -42,6 +42,9 @@ export const ASK_ACTION_MICROS = questionWorstMicros(0);
 if (ASK_PROMPT_MAX_TOKENS + ASK_FILE_TOKENS_MAX >= ASK_LONG_PROMPT) throw new Error("Ask Purser's prompt could pass the long-prompt price");
 /** The tenant id an answer's reservation is held under in try_resv (no company is involved). */
 export const ASK_RESV = "ask";
+
+/** Whom an answer was said to, for the seal it is read out loud under (../aiReader.ts Speaks): a company, or a visitor by the network they ask from. */
+export const saidTo = (headers: Headers, tenantId: string | null): string => tenantId ?? `visitor ${addressPrefix(headers.get("cf-connecting-ip") ?? "unknown")}`;
 
 export type LimitRefusal = { limited: true; message: string };
 

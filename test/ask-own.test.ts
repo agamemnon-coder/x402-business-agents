@@ -226,9 +226,9 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
-      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is not certain/],
       // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
-      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is not certain/],
       [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
       [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex"], "refused_there", /not paid: it was rejected at Airwallex/i, /niet betaald: hij is afgewezen bij Airwallex/i, /One payment is held/],
       [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
@@ -242,6 +242,8 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       if (stand === "alone" || stand === "running") { expect(one).not.toMatch(/\bsigned\b/i); expect(een).not.toMatch(/getekend/i); expect((await own("Which invoices are overdue?")).text).not.toMatch(/already signed/); }
       const list = (await own("What is waiting for me?")).text;
       if (waits) expect(list, events.join()).toMatch(waits); else if (stand) expect(list, events.join()).not.toContain(aVendor);
+      // One that may be paid already is not held, and never said to be: in neither language.
+      if (stand === "unfinished") { expect(list).not.toMatch(/ held/); const l = (await own("Welke facturen worden vastgehouden?")).text; expect(l).toMatch(/Eén betaling is onzeker/); expect(l).not.toMatch(/vastgehouden/); }
     }
   });
 

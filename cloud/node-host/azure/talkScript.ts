@@ -4,14 +4,14 @@
 //   sent to ./speech.ts, and forgotten. What comes back is put on the screen to be read and changed; only a press on "Ask this" asks it.
 //   An answer comes back as sound piece by piece, is played from memory, and the line on the screen is the one that is heard.
 import { RATE, SECONDS } from "./speechWav.js";
-import { forTheEar, PART_MAX, partsToSay, SAID_MAX } from "./speechWords.js";
+import { forTheEar, PART_MAX, partsToSay, REST, SAID_MAX } from "./speechWords.js";
 import type { TalkOptions } from "./talk.js";
 import { TALK, type TalkLang } from "./talkWords.js";
 
 const js = (v: unknown): string => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const talkScript = (o: TalkOptions & { lang: TalkLang }): string => SCRIPT
-  .replace("__W__", () => js(TALK[o.lang])).replace("__CFG__", () => js({ voice: o.voice, lang: o.lang, rate: RATE, most: SECONDS.most, said: SAID_MAX, part: PART_MAX }))
+  .replace("__W__", () => js(TALK[o.lang])).replace("__CFG__", () => js({ voice: o.voice, lang: o.lang, rate: RATE, most: SECONDS.most, said: SAID_MAX, part: PART_MAX, rest: REST[o.lang] }))
   .replace("__EAR__", () => forTheEar.toString()).replace("__PARTS__", () => partsToSay.toString());
 
 const SCRIPT = String.raw`
@@ -93,7 +93,7 @@ ${/* ---- The voice out ---- */""}
 let playing=null;
 const hush=()=>{if(playing){playing.off=true;try{playing.node&&playing.node.stop()}catch(e){}if(playing.done)playing.done();playing=null}};
 ${/* Reads text (with its seal) piece by piece; at(i) as each begins. Gives how it ended: "end", "stopped" or "failed". */""}
-const read=async(text,seal,at,from)=>{hush();const me=playing={off:false},list=parts(ear(text),C.said,C.part),get=async(i)=>{const r=await fetch(door('say'),{method:'POST',headers:head({'content-type':'application/json'}),body:JSON.stringify({text,seal,part:i})});if(!r.ok)throw new Error(await why(r));return ctx().decodeAudioData(await r.arrayBuffer())};
+const read=async(text,seal,at,from)=>{hush();const me=playing={off:false},list=parts(ear(text),C.said,C.part,C.rest),get=async(i)=>{const r=await fetch(door('say'),{method:'POST',headers:head({'content-type':'application/json'}),body:JSON.stringify({text,seal,part:i})});if(!r.ok)throw new Error(await why(r));return ctx().decodeAudioData(await r.arrayBuffer())};
   let next=null;try{for(let i=from||0;i<list.length;i++){const buf=await(next||get(i));if(me.off)return'stopped';next=i+1<list.length?get(i+1):null;if(next)next.catch(()=>{});at(i,list[i]);
     await new Promise((ok)=>{const n=me.node=ctx().createBufferSource();n.buffer=buf;n.connect(ctx().destination);n.onended=ok;me.done=ok;n.start()});if(me.off)return'stopped'}playing=null;return'end'}catch(e){if(playing===me)playing=null;return me.off?'stopped':'failed'}};
 
@@ -132,9 +132,9 @@ const ask=async(q)=>{hush();S=session()||null;const mine={},h=big(W.looking),ste
 
 const money=(cur,v)=>(cur==='EUR'?'€':cur+' ')+v.toLocaleString(C.lang==='nl'?'nl-NL':'en-GB',{minimumFractionDigits:2,maximumFractionDigits:2}),day=(d)=>new Date(d.slice(0,10)+'T12:00:00Z').toLocaleDateString(C.lang==='nl'?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
 ${/* The invoice itself, on white paper, with where it is. */""}
-const paper=(i)=>{const is={sign:['scan-face',W.sign],held:['octagon-x',W.held],paid:['check',W.paid]}[i.state]||['file-text',W.other];
-  return el('div','tk-paper',PL.paper({title:W.invoice,from:i.vendor,facts:[[W.number,i.invoice_no,'number']].concat(i.due?[[W.due,day(i.due)]]:[]),total:[W.total,money(i.currency,i.cents/100)],sign:i.state==='sign',note:i.state==='held'&&i.why?i.why:'',tag:{icon:is[0],label:is[1]},to:i.state==='sign'?[W.signed_by,W.nobody]:i.state==='held'?[W.paid_so_far,W.nothing]:null}))};
-const ofCard=(r)=>({id:r.id,vendor:r.vendor,invoice_no:r.invoice_no,currency:r.currency||'EUR',cents:Math.round(Number(r.total)*100),due:r.due_date,why:'',state:r.status==='waiting_cfo'?'sign':/^(?:needs_review|needs_vendor|blocked)$/.test(r.status)?'held':r.status==='paid'?'paid':'other'});
+const paper=(i)=>{const is={sign:['scan-face',W.sign],held:['octagon-x',W.held],unsure:['triangle-alert',W.unsure],paid:['check',W.paid]}[i.state]||['file-text',W.other];
+  return el('div','tk-paper',PL.paper({title:W.invoice,from:i.vendor,facts:[[W.number,i.invoice_no,'number']].concat(i.due?[[W.due,day(i.due)]]:[]),total:[W.total,money(i.currency,i.cents/100)],sign:i.state==='sign',note:(i.state==='held'||i.state==='unsure')&&i.why?i.why:'',tag:{icon:is[0],label:is[1]},to:i.state==='sign'?[W.signed_by,W.nobody]:i.state==='held'?[W.paid_so_far,W.nothing]:i.state==='unsure'?[W.paid_so_far,W.not_known]:null}))};
+const ofCard=(r)=>({id:r.id,vendor:r.vendor,invoice_no:r.invoice_no,currency:r.currency||'EUR',cents:Math.round(Number(r.total)*100),due:r.due_date,why:'',state:r.payment==='unfinished'?'unsure':/^(?:no_channel|guard|blocked|refused_there)$/.test(r.payment||'')?'held':r.payment?'other':r.status==='waiting_cfo'?'sign':/^(?:needs_review|needs_vendor|blocked)$/.test(r.status)?'held':r.status==='paid'?'paid':'other'});
 
 const told=(q,text,src,done,steps,cards)=>{
   ${/* The outcome is the headline: the first sentence, and the rest under it. */""}

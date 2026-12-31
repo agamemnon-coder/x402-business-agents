@@ -63,6 +63,13 @@ const xml = (s: string): string => s.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\
 /** The text as the service takes it: words and nothing that is markup. */
 export const ssmlOf = (text: string, lang: SpeechLang): string => `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${VOICE[lang][0]}"><voice name="${VOICE[lang][1]}">${xml(text)}</voice></speak>`;
 
+/**
+ * How many characters Azure bills for a text (text-to-speech#billable-characters, read on 31 December 2026): every code point in the
+ * request but the <speak> and <voice> tags, a Chinese character twice. It does not say whether an escaped one (&#39;) is one or all five
+ * of them, so the larger is counted.
+ */
+export const billedCharacters = (text: string): number => { const sent = xml(text); return [...sent].length + (sent.match(/\p{Script=Han}/gu)?.length ?? 0); };
+
 export function speechCalls(o: { settings: SpeechSettings; token: TokenSource; fetch?: typeof fetch; hearMs?: number }): SpeechCalls {
   const go = o.fetch ?? ((u, i) => fetch(u, i));
   const read = async (res: Response, most: number): Promise<Uint8Array> => {

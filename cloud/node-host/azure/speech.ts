@@ -18,6 +18,7 @@ import { ROUTES } from "../../src/app.js";
 import { bump, withinRate } from "../../src/auth.js";
 import { langOf } from "../../src/ask/plain.js";
 import { maskAccounts, QUESTION_MAX, tidy } from "../../src/ask/core.js";
+import { saidTo } from "../../src/ask/limits.js";
 import { DEMO_END, DEMO_NAME, DEMO_TENANT, ensureDemoCompany, GUEST_USER, isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
 import { ownInvoicesRefusal } from "../../src/pilotAgreement.js";
@@ -25,11 +26,11 @@ import { companyClaudeOff } from "../../src/pilotReads.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { addressKey } from "../../src/try/start.js";
-import { HEAR_MICROS_A_SECOND, SAY_MICROS_A_CHARACTER, type SpeechCalls, type SpeechLang } from "./speechAzure.js";
+import { billedCharacters, HEAR_MICROS_A_SECOND, SAY_MICROS_A_CHARACTER, type SpeechCalls, type SpeechLang } from "./speechAzure.js";
 import type { Seals } from "./speechSeal.js";
 import { readToday } from "./speechToday.js";
 import { heardIn, WAV_MAX } from "./speechWav.js";
-import { forTheEar, PART_MAX, partsToSay, SAID_MAX, spokenOrder } from "./speechWords.js";
+import { forTheEar, PART_MAX, partsToSay, REST, SAID_MAX, spokenOrder } from "./speechWords.js";
 
 type Route = (typeof ROUTES)[number];
 type Ctx = Parameters<Route["run"]>[0];
@@ -50,7 +51,7 @@ type No = keyof typeof NO;
 const no = (why: No): Response => json(NO[why][0], { error: NO[why][1], code: why }, NO[why][0] === 429 ? { "retry-after": "60" } : {});
 
 const Say = z.object({ text: z.string().min(1).max(8_000), seal: z.string().max(80), part: z.number().int().min(0).max(60) }).strict();
-interface Who { key: string; tenantId: string | null }
+interface Who { key: string; tenantId: string | null; /** Whose seals this door takes and gives. */ whose: string }
 
 /** Without `calls` there is no voice: then only what waits today is there, for the screen (./talk.ts) to show. */
 export interface SpeechOptions { calls: SpeechCalls | null; seals: Seals | null; dayCents: number }
@@ -79,14 +80,14 @@ export function speechRoutes(o: SpeechOptions): Route[] {
     let who: Who;
     if (!own) {
       if (c.req.method !== "GET" && c.req.headers.get("origin") === null) return "here";
-      who = { tenantId: null, key: await addressKey(c.env.sql, c.req.headers.get("cf-connecting-ip") ?? "unknown", c.now) };
+      who = { tenantId: null, whose: saidTo(c.req.headers, null), key: await addressKey(c.env.sql, c.req.headers.get("cf-connecting-ip") ?? "unknown", c.now) };
     } else {
       if (!caller || caller.kind !== "session" || !caller.user) return "person";
       if (caller.user === GUEST_USER || isDemoTenant(caller.tenantId)) return "guest";
       if (await companyClaudeOff(c.env.sql, caller.tenantId)) return "ai_off";
       // As with the model: of a company that is not one of the made-up ones no word goes there (../../src/pilotAgreement.ts).
       if (await ownInvoicesRefusal(c.env.sql, caller.tenantId, c.now)) return "real";
-      who = { tenantId: caller.tenantId, key: `${caller.tenantId}:${caller.user}` };
+      who = { tenantId: caller.tenantId, whose: saidTo(c.req.headers, caller.tenantId), key: `${caller.tenantId}:${caller.user}` };
     }
     return (await withinRate(c.env.sql, `speech-minute-${what}:${who.key}`, c.now, { windowSec: 60, max: EACH.minute[what] })) ? who : "minute";
   };
@@ -110,18 +111,18 @@ export function speechRoutes(o: SpeechOptions): Route[] {
     try { sent = raw === null ? null : JSON.parse(raw); } catch { /* said below */ }
     const p = Say.safeParse(sent);
     if (!p.success) return no("words");
-    if (!o.seals!.holds(p.data.seal, p.data.text, w.tenantId)) return no("seal");
-    const piece = partsToSay(forTheEar(maskAccounts(p.data.text)), SAID_MAX, PART_MAX)[p.data.part];
-    if (!piece) return no("part");
-    const full = await take(c.env.sql, w, c.now, "characters", piece.length, piece.length * SAY_MICROS_A_CHARACTER);
-    if (full) return no(full);
+    if (!o.seals!.holds(p.data.seal, p.data.text, w.whose)) return no("seal");
     // The voice of the words' own language, whatever the page is in.
-    try { return new Response((await o.calls!.say(piece, langOf(p.data.text))) as Uint8Array<ArrayBuffer>, { status: 200, headers: { ...HEADERS, "content-type": "audio/mpeg" } }); } catch (e) { return away("say", e, c.now); }
+    const l = langOf(p.data.text), piece = partsToSay(forTheEar(maskAccounts(p.data.text)), SAID_MAX, PART_MAX, REST[l])[p.data.part];
+    if (!piece) return no("part");
+    const n = billedCharacters(piece), full = await take(c.env.sql, w, c.now, "characters", n, n * SAY_MICROS_A_CHARACTER);
+    if (full) return no(full);
+    try { return new Response((await o.calls!.say(piece, l)) as Uint8Array<ArrayBuffer>, { status: 200, headers: { ...HEADERS, "content-type": "audio/mpeg" } }); } catch (e) { return away("say", e, c.now); }
   };
   const today = async (c: Ctx, w: Who): Promise<Response> => {
     if (w.tenantId === null && c.env.blobs) await ensureDemoCompany(c.env.sql, c.env.blobs, c.now);
     const l = lang(c), day = w.tenantId === null ? DEMO_END.slice(0, 10) : c.now.toISOString().slice(0, 10), t = await readToday(new TenantDb(c.env.sql, w.tenantId ?? DEMO_TENANT), l, day), text = t.lines.map((x) => x.text).join("\n");
-    return json(200, { company: w.tenantId === null ? DEMO_NAME : null, ...t, text, say: (await o.seals?.seal(text, w.tenantId)) ?? null });
+    return json(200, { company: w.tenantId === null ? DEMO_NAME : null, ...t, text, say: (await o.seals?.seal(text, w.whose)) ?? null });
   };
 
   const door = (own: boolean): Route[] => {
