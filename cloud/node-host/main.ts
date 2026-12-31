@@ -144,7 +144,7 @@ async function main(what: string[]): Promise<void> {
     after.add(run);
   } };
   // Before the page is made and anyone can ask: some of them add to both.
-  const azureRuns = await azure.start({ worker, bindings, sql: d1Sql(db), ledgers: () => running.ledgers(), host: running, since, vault });
+  const azureRuns = await azure.start({ worker, bindings, sql: d1Sql(db), ledgers: () => running.ledgers(), times: () => running.times(), host: running, since, vault });
   // The portal is cut into its parts on the first request, by every request that comes before that is done: a second and 50 MB
   // each, with nothing else running, the renewal of the lease included. So it is asked for once before anyone can.
   await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();

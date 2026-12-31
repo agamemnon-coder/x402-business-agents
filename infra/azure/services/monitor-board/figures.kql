@@ -1,0 +1,28 @@
+// The five figures of the day, a row for each. A part that is off says so; a figure nobody wrote a line of is not known, and is never a nought.
+let newest = ContainerAppConsoleLogs
+| where TimeGenerated > ago(3h) and ContainerAppName == 'purser' and (Log contains 'azure_monitor_beat' or Log contains 'azure_monitor_invoices' or Log contains 'backup_state' or Log contains 'backup_late' or Log contains 'backup_drill_late' or Log contains 'backup_drill_failed')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event)
+| summarize arg_max(TimeGenerated, line) by event
+| summarize beat = maxif(TimeGenerated, event == 'azure_monitor_beat'), stuck = maxif(tolong(line.stuck), event == 'azure_monitor_beat'), parts = take_anyif(tostring(line.parts), event == 'azure_monitor_beat'), wait = maxif(tolong(line.wait), event == 'azure_monitor_invoices'), copied = maxif(todatetime(tostring(line.last_backup)), event == 'backup_state'), drilled = take_anyif(tobool(line.drill_passed), event == 'backup_state'), late = countif((event == 'backup_late' or event == 'backup_drill_late' or event == 'backup_drill_failed') and TimeGenerated > ago(75m));
+let night = ContainerAppConsoleLogs
+| where TimeGenerated > ago(8d) and Log contains 'fraud_lab_night'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'fraud_lab_night'
+| summarize arg_max(TimeGenerated, line)
+| extend stopped = tolong(line.forged_held), missed = tolong(line.forged_passed);
+let door = PurserSecurity_CL
+| where TimeGenerated > ago(24h) and Source == 'purser-azure' and Kind in ('auth.failure', 'passkey.failure', 'admin.auth_failure', 'access.denied', 'rate.limited', 'webhook.signature_failure', 'honeytoken.used')
+| distinct RowId, Kind
+| summarize refused = count();
+let known = toscalar(newest | project k = isnotnull(beat) and beat > ago(15m));
+let running = toscalar(newest | project k = strcat(' ', parts, ' '));
+let no_copy = known and running !contains ' backup ';
+let no_lab = known and running !contains ' fraudlab ';
+union
+(newest | project place = 1, name = '@@f_stuck@@', figure = iff(known, tostring(stuck), '?'), says = case(known == false, '@@f_silent@@', stuck > 0, '@@f_stuck_some@@', '@@f_stuck_none@@'), sign = case(known == false, '@@s_unknown@@', stuck > 0, '@@s_act@@', '@@s_well@@')),
+(newest | project place = 2, name = '@@f_wait@@', figure = iff(isnull(wait), '?', tostring(wait)), says = case(isnull(wait), '@@f_silent@@', wait > 0, '@@f_wait_some@@', '@@f_wait_none@@'), sign = case(isnull(wait), '@@s_unknown@@', wait > 0, '@@s_you@@', '@@s_well@@')),
+(door | project place = 3, name = '@@f_door@@', figure = tostring(refused), says = '@@f_door_p@@', sign = '@@s_kept@@'),
+(newest | project place = 4, name = '@@f_copy@@', figure = case(no_copy, '@@off@@', isnull(copied), '?', strcat(tostring(datetime_diff('hour', now(), copied)), ' @@hours@@')), says = case(no_copy, '@@f_copy_off@@', isnull(copied), '@@f_copy_none@@', drilled == true, '@@f_copy_drilled@@', drilled == false, '@@f_copy_failed@@', '@@f_copy_undrilled@@'), sign = case(no_copy, '@@s_off@@', late > 0 or drilled == false, '@@s_act@@', isnull(copied), '@@s_unknown@@', '@@s_well@@')),
+(night | extend none = isnull(TimeGenerated) or stopped + missed == 0 | project place = 5, name = '@@f_lab@@', figure = case(no_lab, '@@off@@', none, '?', strcat(tostring(stopped), ' @@of@@ ', tostring(stopped + missed))), says = case(no_lab, '@@f_lab_off@@', none, '@@f_lab_none@@', missed > 0, '@@f_lab_missed@@', '@@f_lab_all@@'), sign = case(no_lab, '@@s_off@@', none, '@@s_unknown@@', missed > 0, '@@s_act@@', '@@s_well@@'))
+| sort by place asc

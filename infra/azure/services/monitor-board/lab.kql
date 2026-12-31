@@ -1,0 +1,9 @@
+// The fraud lab's nights: made-up invoices only. What got through stands beside what was stopped, on the same scale.
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(30d) and Log contains 'fraud_lab_night'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'fraud_lab_night' and tostring(line.result) in ('done', 'cut_short')
+| extend night = todatetime(tostring(line.night))
+| summarize arg_max(TimeGenerated, line) by night
+| project night, stopped = tolong(line.forged_held), missed = tolong(line.forged_passed), for_nothing = tolong(line.honest_held)
+| sort by night asc

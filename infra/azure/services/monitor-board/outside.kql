@@ -1,0 +1,19 @@
+// What is kept outside the server, so that nobody inside can change it: the security log, and each company's audit log where auditCopy is on.
+// The copy of an audit log is said when it begins, when it is refused and when it is well again, and not in between: the last word stands.
+let newest = ContainerAppConsoleLogs
+| where TimeGenerated > ago(15m) and ContainerAppName == 'purser' and Log contains 'azure_monitor_beat'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_beat'
+| summarize arg_max(TimeGenerated, line);
+let running = toscalar(newest | project k = strcat(' ', tostring(line.parts), ' '));
+let copies = ContainerAppConsoleLogs
+| where TimeGenerated > ago(30d) and ContainerAppName == 'purser' and Log contains 'audit_copy_'
+| extend line = parse_json(Log)
+| extend event = tostring(line.event), company = tostring(line.tenant)
+| where event in ('audit_copy_begun', 'audit_copy_agrees', 'audit_copy_refused', 'audit_copy_not_kept', 'audit_copy_no_answer') and company != ''
+| summarize arg_max(TimeGenerated, event) by company;
+union
+(newest | project place = 1, what = '@@o_log@@', about = '', sign = case(isnull(TimeGenerated), '@@s_unknown@@', tobool(line.log_ok) == false, '@@s_act@@', '@@s_well@@'), says = case(isnull(TimeGenerated), '@@f_silent@@', tobool(line.log_ok) == false, '@@o_log_fails@@', tolong(line.log_waits) > 0, strcat(tostring(tolong(line.log_waits)), ' @@o_log_waits@@'), '@@o_log_all@@'), at = TimeGenerated),
+(newest | where running !contains ' auditCopy ' | project place = 2, what = '@@o_audit@@', about = '', sign = iff(isnull(TimeGenerated), '@@s_unknown@@', '@@s_off@@'), says = iff(isnull(TimeGenerated), '@@f_silent@@', '@@o_audit_off@@'), at = TimeGenerated),
+(copies | where running contains ' auditCopy ' | project place = 3, what = '@@o_audit@@', about = company, sign = iff(event in ('audit_copy_begun', 'audit_copy_agrees'), '@@s_well@@', '@@s_act@@'), says = case(event == 'audit_copy_refused', '@@o_audit_refused@@', event == 'audit_copy_not_kept', '@@o_audit_open@@', event == 'audit_copy_no_answer', '@@o_audit_silent@@', '@@o_audit_well@@'), at = TimeGenerated)
+| sort by place asc

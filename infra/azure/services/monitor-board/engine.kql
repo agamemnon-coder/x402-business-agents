@@ -1,0 +1,8 @@
+// How long an engine took to answer, by the hour: half of the calls within the lower line, all but the slowest twentieth within the upper one.
+// The lower line is the average of the hour's twelve medians, the upper one the worst of its twelve. An hour without a call is not there.
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(7d) and ContainerAppName == 'purser' and Log contains 'azure_monitor_beat'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_beat' and isnotnull(tolong(line.engine.half_ms))
+| summarize half = avg(tolong(line.engine.half_ms)), slow = max(tolong(line.engine.slow_ms)) by hour = bin(TimeGenerated, 1h)
+| sort by hour asc

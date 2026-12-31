@@ -1,0 +1,8 @@
+// The payments that hang now, the oldest first: what to look up at the bank before anybody pays one another way.
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(15m) and ContainerAppName == 'purser' and Log contains 'azure_monitor_payment_stuck'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_payment_stuck'
+| extend company = tostring(line.company), payment = tostring(line.payment)
+| summarize minutes = max(tolong(line.minutes)) by company, payment
+| sort by minutes desc

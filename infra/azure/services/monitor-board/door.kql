@@ -1,0 +1,8 @@
+// Who was turned away, by day (UTC): each row of the security log once, also when Azure took it twice. What strangers cause is kept only up
+// to a number an hour (src/lib/securityEvents.ts), so a flood is higher than its bar.
+PurserSecurity_CL
+| where TimeGenerated > ago(30d) and Source == 'purser-azure'
+| distinct RowId, Kind, At
+| summarize sign_in = countif(Kind in ('auth.failure', 'passkey.failure', 'admin.auth_failure')), not_allowed = countif(Kind == 'access.denied'), too_many = countif(Kind == 'rate.limited'), forged = countif(Kind in ('webhook.signature_failure', 'honeytoken.used')) by day = bin(At, 1d)
+| where sign_in + not_allowed + too_many + forged > 0
+| sort by day asc
