@@ -104,17 +104,15 @@ count (`spent_micros` of `GET /v1/engine`); whether that count holds what the re
 
 ## Switching it on
 
-1. In the sandbox, as its platform admin: make a company `fraud-lab` with `sandbox: true` and without `pilot` (`POST /v1/admin/tenants`; the lab refuses a pilot company), and let its owner sign in with a passkey.
-2. Raise its invoices a month: a new company has 100, and 20 a night is 620 (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin. Until then the lab stops after five nights and says so.
-3. Name it as made up: `"companies": ["fraud-lab"]` in `AZURE_PARTS_VALUES`. Without that the sandbox takes no invoice in for it.
-4. As that owner, make a key with the scopes `read` and `admin` (`POST /v1/keys`). It lasts 90 days unless told otherwise, 365 at most. Put it in the vault as `fraud-lab-key`, by hand, and nowhere else.
-5. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
-6. Add `fraudlab` to `AZURE_PARTS`, with `"fraudlab": { "company": "fraud-lab" }` in `AZURE_PARTS_VALUES`, and run **azure-deploy**, `new version`. The run refuses it without the key in the vault, or when the company is not
-   among `companies`. The next night is the first.
+1. `bash owner.sh stage` in the portal's Cloud Shell says what to press: the company `fraud-lab`, a sandbox company and no pilot (the lab refuses one), with 700 invoices a month, since 20 a night is 620; its owner's passkey; and a key that may read and manage everything, for 365 days at most. The raise waits a day, or for a second admin; until then the lab stops after five nights and says so.
+   You paste that key once. The script asks the sandbox whether it is the right one and puts it in the vault as `fraud-lab-key`, without showing it. It asks for no key of the platform admin's: that one opens nothing without the passkey, which only a browser has.
+2. `bash owner.sh values` prints `AZURE_PARTS_VALUES` with the lab in it, and the company among `companies`. Without that the sandbox takes no invoice in for it.
+3. Better figures, not needed to begin: make some practice invoices in that company and put their suppliers on file. The lab uses every supplier of the sandbox's list that is on file with its own account.
+4. Add `fraudlab` to `AZURE_PARTS` and run **azure-deploy**, `new version`. The run refuses it without the key in the vault, or when the company is not among `companies`. The next night is the first.
 
-With `readers` on, set `costCents` too, and expect an AI to read about two nights in all ([What it costs](#what-it-costs)).
+With `readers` on, `costCents` has to be there too (`values` puts 100), and expect an AI to read about two nights in all ([What it costs](#what-it-costs)).
 
-A new key: put it in the vault under the same name and deploy again. 
+A new key: `bash owner.sh stage` once more, and deploy again. 
 **Give the lab a new company every 150 nights**, and let the old one's owner close it (`POST /v1/close`). Its papers are never deleted while it is open: 20 a night, and [the nightly backup](backup.md) takes 5,000 files of all companies together. With 20 a night and nothing else that is full after 250 nights,
 and from then on there is no backup of any company; `backup_nearly_full` says so from 3,500 on, after 175. A closed company is purged after 30 days, its papers with it. The list that the job reads at the end of a night grows as well.
 

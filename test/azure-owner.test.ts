@@ -3,18 +3,21 @@
 // network. Whether Azure does what the stand-in does is known only after the first real use.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { PANE_CLIENTS, TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
 import { resourceOf } from "../scripts/teams-package.js";
+import { tooDear } from "../src/azure/openai.js";
+import { azureSettings } from "../src/azure/settings.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
+interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
+  env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
@@ -22,8 +25,20 @@ const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if 
 const vault = "/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail";
 if (is("group", "show") && a.includes("location")) out("swedencentral");
 if (is("group", "show")) w.group === false ? no("(ResourceGroupNotFound)") : out("/subscriptions/s/resourceGroups/purser-azure");
+if (is("resource", "list") && of("--resource-type") === "Microsoft.BotService/botServices") out(w.bot);
 if (is("resource", "list")) out((w.functions ?? []).join("\n"));
 if (is("cognitiveservices", "usage", "list")) w.usage ? out(JSON.stringify(w.usage)) : no("(SubscriptionNotRegistered) not yet");
+if (is("cognitiveservices", "model", "list")) w.models ? out(JSON.stringify(w.models)) : no("(SubscriptionNotRegistered) not yet");
+if (is("cognitiveservices", "account", "deployment", "list")) out("DataZoneStandard");
+if (is("cognitiveservices", "account", "network-rule")) {
+  const who = of("--name") + " " + (a.includes("--ip-address") ? of("--ip-address") : ""), open = (w.readersOpen ??= []);
+  if (a[3] === "list") out(open.filter((x) => x.startsWith(who)).map((x) => x.split(" ")[1]).join("\n"));
+  if (a[3] === "add") { if (w.busy > 0) { w.busy--; keep(); no("(AnotherOperationInProgress)"); } open.push(who); keep(); out(); }
+  if (a[3] === "remove") { if (w.shutFails) no("(Conflict)"); w.readersOpen = open.filter((x) => x !== who); keep(); out(); }
+}
+if (is("account", "get-access-token")) out("made-up-token");
+if (is("monitor", "action-group", "show")) w.tell ? out(w.tell) : no("ERROR: (ResourceNotFound)");
+if (is("storage", "account", "list")) out(JSON.stringify(w.dropFrom ?? []));
 if (is("functionapp", "deployment", "source", "config-zip")) { w.put = of("--name") + " " + require("node:child_process").execFileSync("unzip", ["-Z1", of("--src")], { encoding: "utf8" }).trim().split("\n").sort().join(" "); keep(); out(); }
 if (is("account", "show")) out(of("--query") === "tenantId" ? "99999999-9999-4999-8999-999999999999" : "s");
 if (is("ad", "signed-in-user", "show")) out("${ME}");
@@ -55,6 +70,12 @@ if (is("ad", "sp", "show")) out(JSON.stringify({ id: "graph-person", oauth2Permi
 if (is("ad", "sp", "create")) { apps[of("--id")].person = true; keep(); out("person-" + of("--id")); }
 if (is("ad", "app", "federated-credential", "list")) out(apps[of("--id")].proof.map((p) => p.name).join("\n"));
 if (is("ad", "app", "federated-credential", "create")) { apps[of("--id")].proof.push(JSON.parse(fs.readFileSync(of("--parameters").slice(1), "utf8"))); keep(); out(); }
+const gone = () => no('ERROR: Not Found({"error":{"code":"ResourceNotFound","message":"made up"}})'), job = (env) => JSON.stringify({ properties: { template: { containers: [{ env: Object.entries(env).map(([name, value]) => ({ name, value })) }] } } });
+if (is("rest") && w.restDown && of("--url").includes(w.restDown)) no('ERROR: Too Many Requests({"error":{"code":"TooManyRequests","message":"request 404"}})');
+if (is("rest") && of("--url").includes("containerApps/purser") && !a.includes("--query")) w.env ? out(job(w.env)) : gone();
+if (is("rest") && of("--url").includes("jobs/purser-fraud-lab")) w.labEnv ? out(job(w.labEnv)) : gone();
+if (is("rest") && of("--url").includes("/vaults/purser-kek-tail/keys")) out(JSON.stringify(w.wraps ?? ["settings-1"]));
+if (is("rest") && of("--url").includes("/budgets/")) w.budget ? out(JSON.stringify({ properties: { amount: w.amount ?? 300, timePeriod: { startDate: w.budget } } })) : gone();
 if (is("rest") && of("--url").includes("containerApps/purser")) out(w.host ?? "purser.made-up.swedencentral.azurecontainerapps.io");
 if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
   const path = of("--url").slice("https://graph.microsoft.com/v1.0/".length), method = of("--method");
@@ -68,7 +89,7 @@ if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
   if (path === "oauth2PermissionGrants" && method === "post") { if (w.noConsent) no("(Authorization_RequestDenied)"); grants.push({ id: "g" + grants.length, ...body() }); keep(); out(); }
   if (path.startsWith("oauth2PermissionGrants/") && method === "patch") { Object.assign(grants.find((g) => path.endsWith("/" + g.id)), body()); keep(); out(); }
 }
-if (is("rest")) w.budget ? out(w.budget) : no("(404)");
+if (is("rest")) no("not an address this stand-in knows: " + of("--url"));
 if (a[0] === "keyvault" && a[1] === "secret") {
   if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x\nInner error: {\nClient address: ${FROM}\nCaller: appid=x}");
   if (!w.rights.some((r) => r.startsWith("${ME} " + vault))) no("(Forbidden) Caller is not authorized to perform action on resource.");
@@ -79,15 +100,34 @@ if (a[0] === "keyvault" && a[1] === "secret") {
 no("not a call this stand-in knows: " + a.join(" "));
 `;
 mkdirSync(join(dir, "bin")); // The server, for the one question that is asked of it: a client for Copilot.
-writeFileSync(join(dir, "bin/curl"), `#!${process.execPath}\nconst w = JSON.parse(require("node:fs").readFileSync(process.env.WORLD, "utf8")); if (w.host === "off.example") process.exit(22); console.log(JSON.stringify({ client_id: "client-of-copilot", asked: process.argv.slice(2) }));\n`); chmodSync(join(dir, "bin/curl"), 0o755);
+writeFileSync(join(dir, "bin/curl"), String.raw`#!${process.execPath}
+const fs = require("node:fs"), a = process.argv.slice(2), w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8")), url = a.find((x) => x.startsWith("https://")) ?? "", say = (x) => { console.log(JSON.stringify(x)); process.exit(0); };
+fs.appendFileSync(process.env.CALLS, "curl " + a.join(" ") + "\n");
+const from = a[a.indexOf("-H") + 1] ?? "", word = from.startsWith("@") ? fs.readFileSync(from.slice(1), "utf8").trim() : "";
+if (w.host === "off.example") process.exit(22);
+// Microsoft's price list, in pages; its link to the next page names the port, as the real one does.
+if (url.startsWith("https://prices.azure.com/")) { const n = Number(/skip=(\d+)/.exec(url)?.[1] ?? 0); if (!w.prices || (w.cut && n)) process.exit(22); say({ Items: w.prices[n], ...(n + 1 < w.prices.length ? { NextPageLink: "https://prices.azure.com:443/api/retail/prices?$filter=x&$skip=" + (n + 1) } : {}) }); }
+if (/\/v1\/(me|sandbox)$/.test(url)) { if (word !== "authorization: Bearer " + w.keyIs) process.exit(22); say(url.endsWith("/me") ? { tenant: { slug: "fraud-lab" }, kind: "key", scopes: ["read", "admin"], own_invoices: "open", ...w.lab } : { sandbox: true, pilot: false, invoices: { quota: 700 }, ...w.box }); }
+if (/\.azure\.com\/(openai\/v1\/models|documentintelligence\/info)/.test(url)) { const name = new URL(url).hostname.split(".")[0]; if (w.deaf || word !== "authorization: Bearer made-up-token" || !(w.readersOpen ?? []).includes(name + " ${FROM}") || !w.rights.some((r) => r.includes("/accounts/" + name + " "))) process.exit(22); process.exit(0); }
+console.log(JSON.stringify({ client_id: "client-of-copilot", asked: a }));
+`); chmodSync(join(dir, "bin/curl"), 0o755);
+// The readers' evaluation asks Azure and costs money: here that one call is a stand-in, which looks whether it could reach both. All else is the real program.
+writeFileSync(join(dir, "bin/npx"), String.raw`#!${process.execPath}
+const fs = require("node:fs"), a = process.argv.slice(2);
+if (!a.includes("--yes")) process.exit(require("node:child_process").spawnSync(${JSON.stringify(join(process.cwd(), "node_modules/.bin/tsx"))}, a.slice(1), { stdio: "inherit" }).status ?? 1);
+const w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8")); w.asked = a.join(" ") + " | " + (w.readersOpen ?? []).length + " open, " + w.rights.length + " rights"; fs.writeFileSync(process.env.WORLD, JSON.stringify(w));
+const stat = (p) => fs.readFileSync("/proc/" + p + "/stat", "utf8").split(") ")[1].split(" ")[1], named = (p) => fs.readFileSync("/proc/" + p + "/cmdline", "utf8").includes("infra/azure/owner.sh");
+if (w.evalStops) { let p = process.ppid; while (named(stat(p))) p = stat(p); process.kill(Number(p), "SIGHUP"); setTimeout(() => process.exit(1), 200); }
+else if (w.evalFails) process.exit(2); else fs.writeFileSync("docs/evals/azure-readers.json", '{"made":"up"}');
+`); chmodSync(join(dir, "bin/npx"), 0o755);
 writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
 let n = 0;
-function owner(more: Partial<Azure>, args: string[], typed = "") {
+function owner(more: Partial<Azure>, args: string[], typed = "", tools = process.cwd()) {
   const at = join(dir, `w${++n}`), world = join(at, "world.json"), calls = join(at, "calls");
   mkdirSync(join(at, "tmp"), { recursive: true }); writeFileSync(world, JSON.stringify({ secrets: {}, open: [], rights: [], ...more })); writeFileSync(calls, "");
   const again = (words: string[], input = "") => {
-    const r = spawnSync("bash", ["infra/azure/owner.sh", ...words], { encoding: "utf8", input, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, WORLD: world, CALLS: calls, TMPDIR: join(at, "tmp"), HOME: at, PURSER_TOOLS: process.cwd(), POLL_SECONDS: "0", OWNER_TRIES: "5" } });
-    return { status: r.status, out: r.stdout, said: r.stderr, world: JSON.parse(readFileSync(world, "utf8")) as Azure, calls: readFileSync(calls, "utf8"), left: spawnSync("ls", ["-A", join(at, "tmp")], { encoding: "utf8" }).stdout };
+    const r = spawnSync("bash", ["infra/azure/owner.sh", ...words], { encoding: "utf8", input, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}`, WORLD: world, CALLS: calls, TMPDIR: join(at, "tmp"), HOME: at, PURSER_TOOLS: tools, POLL_SECONDS: "0", OWNER_TRIES: "5" } });
+    return { status: r.status, out: r.stdout, said: r.stderr, world: JSON.parse(readFileSync(world, "utf8")) as Azure, calls: readFileSync(calls, "utf8"), /** What is left in the temporary folder, without the cache that tsx keeps there. */ left: spawnSync("ls", ["-A", join(at, "tmp")], { encoding: "utf8" }).stdout.replace(/^tsx-(?:cache-)?\d+\n/gm, "") };
   };
   return { ...again(args, typed), again, at };
 }
@@ -163,8 +203,8 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   it("the values it prints are taken by the deployment, before and after the scanner is there, and keep the budget's first day", () => {
     const parts = "vault monitor mail shield fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
     const early = owner({}, ["values"], "owner@example.test\n\n\n"), late = owner({ scanner: true, budget: "2026-12-01T00:00:00Z" }, ["values"], "owner@example.test\nproef fraud-lab bakery\n250\n");
-    expect(JSON.parse(early.out)).toMatchObject({ companies: ["proef", "fraud-lab"], monitor: { tell: "owner@example.test", budgetAMonth: 300, budgetFrom: expect.stringMatching(/^20\d\d-\d\d-01$/) }, mail: { droppers: [ME] }, evidence: { administrator: ME } });
-    expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { droppers: [ME] } });
+    expect(JSON.parse(early.out)).toMatchObject({ companies: ["proef", "fraud-lab", "live-stage"], monitor: { tell: "owner@example.test", budgetAMonth: 300, budgetFrom: expect.stringMatching(/^20\d\d-\d\d-01$/) }, mail: { droppers: [ME] }, evidence: { administrator: ME } });
+    expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery", "live-stage"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { droppers: [ME] } });
     expect(late.out).not.toContain(SCANNER);
     for (const v of [early, late]) { expect(v.status).toBe(0); expect(ask(v.out)).not.toMatch(/is not right/); }
     expect(ask(early.out.replace("300", "\"x\""))).toMatch(/is not right/);
@@ -247,5 +287,105 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(owner({}, ["values"], "nobody\n")).toMatchObject({ status: 1, out: "" });
     expect(owner({ shutFails: true }, ["word"]).said).toContain(`may still let ${FROM} in`);
     expect(owner({}, [])).toMatchObject({ status: 2, calls: "", said: expect.stringContaining("bash owner.sh ready") });
+  });
+
+  // The names are the meters of Microsoft's list as it was on 31 December 2026; the amounts too. The dearest that applies comes last.
+  const meter = (meterName: string, retailPrice: number, unitOfMeasure = "1M") => ({ meterName, retailPrice, unitOfMeasure });
+  const PRICES = [[meter("5.4 mini cd Inp Dz 1M Tokens", 0.0825), meter("5.4 mini Opt Dz 1M Tokens", 4.95), meter("5.4 mini Inp Gl 1M Tokens", 9), meter("5.4 mini Inp Batch Dz 1M Tokens", 8), meter("GPT 5.1 inp Dz 1M Tokens", 1.375), meter("GPT 5.1 opt Dz 1M Tokens", 11), meter("GPT 5.1 chat inp Dz 1M Tokens", 70)],
+    [meter("gpt 4.1 Inp Data Zone Tokens", 0.0022, "1K"), meter("gpt 4.1 Outp Data Zone Tokens", 0.0088, "1K"), meter("S0 Pre-built Pages", 10, "1K"), meter("5.4 mini Inp Dz 1M Tokens", 0.825)]];
+  const VERSIONS: Record<string, string> = { "gpt-5.4-mini": "2026-03-17", "gpt-5.1": "2025-11-13", "gpt-4.1": "2025-04-14" };
+  const model = (name: string, more: object = {}, sku = "DataZoneStandard") => ({ kind: "OpenAI", model: { name, version: VERSIONS[name], lifecycleStatus: "GenerallyAvailable", deprecation: { inference: "2999-01-01T00:00:00Z" }, skus: [{ name: sku, usageName: `OpenAI.${sku}.${name}` }], ...more } });
+  const MODELS = Object.keys(VERSIONS).map((m) => model(m)), room = (limit = 100) => Object.keys(VERSIONS).map((m) => ({ name: { value: `OpenAI.DataZoneStandard.${m}` }, currentValue: 0, limit }));
+  const MAY = { models: MODELS, usage: room(), prices: PRICES }, FIRST = "owner@example.test\n\n\n";
+  const taken = (out: string, parts: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
+
+  it("values: no two models that suit, or a price that is not known, leaves the readers out and says so", () => {
+    for (const [why, more] of [["nothing said", {}], ["one model", { ...MAY, models: MODELS.slice(0, 1) }], ["no room", { ...MAY, usage: room(29) }], ["only outside the EU", { ...MAY, models: Object.keys(VERSIONS).map((m) => model(m, {}, "GlobalStandard")) }],
+      ["ending soon", { ...MAY, models: Object.keys(VERSIONS).map((m) => model(m, { deprecation: { inference: "2026-01-01T00:00:00Z" } })) }], ["a preview", { ...MAY, models: Object.keys(VERSIONS).map((m) => model(m, { lifecycleStatus: "Preview" })) }],
+      ["no price", { ...MAY, prices: [[]] }], ["half a price list", { ...MAY, cut: true }], ["no price list", { ...MAY, prices: undefined }]] as const) {
+      const r = owner(more as Partial<Azure>, ["values"], FIRST);
+      expect([why, r.status, "readers" in (JSON.parse(r.out) as object)]).toEqual([why, 0, false]);
+      expect(r.said, why).toContain("so the part is left out");
+    }
+  });
+
+  it("values: two different models with the dearest price that applies, by themselves or by number, and the server and the deployment take them", () => {
+    const r = owner(MAY, ["values"], FIRST), v = JSON.parse(r.out) as { readers: { read: Record<string, unknown>; review: Record<string, unknown>; usdPer1000Pages: number }; live: object; companies: string[]; fraudlab: object };
+    expect([r.status, v.readers]).toEqual([0, { read: { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 },
+      review: { model: "gpt-5.1", version: "2025-11-13", reasoning: true, input_usd_per_million: 1.375, output_usd_per_million: 11 }, usdPer1000Pages: 10 }]);
+    expect(v).toMatchObject({ companies: ["proef", "fraud-lab", "live-stage"], live: { company: "live-stage", day: 40 }, fraudlab: { company: "fraud-lab", costCents: 100 } });
+    expect(taken(r.out, "vault monitor mail shield fraudlab auditCopy evidence readers live")).not.toMatch(/is not right|was not given/);
+    const s = azureSettings({ AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://a.openai.azure.com", read: v.readers.read, review: v.readers.review }, document_intelligence: { endpoint: "https://b.cognitiveservices.azure.com", usd_per_1000_pages: v.readers.usdPer1000Pages } }) })!;
+    expect(tooDear(s, 500_000)).toBeNull();
+    // The other way round the first would be too dear, and the server would never ask it.
+    expect(tooDear({ ...s, openai: { ...s.openai, read: s.openai.review } }, 500_000)).toContain("gpt-5.1");
+    const by = (typed: string) => owner(MAY, ["values"], `${FIRST}${typed}\n`), chosen = JSON.parse(by("2 1").out) as { readers: { read: { model: string }; review: { model: string } } };
+    expect([chosen.readers.read.model, chosen.readers.review.model]).toEqual(["gpt-4.1", "gpt-5.4-mini"]);
+    expect("readers" in (JSON.parse(by("no").out) as object)).toBe(false);
+    for (const typed of ["1 1", "3 1", "1 9", "1", "1 2 3", "x"]) expect([typed, by(typed).status, by(typed).out]).toEqual([typed, 1, ""]);
+  });
+
+  const SET = { openai: { endpoint: "https://purser-openai-tail.openai.azure.com", read: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2, max_output_tokens: 9000 }, review: { model: "made-up-2", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 2 } }, document_intelligence: { endpoint: "https://purser-documents-tail.cognitiveservices.azure.com", usd_per_1000_pages: 11 } };
+  it("values: what the server was given stays, and what cannot be read back stops it", () => {
+    const had: Partial<Azure> = { ...MAY, tell: "a@example.test, b@example.test", budget: "2026-11-01T00:00:00Z", amount: 450, bot: "global", wraps: ["settings-1", "settings-2"], dropFrom: ["20.0.0.0/24"],
+      env: { PURSER_AZURE_MADE_UP_COMPANIES: "proef,fraud-lab,stage-two,bakery", AZURE_READERS: JSON.stringify(SET), AZURE_LIVE_COMPANY: "stage-two", AZURE_LIVE_DAY: "12", AZURE_MAIL_DOMAIN: "in.example.test", AZURE_AUDIT_COPY_HOST: "made-up.postgres.database.azure.com" }, labEnv: { AZURE_FRAUDLAB_COMPANY: "fraud-lab", AZURE_FRAUDLAB_INVOICES: "30", AZURE_FRAUDLAB_COST: "200" },
+      apps: { t: { name: "Purser for Teams", proof: [] } } };
+    const r = owner(had, ["values"], "\n\n\n");
+    expect([r.status, JSON.parse(r.out)]).toEqual([0, { companies: ["proef", "fraud-lab", "stage-two", "bakery"], monitor: { tell: "a@example.test, b@example.test", budgetAMonth: 450, budgetFrom: "2026-11-01" }, mail: { droppers: [ME], dropFrom: ["20.0.0.0/24"], domain: "in.example.test" },
+      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
+      teams: { directory: "99999999-9999-4999-8999-999999999999", clientId: "t", proof: "identity", messages: true, where: "global" } }]);
+    for (const restDown of ["containerApps/purser", "jobs/purser-fraud-lab", "/budgets/", "purser-kek-tail"]) expect([restDown, owner({ ...had, restDown }, ["values"], "\n\n\n")]).toMatchObject([restDown, { status: 1, out: "", said: expect.stringContaining("Try again") as string }]);
+  });
+
+  const KEY = `pck_${"a1".repeat(20)}`;
+  it("stage: a key that is none, of another company, of a pilot or too small is not kept, and the vault is not opened for it", () => {
+    for (const [typed, more, why] of [["", {}, "Nothing was changed"], [`pak_${"a1".repeat(20)}`, {}, "that is your admin key"], ["hello", {}, "that is no key"], [KEY, { keyIs: "another" }, "did not take that key"], [KEY, { keyIs: KEY, lab: { tenant: { slug: "bakery" } } }, "of the company bakery"],
+      [KEY, { keyIs: KEY, box: { pilot: true } }, "is a pilot company"], [KEY, { keyIs: KEY, box: { sandbox: false } }, "or no sandbox"], [KEY, { keyIs: KEY, lab: { scopes: ["read"] } }, "may not hand in"], [KEY, { keyIs: KEY, lab: { kind: "session" } }, "may not hand in"]] as const) {
+      const r = owner(more, ["stage"], `${typed}\n`);
+      expect([why, r.status, r.world.secrets, r.world.open, r.calls.includes("network-rule")]).toEqual([why, typed ? 1 : 0, {}, [], false]);
+      expect(r.said).toContain(why); if (typed) expect(r.out + r.said + r.calls).not.toContain(typed);
+    }
+    expect(owner({ host: "" }, ["stage"])).toMatchObject({ status: 1, said: expect.stringContaining("no address yet") });
+  });
+
+  it("stage: says what a person presses, in the words of the page, and puts the lab's key in the vault without showing it", () => {
+    const r = owner({ keyIs: KEY }, ["stage"], ` ${KEY} \n`);
+    expect([r.status, r.world.secrets, r.world.open, r.world.rights, r.left]).toEqual([0, { "fraud-lab-key": KEY }, [], [], ""]);
+    expect(r.out + r.said + r.calls).not.toContain(KEY);
+    const words = ["src/ui/i18n.ts", "cloud/src/consolePilotOps.ts"].map((f) => readFileSync(f, "utf8")).join("");
+    for (const [en, nl] of [["New company", "Nieuw bedrijf"], ["Limits", "Limieten"], ["Invoices a month", "Facturen per maand"], ["API keys", "API-sleutels"], ["Make key", "Sleutel maken"]]) for (const w of [en, nl]) { expect(r.said).toContain(`"${w}"`); expect([w, words.includes(`: "${w}"`)]).toEqual([w, true]); }
+    for (const w of ["read and manage everything", "lezen en alles beheren"]) { expect(r.said).toContain(w); expect([w, words.includes(`"cs.scope.read_admin": "${w}`)]).toEqual([w, true]); }
+    expect(owner({ keyIs: KEY, box: { invoices: { quota: 100 } } }, ["stage"], `${KEY}\n`).said).toContain("still 100");
+  });
+
+  const toolsOf = () => { const at = mkdtempSync(join(dir, "tools-")); mkdirSync(join(at, "docs/evals"), { recursive: true }); for (const f of ["src", "node_modules", "package.json", "tsconfig.json"]) symlinkSync(join(process.cwd(), f), join(at, f)); return at; };
+  const RUNS = { env: { AZURE_READERS: JSON.stringify(SET) } };
+  it("measure: nothing is asked and nothing is opened without readers, without a yes, or for an amount that is none", () => {
+    for (const [more, typed] of [[{}, "\nyes\n"], [RUNS, ""], [RUNS, "\n\n"], [RUNS, "\ny\n"], [RUNS, "\nno\n"], [RUNS, "0\nyes\n"], [RUNS, "0.00\nyes\n"], [RUNS, "500\nyes\n"], [RUNS, "-1\nyes\n"], [RUNS, "five\nyes\n"]] as const) {
+      const tools = toolsOf(), r = owner(more, ["measure"], typed, tools);
+      expect([typed, r.status, r.world.asked, r.calls.includes("network-rule"), r.calls.includes("assignment create"), existsSync(join(r.at, "azure-readers.json"))]).toEqual([typed, 1, undefined, false, false, false]);
+      expect(r.said).toContain("nothing was spent");
+    }
+  });
+
+  it("measure: after the yes both readers let this shell in, for no more than was said, and are shut after it", () => {
+    const tools = toolsOf(), r = owner({ ...RUNS, busy: 2 }, ["measure"], "\nyes\n", tools);
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureReadersEval.ts --yes --max-usd 5 | 2 open, 2 rights"]);
+    expect(r.said).toMatch(/made-up bills[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
+    expect([r.world.readersOpen, r.world.rights, r.world.open, r.left, readFileSync(join(r.at, "azure-readers.json"), "utf8")]).toEqual([[], [], [], "", '{"made":"up"}']);
+    expect(r.calls).toMatch(/accounts\/purser-openai-tail .*\n[\s\S]*accounts\/purser-documents-tail/); expect(r.calls).not.toContain("made-up-token");
+    expect(owner(RUNS, ["measure"], "2.50\nyes\n", tools).world.asked).toContain("--max-usd 2.50 ");
+    // A door and a right that were there before are somebody's own, and stay.
+    const own = { readersOpen: [`purser-openai-tail ${FROM}`], rights: [`${ME} /subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-openai-tail Cognitive Services OpenAI User`] };
+    expect(owner({ ...RUNS, ...own }, ["measure"], "\nyes\n", tools).world).toMatchObject(own);
+  });
+
+  it("measure: stopped half-way, broken off or never let in, both are shut all the same and no record is given; a door that stays open is said", () => {
+    for (const more of [{ evalStops: true }, { evalFails: true }, { deaf: true }, { answerLost: true }]) {
+      const r = owner({ ...RUNS, ...more }, ["measure"], "\nyes\n", toolsOf());
+      expect([more, r.status === 0, r.world.readersOpen ?? [], r.world.rights, r.left, existsSync(join(r.at, "azure-readers.json"))]).toEqual([more, false, [], [], "", false]);
+    }
+    expect(owner({ ...RUNS, deaf: true }, ["measure"], "\nyes\n", toolsOf()).world.asked).toBeUndefined();
+    expect(owner({ ...RUNS, shutFails: true }, ["measure"], "\nyes\n", toolsOf()).said).toContain(`purser-documents-tail may still let ${FROM} in`);
   });
 });

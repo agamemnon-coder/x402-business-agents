@@ -2489,6 +2489,8 @@ async function settingsView(q){
       tb.append(el('tr','',[el('td','',[el('b','',data('key',x.name)),el('span','sub',' '+x.id)]),el('td','',x.purpose==='flow'?'Power Automate':String(x.scopes||'').split(/[ ,]+/).filter(Boolean).map(sc=>tk('cs.scope.'+sc,sc)).join(', ')),el('td','',live?day(x.expires_at):[el('span','pill bad',x.revoked_at?t('cs.revoked'):t('cs.expired'))]),acts]))}
     tbl.append(tb);
     const name=el('input','field');name.placeholder=t('cs.key_placeholder');const scope=el('select','field');for(const [v,l] of [['read',t('cs.scope.read')],['sync',t('cs.scope.sync')],['read sync',t('cs.scope.read_sync')],['read propose',t('cs.scope.read_propose')],['flow','Power Automate']]){const o=el('option','',l);o.value=v;scope.append(o)}
+    ${/* The lab's key (infra/azure/services/fraudLab.md), where the cloud says so: what the route asks is as it was. */""}
+    api('/v1/sandbox').then((x)=>{if(x.admin_key){const o=el('option','',t('cs.scope.read_admin'));o.value='read admin';scope.append(o)}}).catch(()=>{});
     const days=el('input','field');days.type='number';days.min='1';days.max='365';days.value='90';
     const out=el('div','');
     const mk=btn(t('cs.make_key'),'primary','key-round');mk.onclick=async()=>{if(!name.value.trim())return;mk.disabled=true;${/* A flow key (POST /v1/security/flow-keys) is shown as Power Automate takes it: with the word Bearer before it. */""}const flow=scope.value==='flow';try{const r=await api(flow?'/v1/security/flow-keys':'/v1/keys',{method:'POST',body:{name:name.value.trim(),...(flow?{}:{scopes:scope.value.split(' ')}),expires_in_days:Math.max(1,Math.min(365,Number(days.value)||90))}});
