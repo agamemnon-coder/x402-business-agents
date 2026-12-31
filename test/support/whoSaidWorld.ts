@@ -31,7 +31,7 @@ const usage = { input_tokens: 900, output_tokens: 120, cache_read_input_tokens: 
 
 /** Claude as a script: it answers under the model it was asked as, so every guard in the code runs as on a real answer. */
 export function scriptedClaude(s: Script, today: string): Anthropic {
-  const own = parseApFallback(s.text); let n = 0;
+  const own = parseApFallback(s.text), booked = typeof s.coder === "object" ? s.coder : { account: "6200", vat_code: null }; let n = 0;
   const parse = async (p: { model: string; output_config: { format: unknown }; messages: unknown }) => {
     const f = JSON.stringify(p.output_config.format), id = `req_script_${++n}`, answer = (parsed_output: unknown) => ({ model: p.model, stop_reason: "end_turn", stop_details: null, usage, parsed_output, _request_id: id });
     if (/"supplier"/.test(f)) return answer({ supplier: own.vendor, iban: own.iban, account_number: "", routing_value: "", amount: own.total, currency: own.currency, due_date: own.due_date, ...s.second });
@@ -45,7 +45,7 @@ export function scriptedClaude(s: Script, today: string): Anthropic {
     const content: { type: string }[] = tools.has("decide")
       ? s.checker === "silent" ? [idle] : fresh ? [use("supplier_on_file", {}), use("check_bank_details", {})] : [use("decide", { action: s.checker?.action ?? "ask_cfo", reason: s.checker?.reason ?? "The supplier is on file and the amounts add up.", findings: [] })]
       : tools.has("code_invoice")
-        ? s.coder === "silent" ? [idle] : fresh ? [use("invoice_lines", {}), use("vat_codes", {})] : [use("code_invoice", { lines: [...new Set([...JSON.stringify(r.messages.at(-1)?.content).matchAll(/\bline (\d+)\b/gi)].map((m) => Number(m[1])))].map((line_no) => ({ line_no, account: s.coder?.account ?? "6200", vat_code: s.coder?.vat_code ?? null, cost_centre: null })), reason: "These are goods, booked as before." })]
+        ? s.coder === "silent" ? [idle] : fresh ? [use("invoice_lines", {}), use("vat_codes", {})] : [use("code_invoice", { lines: [...new Set([...JSON.stringify(r.messages.at(-1)?.content).matchAll(/\bline (\d+)\b/gi)].map((m) => Number(m[1])))].map((line_no) => ({ line_no, account: booked.account, vat_code: booked.vat_code, cost_centre: null })), reason: "These are goods, booked as before." })]
         : tools.has("propose_payment")
           ? fresh ? [use("supplier_rails", {}), use("due_date", {})] : [use("propose_payment", { rail: /bank_swift/.test(JSON.stringify(r.messages)) && !/bank_local/.test(JSON.stringify(r.messages)) ? "bank_swift" : "bank_local", pay_on: s.pay?.day ?? today, pay_currency: "EUR", reason: s.pay?.reason ?? "Pay it today, so nothing is late." })]
           : [idle];
