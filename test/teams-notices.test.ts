@@ -5,7 +5,8 @@ import Database from "better-sqlite3";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startTeams } from "../cloud/node-host/azure/teams.js";
 import { serviceOf } from "../cloud/node-host/azure/teamsBot.js";
-import { isQuiet, NEW_AN_HOUR } from "../cloud/node-host/azure/teamsNotices.js";
+import { isQuiet, NEW_AN_HOUR, summaryMessage } from "../cloud/node-host/azure/teamsNotices.js";
+import type { Payment } from "../cloud/node-host/azure/teamsView.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { openApi, ROUTES } from "../cloud/src/app.js";
 import { consolePage, MORE_IN_CONSOLE } from "../cloud/src/console.js";
@@ -68,6 +69,25 @@ describe("one message for each payment", () => {
     expect(first.gone).toBe(true);
     expect(ms.there()).toHaveLength(2);
     expect(wordsOf(ms.there().at(-1)!)).toMatch(/^[^\n]+\nTegengehouden\n[^]*na het tekenen gewijzigd/);
+  });
+  it("sent, and no answer came: a message of its own, not red and not \"stopped\", that rings; and the morning counts it apart", async () => {
+    await on();
+    await invoice(c, A.id, "AP-2", { due: "2026-11-01" }); await audit(c, A.id, "proposal.created", "P-AP-2"); await audit(c, A.id, "proposal.approved", "P-AP-2"); await round();
+    expect(ms.messages).toEqual([]);
+    for (const e of ["proposal.executing", "proposal.failed"]) await audit(c, A.id, e, "P-AP-2");
+    await round();
+    const [m] = ms.there(), text = wordsOf(m!);
+    expect(text).toMatch(/^[^\n]+\nMisschien al betaald\nBergtex Textil GmbH\nKijk eerst bij de bank, en betaal hem niet nog een keer\.\n/); expect(text).not.toMatch(/Tegengehouden|verviel/);
+    expect(JSON.stringify(m!.activity)).not.toMatch(/"Attention"|"Warning"/);
+    const items: Payment[] = [{ id: "AP-2", supplier: "B", amount: "10.00", currency: "EUR", due: null, state: "unsure", label: "unsure", why: { own: "unsure" }, mine: true }, { id: "AP-3", supplier: "C", amount: "10.00", currency: "EUR", due: null, state: "stopped", label: "stopped", why: { own: "came_back" }, mine: true }], o = { now: c.clock.now, origin: ORIGIN };
+    const say = (l: "en" | "nl", x: Payment[]) => JSON.stringify(summaryMessage(x, { ...o, lang: l }));
+    for (const [l, one, stop] of [["en", "One may have been paid already. Look at the bank first.", "One is stopped."], ["nl", "Eén kan al betaald zijn. Kijk eerst bij de bank.", "Eén is tegengehouden."]] as const) {
+      expect(say(l, items)).toContain(one); expect(say(l, items)).toContain(stop);
+      expect(say(l, items.slice(0, 1))).toContain(one); expect(say(l, items.slice(0, 1))).not.toContain(stop);
+    }
+    // Paid all the same, as the bank says later: the message says so.
+    await invoice(c, A.id, "AP-2", { status: "paid", paid: "PAID" }); await round();
+    expect(heads()).toEqual(["Betaald"]);
   });
   it("what was open when it was switched on is told only when it changes", async () => {
     await invoice(c, A.id, "AP-1"); await audit(c, A.id, "proposal.created", "P-AP-1"); await invoice(c, A.id, "AP-2", { status: "blocked", findings: [{ code: "duplicate" }] });

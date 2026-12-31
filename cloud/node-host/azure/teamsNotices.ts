@@ -4,7 +4,7 @@
 //
 //   the same state, other words   the message is changed where it stands
 //   signed, on its way, paid      the same
-//   it needs the person anew      (stopped after it was signed; to sign after it was stopped) a new message, because a changed one may make no
+//   it needs the person anew      (stopped after it was signed, or sent without an answer; to sign after it was stopped) a new message, because a changed one may make no
 //                                 sound, and then the old one goes: one message for each payment, never two for long
 // In the quiet hours nothing is sent or changed. After them each message says how it stands then.
 //
@@ -66,7 +66,7 @@ export const isQuiet = (at: string, from: string, to: string): boolean => (from 
 // --- The words of a message --------------------------------------------------------------------------------------------
 
 /** No "Accent": in Teams that is Teams' own purple, and Purser has none. Red for what is refused, green for what is well, and always with a word. */
-const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", signed: "Default", paid: "Good", ended: "Default" };
+const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", unsure: "Default", signed: "Default", paid: "Good", ended: "Default" };
 /** Words that may come from outside go in a TextRun, which knows no markup, without the braces a card reads as a formula. */
 const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
 /** Schema 1.5, which has every part used here. Teams takes up to 1.6, on a phone too, and at most three columns:
@@ -96,12 +96,13 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
 
 /** The morning's few lines; null when nothing waits for this person. */
 export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; /** Not all of them: then no sum, and it says so. */ cut?: boolean }): object | null {
-  const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine);
-  if (!sign.length && !stopped.length) return null;
+  const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine), unsure = items.filter((p) => p.state === "unsure" && p.mine);
+  if (!sign.length && !stopped.length && !unsure.length) return null;
   const today = localDay(o.now.toISOString()), sum = o.cut ? null : together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
   // The sum first, where there is one: it is what the morning is about.
   const lines = [
     ...(late ? [`${word(l, "sum_late", { n: late })}.`] : due[0] ? [`${word(l, "sum_first", { day: dayWords(due[0], today, l) })}.`] : []),
+    ...(unsure.length ? [`${word(l, unsure.length === 1 ? "sum_unsure1" : "sum_unsure", { n: unsure.length })}.`] : []),
     ...(stopped.length ? [`${word(l, stopped.length === 1 ? "sum_stop1" : "sum_stop", { n: stopped.length })}.`] : []),
   ];
   const head = sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : lines.pop()!;
@@ -203,8 +204,8 @@ export class Notices {
         if (m && await stands()) { await this.d.bot.post(await there(), m); await sent(); }
       }
       const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };
-      // What waits for a signature before what is stopped: a heap of false invoices, which the checks stop, holds up no real one.
-      const first = (p: Payment): string => `${p.state === "waits" ? 0 : 1}${p.due ?? "9999"}`;
+      // What waits for a signature, or may be paid already, before what is stopped: a heap of false invoices, which the checks stop, holds up no real one.
+      const first = (p: Payment): string => `${p.state === "waits" || p.state === "unsure" ? 0 : 1}${p.due ?? "9999"}`;
       for (const p of [...items].sort((a, b) => first(a).localeCompare(first(b)))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
       // The invoice is not in Purser any more: its message goes too.
       for (const m of had.values()) if (!seen.has(m.invoice_id) && followed(m)) {
@@ -275,5 +276,5 @@ export class Notices {
 const unfit = (e: unknown): e is BotRefused => e instanceof BotRefused && (e.status === 400 || e.status === 413);
 /** Looked at until it is told of its end: a message is there, or was tried, or the person was told that it needs them. */
 const followed = (m: Message): boolean => !!m.activity || m.needs === 1 || m.tries > 0;
-/** What rings: something to sign, or something stopped, that is this person's to decide. */
-const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped");
+/** What rings: something to sign, something stopped, or something that may be paid already, that is this person's to decide or to look up. */
+const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped" || p.state === "unsure");
