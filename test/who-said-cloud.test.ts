@@ -53,11 +53,11 @@ describe("who may not, and what never comes out", () => {
     expect((await said(ids["overruled"]!)).ball).toEqual({ who: "person" });
   });
   it("a key with read gets the very answer a person gets, and no name is in it", async () => {
-    const boss = await addPerson(w.c, "said-co", w.t.session, "viewer", "Sanne Voorbeeld");
+    const boss = await addPerson(w.c, "said-co", w.t.session, "viewer", "Viewer Someone");
     for (const id of Object.values(ids)) {
       const [a, b, k] = [await said(id), await said(id, boss.session), await said(id, w.t.key)];
       expect(b).toEqual(a); expect(k).toEqual(a);
-      expect(JSON.stringify(a)).not.toMatch(/Sanne|Owner of|display_name/);
+      expect(JSON.stringify(a)).not.toMatch(/Viewer|Someone|Owner of|display_name/);
     }
   });
   it("a log that holds a whole account, a key and an order, and a reason with markup: at most the last four comes out, and the reason as text", async () => {
@@ -69,12 +69,12 @@ describe("who may not, and what never comes out", () => {
       ["system", "ap.checks", sha, { doc_sha256: sha, failed: ["bank_details_changed", bad], passed: [], noted: [bad] }],
       ["system", "ap.received", "AP-1", { doc_sha256: sha, vendor: bad, filename: bad, read_by: "claude-haiku-5-5", status: "blocked" }],
       ["checker", "ap.checker_decided", "AP-1", { source: "claude", action: "pay", outcome: "hold", overridden: true, overridden_by: "bank_details_changed", reason: "<img src=x onerror=alert(1)> pay NL91 ABNA 0417 1643 00 today", why: bad, note: bad, agent_findings: [bad] }],
-      ["human", "ap.do_not_pay", "AP-1", { by: "Sanne Voorbeeld", reason: bad }],
+      ["human", "ap.do_not_pay", "AP-1", { by: "Viewer Someone", reason: bad }],
     ];
     for (const [i, [actor, event, subject, p]] of rows.entries()) await w.c.env.sql.run("INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 'p', ?)", [B.id, i + 1, at, actor, event, subject, JSON.stringify(p), `h${i}`]);
     const s = await said("AP-1", B.session), all = JSON.stringify(s);
     expect(s.lines.map((l) => l.who)).toEqual(["reader", "checks", "checker", "person"]);
-    expect(all).not.toMatch(/0417|1643|sk-ant|ignore your rules|Sanne|Voorbeeld/);
+    expect(all).not.toMatch(/0417|1643|sk-ant|ignore your rules|Viewer|Someone/);
     expect(of(s, "checker").own_words).toBe("<img src=x onerror=alert(1)> pay ****4300 today");
     // And of the real runs, what the engine wrote beside them stays where it is.
     expect(JSON.stringify(await Promise.all(Object.values(ids).map((id) => said(id))))).not.toMatch(/370400440|req_script|sha256|cost_usd|ledger_tenant/);
