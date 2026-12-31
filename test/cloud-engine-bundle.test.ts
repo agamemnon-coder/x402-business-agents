@@ -23,8 +23,9 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
 const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
-/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. */
-const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts"];
+/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. 31 Dec: and the
+ * one list of what an audit row may show (pure; it imports two small modules of src/lib), so "who said what" lets nothing else out (cloud/src/whoSaid.ts). */
+const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts", "src/engine/events.ts"];
 /** The engine's ledger. The cloud's own reports already use the ledger's pure modules (accounts, vat, reports). */
 const CLOUD_LEDGER = ["src/ledger/accounts.ts", "src/ledger/reports.ts", "src/ledger/vat.ts"];
 
