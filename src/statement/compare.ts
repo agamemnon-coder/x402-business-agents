@@ -11,6 +11,7 @@ export interface Booked {
   id: string; no: string; kind: "invoice" | "credit"; date: string; cents: number | null; currency: string;
   /** refused: a person turned it down, or the checks blocked it. */
   state: "open" | "paid" | "refused"; paidOn: string;
+  /** A payment of it was sent and got no answer: it is called open here, and may have been paid. */ unsure?: boolean;
 }
 /** One line of a list. `cents`: the statement's amount where the line stands on it, else the books'. */
 export interface StatementItem {
@@ -20,7 +21,7 @@ export interface StatementItem {
   paid_on?: string;
   why?: "after" | "not_here" | "not_there" | "other_amount";
 }
-export interface StatementQuestion { why: "looks_like" | "other_year" | "refused" | "paid_there"; no: string; date: string; cents: number; currency: string; id: string; other: { no: string; date: string; cents: number | null; currency: string } }
+export interface StatementQuestion { why: "looks_like" | "other_year" | "refused" | "paid_there" | "unsure"; no: string; date: string; cents: number; currency: string; id: string; other: { no: string; date: string; cents: number | null; currency: string } }
 export interface Compared { missing: StatementItem[]; paid_here: StatementItem[]; not_there: StatementItem[]; credits: StatementItem[]; questions: StatementQuestion[] }
 
 /** A number as it is compared: worked out once for each, for a statement and the books of one supplier can both be long. */
@@ -65,7 +66,9 @@ export function compareStatement(read: Pick<StatementRead, "running" | "from">, 
     if (other) out.not_there.push({ ...item, why: "other_amount", booked: { cents: b.cents, currency: b.currency } });
     if (l.kind === "credit") { if (l.state === "open") out.credits.push(item); continue; }
     if (b.state === "paid" && l.state === "open") out.paid_here.push({ ...item, ...(b.paidOn ? { paid_on: b.paidOn } : {}), ...(b.paidOn > until ? { why: "after" as const } : {}) });
-    if (b.state === "open" && l.state === "paid") ask("paid_there", l, b);
+    // Whatever the supplier calls it: neither "the same as here" nor "not paid here" would be true.
+    if (b.state === "open" && b.unsure) ask("unsure", l, b);
+    else if (b.state === "open" && l.state === "paid") ask("paid_there", l, b);
   }
   // Numbers nothing here has: first whether one of the books could be it, but only one that no line of its own claims.
   const left = books.filter((b) => !used.has(b.id) && b.state !== "refused"), byLoose = grouped(left, (b) => `${b.kind} ${of(b).loose}`), bySum = grouped(left, (b) => `${b.kind} ${b.cents}`);

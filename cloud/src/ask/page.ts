@@ -537,12 +537,12 @@ function money(cur, v) { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v || ''
 function day(iso) { const d = new Date(String(iso || '').slice(0, 10) + 'T12:00:00Z'); return isNaN(d) ? String(iso || '') : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 ${/* How far an invoice got, from its own record: read, checked, approved (the CFO's Face ID), paid (the demo's simulated bank). */""}
 function stepsOf(r) {
-  const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo';
+  const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo' && !r.payment, lost = r.payment === 'unfinished';
   return [
     { k: C.steps.read, sub: /^claude(-scan)?(:|$)/.test(r.read_by || '') ? S2.readAgent : S2.readCode, st: 'done' },
     { k: C.steps.check, sub: r.findings ? S2.checkFlag : S2.check, st: r.findings ? 'warn' : 'done' },
-    { k: C.steps.approve, sub: paid ? S2.approveDone : waits ? S2.approveNow : S2.approveBlocked, st: paid ? 'done' : waits ? 'now' : 'blocked' },
-    { k: C.steps.pay, sub: paid ? S2.payDone + ' ' + day(r.paid_at) : S2.pay, st: paid ? 'done' : 'todo' },
+    { k: C.steps.approve, sub: paid ? S2.approveDone : waits ? S2.approveNow : r.payment ? r.status_words : S2.approveBlocked, st: paid || r.payment && !lost ? 'done' : waits ? 'now' : 'blocked' },
+    { k: C.steps.pay, sub: paid ? S2.payDone + ' ' + day(r.paid_at) : lost ? '' : S2.pay, st: paid ? 'done' : 'todo' },
   ];
 }
 function tracker(r) {
@@ -568,7 +568,7 @@ function renderCard(card) {
     ul.append(li);
   }
   box.append(ul); wrap.append(box);
-  const first = card.items.find((x) => x.status === 'waiting_cfo') || (card.items.length === 1 ? card.items[0] : null);
+  const first = card.items.find((x) => x.status === 'waiting_cfo' && !x.payment) || (card.items.length === 1 ? card.items[0] : null);
   if (first) {
     wrap.append(tracker(first));
     const f = el('ul', 'fups');
@@ -600,7 +600,7 @@ function openDetail(r, evidenceFirst) {
   parts.push(dl, mk('section', null, [el('h3', null, C.verification), vs]));
   const evs = el('section'); evs.append(el('h3', null, C.evidence), ev);
   if (evidenceFirst) parts.splice(2, 0, evs); else parts.push(evs);
-  if (r.status === 'waiting_cfo') {
+  if (r.status === 'waiting_cfo' && !r.payment) {
     ${/* Only the CFO approves, on the invoice's own page in Purser Cloud, with a passkey: this opens that page, never acts. */""}
     const a = el('a', 'approve'); a.href = '/#/invoices/' + encodeURIComponent(r.id); a.append(ico('face'), C.approve);
     parts.push(a, el('p', 'anote', C.approveNote));

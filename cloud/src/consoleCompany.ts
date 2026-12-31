@@ -181,11 +181,12 @@ ${/* --- The Company page ------------------------------------------------------
 async function companyView(){const onPage=running();
   const m=await me();title(cw('co_h'));shell();
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
-  const [x,D,AG,inv,tx]=await Promise.all([soft('/v1/insights'),soft('/v1/dashboard'),soft('/v1/agents'),soft('/v1/invoices?limit=200'),soft('/v1/transactions?limit=6')]);
+  const [x,D,AG,inv,tx,H]=await Promise.all([soft('/v1/insights'),soft('/v1/dashboard'),soft('/v1/agents'),soft('/v1/invoices?limit=200'),soft('/v1/transactions?limit=6'),soft('/v1/home')]);
+  const lost=(i)=>mayBeOut(i,H&&H.stands);${/* Sent, and no answer: it waits for no signature and is not open. */""}
   await connState().catch((e)=>{if(e instanceof Expired)throw e});
   const name=m.tenant.name||'';const items=(inv&&inv.items)||[];const agents=(AG&&AG.agents)||[];
-  const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)).sort((a,b)=>String(a.due_date||'9').localeCompare(String(b.due_date||'9')));
-  const wait=items.filter((i)=>i.status==='waiting_cfo');
+  const open=items.filter((i)=>!['paid','paid_elsewhere','rejected','blocked'].includes(i.status)&&!lost(i)).sort((a,b)=>String(a.due_date||'9').localeCompare(String(b.due_date||'9')));
+  const wait=items.filter((i)=>i.status==='waiting_cfo'&&!lost(i));
   const openC=byCur(x&&x.open_net_cents);
   const fig=(label,icon,value,sub,href,tone)=>{const a=el('a','kpi rise'+(tone?' '+tone:''),[el('span','kl',label),el('b','num',value),sub?el('span','ks',sub):null]);a.href=href;return a};
   const kpis=el('div','kpis co-figs',[

@@ -241,7 +241,9 @@ const riseIn=(root)=>requestAnimationFrame(()=>{for(const n of (root||view()).qu
 ${/* A card's link to the page its figures come from, in its header. */""}
 function cardLink(card,href,label){const a=el('a','dlink',[label,ic('chevron-right')]);a.href=href;const h=card.querySelector('.dh');if(h){h.classList.add('withlink');h.append(a)}return card}
 
-function payFlow(items,booked,dups,cur0){
+${/* Sent, and no answer: a payment of it may be out (./stands.ts). The first screen says so of one that waits, its own list of requests of any other. */""}
+const mayBeOut=(i,stands)=>i.status==='waiting_cfo'?(stands||{})[i.id]==='unfinished':!['paid','paid_elsewhere'].includes(i.status)&&!i.own_bank&&(i.unsettled||[]).length>0;
+function payFlow(items,booked,dups,cur0,stands){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+inC(i);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};
   const is=(ss)=>items.filter((i)=>ss.includes(i.status));
@@ -249,8 +251,8 @@ function payFlow(items,booked,dups,cur0){
   const paid=is(['paid']),nb=paid.filter((i)=>booked[i.id]&&booked[i.id].length).length;
   const stage=(k,icon,label,xs,href,extra)=>{const a=el('a','pf-st pf-'+k+(xs.length?'':' zero'),[el('span','pf-dot',ic(icon)),el('b','pf-n num',String(xs.length)),el('span','pf-l',label),el('span','pf-a num',xs.length?sum(xs):'—'),extra||null]);a.href=href;return el('li','',a)};
   const ol=el('ol','pflow',[stage('in','inbox',sw('fl_received'),items,'#/invoices'),stage('rv','triangle-alert',sw('fl_review'),review,'#/invoices?f=act'),
-    stage('fid','scan-face',sw('fl_faceid'),is(['waiting_cfo']),'#/invoices?f=waiting_cfo'),stage('pd','circle-check',sw('fl_paid'),paid,'#/invoices?f=paid',nb?el('span','pf-x',[ic('file-check'),sw('fl_booked',{n:nb})]):null)]);
-  const stopped=is(['blocked','rejected']).filter((i)=>!ownPay(i));
+    stage('fid','scan-face',sw('fl_faceid'),is(['waiting_cfo']).filter((i)=>!mayBeOut(i,stands)),'#/invoices?f=waiting_cfo'),stage('pd','circle-check',sw('fl_paid'),paid,'#/invoices?f=paid',nb?el('span','pf-x',[ic('file-check'),sw('fl_booked',{n:nb})]):null)]);
+  const stopped=is(['blocked','rejected']).filter((i)=>!ownPay(i)&&!mayBeOut(i,stands));
   const off=el('a','pf-off',[ic('octagon-x'),el('span','',[el('b','',sw('fl_stopped')+' '),el('span','num',String(stopped.length+dups))]),el('span','sub',sw(dups===1?'fl_stopped_sub1':'fl_stopped_sub',{blocked:is(['blocked']).filter((i)=>!ownPay(i)).length,rejected:is(['rejected']).length,dups}))]);off.href='#/invoices?f=blocked';
   return cardLink(el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h')),el('p','',sw('flow_sub',{n}))]),ol,off]),'#/invoices',sw('to_inv'))}
 ${/* One line per agent the records name: spent against its monthly limit, its newest decision, a link to its record. */""}

@@ -102,10 +102,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment was sent and got no answer, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -248,10 +249,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment was sent and got no answer, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -372,10 +374,11 @@
                       "state": {
                         "type": "string",
                         "x-ms-summary": "State",
-                        "description": "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
+                        "description": "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment was sent and got no answer, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank.",
                         "enum": [
                           "waiting",
                           "held",
+                          "unsure",
                           "ready",
                           "on_its_way",
                           "to_upload"
@@ -502,6 +505,7 @@
                   "enum": [
                     "waiting",
                     "held",
+                    "unsure",
                     "ready",
                     "on_its_way",
                     "to_upload",

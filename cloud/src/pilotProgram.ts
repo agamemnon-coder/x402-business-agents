@@ -262,7 +262,7 @@ function claudeState(d: ClaudeOn | undefined, switchOff: boolean): { on: boolean
  * is no other way to approve it.
  */
 function signNext(invoices: readonly Invoice[]): { invoice_id: string; invoice_no: string; vendor: string; currency: string; total_cents: number | null; status: string; group: string; step: "sign" | "file_then_sign" } | null {
-  const pick = invoices.find((i) => i.status === "waiting_cfo")
+  const pick = invoices.find((i) => i.status === "waiting_cfo" && !i.unsure)
     ?? invoices.find((i) => i.status === "ready" && i.body?.payable === true && i.group === "practice")
     ?? invoices.find((i) => i.status === "ready" && i.body?.payable === true);
   if (!pick) return null;

@@ -109,7 +109,7 @@ export type Would = "payable" | "held" | "needs_cfo";
  * Not a person's decision: Purser's own hold, Purser's code paying within the limit, waiting, open.
  */
 export type Did = "marked_paid" | "marked_would_pay" | "marked_rejected" | "csv_paid" | "paid_signed" | "signed" | "released" | "rejected"
-  | "paid_alone" | "paid" | "waiting_cfo" | "held" | "open" | "other";
+  | "paid_alone" | "paid" | "waiting_cfo" | "held" | "unsure" | "open" | "other";
 export type Match = "agree" | "differs" | "pending" | "unverified";
 
 const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the limit to pay alone", held: "Held for review by Purser's checks", needs_cfo: "Needs the CFO's signature" };
@@ -118,7 +118,7 @@ const DID_WORDS: Record<Did, string> = {
   marked_rejected: "Rejected in your own process (marked by a person)", csv_paid: "Paid in your own process (your payments file)",
   paid_signed: "Paid after the CFO signed the exact terms", signed: "The CFO signed the exact terms", released: "A person released Purser's hold",
   rejected: "Rejected by a person", paid_alone: "Paid by Purser's code within the limit to pay alone: no person decided", paid: "Paid, with no decision on record",
-  waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", open: "Not decided yet", other: "Other",
+  waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", unsure: "Sent by Purser, and no answer came: it may have been paid. Look at the bank first", open: "Not decided yet", other: "Other",
 };
 /** A person's decision, to pay or to reject, or none. */
 const DECISION: Partial<Record<Did, "pay" | "reject">> = {
@@ -151,7 +151,7 @@ export interface PersonFacts { mark?: "paid" | "would_pay" | "rejected"; csvPaid
  * Agreement counts only where a person decided: Purser's own hold, or its code paying within the limit, is not the
  * company agreeing with Purser.
  */
-export function shadowOf(inv: { status: string; currency: string; total: string }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null, person: PersonFacts = {}, own: OwnAnswer | null = null): { would: Would; why: string; did: Did; match: Match } {
+export function shadowOf(inv: { status: string; currency: string; total: string; unsure?: boolean | undefined }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null, person: PersonFacts = {}, own: OwnAnswer | null = null): { would: Would; why: string; did: Did; match: Match } {
   // A sandbox company's own invoice is judged as its page judges it (./ownInvoice.ts): without the stop for a real account.
   const checked = own?.say === "pay" ? { status: "ready", findings: [] } : own ? { status: inv.status, findings: (body?.findings ?? []).filter((f) => f.code !== "sandbox_real_iban" && f.code !== "new_supplier") } : { status: inv.status, findings: body?.findings ?? [] };
   const holding = holdingFindings(checked);
@@ -170,6 +170,7 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
         : events.has("proposal.rejected") || person.rejectedByPerson ? "rejected"
           : events.has("proposal.approved") ? "signed"
             : person.released ? "released"
+              : inv.unsure ? "unsure"
               : inv.status === "waiting_cfo" ? "waiting_cfo"
                 : HELD_STATUSES.has(inv.status) ? "held"
                   : inv.status === "ready" ? "open" : "other";

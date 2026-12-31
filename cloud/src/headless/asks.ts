@@ -80,6 +80,7 @@ export const PAYMENT_WORDS = {
   waiting_for_cfo: "Waiting for the CFO's Face ID", being_paid: "Signed, being paid", paid: "Paid (test money)", rejected: "Rejected; nothing was paid", expired: "Expired; nothing was paid",
   cancelled: "Cancelled; nothing was paid on this request", failed: "The payment failed; a person looks at it", unknown: "Not known now, ask again",
 } as const;
+const MAY_BE_PAID = "Sent, and no answer came: it may have been paid. A person looks at the bank before it is paid any other way";
 export type PaymentStatus = keyof typeof PAYMENT_WORDS;
 export interface AskPayment { proposal_id: string; status: PaymentStatus; status_words: string; /** null: not known now, which never means "not paid". */ paid: boolean | null; checked_at: string }
 
@@ -94,11 +95,15 @@ export async function askNow(r: Parameters<typeof askView>[0], origin: string, n
   const view = askView(r, origin, now);
   let payment: AskPayment | null = null;
   if (r.kind === "payment" && r.engine_proposal_id) {
-    let status: PaymentStatus = "unknown";
+    let status: PaymentStatus = "unknown", lost = false;
     try {
       const invoiceId = (JSON.parse(r.terms_json ?? "{}") as { invoice_id?: unknown }).invoice_id;
       const p = engine ? await engine.proposal(r.engine_proposal_id) : null, pay = async () => (typeof invoiceId === "string" ? engine!.invoice(invoiceId) : null);
-      if (p?.status === "PENDING_APPROVAL") status = "waiting_for_cfo";
+      // The engine's own word goes before the status: its answer was lost, or the bank holds something else under it. Whatever the status says, it may have been paid.
+      lost = p?.again?.state === "unknown" || p?.again?.state === "mismatch";
+      if (lost) status = "unknown";
+      else if (p?.again?.state === "at_bank") status = "being_paid";
+      else if (p?.status === "PENDING_APPROVAL") status = "waiting_for_cfo";
       else if (p?.status === "APPROVED" || p?.status === "EXECUTING") status = "being_paid";
       else if (p?.status === "REJECTED") status = "rejected";
       else if (p?.status === "EXPIRED") status = "expired";
@@ -110,7 +115,7 @@ export async function askNow(r: Parameters<typeof askView>[0], origin: string, n
         else if (v?.status === "paid") status = "paid";
       }
     } catch { status = "unknown"; }
-    payment = { proposal_id: r.engine_proposal_id, status, status_words: PAYMENT_WORDS[status], paid: status === "unknown" ? null : status === "paid", checked_at: now.toISOString() };
+    payment = { proposal_id: r.engine_proposal_id, status, status_words: lost ? MAY_BE_PAID : PAYMENT_WORDS[status], paid: status === "unknown" ? null : status === "paid", checked_at: now.toISOString() };
   }
   return { ...view, status_words: payment?.status_words ?? ASK_WORDS[view.status] ?? view.status, payment };
 }
