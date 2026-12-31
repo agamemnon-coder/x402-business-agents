@@ -10,16 +10,17 @@ of Azure's was asked, and the outcome in the largest letters on the page. An hon
 ```text
 a press: one of four words ──► the fraud lab's own generator ──► POST /v1/engine/documents of ONE made-up company ──► every check that is on
                                                                                                                          │
-the page asks after that one run, by an id nobody can guess ◄── the engine's own events, and the invoice as it stands ◄──┘ ──► put aside: nobody can pay it later
+the page asks after that one run, by an id nobody can guess ◄── the engine's own events, and the invoice as it stands ◄──┘ ──► put aside when it is over, and again when the server starts
 ```
 
 ## What is real, and what is slowed down
 
 - **Nothing is acted out.** The words come from the invoice that was made, the times and codes from the engine's own events ([engine-events.md](../../../docs/engine-events.md)), the outcome from the invoice as the engine has it. It is
   judged as [the lab](fraudLab.md) judges: stopped for what it was only when a finding that holds it names the trick, and of a copy only when it names the very invoice that was copied.
-- **Without an AI a run is over in about a tenth of a second.** The page shows the steps one after another, slower than they were, with the times they took, and says so. Who asks their device for no motion gets all of it at once.
+- **Without an AI one paper took between 0.06 and 0.2 second on a developer's machine.** How long it takes on Azure is not known. The page shows the steps one after another, slower than they were, with the times they took, and says so. Who asks their device for no motion gets all of it at once.
 - **A service is named only when it was asked, and the server's own only when it runs there.** Azure Container Apps tells each container its app and revision (`CONTAINER_APP_NAME`, `CONTAINER_APP_REVISION`); without both the page says "this server". Azure AI Content Safety is not asked about an invoice that Purser's code stopped already, so for a forged one it mostly says "not asked". The second copy of the log is asked what a payment
   asks it: whether every step is in it.
+- **Who read it is told once the invoice itself says so.** An AI that was asked and gave nothing that could be used is not named as its reader: code was, and the page says that the AI's answer failed.
 - **The trick is told at the end.** What the page gets while an invoice is under way has the paper as a person sees it, and nothing of what is wrong with it.
 - **The papers are easy ones on purpose.** One layout, in English, from the suppliers the company has on file. What other layouts do to the checks is what the lab measures, and there honest ones are held.
 - Before anybody presses, an example lies there, and it is called one.
@@ -31,14 +32,18 @@ the page asks after that one run, by an id nobody can guess ◄── the engine
 | **Take anything of a visitor's** | They choose one of four words. Any other word, field, file or length is refused before anything runs |
 | **Approve, propose or pay** | It is given six things of the company's engine: its state, its events and the number of the newest, one invoice, the suppliers and the reset. None of them does. `test/azure-live.test.ts` looks afterwards: nothing was put forward and nothing paid |
 | **Use a company that could pay by itself** | The company is looked at before every press and again before every run: made up, a sandbox, no pilot, not closed, no limit up to which it pays alone, no practice limit, payments not frozen. Otherwise nothing is sent |
-| **Leave something payable behind** | Before and after each run whatever is unpaid in that company is put aside, by the sandbox's own reset, which deletes nothing. That is also why an honest one is not taken for a copy of an earlier one |
+| **Leave something payable behind** | When a run is over, before the next one, and when the server starts, whatever is unpaid in that company is put aside, by the sandbox's own reset, which deletes nothing. A deploy in the middle of a run can leave an honest one ready and payable until the next server is up: that server does this first, and nobody can press before it worked. The reset refuses while a payment waits there: then the page says so, the log once (`azure_live_in_use`), and it is tried again each minute. It is also why an honest one is not taken for a copy of an earlier one |
 | **Show another run or a company** | A run is read by its own random id, for ten minutes, from the server's memory. An account number is told by its country and its last four |
-| **Run away with the server** | One at a time and four in line; 12 in ten minutes from one address; `day` a day for everybody together, counted in the database, so a restart does not begin it again; 90 seconds each, and then it is said to be late |
+| **Run away with the server** | One at a time and four in line; 12 in any ten minutes from one address, and half of a day's at most; `day` a day for everybody together, counted in the database, so a restart does not begin it again. An address is only remembered in memory, so a restart does forget that. After 90 seconds a run is said to be late, and none begins while it is still in the engine |
 
 **Where these invoices are.** In the engine of that one company, and nowhere else: its owner sees them in the portal, as archived ones. Each says on its foot "Not a real invoice", the supplier is made up and every account is a published test account.
 
-**How much stays.** Measured on a developer's machine over 190 invoices: about 30 KB each, in the company's ledger, the cloud's database and the documents. The company takes 3,000, about 90 MB, and then the page says that nothing can be sent;
-name a new company then. The counts of each day are kept for 31 days, without anything of who pressed.
+**How much stays.** The company takes 500 invoices, and then the page says that it is full. Every check of a new one reads all that are there, in the one process that also serves and pays for everybody else. Measured on 31 December 2026 on a developer's machine, with
+other work going on beside it: with 500 there, one paper took 0.13 second in the engine, a whole run of the same one twice 2.1 seconds, and the server answered nobody else for up to 0.42 second at a time (with 12 there: 0.05, 1.0 and 0.09). They take about 18 MB, and 500 of the 5,000
+files that [the nightly backup](backup.md) takes for all companies together. A full day of 40 is up to 80 invoices, since the same one twice is two: **so a busy stage is full within a week or two.**
+
+**To begin again:** make a new company as below (`live-stage-2`), put its name in `companies` and in `live` in place of the old one, and deploy. Then let the old one's owner close it (`POST /v1/close`, or in the portal). It is purged after 30 days, its papers with it. Nothing here empties a
+company: an engine that is wiped would be older than the copy of its log outside, which is what that copy is there to notice. The counts of each day are kept for 31 days, without anything of who pressed.
 
 ## What the other parts notice
 
@@ -59,7 +64,7 @@ name a new company then. The counts of each day are kept for 31 days, without an
 ## Switching it on
 
 1. In the sandbox, as its platform admin: make a company `live-stage` with `sandbox: true` and without `pilot` (`POST /v1/admin/tenants`). Its name is printed on the invoices. Give it no limit to pay alone and no practice limit.
-2. Raise its invoices a month: a new company has 100, and 40 a day is up to 2,480, since the same one twice counts as two (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin.
+2. Raise its invoices a month: a new company has 100, and 500 is all it ever takes (`POST /v1/admin/tenants/{id}/pilot` with `invoice_quota` and a `reason`). A raise waits a day, or for a second admin.
 3. In `AZURE_PARTS_VALUES` name it as made up, and as the stage: `"companies": ["live-stage"]` and `"live": { "company": "live-stage", "day": 40 }`.
 4. Put `live` in `AZURE_PARTS`, beside `about`, and run **azure-deploy**, `new version`.
 
@@ -67,10 +72,11 @@ More suppliers on file make the papers less alike; a new company has one that is
 
 | In the server's log | |
 |---|---|
-| `azure_live_not_taken` | A press that was not taken, and `why`: `address`, `line`, `day`, or what is wrong with the company: `no_company`, `company_closed`, `not_made_up`, `no_engine`, `frozen`, `pays_alone`, `full`. The page only says that nothing can be sent |
-| `azure_live_failed` | A run without an outcome: `closed` with `detail` (`in_use`: a payment waits in that company; `no_supplier`; `invoice_quota`), `fault` |
+| `azure_live_not_taken` | A press that was not taken, and `why`: `address`, `line`, `day`, or what is wrong with the company: `no_company`, `company_closed`, `not_made_up`, `no_engine`, `frozen`, `pays_alone`. Of these the page only says that nothing can be sent; of `full`, `share` (half of a day from one address) and `starting` it says that |
+| `azure_live_in_use` | A payment waits in that company, so what lies there cannot be put aside. Decide on it there, or let it run out; the stage opens by itself within a minute |
+| `azure_live_failed` | A run without an outcome: `closed` with `detail` (`in_use`; `pays_alone`; `no_supplier`; `invoice_quota`), `fault` |
 | `azure_live_late` | A run that was not over after 90 seconds |
-| `azure_live_not_put_aside` | What it left could not be put aside. The next run tries first |
+| `azure_live_not_put_aside` | The engine did not answer when it was asked to put them aside. Nobody can press until it did |
 
 ## Switching it off
 

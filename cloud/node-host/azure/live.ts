@@ -14,7 +14,7 @@ import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { LIVE_KINDS } from "./fraudLabInvoices.js";
 import type { Ears } from "./liveEars.js";
-import { EACH, Stage, type Door, type No, type StageOptions, type Today } from "./liveRun.js";
+import { EACH, Stage, type Door, type Home, type No, type StageOptions, type Today } from "./liveRun.js";
 import type { LiveSettings } from "./liveSettings.js";
 
 type Route = (typeof ROUTES)[number];
@@ -29,7 +29,9 @@ const HEADERS = { "content-type": "application/json; charset=utf-8", "cache-cont
 const json = (status: number, body: unknown, more: Record<string, string> = {}): Response => new Response(JSON.stringify(body), { status, headers: { ...HEADERS, ...more } });
 const NO: Record<No, [number, string, Record<string, string>?]> = {
   closed: [503, "no invoice can be sent from this page now"], day: [429, "today's invoices have all been sent; tomorrow there are new ones"],
-  line: [503, "others are before you; try again in a moment", { "retry-after": "10" }], address: [429, `at most ${EACH.max} invoices in ten minutes from one place`, { "retry-after": String(EACH.windowSec) }],
+  starting: [503, "the server has just started; try again in a moment", { "retry-after": "10" }], in_use: [503, "a payment waits in the company these invoices go to; nothing can be sent until that is decided"],
+  full: [503, "the company these invoices go to is full; it needs a fresh one"], share: [429, "half of today's invoices were sent from one place; the rest is for others"],
+  line: [503, "others are before you; try again in a moment", { "retry-after": "10" }], address: [429, `at most ${EACH.max} invoices in any ten minutes from one place`, { "retry-after": String(EACH.windowSec) }],
 };
 
 /** The company's ordinary way in, as the route has it: its agreement, its month's count, its storage, the file scan and every check. */
@@ -78,12 +80,13 @@ export function liveRoutes(stage: Stage): Route[] {
 /** What the page shows of it before anybody presses. */
 export interface LiveOnPage { no: No | null; today: Today | null }
 
-/** Adds both to the Worker's routes. Called once, before the first request and before the page (./about.ts). */
-export function startLive(o: { settings: LiveSettings; ears: Ears; sql: Sql } & Partial<StageOptions>): { stop(): Promise<void>; onPage(): Promise<LiveOnPage> } {
+/** Adds both to the Worker's routes. Called once, before the first request and before the page (./about.ts). `ready`: when it was tried to put aside what lay in the company; until that worked nobody can press. */
+export function startLive(o: { settings: LiveSettings; ears: Ears; sql: Sql; engine: Home["engine"] } & Partial<StageOptions>): { stop(): Promise<void>; onPage(): Promise<LiveOnPage>; ready: Promise<void> } {
   if (ROUTES.some((r) => r.path === LIVE_PATH)) throw new Error("a visitor's invoices have their routes already");
   const stage = new Stage(o), mine = liveRoutes(stage);
   ROUTES.push(...mine);
   return {
+    ready: stage.begin({ sql: o.sql, engine: o.engine }),
     onPage: async () => ({ no: await stage.open(o.sql), today: await stage.today(o.sql) }),
     stop: async () => { for (const r of mine) { const at = ROUTES.indexOf(r); if (at >= 0) ROUTES.splice(at, 1); } await stage.stop(); },
   };
