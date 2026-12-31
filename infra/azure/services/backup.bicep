@@ -18,12 +18,11 @@ param registryName string
 param serverIdentity string
 @description('How long a backup and a drill\'s record cannot be changed or deleted, in days. The rule is not locked: the owner of the subscription can shorten it or take it away.')
 @minValue(14)
-@maxValue(365)
+@maxValue(28)
 param keepDays int = 14
-@description('After how many days Azure itself deletes a backup; it can be brought back for 14 more (foundation.bicep). Longer than keepDays: before that it could not.')
-@minValue(21)
-@maxValue(3650)
-param goneAfterDays int = 35
+// After how many days Azure itself deletes a backup; it can be brought back for 14 more (foundation.bicep). Longer than keepDays: before
+// that it could not. No setting: the page Your data tells every company "up to 50 days" (src/azure/elsewhere.ts).
+var goneAfterDays = 35
 @description('The setup image, by its digest: the drill\'s program is in it.')
 param image string
 @description('The environment of the server and the jobs.')

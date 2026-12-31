@@ -18,7 +18,7 @@ const KEEPER_LINE = /"(sv_|cs\.rec\.acc\.r\.)microsoft-azure":"(Hier|Bewaart)?/g
 const CHECKS = { en: "Looks in the text of an invoice for orders to the software that reads it. Only an invoice that nothing else holds, and only while your company reads with AI", nl: "Zoekt in de tekst van een factuur naar opdrachten aan de software die hem leest. Alleen bij een factuur die niets anders tegenhoudt, en alleen zolang je bedrijf met AI leest" } as const;
 
 /** How long what was erased can still be in a nightly backup (infra/azure/services/backup.bicep: gone after 35 days, and to be brought back for 14 more). */
-const BACKED_UP_DAYS = 50;
+export const BACKED_UP_DAYS = 50;
 const STILL_THERE = { The: ` The nightly backups keep a deleted message for up to ${BACKED_UP_DAYS} days`, De: ` De nachtelijke back-ups bewaren een verwijderd bericht nog tot ${BACKED_UP_DAYS} dagen` } as const;
 
 /** `backedUp`: the nightly backup is on (cloud/node-host/azure/backup.ts). `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
