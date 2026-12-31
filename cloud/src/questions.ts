@@ -111,7 +111,7 @@ export async function withAsked<T>(db: TenantDb, items: readonly T[], now: Date)
 }
 
 /** An amount as it may stand in a sentence before a passkey: a plain amount in a currency of three letters, else nothing. */
-const plainSum = (v: AskView): string => (/^\d{1,12}\.\d{2}$/.test(v.total) && /^[A-Z]{3}$/.test(v.currency) ? `${v.currency} ${v.total}, ` : "");
+const plainSum = (v: AskView, l: Lang): string => (/^\d{1,12}\.\d{2}$/.test(v.total) && /^[A-Z]{3}$/.test(v.currency) ? `${v.currency} ${l === "nl" ? v.total.replace(".", ",") : v.total}, ` : "");
 /**
  * What an owner is told before they carry on with a stopped invoice: this supplier's later invoices, as it may be the same bill twice.
  * Every one that came in after this one, whenever its supplier was asked, and also one a person called another bill. Null: there is none.
@@ -120,7 +120,7 @@ export async function sentSince(db: TenantDb, engine: Pick<EngineApi, "invoices"
   const since = v.received_at; if (!since || !(await rowsOf(db, v.id)).length && !v.findings.some((f) => ASKABLE.has(f.code))) return null;
   const all = await withAccounts(db, await engine.invoices({ since })), me = all.find((x) => x.id === v.id) ?? v, some = [...othersOf(me, since, all, await sameSupplier()), ...answersTo(v.id, since, all)]; if (!some.length) return null;
   const out = await maybePaid(db, some.map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
-  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${plainSum(x)}${STATES[l][x.status === "ready" && out.has(x.id) ? "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
+  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${plainSum(x, l)}${STATES[l][x.status === "ready" && out.has(x.id) ? "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
   return { en: `This supplier sent another invoice since: ${list("en")}. If it is for the same thing, do not carry on with this one: it would be paid twice.`,
     nl: `Deze leverancier stuurde daarna nog een factuur: ${list("nl")}. Is die voor hetzelfde, ga dan niet door met deze: dan wordt het twee keer betaald.` };
 }

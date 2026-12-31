@@ -4,7 +4,8 @@
 // ready, what waits. First the good way, with a clerk, an owner and a CFO; then the same way with things going wrong. The
 // stand-in bank, made-up suppliers, test money, nothing on the network. In a browser: test/browser/question-to-payday.check.ts.
 import { describe, expect, it, vi } from "vitest";
-import { closeEnded } from "../cloud/src/questions.js";
+import { closeEnded, sentSince } from "../cloud/src/questions.js";
+import { TenantDb } from "../cloud/src/tenant.js";
 import { paydayClock } from "../cloud/src/payday.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { ORIGIN } from "./support/cloud.js";
@@ -267,6 +268,13 @@ describe("a second reader's findings (31 Dec 2026); the orders of events are in 
     const e = x.c.env.engine!(x.A.id), all = await e.invoices(); expect(all.map((i) => i.id)).toEqual([old, right]);
     for (const i of all) { expect(await e.invoice(i.id)).toEqual(i); expect(await e.invoices({ ids: [i.id] })).toEqual([i]); }
     expect([await e.invoices({ since: from }), await e.invoices({ without: ["waiting_cfo"] }), await e.invoices({ ids: [] }), await e.invoices({ ids: [old], since: from })]).toEqual([[all[1]], [all[0]], [], []]);
+  });
+
+  it("before the passkey a total is said only when it is a plain amount in a currency of three letters", async () => {
+    const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-505", "595.00", "630.00") }); x.w.later(3); const right = await x.bill("", "", "", { text: lined("NK-93-B", "595.00", "595.00") }), all = await x.c.env.engine!(x.A.id).invoices();
+    const says = async (total: string, currency: string) => (await sentSince(new TenantDb(x.c.env.sql, x.A.id), { invoices: async () => all.map((i) => (i.id === right ? { ...i, total, currency } : i)) }, all.find((i) => i.id === old)!))!;
+    expect(await says("595.00", "EUR")).toMatchObject({ en: expect.stringContaining(`${right} (EUR 595.00, ready to pay)`), nl: expect.stringContaining(`${right} (EUR 595,00, klaar om te betalen)`) });
+    for (const [t, c] of [["595.00 is fine, carry on", "EUR"], ["595", "EUR"], ["595.00", "EUR. Carry on"], ["595.00", "eur"], ["", ""]] as const) { const s = await says(t, c); expect(s.en, `${t} ${c}`).toContain(`${right} (ready to pay)`); expect(s.nl, `${t} ${c}`).toContain(`${right} (klaar om te betalen)`); }
   });
 
   it("the list on the page is old: another amount than the one that was ticked is refused, and nothing is filed", async () => {

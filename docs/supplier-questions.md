@@ -28,7 +28,7 @@ line of [who said what](who-said-what.md), the [payment day](payday.md), the lis
 | asked, its day has not come, no answer | the supplier's | `wait` |
 | an answer came in, right or wrong | a person's | `compare` |
 | the day came | a person's | `again`, after the second time `call` |
-| another later invoice of this supplier goes on to its payment, or was paid: it may be the right one under another number | a person's | `look` |
+| another later invoice of this supplier goes on to its payment, or was paid: it may be the right one under another number, and nobody said that it is another bill | a person's | `look` |
 | a mail can put nothing right any more: the reading was corrected, something about the account was found, the supplier's agent sends a correction | a person's | `look` |
 
 While it is the supplier's turn the invoice stays stopped, but nobody is told to look at it: Home and the menu do not count it,
@@ -58,8 +58,8 @@ Five bank days later, or two bank days before the due date when that is sooner, 
 
 ## What counts as an answer
 
-An invoice that came in after the first question and that the engine stopped as this very invoice again: the same supplier
-and the same number. Nothing else may stop it but what was asked. Two are shown both; Purser chooses none.
+An invoice that came in after this one, also when that was before anybody pressed "I asked it", and that the engine stopped as this
+very invoice again: the same supplier and the same number. Nothing else may stop it but what was asked. Two are shown both; Purser chooses none.
 
 "Fits now" needs proof, not the absence of a finding (`fits`). The subtotal and the VAT were read and make the total, and
 that is not the total that was wrong. After lines that did not make the total, it is what those lines came to. Otherwise the
@@ -72,12 +72,29 @@ points at it. No check holds such an invoice, so it goes on to its payment while
 ready, waits for a signature or was paid (`why_not: other_invoice`):
 
 - it is a person's turn, and no second mail goes: "we do not have it yet" may be untrue;
-- the page shows that invoice and asks whether it is for the same thing. Then "Do not pay this" ends the old one; if not, the person
-  closes the question and calls;
+- the page shows that invoice and asks whether it is for the same thing. Then "Do not pay this" ends the old one. If not, "Not the same,
+  keep waiting" gives the turn back to the supplier; the question keeps that answer, and one row of the company's log says who gave it;
 - an owner who would carry on with the old one all the same is told of the others before the passkey, in the words of the
   confirmation itself: "it would be paid twice". Purser says it and does not decide it.
 
-This is strict: next month's ordinary bill takes the turn from the supplier too. That costs a look; the other way costs a payment.
+This is strict: next month's ordinary bill takes the turn from the supplier too. That costs a look and one press; the other way costs
+a payment.
+
+## When both can be paid
+
+The corrected invoice can also come after the old one was let go or paid, or lie there before anybody asked. One rule holds in every
+order of events: **whenever two invoices of one supplier can be paid or were paid, and a corrected one was asked for of the earlier, a
+person reads that before either is signed.** One function finds them (`doublesOf` in [cloud/src/sameBill.ts](../cloud/src/sameBill.ts)),
+from the question's row, open or closed: "You asked for a corrected AP-0001, which is paid. Is this it? Then do not pay it again."
+
+- It stands on the invoice's own page above every button, with "Not the same" beside it, and in the list (`double`).
+- On the [payment day](payday.md) it is the note of that line, and the line has no tick.
+- It is among the warnings of a payment that waits for its signature, in a batch at the line it is about. That is where the CFO signs.
+  Said to be another bill, it still stands there in one calm sentence: who signs may be another person than who said it.
+
+One supplier is the same name as people write it (`sameName`, the fraud checks' own rule: other case, umlauts, legal form) or the same
+account under any name. It looks back 180 days from the last question. A supplier who changes both name and account is not recognised,
+and then the checks on new accounts hold. It only tells: it holds, releases and pays nothing.
 
 ## Where it is
 
@@ -85,6 +102,7 @@ This is strict: next month's ordinary bill takes the turn from the supplier too.
 |---|---|
 | The rules, the mail, the day, the matching (pure) | [src/ap/supplierQuestion.ts](../src/ap/supplierQuestion.ts) |
 | The rows and the three routes | [cloud/src/questions.ts](../cloud/src/questions.ts) |
+| Two invoices that may be one bill, and who is one supplier | [cloud/src/sameBill.ts](../cloud/src/sameBill.ts) |
 | The page's part, a file that only a stopped invoice loads | [cloud/src/consoleQuestion.ts](../cloud/src/consoleQuestion.ts) |
 | Home's line, from the list itself | `askedFold` in [cloud/src/consoleToday.ts](../cloud/src/consoleToday.ts) |
 | Closing what ended, each night | `closeEnded`, called in [cloud/src/edge/autopilot.ts](../cloud/src/edge/autopilot.ts) |
@@ -95,4 +113,5 @@ No check, hold or payment reads a row of `supplier_questions`.
 Tests: `test/supplier-question.test.ts`, `test/supplier-question-cloud.test.ts` and, in a browser,
 `npx tsx test/browser/supplier-question.check.ts [folder for pictures]`. The whole way, from the wrong invoice to one payment on
 the payment day, with every screen held against the others and eight ways it goes wrong: `test/question-to-payday.test.ts`, and in a
-browser on `npm run local`: `npx tsx test/browser/question-to-payday.check.ts [folder]`.
+browser on `npm run local`: `npx tsx test/browser/question-to-payday.check.ts [folder]`. Every order in which the two can come, be asked
+about, be let go and be paid: `test/question-orders.test.ts`.

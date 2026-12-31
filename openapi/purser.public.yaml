@@ -128,6 +128,41 @@ components:
                 - again
                 - call
                 - look
+        double:
+          type: object
+          required:
+            - id
+            - asked
+            - state
+            - other_bill
+            - says
+          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of the earlier of the two. id: the other one, and the state it is in. asked: the one of the two that was asked about, whose question takes the answer that they are two bills. other_bill: a person said that. says: the sentence a person reads."
+          properties:
+            id:
+              type: string
+            asked:
+              type: string
+            state:
+              type: string
+              enum:
+                - ready
+                - waiting_cfo
+                - bank_file
+                - paid
+                - paid_elsewhere
+                - maybe
+            other_bill:
+              type: boolean
+            says:
+              type: object
+              required:
+                - en
+                - nl
+              properties:
+                en:
+                  type: string
+                nl:
+                  type: string
     InvoiceDetail:
       allOf:
         - $ref: "#/components/schemas/Invoice"
@@ -9298,7 +9333,7 @@ paths:
       operationId: proposeBatch
       tags:
         - Engine (payments)
-      summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already is left out (not_planned): look at the bank first."
+      summary: "Pay all approved: { invoice_ids (1 to 20 ready invoices), expected (optional: [{ id, currency, total }] as the person saw them; when one of them is another amount now, 409 amount_changed and nothing is filed) }. Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already, also by a line on the bank's statement, is left out (not_planned): look at the bank first. One that may be the same bill as another invoice of its supplier says so among its line's warnings."
       parameters:
         - name: Idempotency-Key
           in: header
@@ -9324,6 +9359,29 @@ paths:
                     type: string
                     minLength: 1
                     maxLength: 64
+                expected:
+                  maxItems: 20
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        minLength: 1
+                        maxLength: 64
+                      currency:
+                        type: string
+                        minLength: 1
+                        maxLength: 8
+                      total:
+                        type: string
+                        minLength: 1
+                        maxLength: 24
+                    required:
+                      - id
+                      - currency
+                      - total
+                    additionalProperties: false
               required:
                 - invoice_ids
               additionalProperties: false
@@ -10804,7 +10862,7 @@ paths:
       operationId: getSupplierQuestion
       tags:
         - Company
-      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices in every state but refused, the same way with status, and unsure: it may have been paid already; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
+      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices in every state but refused, the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
       parameters:
         - name: id
           in: path
@@ -10832,7 +10890,7 @@ paths:
       operationId: recordSupplierQuestion
       tags:
         - Company
-      summary: "A signed-in person says that they asked the supplier, or closes the question (a key is refused, 403): { act: asked or close, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid), after_second, not_open. It records what a person did: it writes to nobody and changes no invoice, check or payment."
+      summary: "A signed-in person says that they asked the supplier, closes the question, or says that a later invoice of this supplier (other, its id) is another bill and not the corrected one, also once the question is over (a key is refused, 403): { act: asked, close or not_same, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other. It records what a person did: it writes to nobody and changes no invoice, check or payment."
       parameters:
         - name: id
           in: path
@@ -10851,6 +10909,11 @@ paths:
                   enum:
                     - asked
                     - close
+                    - not_same
+                other:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
                 lang:
                   type: string
                   enum:

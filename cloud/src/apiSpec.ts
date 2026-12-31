@@ -25,6 +25,8 @@ export const API_SCHEMAS: Record<string, Schema> = {
         items: { type: "object", required: ["proposal_id", "why"], properties: { proposal_id: S, why: { type: "string", enum: ["out", "sent", "another", "unread"] } } } },
       asked: { type: "object", required: ["since", "turn", "next"], description: "Only while a question to its supplier about this invoice is open: since when, whose turn it is now, and what comes next.",
         properties: { since: S, turn: { type: "string", enum: ["supplier", "person"] }, next: { type: "string", enum: ["wait", "compare", "again", "call", "look"] } } },
+      double: { type: "object", required: ["id", "asked", "state", "other_bill", "says"], description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of the earlier of the two. id: the other one, and the state it is in. asked: the one of the two that was asked about, whose question takes the answer that they are two bills. other_bill: a person said that. says: the sentence a person reads.",
+        properties: { id: S, asked: S, state: { type: "string", enum: ["ready", "waiting_cfo", "bank_file", "paid", "paid_elsewhere", "maybe"] }, other_bill: { type: "boolean" }, says: { type: "object", required: ["en", "nl"], properties: { en: S, nl: S } } } },
     },
   },
   InvoiceDetail: {

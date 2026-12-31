@@ -12,7 +12,7 @@ It is code, without a model, and test money only. Nothing is on until an owner s
 |---|---|
 | Pay now | ready, and late or with its last day before the next payment day; or a discount the supplier prints ends before it |
 | Can wait | ready, with the last payment day it can wait for |
-| May have been paid already | ready, but a payment of it may be out: no box, in no count and no total. Look at your bank first; its own page is where a person decides |
+| May have been paid already | ready, but a payment of it may be out, by the company's own copy of the record or by a line on the bank's statement: no box, in no count and no total. Look at your bank first; its own page is where a person decides |
 | Look at these first | stopped by a check, at most ten, with the reason Home gives |
 | With the supplier | stopped too, and its supplier was asked for a better one: nobody has to look until that comes ([supplier-questions.md](supplier-questions.md)) |
 
@@ -20,15 +20,21 @@ It is code, without a model, and test money only. Nothing is on until an owner s
   of the six days on which TARGET is closed (`src/lib/bankDays.ts`). The payment day moves in the same way.
 - No tick is set for an invoice without a due date, or one that a check noted something about. A person sets it. What an owner
   carried on over with the passkey is decided, so it takes no tick away.
+- No tick either for one that may be the same bill as another invoice of its supplier, after a corrected one was asked for. The line says
+  which one ([supplier-questions.md](supplier-questions.md), "When both can be paid").
+- A warning that comes while the page is open takes away the tick the list had set by itself, and one a person set before they could read it.
 - Never on the list: a credit note, a company's own bill with a real account, a practice copy, an invoice paid at the own
   bank, and anything that waits for a signature.
 - Without a fixed day the page looks a week ahead, by the last day an invoice can be paid, not by its due date.
-- What a person took the tick off stays off while the page is open: also after the day is saved, and after a request ran out.
+- What a person took the tick off stays off that day, in that tab: also after they looked at an invoice and came back, after the day is
+  saved, and after a request ran out.
 - At most twenty go in one batch; the next twenty can follow after the signature.
 
 The button calls `POST /v1/engine/batch`, the route that was there. Each invoice is planned and checked again, and one that
-was paid, refused or stopped in between stays out, with the engine's reason. One that may have been paid already by the company's own
-copy of the record stays out too, whoever asks for it. The page signs nothing: it links to the batch's
+was paid, refused or stopped in between stays out, with the engine's reason. One that may have been paid already
+stays out too, whoever asks for it: the page and the route ask one function (`mayBeOut` in [cloud/src/billState.ts](../cloud/src/billState.ts)).
+The page sends the amounts it showed. When one of them is another amount by then, nothing is filed and the page shows the list as it is
+now. How much and how many wait for the signature comes from the request itself, not from the page. The page signs nothing: it links to the batch's
 own page. It does not promise that there is enough money; a line that does not fit is left out.
 
 What was filed and nobody signed yet is in none of the groups. The page says how many wait for a signature and leads to them. When
