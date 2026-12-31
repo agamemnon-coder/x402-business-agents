@@ -10862,7 +10862,7 @@ paths:
       operationId: getPayday
       tags:
         - Company
-      summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), totals: [{ currency, total }] }. It files, approves and pays nothing."
+      summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), first (held: a person looks first), totals: [{ currency, total }], waiting (how many wait for a signature), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing."
       security:
         - bearer:
             - read

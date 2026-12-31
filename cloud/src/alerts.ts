@@ -546,6 +546,19 @@ export async function dispatchGuardAlert(env: DispatchEnv, a: { key: string; fin
 }
 
 /**
+ * What the payment day tells (cloud/src/payday.ts): Purser's own words with counts, totals and one link to Purser, to each of
+ * the company's live alert targets. Plain, like the guard's: no button and no action. Capped in a bucket of its own, so it
+ * never takes the place of an approval alert.
+ */
+export async function dispatchTold(env: DispatchEnv, m: { key: string; /** The one invoice it is about, else empty. */ invoice: string; subject: string; text: string }): Promise<Delivery[]> {
+  const db = new TenantDb(env.sql, env.tenantId), ev = { key: `payday|${m.key}`, invoice_id: m.invoice.slice(0, 120), event: "payday.told" }, out: Delivery[] = [];
+  for (const t of await liveTargetsOf(env.sql, env.tenantId, env.now)) out.push(await deliverOne(env, db, ev, t, confirmationSender(t.channel, env, m), { bucket: `told:${env.tenantId}`, max: TOLD_PER_HOUR }));
+  return out;
+}
+/** Three messages in one hour to ten targets. */
+export const TOLD_PER_HOUR = 30;
+
+/**
  * An agent's spend over its passport waits for the CFO (cloud/src/agentPassRoutes.ts): a message to each of the company's
  * live alert targets, delivered like a confirmation (idempotent per ask and target, capped per hour, recorded). The
  * payee is the agent's text, so it passes noLinks and the alert channel's data-loss rule (plain); the one link is

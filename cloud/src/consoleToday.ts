@@ -226,7 +226,7 @@ function todayTop(m,items,H,o){
   ${/* Nobody has anything to do: the newest payment is the sheet, stamped. */""}
   const lastPaid=!Q.k&&!first&&!off&&H&&H.paid[0];if(lastPaid&&!on)out.push(tdSheet('paid',lastPaid,null));
   if(on&&!staged){if(first){const a=el('a','btn',td('try_b'));a.href=at(first);stand(first.status==='ready'?'ready':'sign',first,el('div','',el('div','td-do',a)))}else stand(lastPaid?'paid':'none',lastPaid?{...lastPaid,vendor:lastPaid.payee,total:lastPaid.amount,...items.find((i)=>i.id===lastPaid.invoice_id)}:null)}
-  const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);
+  const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);if(Q.ready.length&&!over&&!off&&!m.demo)paydayLine(fo);
   ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
   const news=items.length&&!over&&!off?newsLine(m):null,last=[news].filter(Boolean);
   ${/* A pilot's first steps stand right under the heading until they are done: that is what they came for (27 Dec 2026). */""}
