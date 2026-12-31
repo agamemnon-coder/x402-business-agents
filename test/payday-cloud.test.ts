@@ -22,7 +22,7 @@ const status = async (id: string) => (await w.c.env.engine!(w.A.id).invoice(id))
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-13T07:00:00Z") });
-  w = await paydayWorld("payday-co", { now: "2026-11-13T07:00:00Z" });
+  w = await paydayWorld("payday-co", { now: "2026-11-13T07:00:00Z", clock: (d) => { vi.setSystemTime(d); } });
 }, 60_000);
 afterEach(() => { w.c.close(); vi.useRealTimers(); vi.restoreAllMocks(); });
 

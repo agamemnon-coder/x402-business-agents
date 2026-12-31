@@ -2,19 +2,20 @@
 // stand-in bank, a passkey that signs, and invoices with the due dates a test asks for, each through the real inbox. What goes
 // out is caught here; nothing reaches the network.
 import "./fieldSealKey.js";
-import { vi } from "vitest";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { signInAssertion, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./cloud.js";
 
-export interface Out { url: string; body: string }
+export interface Out { url: string; body: string; /** ntfy's title, the message's first line elsewhere. */ title: string }
 export interface PaydayWorld {
   c: TestCloud; A: TestTenant; out: Out[];
   /** One invoice of the supplier on file, ready to pay when nothing is wrong with it. */
-  bill(o: { no: string; amount: string; due: string; to?: TestTenant; vendor?: string; iban?: string }): Promise<{ id: string; status: string; findings: { code: string; level: string }[] }>;
+  bill(o: { no: string; amount: string; due: string; to?: TestTenant; vendor?: string; iban?: string; bic?: string }): Promise<{ id: string; status: string; findings: { code: string; level: string }[] }>;
   batch(ids: string[]): Promise<{ status: number; json: Record<string, unknown> }>;
   sign(proposalId: string): Promise<{ status: number; json: Record<string, unknown> }>;
   target(channel: string, target: string, t?: TestTenant): Promise<void>;
+  /** Puts the supplier of this invoice on file as a person does: checked, and signed with the passkey. */
+  supplier(invoiceId: string): Promise<void>;
   /** The clock goes on by so many minutes. */
   later(minutes: number): void;
   settled(): Promise<void>;
@@ -26,21 +27,21 @@ const EN = (d: string) => { const [y, m, n] = d.split("-").map(Number); return `
 const eur = (n: number) => n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d)(?=\.))/g, ",");
 
 /** The words of an English invoice: a net amount, 19% VAT, and the total they make. */
-export function billText(o: { no: string; amount: string; due: string; issued: string; vendor?: string; iban?: string; currency?: string }): string {
+export function billText(o: { no: string; amount: string; due: string; issued: string; vendor?: string; iban?: string; bic?: string; currency?: string }): string {
   const total = Number(o.amount), net = Math.round(total / 1.19 * 100) / 100, c = o.currency ?? "EUR";
   return [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${o.no}`, `Invoice date: ${EN(o.issued)}`, ...(o.due ? [`Due date: ${EN(o.due)}`] : []),
-    `Subtotal ${c} ${eur(net)}`, `VAT 19% ${c} ${eur(total - net)}`, `Total due ${c} ${eur(total)}`, `IBAN: ${o.iban ?? "DE89 3704 0044 0532 0130 00"}`, "BIC: COBADEFFXXX", `Payment reference: ${o.no}`].join("\n");
+    `Subtotal ${c} ${eur(net)}`, `VAT 19% ${c} ${eur(total - net)}`, `Total due ${c} ${eur(total)}`, `IBAN: ${o.iban ?? "DE89 3704 0044 0532 0130 00"}`, `BIC: ${o.bic ?? "COBADEFFXXX"}`, `Payment reference: ${o.no}`].join("\n");
 }
 
-export async function paydayWorld(slug: string, o: { events?: boolean; now?: string } = {}): Promise<PaydayWorld> {
+export async function paydayWorld(slug: string, o: { events?: boolean; now?: string; /** Moves the machine's clock too: the engine reads that one. */ clock?: (d: Date) => void } = {}): Promise<PaydayWorld> {
   const c = testCloud({ engine: true, engineEvents: o.events ?? true });
   // The engine reads the machine's clock and the cloud its own: a test that moves the time moves both.
-  const at = (d: Date) => { c.clock.now = d; if (vi.isFakeTimers()) vi.setSystemTime(d); };
+  const at = (d: Date) => { c.clock.now = d; o.clock?.(d); };
   if (o.now) at(new Date(o.now));
   const A = await c.tenant(slug), phone = new FakeAuthenticator("platform"), out: Out[] = [];
   let counter = 0;
   c.env.retryDelayMs = 0;
-  c.env.outbound = async (url, init) => { out.push({ url, body: String(init.body) }); return new Response("{}"); };
+  c.env.outbound = async (url, init) => { out.push({ url, body: String(init.body), title: (init.headers as Record<string, string> | undefined)?.title ?? "" }); return new Response("{}"); };
   const start = (await c.req("POST", "/v1/engine/passkey/start", { key: A.session })).json;
   const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: start.code, credential: phone.register({ challenge: start.challenge as string, origin: ORIGIN, rpId: RP }) } });
   if (fin.status >= 300) throw new Error(JSON.stringify(fin.json));
@@ -60,6 +61,12 @@ export async function paydayWorld(slug: string, o: { events?: boolean; now?: str
       // As the console does after an upload: the lists are brought up to date.
       await c.env.engine!((b.to ?? A).id).sync();
       return r.json.invoice as Awaited<ReturnType<PaydayWorld["bill"]>>;
+    },
+    supplier: async (id) => {
+      const r = await c.req("POST", `/v1/engine/invoices/${id}/supplier`, { key: A.session, body: { how: "Called the number on their contract, spoke to accounts.", street: "Kade 1", city: "Delft", postcode: "2611 AA" } });
+      if (r.status >= 300) throw new Error(JSON.stringify(r.json));
+      const s = await w.sign((r.json.proposal as { id: string }).id); if (s.json.status !== "approved") throw new Error(JSON.stringify(s.json));
+      await c.env.engine!(A.id).sync();
     },
     batch: (ids) => c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } }),
     sign: async (id) => {

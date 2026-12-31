@@ -23,7 +23,7 @@ const topic = () => w.out.filter((x) => x.url === NTFY).map((x) => x.body);
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-11-09T08:00:00Z") });
-  w = await paydayWorld("payday-co", { now: "2026-11-09T08:00:00Z" });
+  w = await paydayWorld("payday-co", { now: "2026-11-09T08:00:00Z", clock: (d) => { vi.setSystemTime(d); } });
 }, 60_000);
 afterEach(() => { w.c.close(); vi.useRealTimers(); });
 
@@ -219,7 +219,7 @@ describe("the short message", () => {
   it("says that questions to suppliers are due and that a channel switched itself off, one line each", async () => {
     const db = new TenantDb(w.c.env.sql, w.A.id);
     const q = (invoice_id: string, ask_again_on: string, closed: string | null) => db.insert("supplier_questions", { invoice_id, n: 1, codes: "[]", lang: "nl", asked_by: "u", asked_at: "2026-11-02T00:00:00.000Z", ask_again_on, closed_at: closed, closed_by: closed && "u", closed_why: closed && "released", answer_invoice_id: null });
-    await db.apply([q("AP-1", "2026-11-10", null), q("AP-2", "2026-11-11", null), q("AP-3", "2026-11-12", null), q("AP-4", "2026-11-10", "2026-11-09T00:00:00.000Z")]);).detail ?? e)); }
+    await db.apply([q("AP-1", "2026-11-10", null), q("AP-2", "2026-11-11", null), q("AP-3", "2026-11-12", null), q("AP-4", "2026-11-10", "2026-11-09T00:00:00.000Z")]);
     await w.c.env.sql.run("INSERT INTO webhooks (tenant_id, id, url, secret, created_at, created_by, disabled_at) VALUES (?, 'main', 'https://hooks.example/x', 's', '2026-11-01', 'u', '2026-11-09T00:00:00.000Z')", [w.A.id]);
     w.later(1); await w.bill({ no: "BTX-2026-900", amount: "77.10", due: "2026-11-30", iban: "NL91 ABNA 0417 1643 00" });
     at("2026-11-11T08:05:00Z"); clean(); await clock();
