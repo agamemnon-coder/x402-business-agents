@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ROUTES } from "../cloud/src/app.js";
 import { callerOf, FLOW_KEY_MAX_DAYS, FLOW_KEY_PURPOSE, FLOW_KEY_ROUTES, newApiKey } from "../cloud/src/auth.js";
 import { KEY_ROUTES } from "../cloud/src/companyQuota.js";
-import { FLOW_FILES_PER_MINUTE, FlowEvent, FlowHandedIn, FlowInvoice, outside } from "../cloud/src/flow.js";
+import { FLOW_FILES_PER_MINUTE, FLOW_OPEN_MAX, FlowEvent, FlowHandedIn, FlowInvoice, outside } from "../cloud/src/flow.js";
 import { OWN_READ_TEXT } from "../cloud/src/ownReadConsent.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { ASSERTION_ROUTES, SESSION_ONLY_ROUTES, STEP_UP_ROUTES } from "../cloud/src/stepUp.js";
@@ -252,6 +252,35 @@ describe("nothing told twice, nothing lost", () => {
     const r = await ask(key, "waiting", cursor);
     expect(ids(r)).toEqual(["AP-7"]);
     expect((await ask(key, "waiting", r.cursor)).items).toEqual([]);
+  });
+
+  it("a forged cursor, an old one and the very first take as few queries on a long log as on a short one, and say the same as ever", { timeout: 60_000 }, async () => {
+    const row = (seq: number, event: string, subject: string, status: string) => ({ sql: "INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, 'x', ?, ?, ?, 'x', ?)", params: [A.id, seq, c.clock.now.toISOString(), event, subject, JSON.stringify(event === "ap.received" ? { status } : { from: "ready", to: status }), createHash("sha256").update(String(seq)).digest("hex")] });
+    // Twenty thousand moves of invoices that are paid long since; then two that wait, one of them from the beginning.
+    const rows = [row(1, "ap.status", "AP-OLD", "waiting_cfo")];
+    for (let n = 2; n <= 20_000; n++) rows.push(row(n, n % 2 ? "ap.status" : "ap.received", `AP-P${n >> 1}`, n % 2 ? "waiting_cfo" : "ready"));
+    rows.push(row(20_001, "ap.status", "AP-NEW", "waiting_cfo"));
+    for (let i = 0; i < rows.length; i += 2_000) await c.env.sql.batch(rows.slice(i, i + 2_000));
+    await invoice(c, A.id, "AP-OLD"); await invoice(c, A.id, "AP-NEW"); await invoice(c, A.id, "AP-P1", { status: "paid" });
+    const counted = async (after?: string) => {
+      let n = 0;
+      const { sql } = c.env, all = sql.all.bind(sql), first = sql.first.bind(sql);
+      sql.all = ((q: string, p?: never[]) => { n++; return all(q, p); }) as typeof sql.all; sql.first = ((q: string, p?: never[]) => { n++; return first(q, p); }) as typeof sql.first;
+      try { const r = await ask(key, "waiting", after); return { n, r }; } finally { sql.all = all; sql.first = first; }
+    };
+    const real = `1-${createHash("sha256").update("1").digest("hex").slice(0, 16)}`, end = `20001-${createHash("sha256").update("20001").digest("hex").slice(0, 16)}`;
+    for (const [what, after, told] of [["the first", undefined, ["AP-NEW", "AP-OLD"]], ["forged", "7-ffffffffffffffff", ["AP-NEW", "AP-OLD"]], ["far past the end", "999999-ffffffffffffffff", ["AP-NEW", "AP-OLD"]], ["the empty log's", "0-0000000000000000", ["AP-NEW", "AP-OLD"]], ["old and true", real, ["AP-NEW"]], ["the last", end, []]] as const) {
+      const { n, r } = await counted(after);
+      expect({ what, ids: ids(r).sort(), cursor: r.cursor, few: n <= 45, n: n <= 45 ? 0 : n }).toEqual({ what, ids: [...told], cursor: end, few: true, n: 0 });
+    }
+  });
+
+  it("with more of them open than one answer looks at: the newest", { timeout: 60_000 }, async () => {
+    for (let n = 1; n <= FLOW_OPEN_MAX + 20; n++) { c.clock.now = new Date(c.clock.now.getTime() + 1_000); await comesIn(A, `AP-${n}`, "blocked"); }
+    const r = await ask(key, "held", "5-ffffffffffffffff");
+    expect(r.items).toHaveLength(FLOW_OPEN_MAX);
+    expect(ids(r)).toContain(`AP-${FLOW_OPEN_MAX + 20}`); expect(ids(r)).not.toContain("AP-1");
+    expect((await ask(key, "held", r.cursor)).items).toEqual([]);
   });
 
   it("the first question says where to begin and shows some that stand; what comes between it and the next is told", async () => {

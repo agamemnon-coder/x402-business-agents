@@ -165,29 +165,32 @@ const cursorAt = (r: Pick<LogRow, "seq" | "row_hash"> | null | undefined): strin
 /** An `after` that no answer of this route gave. */
 export class BadCursor extends Error { constructor() { super("after is the cursor of an earlier answer, as it was given"); this.name = "BadCursor"; } }
 
-/** What came into this state since `after`; without `after`, where to begin, with some that stand now. */
+/** What stands in this state now and came into it after `from`, out of the invoices and not out of the log: at most `most`, those that changed last. */
+async function standsNow(db: TenantDb, kind: FlowKind, o: { lang: Lang; origin: string }, from: number, most: number): Promise<z.infer<typeof FlowEvents>> {
+  // Where the log stands first, what is open second: what comes in between is after the cursor, so it is told the next time.
+  const head = (await db.select<LogRow>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
+  const { rows } = await db.upTo<{ id: string }>("invoices", { status: kind === "held" ? { in: [...HELD] } : "waiting_cfo" }, { order: ["updated_at", "id"], desc: true, max: most });
+  return { cursor: cursorAt(head), items: (await standing(db, kind, rows.map((x) => x.id), { ...o, from, to: head?.seq ?? 0 })).map((x) => x.item) };
+}
+
+/**
+ * What came into this state since `after`; without `after`, where to begin, with some that stand now. The log is read one page
+ * and no further, so what one question costs does not grow with the company's years (31 Dec 2026): a cursor that is behind by more
+ * than that, or that is not of this log, is answered out of the invoices that stand in this state now. That says the same, for what
+ * does not stand any more is not told anyway. Only of more than FLOW_OPEN_MAX open at once are the oldest left to the list.
+ */
 export async function flowEvents(db: TenantDb, kind: FlowKind, after: string | null, o: { lang: Lang; origin: string }): Promise<z.infer<typeof FlowEvents>> {
-  if (after === null || after === "") {
-    // Where the log stands first, what is open second: what comes in between is after the cursor, so it is told later.
-    const head = (await db.select<LogRow>("audit_rows", {}, { order: ["seq"], desc: true, limit: 1 }))[0];
-    const now = await db.select<{ id: string }>("invoices", { status: kind === "held" ? { in: [...HELD] } : "waiting_cfo" }, { order: ["updated_at", "id"], desc: true, limit: FIRST });
-    return { cursor: cursorAt(head), items: (await standing(db, kind, now.map((x) => x.id), { ...o, from: 0, to: head?.seq ?? 0 })).map((x) => x.item) };
-  }
-  const m = CURSOR.exec(after);
+  if (after === null || after === "") return standsNow(db, kind, o, 0, FIRST);
+  const m = CURSOR.exec(after), seq = Number(m?.[1]);
   if (!m) throw new BadCursor();
-  let at = { seq: Number(m[1]), cursor: after };
-  // Another log than the one this cursor was read from: from its beginning.
-  if (at.seq > 0 && cursorAt(await db.one<LogRow>("audit_rows", { seq: at.seq })) !== after) at = { seq: 0, cursor: START };
-  // Until something is found or the log ends: a caller that keeps its place when a list is empty must not stay before a
-  // stretch in which nothing was for it.
-  for (;;) {
-    const rows = await db.select<LogRow>("audit_rows", { event: MOVES, seq: { op: ">", v: at.seq } }, { order: ["seq"], limit: PAGE }), last = rows.at(-1);
-    if (!last) return { cursor: at.cursor, items: [] };
-    const ids = [...new Set(rows.filter((r) => r.subject && isIn(kind, cameInto(r))).map((r) => r.subject!))];
-    const found = await standing(db, kind, ids, { ...o, from: at.seq, to: last.seq });
-    at = { seq: last.seq, cursor: cursorAt(last) };
-    if (found.length || rows.length < PAGE) return { cursor: at.cursor, items: found.map((x) => x.item) };
-  }
+  // Of another log than this one, or of one that was empty: everything that stands is news.
+  if (seq === 0 || cursorAt(await db.one<LogRow>("audit_rows", { seq })) !== after) return standsNow(db, kind, o, 0, FLOW_OPEN_MAX);
+  const rows = await db.select<LogRow>("audit_rows", { event: MOVES, seq: { op: ">", v: seq } }, { order: ["seq"], limit: PAGE }), last = rows.at(-1);
+  if (!last) return { cursor: after, items: [] };
+  // More than a page behind. A caller that keeps its place while a list is empty comes here too, and is told what it would have been.
+  if (rows.length === PAGE) return standsNow(db, kind, o, seq, FLOW_OPEN_MAX);
+  const ids = [...new Set(rows.filter((r) => r.subject && isIn(kind, cameInto(r))).map((r) => r.subject!))];
+  return { cursor: cursorAt(last), items: (await standing(db, kind, ids, { ...o, from: seq, to: last.seq })).map((x) => x.item) };
 }
 
 /** Everything that is open now, the first due first. `only`: one invoice, whatever its state. */
