@@ -68,8 +68,8 @@ export function clearCheckWords(proposal: string, answer: BankAnswer, lines: rea
       nl: `Je legt vast dat je bank ${proposal} heeft betaald, nadat je vroeg naar ${nl}. De factuur zegt dat dan, en het bestand wordt nooit meer gegeven. De regels blijven bewaard. Purser betaalt niets. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
     }
     : {
-      en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. ${reopens ? "The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice." : "Another line on your bank statement still shows this payment, so its file is not handed out again."} The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
-      nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. ${reopens ? "Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel." : "Een andere regel op je bankafschrift toont deze betaling nog, dus het bestand wordt niet opnieuw gegeven."} De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
+      en: `You record that your bank did not pay ${proposal}, after you asked about ${en}. ${reopens ? "The same file can then be downloaded again. If your bank still holds this payment, a second upload pays it twice." : "Your bank statement still shows this payment, or part of it, so its file is not handed out again."} The lines stay on record. Confirm with your passkey (Face ID); then it is recorded.`,
+      nl: `Je legt vast dat je bank ${proposal} niet heeft betaald, nadat je vroeg naar ${nl}. ${reopens ? "Hetzelfde bestand kan dan opnieuw gedownload worden. Heeft je bank deze betaling nog liggen, dan betaalt een tweede upload hem dubbel." : "Je bankafschrift toont deze betaling nog, of een deel ervan, dus het bestand wordt niet opnieuw gegeven."} De regels blijven bewaard. Bevestig met je passkey (Face ID); dan wordt het vastgelegd.`,
     };
 }
 
