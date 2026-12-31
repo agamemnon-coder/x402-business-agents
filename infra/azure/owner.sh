@@ -538,7 +538,8 @@ measure() {
   say ""
   (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
   say ""
-  say "That is your own money, on this subscription. It stops by itself at the most that you say."
+  say "That is your own money, on this subscription. It stops by itself at the most that you say; but then no reader counts as fit, and it has to be done again."
+  say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
   read -rp "The most it may spend, in US dollars [5]: " most || true
   most=${most:-5}
   [[ "$most" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$most" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
