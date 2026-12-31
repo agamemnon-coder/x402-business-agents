@@ -507,9 +507,20 @@ describe("a bill paid from the company's own bank", () => {
     expect((await statement(lineOf(q.id, { STATUS: "PDNG", MSG_ID: "STMT-P", REF: "REF-P" }))).status).toBe(200);
     expect((await invoice(i.id)).own_bank).not.toHaveProperty("reopens");
     const shut = await words();
-    expect(shut.en).toMatch(/still shows this payment, so its file is not handed out again/);
+    expect(shut.en).toMatch(/still shows this payment, or part of it, so its file is not handed out again/);
     expect(shut.nl).toMatch(/wordt niet opnieuw gegeven/);
     expect(`${shut.en} ${shut.nl}`).not.toMatch(/downloaded again|opnieuw gedownload/);
+    expect((await says(q.id, "not_paid")).json.own_bank).toMatchObject({ state: "unpaid" });
+    expect((await fileOf(q.id))[0]).toBe(409);
+  });
+
+  it("a part the bank paid keeps the file closed, and the words name a part, not another line", async () => {
+    await fresh();
+    const { p: q } = await signedFile();
+    expect((await statement(lineOf(q.id, { AMOUNT: "0.01" }))).status).toBe(200);
+    const says_ = (await c.req("POST", "/v1/engine/hold-actions/challenge", { key: A.session, body: { action: "clear_check", target: q.id, other: "not_paid", text: REASON } })).json.says as { en: string; nl: string };
+    expect(says_.en).toMatch(/or part of it, so its file is not handed out again/); expect(says_.nl).toMatch(/of een deel ervan/);
+    expect(`${says_.en} ${says_.nl}`).not.toMatch(/[Aa]nother line|[Aa]ndere regel/);
     expect((await says(q.id, "not_paid")).json.own_bank).toMatchObject({ state: "unpaid" });
     expect((await fileOf(q.id))[0]).toBe(409);
   });
