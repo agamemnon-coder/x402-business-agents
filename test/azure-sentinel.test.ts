@@ -14,6 +14,10 @@ import { pdfOf } from "./fakes/pdf.js";
 import { ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { kql, type Row } from "./support/kql.js";
 
+/** The mark of a supplier for the log (cloud/src/payeeMarks.ts), which one test makes fail. */
+const marks = vi.hoisted(() => ({ fail: false }));
+vi.mock("../cloud/src/payeeMarks.js", async (real) => { const m = await real<typeof import("../cloud/src/payeeMarks.js")>(); return { payeeMarks: (...a: Parameters<typeof m.payeeMarks>) => (marks.fail ? Promise.reject(new Error("no mark")) : m.payeeMarks(...a)) }; });
+
 const AT = "infra/azure/services/sentinel", MIN = 60_000, HOUR = 60 * MIN, DAY = 24 * HOUR, text = (f: string) => readFileSync(f, "utf8"), BICEP = text(`${AT}.bicep`), PAGE = text(`${AT}.md`);
 interface Rule { title: string; severity: string; tactics: string[]; techniques: string[]; every: string; back: string; page: string }
 const RULES = JSON.parse(text(`${AT}/rules.json`)) as Record<string, Rule>, NAMES = Object.keys(RULES);
@@ -99,6 +103,14 @@ describe("a new supplier's account, and paid at once in an unusual way", () => {
   }
   const log = async () => (await c.env.sql.all<{ kind: string; route: string; detail_json: string }>("SELECT kind, route, detail_json FROM security_log WHERE route LIKE '%practice-supplier' OR route LIKE '%/approve' ORDER BY seq")).map((r) => ({ kind: r.kind, ...(JSON.parse(r.detail_json) as { signed_for: string; payees: string }) }));
 
+  it("a mark that cannot be made changes no answer: the supplier is on file, the signed payment is approved, and the log has both without it", async () => {
+    marks.fail = true;
+    // paid() asks for 201 and for "approved": a signature that counted must never look like one that failed, or it is given again.
+    try { await paid(HOME); } finally { marks.fail = false; }
+    const rows = await log();
+    expect(rows).toMatchObject([{ kind: "access.change", signed_for: "payee_add" }, { kind: "passkey.success", signed_for: "supplier_payment" }]);
+    for (const r of rows) expect(r).not.toHaveProperty("payees");
+  });
   it("rings when it comes from a network that person never used; the log names the supplier by a mark and not by its name", async () => {
     await usual(t.owner, t.id);
     await paid(FAR);
