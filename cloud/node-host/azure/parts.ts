@@ -50,7 +50,7 @@ import { evidenceToken, readEvidenceSettings, type EvidenceSettings } from "./ev
 import { readFraudLabSettings, type FraudLabSettings } from "./fraudLabSettings.js";
 import { M365SettingsRefused, readM365Settings, GUID, type M365Settings } from "./m365Settings.js";
 import { azureMail, mailTokens, readMailSettings, type AzureMail, type MailHandlers, type MailSettings } from "./mail.js";
-import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, type MonitorSettings } from "./monitor.js";
+import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, type EngineTimes, type MonitorSettings } from "./monitor.js";
 import { STORAGE_RESOURCE } from "./mailDrop.js";
 import { promptShield, readShieldSettings, shieldToken, type ShieldSettings } from "./shield.js";
 import { readTeamsSettings, TeamsSettingsRefused, type TeamsSettings } from "./teamsSettings.js";
@@ -153,6 +153,8 @@ export interface PartsStart {
   bindings: Bindings;
   sql: Sql;
   ledgers: () => CompanyLedger[];
+  /** How long the engines took to answer, for the monitor's line. */
+  times?: () => EngineTimes;
   /** The host itself, for a copy of its files. */
   host: Pick<NodeHost, "snapshot" | "confirm">;
   /** Since when this server has the lease, and whether its keys came wrapped (./vault.ts): for the page about the sandbox. */
@@ -187,7 +189,7 @@ export function azureParts(p: PartsSettings): Parts {
 
   return {
     elsewhere, opinion, auditCopy, bindings: mail?.bindings ?? {},
-    start: async ({ worker, bindings, sql, ledgers, host, since, vault }) => {
+    start: async ({ worker, bindings, sql, ledgers, times, host, since, vault }) => {
       const running: { stop(): Promise<void> }[] = [], notStarted = new Set<string>();
       const begin = async <T extends { stop(): Promise<void> }>(part: string, start: () => T | Promise<T>): Promise<T | null> => {
         try { const t = await start(); running.push(t); return t; } catch (e) {
@@ -200,7 +202,9 @@ export function azureParts(p: PartsSettings): Parts {
         }
       };
       const { monitor, backup, m365, teams, fraudlab, evidence, events } = p;
-      if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers }).start());
+      // As infra/azure/parts.json calls them: the picture in Azure says "off" of the others.
+      const on = [vault && "vault", ...(["monitor", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "shield", "fraudlab", "auditCopy", "evidence", "about"] as const).map((k) => p[k] && k)].filter((k) => typeof k === "string");
+      if (monitor) await begin("monitor", () => azureMonitor({ settings: monitor, token: tokens.monitor!, sql, ledgers, on, ...(times ? { times } : {}) }).start());
       if (backup) await begin("backup", () => startBackup({ settings: backup, token: tokens.backup!, sql, host, docs: bindings.DOCS!, commit: bindings.GIT_SHA }));
       // Loaded here and not at the top: they load the Worker's code, which comes after the rule on where a call may go (../main.ts).
       if (p.copilot) (await import("./copilot.js")).startCopilot();

@@ -513,7 +513,7 @@ describe("something is left lying", () => {
 describe("the stand-in for Kusto", () => {
   const T = { T: [{ a: "x", n: 1 }, { a: "y", n: null }] as Row[] };
   it("throws on what it does not know, so a query cannot pass by being misread", () => {
-    for (const q of ["T | take 1", "T | where b == 'x'", "U | where a == 'x'", "T | extend first = a", "T | summarize n = avg(n)", "T | where strlen(a) == 1", "T | where a has 'x'", "T | where a == \"x\"", "T where a == 'x'", "T | summarize n = count(a)", "T | where iff(a == 'x', 1) == 1", "T | where tostring(a, n) == 'x'", "T | summarize n = countif()"]) expect(() => kql(q, T), q).toThrow("kql:");
+    for (const q of ["T | take 1", "T | sample 1", "T | where a > ago(1h)", "T | where a == 'x' a", "let U = V; T", "T | summarize arg_max(b, a)", "T | extend c = datetime_diff('year', n, n)", "T | extend c = case(a == 'x', 1)", "T | summarize m = maxif(n)", "T | where b == 'x'", "U | where a == 'x'", "T | extend first = a", "T | summarize n = stdev(n)", "T | where strlen(a) == 1", "T | where a has 'x'", "T | where a == \"x\"", "T where a == 'x'", "T | summarize n = count(a)", "T | where iff(a == 'x', 1) == 1", "T | where tostring(a, n) == 'x'", "T | summarize n = countif()"]) expect(() => kql(q, T), q).toThrow("kql:");
   });
   it("counts to nought without rows, and leaves nulls out", () => {
     expect(kql("T | where a == 'z' | summarize c = count(), m = max(n)", T)).toEqual([{ c: 0, m: null }]);
@@ -522,5 +522,14 @@ describe("the stand-in for Kusto", () => {
     expect(kql("T | where n - 1 >= 0", T)).toHaveLength(1);
     expect(kql("T | extend g = extract('^(x)$', 1, a) | summarize c = countif(n > 0) by k = iff(g == '', 'other', g)", T)).toEqual([{ k: "x", c: 1 }, { k: "other", c: 0 }]);
     expect(kql("T | where isnull(n) or a == 'x' and n == 2", T)).toEqual([{ a: "y", n: null }]);
+  });
+  it("what the picture asks besides: the newest of each, one row over nothing, rows under each other, and the first that is true", () => {
+    const D = { D: [1, 3, 2].map((h) => ({ at: new Date(h * 3_600_000 + 60_000), k: h === 2 ? "b" : "a", v: h })) as Row[] };
+    expect(kql("D | summarize arg_max(at, v) by k | sort by k asc", D)).toEqual([{ k: "a", at: new Date(3 * 3_600_000 + 60_000), v: 3 }, { k: "b", at: new Date(2 * 3_600_000 + 60_000), v: 2 }]);
+    expect(kql("D | where v > 9 | summarize m = maxif(v, k == 'a'), n = countif(k == 'a'), w = take_anyif(k, v == 1), arg_max(at, v)", D)).toEqual([{ m: null, n: 0, w: null, at: null, v: null }]);
+    expect(kql("let old = D | where v < 3; let most = toscalar(D | summarize m = max(v)); union (old | project v), (datatable(name: string, n: long)['x', 7]) | extend p = most, c = case(v == 1, 'one', isnull(v), 'none', 'more')", D)).toEqual([{ v: 1, name: null, n: null, p: 3, c: "one" }, { v: 2, name: null, n: null, p: 3, c: "more" }, { v: null, name: "x", n: 7, p: 3, c: "none" }]);
+    expect(kql("D | where at > ago(2h) | extend h = bin(at, 1h), d = datetime_diff('hour', now(), at), x = 7 - 2 * 3 | project h, d, x", D, 4 * 3_600_000)).toEqual([{ h: new Date(3 * 3_600_000), d: 1, x: 1 }, { h: new Date(2 * 3_600_000), d: 2, x: 1 }]);
+    expect(kql("D | top 1 by v", D)[0]).toMatchObject({ v: 3 });
+    expect(kql("D | distinct k", D)).toHaveLength(2);
   });
 });

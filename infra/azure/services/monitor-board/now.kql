@@ -1,0 +1,20 @@
+// Is Purser well at this moment: one sentence, large, and what it rests on under it. One cell of markdown.
+// It goes by the newest line of each kind. Without a sign of life for a quarter of an hour nothing else is said: the rest would be old.
+let newest = ContainerAppConsoleLogs
+| where TimeGenerated > ago(3h) and ContainerAppName == 'purser' and (Log contains 'azure_monitor_beat' or Log contains 'azure_part_not_started' or Log contains 'backup_late' or Log contains 'backup_drill_late' or Log contains 'backup_drill_failed')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event)
+| summarize arg_max(TimeGenerated, line) by event
+| summarize beat = maxif(TimeGenerated, event == 'azure_monitor_beat'), stuck = maxif(tolong(line.stuck), event == 'azure_monitor_beat'), unread = maxif(tolong(line.unknown), event == 'azure_monitor_beat'), sent = take_anyif(tobool(line.log_ok), event == 'azure_monitor_beat'), parts_off = countif(event == 'azure_part_not_started' and TimeGenerated > ago(75m)), copies = countif(event contains 'backup_' and TimeGenerated > ago(75m));
+newest
+| extend minutes = datetime_diff('minute', now(), beat)
+| project says = case(
+    isnull(beat), '# @@now_never@@\n\n@@now_never_p@@',
+    minutes > 15, strcat('# @@now_silent@@\n\n@@now_silent_p@@ ', tostring(minutes), ' @@now_minutes_ago@@'),
+    stuck == 1, '# @@now_stuck_1@@\n\n@@now_stuck_p@@',
+    stuck > 1, strcat('# ', tostring(stuck), ' @@now_stuck_n@@\n\n@@now_stuck_p@@'),
+    unread > 0, '# @@now_unread@@\n\n@@now_unread_p@@',
+    parts_off > 0, '# @@now_part@@\n\n@@now_part_p@@',
+    copies > 0, '# @@now_copy@@\n\n@@now_copy_p@@',
+    sent == false, '# @@now_log@@\n\n@@now_log_p@@',
+    strcat('# @@now_well@@\n\n@@now_well_p@@ ', tostring(minutes), ' @@now_minutes_ago@@'))

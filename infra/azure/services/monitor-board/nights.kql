@@ -1,0 +1,17 @@
+// The nightly copies and the weekly drills that tried one out, the newest first.
+let copies = ContainerAppConsoleLogs
+| where TimeGenerated > ago(30d) and ContainerAppName == 'purser' and (Log contains 'backup_made' or Log contains 'backup_not_made')
+| extend line = parse_json(Log)
+| extend event = tostring(line.event)
+| where event in ('backup_made', 'backup_not_made')
+| project at = TimeGenerated, what = '@@n_copy@@', sign = iff(event == 'backup_made', '@@s_well@@', '@@s_act@@'), seconds = tolong(line.seconds), megabytes = round(todouble(line.bytes) / 1000000, 1), files = tolong(line.files);
+let drills = ContainerAppConsoleLogs
+| where TimeGenerated > ago(30d) and ContainerAppName == 'purser' and Log contains 'backup_state'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'backup_state'
+| extend at = todatetime(tostring(line.last_drill))
+| where isnotnull(at)
+| summarize arg_max(TimeGenerated, line) by at
+| project at, what = '@@n_drill@@', sign = iff(tobool(line.drill_passed), '@@s_well@@', '@@s_act@@'), seconds = tolong(line.drill_seconds), megabytes = todouble(''), files = tolong('');
+union copies, drills
+| top 14 by at desc

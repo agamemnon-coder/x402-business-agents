@@ -1,0 +1,7 @@
+// Who was turned away these seven days: the network an address belongs to (never the whole address), and what it asked for.
+PurserSecurity_CL
+| where TimeGenerated > ago(7d) and Source == 'purser-azure' and Kind in ('auth.failure', 'passkey.failure', 'admin.auth_failure', 'access.denied', 'rate.limited', 'webhook.signature_failure', 'honeytoken.used')
+| distinct RowId, Kind, Ip, Route, At
+| extend why = case(Kind in ('auth.failure', 'passkey.failure', 'admin.auth_failure'), '@@d_sign_in@@', Kind == 'access.denied', '@@d_not_allowed@@', Kind == 'rate.limited', '@@d_too_many@@', '@@d_forged@@')
+| summarize times = count(), last_at = max(At) by network = Ip, why, asked = Route
+| top 15 by times desc

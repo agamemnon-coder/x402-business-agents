@@ -1,0 +1,10 @@
+// Invoices the checks held, by the day they came in (UTC) and by what was wrong: the line's six kinds, put together in four so that the picture can be read. The server says a day again every hour,
+// today's and yesterday's: the last word counts. A day without a line is not there, and is not a nought.
+ContainerAppConsoleLogs
+| where TimeGenerated > ago(30d) and ContainerAppName == 'purser' and Log contains 'azure_monitor_invoices'
+| extend line = parse_json(Log)
+| where tostring(line.event) == 'azure_monitor_invoices'
+| extend day = todatetime(tostring(line.day))
+| summarize arg_max(TimeGenerated, line) by day
+| project day, fraud = tolong(line.kinds.account) + tolong(line.kinds.misleads), twice = tolong(line.kinds.twice), amounts = tolong(line.kinds.amounts), look = tolong(line.kinds.supplier) + tolong(line.kinds.other)
+| sort by day asc

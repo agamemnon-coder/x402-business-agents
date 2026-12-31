@@ -13,6 +13,24 @@ the server's own lines ──► Container Apps ──► ContainerAppConsoleLog
 the share's size, once an hour ──► one alarm;  the month's cost, once a day ──► budget ┘
 ```
 
+## The picture
+
+Two pages in the portal, **Monitor, Workbooks**, *Purser at a glance* in English and *Purser in één blik* in Dutch: written and tested on 31 December 2026, **and not drawn by Azure yet**.
+
+- **Today**, for the owner. One sentence first: Purser is well, or what is not. Then five figures: payments that hang, invoices that wait, who was turned away in a day, the age of the last nightly copy, and what the fraud lab's last night stopped. Then by day what was held and why, the lab's nights, the door, and the month's cost against the budget.
+- **Under the bonnet**, for whoever repairs. The payments that hang with their numbers at the bank, how long the engines take, the signs of life, which part is on, the nightly copies and their trials, what is kept outside, every fault by its name, and from which networks people were turned away.
+
+A part that is off says so, and what the server did not say is *not known*: neither is drawn as nought. The workbook holds no figure of its own. Each query runs when somebody looks,
+with the rights of whoever looks: **Reader** or **Monitoring Reader** on the resource group is enough for all of it, the budget too. To make it the deployment needs `Microsoft.Insights/workbooks/write`, which its role Contributor has.
+Its id is made from the group and the language, so the next deployment finds the same one. What somebody changes in the portal is written over by it: save such a page under another name.
+
+Everything is in `monitor-board/`: `page.json` (what stands where), one file for each query, and `words.json` with every word in both languages. `monitor.bicep` only puts them together. `test/azure-monitor-board.test.ts` does the
+same, asks every query of lines and rows that the server's own code wrote, and holds each column that is drawn to one that its query gives. On 31 December Microsoft's own parser (`@kusto/language-service-next` 12.4.1, with the columns of both tables) found
+nothing wrong in the thirteen, in either language; `bicep snapshot` 0.50 made the same text of it as the test; and that text fits the schema Microsoft publishes for workbooks. Azure's palette has names and not our colours: `turquoise` stands for our teal, `blueDark` for our ink.
+
+The server writes three things more for it, all of them figures: which parts are on and how long the engines took (in `azure_monitor_beat`), and once an hour, over all companies together, how many invoices came in and how many were held by six kinds of reason (`azure_monitor_invoices`). No company, supplier, number,
+amount or word of an invoice is in them. The company that the fraud lab attacks is left out: `parts.bicep` tells the server which one it is.
+
 ## What it does for a customer
 
 - A payment that was sent and never answered rings within about half an hour, each one by itself, for a person, before somebody pays it a second time by hand.
@@ -89,7 +107,12 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 | Keeping it longer than 31 days, 0.0235 a GB | a few cents |
 | Each further alarm that stands at the same time under one rule: 0.1367 at every 5 minutes, 0.0456 at every 15; the first is in the rule's price | 0 when all is well |
 | Alarms on measured values (ten are free), e-mails, the budget | 0 |
+| The picture: a workbook has no price in Azure's list, and asking tables of the plan Analytics is in the price of the log | 0 |
 | **Together** | **about 16** |
+
+**Microsoft Sentinel is not switched on.** It would sit on this same workspace and cost 5.0955 euro for each GB that comes in (swedencentral, pay as you go, read on 31 December 2026), the first 31 days free: with the workspace's limit of 0.16 GB a day at most 25 euro a month, and it takes the place of the
+free 5 GB. For that it puts alarms that belong together into one incident, has rules and searches for known attacks on Microsoft's own services, can start a reaction, and reads Azure's activity log and Defender's alerts for nothing; from 31 March 2027 it is in the Defender portal only. Its ready rules know Microsoft's tables and not
+`PurserSecurity_CL`, so for ours the rules would have to be written, and the seven above already send what a person has to know. It is worth its price once more than this one server has to be watched together, or a customer asks for a place where all its security logs meet.
 
 ## What it does not protect
 
@@ -116,12 +139,14 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 1. Add `monitor` to `AZURE_PARTS`, with three values in `AZURE_PARTS_VALUES`: `tell` (who gets the e-mails; it is a secret of the workflow, never in the repository), `budgetAMonth` (0 for no budget: Azure keeps none for some kinds of subscription, a Sponsorship among them), and `budgetFrom`, the
    first day of this month. Leave that date as it is later on. Run `new version` ([azure.md](../../../docs/azure.md#the-parts)). The look from outside is made only when `AZURE_ALLOWED_RANGES` is empty.
 2. Azure sends each address a message that it was added to an action group. Send a test message from the group in the portal.
-3. The server gets its three settings in the same run. With some of the three missing, or one misspelled, it does not start. In the minutes between the two, `no-sign-of-life` or `down-from-outside` can ring.
+3. The server gets its three settings in the same run, and a fourth while `fraudlab` is on (`AZURE_MONITOR_LAB`). With some of the three missing, or one misspelled, it does not start. In the minutes between the two, `no-sign-of-life` or `down-from-outside` can ring.
 4. Within five minutes the server's log has `azure_monitor_beat`. A new role can take some minutes to work: `log_shipping.failed` with 403 until then.
 
 | In the log | |
 |---|---|
-| `azure_monitor_beat` | Alive. How many companies, stuck payments and ledgers that could not be asked; whether the log went out, and how many rows wait |
+| `azure_monitor_beat` | Alive. How many companies, stuck payments and ledgers that could not be asked; whether the log went out, and how many rows wait; which parts are on; how many calls the engines answered since the last one, and within how many ms half of them, all but the slowest twentieth, and the longest |
+| `azure_monitor_invoices` | Once an hour, for today and for yesterday (UTC): how many invoices came in, how many were held and by what kind of reason, and how many wait now. All companies together |
+| `azure_monitor_invoices_unknown` | That could not be counted. The picture has a gap then |
 | `azure_monitor_payment_stuck` | One for each payment, every five minutes: the company, the payment's request id, how many minutes it stands, and how many stand there. No amount and no name |
 | `azure_monitor_payments_unknown` | A ledger that could not be asked, with the reason, every five minutes |
 | `azure_monitor_no_beat`, `azure_monitor_log_failed` | The cloud's database did not answer |
@@ -131,11 +156,11 @@ A stuck payment: do not pay it by hand. The server asks the bank again by itself
 
 ## Switching it off
 
-Disable the rules `purser-*` in the portal first, or `no-sign-of-life` rings. Then take `monitor` out of `AZURE_PARTS` and run `new version`: the server asks no ledger and sends nothing. To stop the cost, delete the seven log rules and the test `purser-ready`. The table goes with its rows when it is deleted; Purser's own log is not touched.
+Disable the rules `purser-*` in the portal first, or `no-sign-of-life` rings. Then take `monitor` out of `AZURE_PARTS` and run `new version`: the server asks no ledger and sends nothing. To stop the cost, delete the seven log rules and the test `purser-ready`. The two workbooks may stay, and say that Purser gives no sign of life. The table goes with its rows when it is deleted; Purser's own log is not touched.
 The server's own lines still go to the workspace: that is `foundation.bicep`'s.
 
 ## Sources
 
 learn.microsoft.com, read on 29 December 2026: alerts overview (stateful alarms, when one is resolved), log search alert rules (splitting by dimensions, what it is charged), service limits, Logs Ingestion API (overview, limits), data collection rules, daily cap, standard columns, tables reference (ContainerAppConsoleLogs,
 AppRequests, AppDependencies), log search alerts, availability tests, OpenTelemetry protocol ingestion, Container Apps metrics, metrics of Azure Files, built-in roles, budgets, and the
-templates of each resource; kusto/query (summarize). azure.microsoft.com/pricing/details/monitor, the same day: the first time series is in the price of a log alarm.
+templates of each resource; kusto/query (summarize). On 31 December 2026: workbooks (overview, templates, data sources, tiles, grids, text), the template of `Microsoft.Insights/workbooks`, the table ContainerAppConsoleLogs, budgets (get), built-in roles for Monitor, kusto/query (null values, arg_max, bin, datetime_diff), and Sentinel's billing; its price from prices.azure.com. azure.microsoft.com/pricing/details/monitor, the same day: the first time series is in the price of a log alarm.
