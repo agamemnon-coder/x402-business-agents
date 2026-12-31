@@ -14,6 +14,7 @@ import { ConnectRefused } from "../../src/connect.js";
 import { sha256Hex } from "../../src/crypto.js";
 import type { EngineApi } from "../../src/engine/api.js";
 import { dayStart, localDay, localMonth } from "../../src/localDay.js";
+import type { OwnerNoticeEnv } from "../../src/ownerNotice.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { GraphRefused, idIn, type Call, type Graph } from "./m365Graph.js";
