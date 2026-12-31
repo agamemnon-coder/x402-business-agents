@@ -7,7 +7,8 @@ import { z } from "zod";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { M365_TABLES, startM365 } from "../cloud/node-host/azure/m365.js";
 import { Graph } from "../cloud/node-host/azure/m365Graph.js";
-import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
+import { consolePage, MORE_IN_CONSOLE } from "../cloud/src/console.js";
+import { NOTICE_WORDS } from "../cloud/src/ownerNotice.js";
 import { NEVER_ASKED } from "../src/workplace/oauth.js";
 import { openApi, ROUTES } from "../cloud/src/app.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
@@ -257,10 +258,14 @@ it("switched on in a process: its tables, its routes, its card and its words, un
     const on = await startM365({ settings: SETTINGS, proof: null, everyMs: 5, bindings: { DB: fileD1(file, () => {}), ORIGIN, OAUTH_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64"), ENGINE: {} } as never });
     expect(M365_TABLES.every((t) => file.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(t))).toBe(true);
     expect(ROUTES.length - n).toBe(m.routes.length);
+    // Every notice it gives stands in words in the owners' list of what happened, in both languages, and in the page as it is sent.
+    const kinds = Object.keys(NOTICE_WORDS).filter((k) => k.startsWith("m365.")), page = consolePage("n", { origin: ORIGIN, rpId: "x", mailDomain: "" });
+    expect(kinds).toHaveLength(10);
+    for (const k of kinds) { const [en, nl] = MORE_IN_CONSOLE.events[k]!; expect(en).toBe(NOTICE_WORDS[k]); expect(nl).not.toBe(en); for (const x of [en, nl]) expect(page).toContain(`"${k}":${JSON.stringify(x)}`); }
     expect(MORE_IN_CONSOLE.connections).toContain("function moreConnections");
     await new Promise((ok) => setTimeout(ok, 30));
     await on.stop();
-  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; ROUTES.push(...m.routes); }
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; ROUTES.push(...m.routes); }
 });
 
 it("stopped as a part of the server, with the notices driving its clock: their round begins no company's turn any more", async () => {
@@ -275,7 +280,7 @@ it("stopped as a part of the server, with the notices driving its clock: their r
     await on.stop();
     await on.mailboxes.round();
     expect(turns).toHaveLength(1);
-  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; ROUTES.push(...m.routes); }
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; ROUTES.push(...m.routes); }
 });
 
 it("its routes are the Worker's in every way, and gone when the part is off", () => {

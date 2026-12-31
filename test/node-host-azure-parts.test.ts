@@ -88,7 +88,7 @@ describe("as the server runs them", () => {
     vi.stubEnv("IDENTITY_ENDPOINT", "http://127.0.0.1:9/token"); vi.stubEnv("IDENTITY_HEADER", "h");
     for (const k of ["log", "warn", "error"] as const) vi.spyOn(console, k).mockImplementation((l: string) => { try { said.push(JSON.parse(l) as Record<string, unknown>); } catch { /* not a line of ours */ } });
   });
-  afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
+  afterEach(() => { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; vi.useRealTimers(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
   it("all but Copilot, in their order, and all of them stop", async () => {
     const run = await only("readers", "monitor", "backup", "m365", "teams", "fraudlab", "evidence", "mail", "events").start(world());

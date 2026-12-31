@@ -8,7 +8,7 @@ import { serviceOf } from "../cloud/node-host/azure/teamsBot.js";
 import { isQuiet, NEW_AN_HOUR } from "../cloud/node-host/azure/teamsNotices.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { openApi, ROUTES } from "../cloud/src/app.js";
-import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
+import { consolePage, MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { FREEZE_THROUGH, setFreeze } from "../cloud/src/platformFreeze.js";
 import { addPerson, ORIGIN, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { ANNA, audit, BORIS, FakeTeams, invoice, TEAMS_SETTINGS, tie, withTeams, wordsOf } from "./support/fakeTeams.js";
@@ -512,12 +512,14 @@ it("switched on in a process: its tables, its routes, its card beside the one th
     const s = await startTeams({ settings: TEAMS_SETTINGS, proof: null, everyMs: 5, bindings: { DB: fileD1(file, () => {}), ORIGIN, OAUTH_TOKEN_KEY: Buffer.alloc(32, 9).toString("base64") } as never });
     expect(["teams_ties", "teams_states", "teams_notices", "teams_messages"].every((x) => file.prepare("SELECT 1 FROM sqlite_master WHERE name = ?").get(x))).toBe(true);
     expect(ROUTES.length - n).toBe(t.routes.length);
+    const page = consolePage("n", { origin: ORIGIN, rpId: "x", mailDomain: "" });
+    for (const k of ["teams.tied", "teams.untied", "teams.ended"]) for (const x of MORE_IN_CONSOLE.events[k]!) expect(page).toContain(`"${k}":${JSON.stringify(x)}`);
     expect(MORE_IN_CONSOLE.connections).toContain("the other card");
     expect(MORE_IN_CONSOLE.connections).toContain("teamsOwnCard");
     expect(FREEZE_THROUGH.has("DELETE /v1/teams/tie/{user}")).toBe(true);
     await new Promise((ok) => setTimeout(ok, 30));
     await s.stop();
-  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; (FREEZE_THROUGH as Set<string>).delete("DELETE /v1/teams/tie/{user}"); ROUTES.push(...t.routes); }
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; (FREEZE_THROUGH as Set<string>).delete("DELETE /v1/teams/tie/{user}"); ROUTES.push(...t.routes); }
 });
 it("its routes are gone when the part is off", () => {
   expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/teams")).sort()).toEqual(["/v1/teams", "/v1/teams/callback", "/v1/teams/finish", "/v1/teams/mine", "/v1/teams/notices", "/v1/teams/outlook", "/v1/teams/outlook/icon/{size}", "/v1/teams/outlook/me", "/v1/teams/outlook/send", "/v1/teams/tab", "/v1/teams/tie", "/v1/teams/tie/{user}"]);
