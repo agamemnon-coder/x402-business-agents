@@ -10,6 +10,7 @@ import { deploymentFor, eraseNow } from "./eraseNow.js";
 import { edgeKey } from "./netKey.js";
 import type { Decoys } from "../../src/decoys/door.js";
 import { decoyBook, noteTried } from "./decoyBook.js";
+import { elsewhere } from "./aiReader.js";
 import { cardActionThroughFreeze, freezeState, frozenAnswer, passesFreeze, setFreeze } from "./platformFreeze.js";
 import { oncePerDb } from "./oncePerDb.js";
 import { BROWSER_REPORTS_PATH, withBaseline } from "./baseHeaders.js";
@@ -2148,11 +2149,11 @@ export const ROUTES: Route[] = [
     c.audit.detail = { session_id: c.params[0]!.slice(0, 40) };
     return json(200, { ended: true });
   } },
-  { method: "GET", path: "/v1/sandbox", summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults }. An ordinary company answers sandbox false and nothing else changes for it. Reads only.", need: "read", run: async (c) => {
+  { method: "GET", path: "/v1/sandbox", summary: "Whether this company is a sandbox (test money only, test IBANs only, no live account or key bound) or a pilot company: { sandbox, pilot, test_money, test_ibans (the published example IBANs it may use), live_routes_refused, invoices (this month's count against the quota), money (the pilot's test-money caps at the shared Airwallex sandbox, what moved, its balance), defaults, admin_key (true: the page also offers a key that may read and manage everything, which an owner could always make here; only in the sandbox outside Cloudflare, for a company that is no pilot: the nightly fraud lab hands in its made-up invoices with one) }. An ordinary company answers sandbox false and nothing else changes for it. Reads only.", need: "read", run: async (c) => {
     const mode = await companyMode(c.env.sql, c.caller!.tenantId);
     if (!mode?.sandbox) return json(200, { sandbox: false, pilot: false });
     return json(200, { sandbox: true, pilot: mode.pilot, test_money: true, test_ibans: TEST_IBANS, live_routes_refused: [...SANDBOX_LIVE_ROUTES],
-      invoices: await intakeUsage(c.env.sql, c.caller!.tenantId, c.now), money: await pilotMoney(c.env.sql, c.caller!.tenantId, c.now), defaults: PILOT_DEFAULTS, set_at: mode.set_at });
+      invoices: await intakeUsage(c.env.sql, c.caller!.tenantId, c.now), money: await pilotMoney(c.env.sql, c.caller!.tenantId, c.now), defaults: PILOT_DEFAULTS, set_at: mode.set_at, admin_key: elsewhere() !== null && !mode.pilot });
   } },
   { method: "GET", path: "/v1/usage", summary: "This month's invoices taken in, for the pilot's meter: { month, used, quota (null: no quota), remaining, percent, by_channel (mail, upload, generated, manual, ai), milestones_reached (of 25, 50, 75 and 100 percent), resets_on (the first of the next month, when the count starts again), mail_refused_at_quota (e-mails the inbox refused this month at the quota or because the pilot stood still; nothing of them was filed; once the pilot stands still, all since it began), mail_waiting_new_senders (e-mails that wait now because the day's places for senders the company does not know yet were used; filed on a later day by themselves, or once a pilot that stands still is extended), mail_waiting_from (their senders, at most 40: { sender, checked, emails }; checked false: the name is only what the From line says), intake_ended (days or invoices when the pilot takes in none of the company's own any more, else null) }. used counts the company's own invoices; practice ({ used, quota }) the ones Purser generated, apart. A refused or duplicate document is given back. Reads only.", need: "read", run: async (c) =>
     json(200, await intakeUsage(c.env.sql, c.caller!.tenantId, c.now)) },
