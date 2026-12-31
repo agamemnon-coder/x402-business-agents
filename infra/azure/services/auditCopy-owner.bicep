@@ -1,5 +1,5 @@
 // Who administers the database of the audit logs' copy: the identity that only the job of auditCopy-job.bicep has. A part of
-// auditCopy.bicep, not applied by itself.
+// auditCopy-database.bicep, not applied by itself.
 param serverName string
 @description('The object id of that identity.')
 param principalId string

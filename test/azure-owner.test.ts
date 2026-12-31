@@ -7,13 +7,14 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
 import { resourceOf } from "../scripts/teams-package.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
+interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
@@ -27,10 +28,13 @@ if (is("functionapp", "deployment", "source", "config-zip")) { w.put = of("--nam
 if (is("account", "show")) out(of("--query") === "tenantId" ? "99999999-9999-4999-8999-999999999999" : "s");
 if (is("ad", "signed-in-user", "show")) out("${ME}");
 if (is("ad", "sp", "list") && a.includes("--filter")) { const k = /appId eq '(.*)'/.exec(of("--filter"))[1]; out(w.apps[k].person ? "person-" + k : ""); }
+if (is("policy", "assignment", "list")) out(JSON.stringify(w.regions ? [{ displayName: "Allowed resource deployment regions", id: "/subscriptions/s/x", parameters: { listOfAllowedLocations: { value: w.regions } } }, { displayName: "other", parameters: null }] : []));
 if (is("ad", "sp", "list")) out(of("--display-name") === "purser-github" ? "${APP}" : w.scanner ? "${SCANNER}" : "");
 if (is("provider", "register")) out();
 if (is("provider", "show")) out(w.off?.includes(of("--namespace")) ? "NotRegistered" : "Registered");
 if (is("postgres", "flexible-server", "list-skus")) w.sizes ? out(JSON.stringify([{ name: w.sizes }])) : no("(LocationIsOfferRestricted) not here");
+if (is("role", "definition", "list", "--custom-role-only", "true")) w.rolesShut ? no("(ServiceUnavailable)") : out(Object.keys(w.own ?? {}).join("\n"));
+if (is("rest") && of("--method") === "put" && of("--url").includes("/roleDefinitions/")) { (w.own ??= {})[/roleDefinitions\/([^?]+)/.exec(of("--url"))[1]] = { at: of("--url"), ...JSON.parse(fs.readFileSync(of("--body").slice(1), "utf8")).properties }; keep(); out("made"); }
 if (is("role", "definition", "list")) out(w.role ? "r" : "");
 if (is("role", "definition", "create")) { w.role = true; keep(); out(); }
 if (is("role", "assignment", "list")) out(w.rights.filter((r) => r.startsWith(of("--assignee") + " " + of("--scope")))[0]);
@@ -99,6 +103,10 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect([...kinds].sort()).toEqual(/for p in ([\w ]+); do az provider register/.exec(readFileSync("docs/azure.md", "utf8"))![1]!.split(" ").sort());
     expect(r.world.rights).toEqual([`${APP} /subscriptions/s Purser mail scanner`]);
     expect(JSON.parse(/--role-definition (\{.*\})/.exec(r.calls)![1]!)).toMatchObject({ Actions: ["Microsoft.Security/datascanners/read", "Microsoft.Security/datascanners/write"], AssignableScopes: ["/subscriptions/s"] });
+    // And the role with which the server adds to the files of auditCopy, for this group alone, under the number its template has.
+    const id = /^param addsRole string = '([^']+)'/m.exec(readFileSync("infra/azure/services/auditCopy-files.bicep", "utf8"))![1]!, blobs = "Microsoft.Storage/storageAccounts/blobServices/containers";
+    expect(r.world.own).toEqual({ [id]: { at: `https://management.azure.com/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.Authorization/roleDefinitions/${id}?api-version=2022-04-01`, roleName: "Purser audit copy", type: "CustomRole", description: expect.any(String) as string,
+      assignableScopes: ["/subscriptions/s/resourceGroups/purser-azure"], permissions: [{ actions: [`${blobs}/read`], notActions: [], dataActions: [`${blobs}/blobs/read`, `${blobs}/blobs/add/action`], notDataActions: [] }] } });
     // Once more changes nothing.
     const twice = r.again(["ready"]);
     expect([twice.status, twice.world.rights.length, (twice.calls.match(/role definition create/g) ?? []).length]).toEqual([0, 1, 1]);
@@ -107,8 +115,11 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   it("look: only asks, and says what the subscription is refused", () => {
     const good = owner({ kind: "Sponsored_2016-01-01", sizes: "Standard_B1ms" }, ["look"]), bad = owner({ off: ["Microsoft.DBforPostgreSQL"], sizes: "Standard_B2s_v2" }, ["look"]), closed = owner({}, ["look"]);
     expect([good, bad, closed].map((r) => r.status)).toEqual([0, 0, 0]);
-    expect(good.said).toMatch(/Sponsored_2016-01-01\nKinds of service: all on\n.*Standard_B1ms is offered in swedencentral/);
-    expect(bad.said).toMatch(/not on yet: DBforPostgreSQL .*\n.*is NOT offered/); expect(closed.said).toContain("LocationIsOfferRestricted");
+    expect(good.said).toMatch(/Sponsored_2016-01-01\nKinds of service: all on\nRegions: .*\nFiles for auditCopy: their role is not there yet \(bash owner\.sh ready\)\n.*Standard_B1ms is offered in swedencentral\. Azure may still have none left/);
+    expect(bad.said).toMatch(/not on yet: DBforPostgreSQL .*\nRegions: .*\n.*\n.*is NOT offered[^\n]*Leave auditCopy in its files/); expect(closed.said).toContain("LocationIsOfferRestricted");
+    const ready = owner({}, ["ready"]);
+    expect(ready.again(["look"]).said).toContain("Files for auditCopy: their role is there\n");
+    expect(owner({ rolesShut: true }, ["look"])).toMatchObject({ status: 0, said: expect.stringContaining("Azure did not say whether their role is there. (ServiceUnavailable)") as string });
     expect(good.calls + bad.calls + closed.calls).not.toMatch(/create|register|add|set|delete/);
   });
 
@@ -153,7 +164,8 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     const parts = "vault monitor mail shield fraudlab auditCopy evidence", ask = (out: string) => rig(running({ environment: true, keys: { ...keys(), "fraud-lab-key": "v1" } } as unknown as World), { fresh: true }).run("parts_same", { PARTS: parts, PARTS_VALUES: out, SHOWN: "x" }).said;
     const early = owner({}, ["values"], "owner@example.test\n\n\n"), late = owner({ scanner: true, budget: "2026-12-01T00:00:00Z" }, ["values"], "owner@example.test\nproef fraud-lab bakery\n250\n");
     expect(JSON.parse(early.out)).toMatchObject({ companies: ["proef", "fraud-lab"], monitor: { tell: "owner@example.test", budgetAMonth: 300, budgetFrom: expect.stringMatching(/^20\d\d-\d\d-01$/) }, mail: { droppers: [ME] }, evidence: { administrator: ME } });
-    expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { scannerPrincipal: SCANNER } });
+    expect(JSON.parse(late.out)).toMatchObject({ companies: ["proef", "fraud-lab", "bakery"], monitor: { budgetAMonth: 250, budgetFrom: "2026-12-01" }, mail: { droppers: [ME] } });
+    expect(late.out).not.toContain(SCANNER);
     for (const v of [early, late]) { expect(v.status).toBe(0); expect(ask(v.out)).not.toMatch(/is not right/); }
     expect(ask(early.out.replace("300", "\"x\""))).toMatch(/is not right/);
   });
@@ -175,7 +187,9 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(t.status).toBe(0); expect(scope).toMatch(/^[0-9a-f-]{36}$/);
     expect(x).toMatchObject({ name: "Purser for Teams", requiredResourceAccess: [], web: web("/v1/teams/callback"), proof, identifierUris: [resourceOf(host.slice(8), teams, true)], api: { requestedAccessTokenVersion: 2, oauth2PermissionScopes: [{ value: "access_as_user", isEnabled: true }] } });
     const teamsPage = readFileSync("infra/azure/services/teams.md", "utf8"), who = (x.api as { preAuthorizedApplications: { appId: string; delegatedPermissionIds: string[] }[] }).preAuthorizedApplications;
-    expect(who.map((w) => [teamsPage.includes(w.appId), w.delegatedPermissionIds])).toEqual([[true, [scope]], [true, [scope]]]);
+    // The programs the server takes a token from, each of them and no other.
+    expect(who.map((w) => w.appId).sort()).toEqual([...TAB_CLIENTS].sort());
+    expect(who.map((w) => [teamsPage.includes(w.appId), w.delegatedPermissionIds])).toEqual(who.map(() => [true, [scope]]));
     expect(r.again(["register", "teams"]).world.apps).toEqual(t.world.apps);
     // Both go into the values, and the deployment takes them.
     const v = r.again(["values"], "owner@example.test\n\n\n"), told = JSON.parse(v.out) as Record<string, unknown>;
@@ -192,6 +206,11 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect(owner({}, ["register", "x"])).toMatchObject({ status: 1, calls: "" });
   });
 
+  it("look: says whether the region is one that Microsoft allows this subscription", () => {
+    expect(owner({ regions: ["francecentral", "swedencentral"] }, ["look"]).said).toContain("Regions: swedencentral is allowed (all: francecentral swedencentral)\n");
+    expect(owner({ regions: ["francecentral", "polandcentral"] }, ["look"]).said).toContain("Regions: swedencentral is NOT among the allowed ones: francecentral polandcentral\n");
+    expect(owner({}, ["look"]).said).toContain("Regions: no rule of this subscription names any\n");
+  });
   it("look: names the models that stay in the EU and that the subscription may have, and no other", () => {
     const usage = [["OpenAI.DataZoneStandard.made-up-1", 30], ["OpenAI.Standard.made-up-2", 1], ["OpenAI.GlobalStandard.made-up-3", 900], ["OpenAI.DataZoneStandard.made-up-4", 0], ["AIServices.S0", 5]].map(([value, limit]) => ({ name: { value }, currentValue: 0, limit }));
     expect(owner({ sizes: "Standard_B1ms", usage }, ["look"]).said).toContain("Models for readers, inside the EU: made-up-1 (DataZoneStandard), made-up-2 (Standard)\n");

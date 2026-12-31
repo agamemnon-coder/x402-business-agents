@@ -25,6 +25,7 @@
     "media:record": "tsx scripts/media-record.ts",
     "test": "vitest run",
     "openapi": "tsx scripts/openapi.ts",
+    "power-automate": "tsx scripts/power-automate.ts",
     "agent-facts": "tsx scripts/agent-facts.ts",
     "indexnow": "tsx scripts/indexnow.ts",
     "seo:lastmod": "tsx scripts/seo-lastmod.ts",
@@ -373,6 +374,7 @@
     "guard:behaviour": "tsx scripts/guard-behaviour.ts",
     "guard:redteam": "tsx scripts/guard-redteam.ts",
     "breach:drill": "tsx --require ./test/support/no-network.cjs scripts/breach-drill.ts",
+    "azure:exercise": "tsx scripts/azure-exercise.ts",
     "eval:azure-readers": "tsx src/cli/azureReadersEval.ts",
     "evals:series": "tsx scripts/evals-series.ts",
     "evals:manifest": "tsx --require ./test/support/no-network.cjs scripts/evals-manifest.ts",
@@ -499,7 +501,7 @@
     },
     "tmp": "0.2.7",
     "minimatch": "11.0.25",
-    "ws": "8.23.0",
+    "ws": "8.23.4",
     "solc": {
       "semver": "5.7.3"
     }

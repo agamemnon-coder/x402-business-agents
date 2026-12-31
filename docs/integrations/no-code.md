@@ -10,7 +10,8 @@ partner listing the platform has not applied for; see [owner-setup.md](owner-set
 OpenAPI document ([`openapi/purser.yaml`](../../openapi/purser.yaml), also served at `https://<host>/openapi.json`,
 readable from any origin) and have not been run in Zapier, Make or n8n from here. The requests
 themselves are tested against Purser Cloud in-process (`test/sdk-typescript.test.ts`). For n8n there is a node:
-[integrations/n8n](../../integrations/n8n/README.md).
+[integrations/n8n](../../integrations/n8n/README.md). Microsoft Power Automate has a connector with a narrower key of its own:
+[power-automate.md](power-automate.md).
 
 ## What you need
 

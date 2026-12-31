@@ -123,6 +123,20 @@ export const supplierOfA2aKey = (purpose: string | null | undefined): string | n
   const s = purpose.slice(A2A_SUPPLIER_PREFIX.length);
   return SUPPLIER_BINDING.test(s) ? s : null;
 };
+/**
+ * A flow key (31 Dec 2026, docs/integrations/power-automate.md): what a company's flow in Microsoft Power Automate, or
+ * another no-code tool, calls Purser with. The read scope and four routes, FLOW_KEY_ROUTES (./flow.ts): which payments
+ * wait for a signature, which invoices are held, what is open, and handing in a file. cloud/src/app.ts refuses it every
+ * other route before the route's own check, and those four take no other caller; for its own company only. It can never
+ * approve, sign, pay, propose, release what is held, or read or change a setting, a supplier, an account or a key.
+ * Narrower than the read key a no-code tool had until now, which reads the whole company, its documents and its books.
+ * Made only by a signed-in owner after a fresh passkey assertion, every owner told; revoked like any key (DELETE /v1/keys/{id}).
+ */
+export const FLOW_KEY_PURPOSE = "flow";
+/** The only routes a flow key may call, and only a flow key calls them ("METHOD path"). */
+export const FLOW_KEY_ROUTES: ReadonlySet<string> = new Set(["GET /v1/flow/waiting", "GET /v1/flow/held", "GET /v1/flow/open", "POST /v1/flow/documents"]);
+/** A flow key lives at most this long, 90 days unless its owner says otherwise: as an ordinary key, which may do more. */
+export const FLOW_KEY_MAX_DAYS = 365;
 export const isConnector = (purpose: string | null | undefined): boolean => purpose === "claude" || purpose === "claude-propose" || purpose === "claude-submit" || purpose === "claude-demo";
 /** The demo company's connector token: public on purpose (read only, made-up data); kept apart from guest.ts so auth needs no seed. */
 export const DEMO_CONNECTOR_TOKEN = "purser-demo-read-only";
@@ -246,7 +260,7 @@ export const KEY_MAX_DAYS = 365;
  * key made a year-long read+sync+admin key that outlived its revoke). The insert commits only while the caller is still
  * live (a key minted while its person was being erased outlived the erasure).
  */
-export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | DeviceAttestPurpose | DeviceReadPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> }; /** Bound to this key pair (./dpop.ts). */ jkt?: string }): Promise<{ id: string; key: string; expires_at: string }> {
+export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]; caller: Caller; expiresInDays?: number; purpose?: ConnectorPurpose | typeof POSTURE_KEY_PURPOSE | typeof AUDITOR_KEY_PURPOSE | typeof FLOW_KEY_PURPOSE | DeviceAttestPurpose | DeviceReadPurpose | A2aSupplierPurpose; now: Date; onBehalfOf?: { keyId: string; scopes: Set<Scope> }; /** Bound to this key pair (./dpop.ts). */ jkt?: string }): Promise<{ id: string; key: string; expires_at: string }> {
   if (!a.scopes.length || a.scopes.some((s) => !SCOPES.includes(s))) throw new AuthError(403, `scopes must be some of ${SCOPES.join(", ")}`);
   // A posture key reads and nothing else, and only a signed-in owner makes one (never a key, never a key's key).
   if (a.purpose === POSTURE_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via)) throw new AuthError(403, "a Sentinel posture key has the read scope only, and only a signed-in owner makes one");
@@ -258,6 +272,8 @@ export async function newApiKey(db: TenantDb, a: { name: string; scopes: Scope[]
   if (isDeviceReadKey(a.purpose) && (!DEVICE_NAME.test(a.purpose!.slice(DEVICE_READ_PREFIX.length)) || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > DEVICE_READ_KEY_MAX_DAYS)) throw new AuthError(403, "a laptop's reading key is bound to one device, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
   // A supplier's agent key: one supplier, the read scope, a signed-in owner's (never a key, never a key's key).
   if (a.purpose?.startsWith(A2A_SUPPLIER_PREFIX) && (supplierOfA2aKey(a.purpose) === null || a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > A2A_SUPPLIER_KEY_MAX_DAYS)) throw new AuthError(403, "a supplier's agent key is bound to one supplier, has the read scope only, lives at most 90 days, and only a signed-in owner makes one");
+  // A flow key: four routes, the read scope, a signed-in owner's (never a key, never a key's key).
+  if (a.purpose === FLOW_KEY_PURPOSE && (a.scopes.join(" ") !== "read" || a.caller.kind !== "session" || a.caller.role !== "owner" || a.caller.via || (a.expiresInDays ?? KEY_DEFAULT_DAYS) > FLOW_KEY_MAX_DAYS)) throw new AuthError(403, "a flow key has the read scope only, lives at most a year, and only a signed-in owner makes one");
   const days = a.expiresInDays ?? KEY_DEFAULT_DAYS;
   let expires_at = new Date(a.now.getTime() + days * 86_400_000).toISOString();
   let parent: string | null = null;

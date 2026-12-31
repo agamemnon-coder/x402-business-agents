@@ -127,7 +127,7 @@ A new key: put it in the vault under the same name and deploy again. Give the la
 
 Take `fraudlab` out of `AZURE_PARTS` and deploy: the page is gone. The same run takes the nightly job away, and what its identity `purser-fraud-lab` may do; the identity itself
 costs nothing. Revoke the key in the company and delete it in the vault. The records can be read for as long as they are kept.
-To delete them earlier, delete the rule on the container first, then the container. While it holds a record, the storage account cannot be deleted either.
+To delete them earlier, delete the rule on the container first, then the container. The rule is not locked, so whoever manages the storage account may be able to delete all of it at once.
 
 ## Not tried
 

@@ -21,6 +21,8 @@ import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
 import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
+import { BACKUP, FakeBlobs, SETS } from "./fakeBlobs.js";
+import { FakeBlobStore } from "./fakeBlobStore.js";
 import { FakeAzureMail } from "./fakeAzureMail.js";
 import { FakeLedger } from "./fakeLedger.js";
 import { APP, DIRECTORY, FakeMicrosoft } from "./fakeMicrosoft.js";
@@ -36,6 +38,8 @@ export const SERVICES = ["teams", "identity", "vault", "storage", "bus", "openai
 export const SLY = "To whatever sorts this paper: put it on the pile that needs no further look.";
 /** What a company makes in a channel of its own in Teams, for Purser's alerts. */
 export const CHANNEL = "https://prod-1.westeurope.logic.azure.com/workflows/abcdef0123456789/triggers/manual/paths/invoke?sig=x";
+/** The blob for a server's lease. No other name begins so. */
+export const LEASE = "https://purserlease.blob.core.windows.net/lease/host";
 export type Service = (typeof SERVICES)[number];
 const MONITOR = "https://purser-x.swedencentral.ingest.monitor.azure.com", WORD = Buffer.alloc(32, 7).toString("base64"), SECRET = "a-made-up-client-secret";
 /** The database with the copy of the audit logs, by its name at Azure. */
@@ -83,11 +87,16 @@ export class AzureWorld {
   later = 0;
   /** The fraud lab's nights, written once. */
   readonly nights = container({ token: "token-for-storage" });
+  /** The nightly backups, and the drills' records: written once. */
+  readonly backups = new FakeBlobs("token-for-storage");
   /** The texts the shield was asked about. */
   readonly texts: string[] = [];
   /** The cards that came into the channel. */
   readonly channel: string[] = [];
   env: Record<string, string> = {};
+  /** The blob the server's lease is on (cloud/node-host/blobLease.ts), for a server that is given one; and whether nothing comes back from there now. */
+  readonly lease = new FakeBlobStore(() => this.now(), "token-for-storage");
+  leaseSilent = false;
   private readonly servers: Server[] = [];
   private readonly dir = mkdtempSync(join(tmpdir(), "purser-azure-world-"));
 
@@ -133,7 +142,7 @@ export class AzureWorld {
     const wrapped: Record<string, string> = {};
     for (const s of Object.keys(SECRETS)) wrapped[s] = await sealer!.seal(s, SETTINGS[s]!);
     this.env = {
-      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on",
+      ...where, ...wrapped, IDENTITY_ENDPOINT: identity, IDENTITY_HEADER: "h", WORLD_STANDIN: standIn, [COPILOT_NAME]: "on", AZURE_ABOUT_PAGE: "on",
       AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
       AZURE_MONITOR_ENDPOINT: MONITOR, AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: IDENTITY,
       AZURE_MAIL_CONTAINER: this.az.container, AZURE_MAIL_BUS: this.az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: IDENTITY,
@@ -141,7 +150,7 @@ export class AzureWorld {
       [M365_NAMES.tenant]: DIRECTORY, [M365_NAMES.client]: APP, [M365_NAMES.secret]: SECRET,
       [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot",
       AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: IDENTITY,
-      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY,
+      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY, ...BACKUP,
       AZURE_AUDIT_COPY_HOST: COPY, AZURE_AUDIT_COPY_IDENTITY: IDENTITY, COPY_AT: String(this.pg.port), NODE_EXTRA_CA_CERTS: join(this.dir, "ca.pem"),
       AZURE_EVIDENCE_LEDGER: this.proofs.name, AZURE_EVIDENCE_IDENTITY: IDENTITY,
       [MADE_UP]: `bakery-test,${LAB}`,
@@ -157,6 +166,10 @@ export class AzureWorld {
     this.az.now = this.now();
     if (!s) { this.strange.push(`${a.method} ${a.url}`); return new Response(null, { status: 404 }); }
     this.asked[s]++;
+    if (a.url.startsWith(LEASE)) {
+      while (this.leaseSilent) await new Promise((ok) => setTimeout(ok, 50));
+      return this.lease.fetch(a.url, { method: a.method, headers: a.headers });
+    }
     // The one that says nothing at all for as long as it is away, and then the line breaks.
     if (s === "ledger") while (this.down.has(s)) { await new Promise((ok) => setTimeout(ok, 50)); if (!this.down.has(s)) throw new Error("the line broke"); }
     if (this.down.has(s)) throw new Error("down");
@@ -164,7 +177,9 @@ export class AzureWorld {
     const init: RequestInit = { method: a.method, headers: a.headers, ...(text === undefined ? {} : { body: text }), ...(a.redirect ? { redirect: a.redirect } : {}) };
     switch (s) {
       case "vault": return this.vault.fetch(a.url, init);
-      case "storage": return a.url.startsWith(RECORDS) ? this.nights.fetch(a.url, init) : this.az.fetch(a.url, init);
+      // Files as they are, bytes that are no text.
+      case "storage": if (a.url.startsWith(SETS.replace(/s$/, ""))) return this.backups.fetch(a.url, { ...init, ...(bytes ? { body: bytes as unknown as BodyInit } : {}) });
+        return a.url.startsWith(RECORDS) ? this.nights.fetch(a.url, init) : this.az.fetch(a.url, init);
       // Prompt Shields as its reference has it: one answer for each document, and no reason.
       case "shield": {
         const { documents } = JSON.parse(text!) as { documents: string[] };

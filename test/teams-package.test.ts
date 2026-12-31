@@ -56,10 +56,40 @@ describe("what it makes", () => {
     expect(resource).toBe(`api://${HOST}/${APP}`);
     expect(schemaProblems(m, "MicrosoftTeams")).toEqual([]);
   });
+  it("without --outlook the package is byte for byte what it was before there was a pane", () => {
+    expect([make(), make({ messages: false })].map((x) => createHash("sha256").update(x.zip).digest("hex"))).toEqual(["87f1ea7a92c43324438682e151a6c09a867d1d8fbafcd3e84d68ed75f73aa071", "229044f829ff42bbf0f62eaf42df843dea448de01fafd0297803f85895a20dd7"]);
+  });
+  describe("with the pane beside a mail", () => {
+    const p = make({ outlook: true }), m = p.manifest, ext = (m.extensions as { requirements: unknown; runtimes: { code: object; actions: { id: string; type: string }[] }[]; ribbons: { contexts: string[]; tabs: { groups: { label: string; controls: { actionId: string; supertip: { title: string; description: string }; icons: { size: number; url: string }[] }[] }[] }[] }[] }[])[0]!;
+    it("one app, right by the same schema of Microsoft's, with the same id, address, tab and bot", () => {
+      expect(schemaProblems(m, "MicrosoftTeams")).toEqual([]);
+      const plain = make(); expect([p.appId, p.resource, m.staticTabs, m.bots, m.webApplicationInfo, m.validDomains, m.permissions]).toEqual([plain.appId, plain.resource, plain.manifest.staticTabs, plain.manifest.bots, plain.manifest.webApplicationInfo, plain.manifest.validDomains, plain.manifest.permissions]);
+      expect(Object.keys(files(p.zip))).toEqual(["manifest.json", "nl.json", "color.png", "outline.png"]);
+      expect(schemaProblems(make({ outlook: true, messages: false }).manifest, "MicrosoftTeams")).toEqual([]);
+    });
+    it("it asks to read the item that is open, and for nothing else of a mailbox or of anything", () => {
+      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "MailboxItem.Read.User", type: "Delegated" }] } });
+      expect(JSON.stringify(m)).not.toMatch(/ReadWrite|Mailbox\.|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|Application"/);
+    });
+    it("one button beside a mail that is read, which opens the pane of this server", () => {
+      expect(ext.runtimes).toMatchObject([{ code: { page: `https://${HOST}/v1/teams/outlook` }, actions: [{ id: "openPane", type: "openPage" }] }]);
+      expect(ext.ribbons.map((x) => x.contexts)).toEqual([["mailRead"]]);
+      const [g] = ext.ribbons[0]!.tabs[0]!.groups, [b] = g!.controls;
+      expect(b!.actionId).toBe("openPane"); expect(g!.label.length).toBeLessThanOrEqual(16);
+      expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`));
+    });
+    it("each Dutch word stands for one that is there, and fits what Outlook shows of it", () => {
+      const nl = JSON.parse(files(p.zip)["nl.json"]!.toString()) as Record<string, string>;
+      expect(schemaProblems(nl, "MicrosoftTeams.Localization")).toEqual([]);
+      for (const k of Object.keys(nl).filter((x) => x !== "$schema")) expect(typeof k.split(/[.[\]]+/).filter(Boolean).reduce<unknown>((v, x) => (v as Record<string, unknown> | undefined)?.[x], m), k).toBe("string");
+      // Microsoft's page (create-addin-commands-unified-manifest, 2 December 2026): 128 for the words over a button, though the schema takes 250.
+      for (const t of [ext.ribbons[0]!.tabs[0]!.groups[0]!.controls[0]!.supertip.description, nl["extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.description"]!]) expect(t.length).toBeLessThanOrEqual(128);
+    });
+  });
   it("the page says what the code does", () => {
     const page = readFileSync("infra/azure/services/teams.md", "utf8");
     expect(page).toContain(`${TIE_DAYS} days, then the passkey again`);
     expect(page).toContain("scripts/teams-package.ts --host");
-    for (const text of [page, readFileSync("integrations/teams/README.md", "utf8"), readFileSync("integrations/teams/nl.json", "utf8"), JSON.stringify(make().manifest)]) expect(text).not.toMatch(/\bcertified\b|\bpartner\b|\bbank(?:ing)? app\b/i);
+    for (const text of [page, readFileSync("integrations/teams/README.md", "utf8"), readFileSync("integrations/teams/nl.json", "utf8"), JSON.stringify(make().manifest), JSON.stringify(make({ outlook: true }).manifest), readFileSync("integrations/teams/outlook.nl.json", "utf8")]) expect(text).not.toMatch(/\bcertified\b|\bpartner\b|\bbank(?:ing)? app\b/i);
   });
 });

@@ -1,9 +1,11 @@
 // Purser's tab in Microsoft Teams: who may read what waits, with what, for how long, and how it ends (cloud/node-host/azure/teams.ts,
 // teamsToken.ts, teamsTies.ts, teamsView.ts, teamsTab.ts, teamsSettings.ts). The refusals first. Microsoft is a stand-in
 // (./support/fakeTeams.ts); no network.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEAMS_NAMES, readTeamsSettings, TeamsSettingsRefused } from "../cloud/node-host/azure/teamsSettings.js";
 import { TEAMS_JS } from "../cloud/node-host/azure/teamsTab.js";
+import { TAB_CLIENTS } from "../cloud/node-host/azure/teamsToken.js";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import type { TabAnswer } from "../cloud/node-host/azure/teamsView.js";
 import { ROUTES } from "../cloud/src/app.js";
@@ -76,7 +78,10 @@ describe("the token of the tab", () => {
     ["of another directory", () => ({ tid: "99999999-2222-4333-8444-555555555555", iss: "https://login.microsoftonline.com/99999999-2222-4333-8444-555555555555/v2.0" })],
     ["with another issuer than its directory", () => ({ iss: "https://login.microsoftonline.com/common/v2.0" })],
     ["of version 1.0", () => ({ ver: "1.0", iss: `https://sts.windows.net/${TEAMS_DIRECTORY}/` })],
-    ["asked for by another program than Teams", () => ({ azp: TEAMS_APP })],
+    ["asked for by this application itself", () => ({ azp: TEAMS_APP })],
+    ["asked for by Word or Excel in a browser, which the tab does not open in", () => ({ azp: "93d53678-613d-4013-afc1-62e9e444a0a5" })],
+    ["asked for by another program of Microsoft's (its command line)", () => ({ azp: "04b07795-8ddb-461a-bbee-02f9e1bf7b46" })],
+    ["asked for by nobody it names", () => ({ azp: undefined })],
     ["with another scope", () => ({ scp: "openid profile" })],
     ["of a program, not a person", () => ({ idtyp: "app" })],
     ["with no scope", () => ({ scp: undefined, roles: ["access_as_user"] })],
@@ -89,7 +94,14 @@ describe("the token of the tab", () => {
     const r = await read(await ms.tabToken(ANNA, change()));
     expect(r.status).toBe(401);
     // Which of them is for the log: a stranger learns nothing.
-    expect(r.json).toMatchObject({ error: "Teams' token does not check", code: "token" });
+    expect(r.json).toMatchObject({ error: "Microsoft's token does not check", code: "token" });
+  });
+  it("the seven programs Microsoft names for a tab may ask for one: Teams, Outlook and Microsoft 365", async () => {
+    expect([...TAB_CLIENTS].sort()).toEqual(["0ec893e0-5785-4de6-99da-4ed124e5296c", "1fec8e78-bce4-4aaf-ab1b-5451cc387264", "27922004-5251-4030-b22d-91ecd9a37ea4", "4765445b-32c6-49b0-83e6-1d93765276ca", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "bc59ab01-8403-45c6-8796-ac3ef710b3e3", "d3590ed6-52b3-4102-aeff-aad2292ab01c"]);
+    for (const azp of TAB_CLIENTS) expect((await read(await ms.tabToken(ANNA, { azp }))).status, azp).toBe(200);
+    // And the page a person registers them from names each one.
+    const page = readFileSync("infra/azure/services/teams.md", "utf8");
+    for (const azp of TAB_CLIENTS) expect(page).toContain(azp);
   });
   it("one that somebody else signed is refused, also when it names Microsoft's key, or no algorithm", async () => {
     expect((await read(await ms.sign(ms.tabClaims(), { key: ms.stranger }))).status).toBe(401);
@@ -327,9 +339,9 @@ describe("what it shows", () => {
 });
 
 describe("the page", () => {
-  it("only Teams may frame it, it asks for no passkey, and it runs Purser's script and Microsoft's one file", async () => {
+  it("only Teams, Outlook and Microsoft 365 may frame it, at the addresses Microsoft names, it asks for no passkey, and it runs Purser's script and Microsoft's one file", async () => {
     const res = await c.fetch(`${ORIGIN}/v1/teams/tab?theme=dark&lang=nl-NL`), html = await res.text(), csp = res.headers.get("content-security-policy")!;
-    expect(/frame-ancestors ([^;]+)/.exec(csp)![1]).toBe("https://teams.microsoft.com https://*.teams.microsoft.com https://*.cloud.microsoft");
+    expect(/frame-ancestors ([^;]+)/.exec(csp)![1]).toBe("https://*.cloud.microsoft https://outlook.office.com https://outlook.office365.com https://outlook-sdf.office.com https://outlook-sdf.office365.com https://teams.microsoft.com https://*.teams.microsoft.com https://*.microsoft365.com https://*.office.com");
     expect(csp).toContain("default-src 'none'");
     expect(csp).not.toMatch(/unsafe|script-src [^;]*https:/);
     expect(res.headers.get("x-frame-options")).not.toMatch(/DENY|SAMEORIGIN/);

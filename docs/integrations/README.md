@@ -123,6 +123,7 @@ run on record?**
 | TypeScript and Python SDKs | ![READY](badges/ready.svg) | built, not tested live | Tested in-process ([TypeScript](#typescript-sdk), [Python](#python-sdk)); TypeScript on npm (`purser-client`), Python not on PyPI yet; no run against a deployed cloud on record. |
 | Zapier and Make | ![READY](badges/ready.svg) | built, not tested live | Recipes on the HTTP modules ([no-code.md](no-code.md)); not run in Zapier or Make. |
 | n8n | ![READY](badges/ready.svg) | built, not tested live | On npm as `n8n-nodes-purser` since 1 Dec (the tarball's node and credential load as n8n loads them); not yet tried in an n8n instance ([n8n](#n8n)). |
+| Microsoft Power Automate | ![READY](badges/ready.svg) | built, not tested live | A custom connector with a key of its own ([power-automate.md](power-automate.md)); tested against Purser's own server, not yet in a real Power Automate. |
 | Xero | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, the runner's API and the Purser Cloud connect; needs Xero's OAuth app ([owner-setup.md](owner-setup.md#16-xero)). |
 | QuickBooks Online | ![PARTIAL](badges/partial.svg) | format export; planned | CSV export. Sending bills is planned, and connecting is not offered until then ([quickbooks-plan.md](quickbooks-plan.md)). |
 | Exact Online | ![READY](badges/ready.svg) | format export; built, not tested live | CSV export, connect and the runner's connector; needs Exact's app ([erp.md](../erp.md#exact-online)). |
@@ -265,13 +266,14 @@ its `/connect-ai` page.
 
 ## No-code tools
 
-Through the API and the signed webhook, with the plain HTTP modules every tool has. Nothing here is a published Zapier
+Through the API and the signed webhook, with the plain HTTP modules every tool has; Microsoft Power Automate has a connector of its own. Nothing here is a published Zapier
 or Make app.
 
 | Connection | Label | Quickstart | Guide |
 |---|---|---|---|
 | Zapier and Make (HTTP modules) | built, not tested live | GET `https://<host>/v1/engine/invoices`, then POST `/v1/engine/invoices/{id}/pay` with a read+propose key; trigger on Purser's webhook (*Catch Hook*, *Custom webhook*). Written from the OpenAPI document; not run in Zapier or Make. | [no-code.md](no-code.md) |
 | n8n node | built, not tested live | In n8n: Settings, Community Nodes, install `n8n-nodes-purser`; credential: your cloud's URL and a read+propose key. On npm since 1 Dec; not yet tried in an n8n instance. | [n8n](../../integrations/n8n/README.md) |
+| Power Automate (custom connector) | built, not tested live | An owner makes a key in Settings, API keys, for Power Automate; import the two files of `integrations/power-automate/`. It tells when a payment waits or an invoice is held, lists what is open and hands in a file; it approves, signs and pays nothing. Needs Microsoft's premium licence. Not yet tried in a real Power Automate. | [power-automate.md](power-automate.md) |
 
 ## Accounting
 

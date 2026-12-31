@@ -3965,6 +3965,49 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/security/flow-keys":
+    post:
+      operationId: createFlowKey
+      tags:
+        - Access
+      summary: "Make a flow key, for the company's flows in Microsoft Power Automate or another no-code tool (docs/integrations/power-automate.md): { name, expires_in_days? (90 unless said, at most 365) }. It calls GET /v1/flow/waiting, /v1/flow/held and /v1/flow/open and POST /v1/flow/documents and nothing else, for this company only: it never approves, signs, pays, proposes, releases an invoice or reads or changes a setting. A signed-in owner's, with a fresh passkey assertion; every owner told. The key is shown once; revoked with DELETE /v1/keys/{id}."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+                  maxLength: 80
+                expires_in_days:
+                  type: integer
+                  minimum: 1
+                  maximum: 365
+              required:
+                - name
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      x-purser-step-up: "always: a signed-in person's session only (no key), whose role holds x-purser-needs, with a fresh passkey assertion (x-purser-step-up); the sign-in alone does not count"
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/security/device-attest-keys":
     post:
       operationId: createDeviceAttestKey
@@ -10710,6 +10753,35 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/statements/{id}":
+    get:
+      operationId: getStatement
+      tags:
+        - Company
+      summary: "A supplier's statement of account beside the company's own invoices, read and matched by code, never by a model: { stop (why nothing was compared: not_statement, no_text, not_opened, unknown_supplier, mixed_currency, no_currency; empty: compared), supplier, as_of, currency, total, check (fits, differs, no_total, unclear: whether its lines add up to its own total), read and left_out (lines), newer (a newer statement of this supplier), other_account (yes: it names another bank account than the one on file; the account itself is never answered), lists: { missing, paid_here, not_there, credits, questions (a number that only looks like one in the books is a question, never a match) }, draft (a question to the supplier for a person to send, or null) }. Amounts in integer cents. It reads only: no invoice, payment, hold or supplier is made or changed. 404 for a document that is not in this company."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/shadow/decisions":
     get:
       operationId: getShadowDecisions
@@ -12670,6 +12742,121 @@ paths:
       tags:
         - Agent passports (A2A)
       summary: "The company's supplier agent keys (never their secrets), newest first, at most 500 (truncated: true when there are more): each one's id, the supplier's name and binding, when made, its end, when revoked and last used, and how many A2A tasks its supplier started (every one counted). Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/flow/waiting":
+    get:
+      operationId: listFlowWaiting
+      tags:
+        - Company
+      summary: "For a flow in Power Automate or another no-code tool: the payments that began to wait for a signature. ?after=<the cursor of the answer before> gives what is new since then, the newest first, and each once for as long as it stays so; without it: where to begin, with some that stand now. Answers { cursor, items }. A supplier's words come without links or markup, and no account number is in it. A flow key only (POST /v1/security/flow-keys); it reads."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/flow/held":
+    get:
+      operationId: listFlowHeld
+      tags:
+        - Company
+      summary: "For a flow in Power Automate or another no-code tool: the invoices that were held for a person. ?after=<the cursor of the answer before> gives what is new since then, the newest first, and each once for as long as it stays so; without it: where to begin, with some that stand now. Answers { cursor, items }. A supplier's words come without links or markup, and no account number is in it. A flow key only (POST /v1/security/flow-keys); it reads."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/flow/open":
+    get:
+      operationId: listFlowOpen
+      tags:
+        - Company
+      summary: "For a flow in Power Automate or another no-code tool: every invoice that is open now, the first due first, at most 500: { items, count, more }. A flow key only; it reads."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/flow/documents":
+    post:
+      operationId: handInFlowDocument
+      tags:
+        - Company
+      summary: "One file from a flow, handed in as an upload is: { filename, content (base64) }, a PDF, a photo or an e-invoice (XML) of at most 15 MB; an e-mail file is refused. The same agreement, limits, malware scan and checks as POST /v1/engine/documents, except that an owner's tick for the portal does not count for it; the same file again answers the invoice that is there, as it stands. A bill that came by mail is better redirected by a rule of the mailbox to the company's address at Purser, where its sender is checked (one that a person forwards has that person as its sender): no word of who sent it comes with a flow's file, so each invoice that comes in this way is held until a person looked at it (came_by_flow), and nothing in the request changes that. At most 20 a minute. Answers { already_there, id, state, says, link }. A flow key only; it approves, pays and releases nothing."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                filename:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  title: File name
+                  description: "The name with its ending, such as invoice.pdf."
+                content:
+                  type: string
+                  minLength: 1
+                  maxLength: 22000000
+                  title: File content
+                  description: "The file itself: a PDF, a photo of an invoice or an e-invoice (XML), at most 15 MB."
+              required:
+                - filename
+                - content
+              additionalProperties: false
       security:
         - bearer:
             - read

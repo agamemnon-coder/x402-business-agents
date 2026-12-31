@@ -46,7 +46,7 @@ describe("the registry's words", () => {
     says("airwallex", /its own test account, with test money/, /eigen testrekening, met testgeld/); says("alta", /Test money only/, /Alleen testgeld/); says("visa-airi", /test card/, /testkaart/);
     says("quickbooks", /Planned, not built/, /Gepland, niet gebouwd/); says("xero", /as drafts\. Purser never approves or pays/, /als concept.*keurt daar nooit een factuur goed en betaalt er nooit een/);
     says("peppol-ubl", /never received one over the Peppol network/, /nog nooit een ontvangen via het Peppol-netwerk/); says("iso20022", /No bank sent it/, /Geen bank heeft het verstuurd/); says("t0", /moves no money/, /niets betaald/);
-    for (const id of ["mcp", "sdks", "zapier-make", "n8n", "slack-teams", "alerts"]) says(id, /never approve|cannot approve|Nobody can approve/, /[Gg]oedkeuren/);
+    for (const id of ["mcp", "sdks", "zapier-make", "n8n", "power-automate", "slack-teams", "alerts"]) says(id, /never approve|cannot approve|Nobody can approve/, /[Gg]oedkeuren/);
     for (const c of all) expect(`${c.what} ${c.needs}`).not.toMatch(/\b(?:certified by|partner|guarantee|instantly|secure|encrypted|production)\b/i);
   });
 
@@ -59,7 +59,7 @@ describe("the registry's words", () => {
       gemini: ["gemini mcp add --transport http"], windsurf: ["serverUrl", "headers", "Devin"], "ms-copilot": ["Dynamic discovery", "Model Context Protocol", "OAuth 2.0"], "gh-copilot": ["COPILOT_MCP_PURSER_AUTH", "~/.copilot/mcp-config.json"], lechat: ["Custom MCP Connector", "dynamic client registration"],
       "awx-codemode": ["/mcp/airwallex", "`search`", "`execute`", "`GET` only", "stand-in gateway", "no live read is on record"], rest: ["read-scoped key", "/v1/openapi.read.json", "transactions register", "Settings, API"],
       webhook: ["x-purser-signature: t=", "HMAC-SHA256", "public https", "security events", "runner's alerts", ...BUSINESS_EVENTS], sdks: ["purser-client", "sdk/typescript", "no approve method", "PURSER_API_KEY"], a2a: ["/.well-known/agent.json", "Agent2Agent", "reads or proposes"],
-      "zapier-make": ["read and propose", "HTTP", "webhook", "OpenAPI", "have not been run in Zapier, Make"], n8n: ["n8n-nodes-purser", "Community Nodes", "read and propose", "Not yet"],
+      "zapier-make": ["read and propose", "HTTP", "webhook", "OpenAPI", "have not been run in Zapier, Make"], n8n: ["n8n-nodes-purser", "Community Nodes", "read and propose", "Not yet"], "power-automate": ["has not been tried", "premium licence", "polling", "FLOW_KEY_ROUTES", "API keys"],
       "xero-csv": ["*ContactName", "journals", "/v1/export/csv/"], "quickbooks-csv": ["Bill No", "RFC 4180"], "exact-csv": ["Inkoopboekingen", "Memoriaalboekingen"], "xero-runner": ["ERP_XERO_CLIENT_ID", "mock", "`DRAFT` by default", "ManualJournals"],
       exact: ["ERP_EXACT_OAUTH=on", "sealed per company", "REST API", "/v1/connect/exact/start", "not yet run against a live Exact administration"], xero: ["OAuth2 with PKCE", "sealed per company", "refreshed", "disconnects", "stand-in", "Demo Company", "DRAFT"],
       quickbooks: ["OAuth2", "sealed", "disconnects", "Intuit", "planned, not built", "not yet run against an Intuit", "`POST /v1/connect/quickbooks/start` answers 409"], moneybird: ["ERP_MONEYBIRD_TOKEN", "**`documents`** scope", "OAuth application", "no CSV import", "sandbox"],

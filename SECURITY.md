@@ -130,6 +130,9 @@ with no support period running; at each product's first release it gets 5 years 
 | The passkey approval flow, the policy and money executors (`src/policy`, `src/executors`), and the hash-chained audit log with its on-chain anchor (`src/audit`, `src/anchor`) | Anything that needs a real person's device or account |
 | The TAP merchant layer (`src/visa`) | |
 
+The hosts can answer an address nobody has a reason to ask for with a decoy: made-up files and pages that lead only to more
+of them. What is found in one is no vulnerability and none of it is real, a login in it included, so it needs no report.
+
 The threat model is [docs/security.md](docs/security.md); the controls are [docs/controls.md](docs/controls.md).
 
 ## Security controls at a glance

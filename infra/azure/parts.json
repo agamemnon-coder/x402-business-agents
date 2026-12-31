@@ -18,10 +18,15 @@
       }
     },
     {
+      "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
+      "right": "/containers/backup(s|-drills)$",
+      "values": {}
+    },
+    {
       "name": "mail", "told": "AZURE_MAIL_CONTAINER", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
       "right": "/storageAccounts/pursermail|/namespaces/purser-mail-[^/]+/queues/mail-",
       "values": {
-        "scannerPrincipal": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
+        "scannerPrincipal": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "no_longer": "Defender gives its scanner that right itself. Taken and not used, so that a block of values from before 31 December 2026 still counts" },
         "droppers": { "is": "list", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
         "dropFrom": { "is": "list", "like": "^(?!0\\.|10\\.|127\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)(([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(/([89]|[12][0-9]|30))?$" },
         "domain": { "is": "text", "like": "^(?=.{4,190}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,61}[a-z0-9]$", "not": "(^|\\.)(purseragent\\.com|kit11\\.site|workers\\.dev|pages\\.dev)$" }
@@ -45,7 +50,7 @@
       }
     },
     {
-      "name": "teams", "told": "PURSER_AZURE_TEAMS_TENANT", "what": "In Teams: what waits for you, and one message for each payment. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
+      "name": "teams", "told": "PURSER_AZURE_TEAMS_TENANT", "what": "In Teams, Outlook and Microsoft 365: what waits for you, one message for each payment, and beside a mail a button that hands in its invoice. It approves nothing", "euro": [0, 0], "and": "the same Microsoft 365 licence", "page": "services/teams.md", "providers": ["BotService"], "needs": [],
       "right": "/secrets/teams-client-secret$", "secret": "teams-client-secret",
       "values": {
         "directory": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true },
@@ -85,8 +90,13 @@
       }
     },
     {
-      "name": "auditCopy", "told": "AZURE_AUDIT_COPY_HOST", "what": "A second copy of each audit log, in a database that only grows. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [17.66, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network"], "needs": [],
+      "name": "about", "told": "AZURE_ABOUT_PAGE", "what": "A public page that says what runs here, and when each part last gave a sign of life", "euro": [0, 0], "page": "services/about.md", "providers": [], "needs": [],
       "values": {}
+    },
+    {
+      "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],
+      "right": "/containers/audit-copy(-accepted)?$",
+      "values": { "store": { "is": "text", "like": "^(file|database)$" } }
     },
     {
       "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],

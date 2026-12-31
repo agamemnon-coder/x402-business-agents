@@ -37,6 +37,13 @@ if (line.startsWith("deployment group what-if")) done({ changes: w.changes ?? []
 // The newest foundation; nothing at all when none was made.
 if (line.startsWith("deployment group list")) done(w.kek && !w.behind ? { registry: { value: "pursertail123" }, vaultKey: { value: `https://purser-kek-tail123.vault.azure.net:443/keys/settings-1/${Object.keys(w.kek)[0]}` } } : "");
 // Which pieces of a deployment failed, by the names of the modules in it (parts.bicep).
+if (line.startsWith("deployment operation group list") && line.includes("-o json")) {
+  // The whole of what failed: names, ids and words of Azure's among it, none of which the public log may show.
+  const of = /--name (\S+)/.exec(line)[1], said = (code) => ({ status: "Failed", error: { code: "DeploymentFailed", target: `/subscriptions/${SUB}/x`, details: [{ code, message: `Resource 'purser-secret-name' in ${SUB}` }] } });
+  const op = (type, name, code) => ({ id: `/subscriptions/${SUB}/op`, properties: { provisioningState: "Failed", targetResource: { id: `/subscriptions/${SUB}/${name}`, resourceType: type, resourceName: name }, statusMessage: said(code) } });
+  done(JSON.stringify(of === "part-audit-copy" ? [op("Microsoft.Resources/deployments", "part-audit-copy-files", "InvalidTemplateDeployment")] : of.startsWith("part-") ? [op("Microsoft.Web/serverfarms", "purser-secret-name", "RequestDisallowedByAzure"), op("Microsoft.Authorization/roleAssignments", SUB, "RoleAssignmentExists"), { properties: { provisioningState: "Failed" } }]
+    : (w.failedNow ?? []).map((n) => op("Microsoft.Resources/deployments", n, "LocationIsOfferRestricted"))));
+}
 if (line.startsWith("deployment operation group list")) done((w.failedNow ?? []).join("\n"));
 if (line.startsWith("deployment group")) {
   if (args[2] === "show") done(w.outputs === undefined ? { settings: { value: [] }, secrets: { value: [] } } : w.outputs);
@@ -49,7 +56,7 @@ if (line.startsWith("deployment group")) {
   }
   if (one === "parts" && w.refusesPart) fail(`ERROR: {"code": "InvalidTemplateDeployment", "message": "about ${SUB}/x"}`);
   if (one) w[`${one}Given`] = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
-  // The copy of the audit logs comes with the job that makes its tables (infra/azure/services/auditCopy.bicep).
+  // The copy of the audit logs comes with the job that sets it up (infra/azure/services/auditCopy-job.bicep).
   if (one === "parts" && w.partsGiven.on.value.includes("auditCopy")) w.jobs = { ...w.jobs, "purser-audit-copy": w.jobs?.["purser-audit-copy"] ?? [] };
   if (args[2] === "create" && line.includes("jobs.json")) w.jobsGiven = JSON.parse(fs.readFileSync(after("--parameters").slice(1), "utf8")).parameters;
   if (one === "foundation" && (w.fence ?? 0) > 0) { w.fence--; fail(`ERROR: {"code": "DeploymentFailed", "details": [{"code": "Forbidden", "message": "about ${SUB}/x", "innererror": {"code": "ForbiddenByFirewall"}}]}`); }
@@ -115,6 +122,8 @@ if (args[0] === "rest") {
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-server") done({ properties: { principalId: w.principal ?? "33333333-3333-4333-8333-333333333333" } });
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab") { if (!w.lab) notFound(); done({ properties: { principalId: w.lab } }); }
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
+  // The roles somebody made here (owner.sh ready), and never Azure's own when only those are asked for.
+  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf"]).map((name) => ({ name })) : [{ name: "built-in" }]);
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-${w.jobs[m[1]].length}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();

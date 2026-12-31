@@ -37,6 +37,7 @@ const NL: Record<string, string> = {
   "notary.device_reenrol_cancelled": "Het weer toelaten van een verloren laptop is gestopt",
   "notary.device_recovered": "Een laptop is teruggezet of hersteld, buiten zijn gewone controles om",
   "notary.measurement_withdrawn": "Een versie die laptops mogen draaien is ingetrokken",
+  "security.flow_key_made": "Er is een sleutel gemaakt voor flows in een ander programma",
   "security.device_lost": "Een laptop is als verloren gemeld en is buitengesloten",
   "policy.waits": "De getekende wijziging maakt een betaalregel minder streng: die wacht een dag, of op een tweede persoon",
   "guard.alert": "Een alarm in je bedrijf, van Sentinel Guard",
@@ -165,6 +166,7 @@ export const EVENT_WORDS: Readonly<Record<string, readonly [string, string]>> = 
   "mail.forwarding_confirmation": ["Gmail asked to confirm forwarding invoices to Purser", "Gmail vroeg om het doorsturen van facturen naar Purser te bevestigen"],
   "company.offboarded": ["The company was closed", "Het bedrijf is afgesloten"],
   "export.ended_by_erasure": ["A prepared export ended because a person in it was erased", "Een klaargezette export is vervallen omdat een persoon erin is gewist"],
+  "flow.document_handed_in": ["A flow in another program handed in a file", "Een flow in een ander programma leverde een bestand aan"],
   "console.pages_set": ["The pages in the menu were changed", "De pagina's in het menu zijn gewijzigd"],
 };
 

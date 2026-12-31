@@ -191,6 +191,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "notary.device_reenrol_cancelled": "Letting a lost laptop back in was stopped",
   "notary.device_recovered": "A laptop was reset or repaired outside its normal checks",
   "notary.measurement_withdrawn": "A version that laptops may run was taken back",
+  "security.flow_key_made": "A key for flows in another program was made",
   "security.device_lost": "A laptop was reported lost and is locked out",
   "policy.waits": "The signed change makes a payment rule less strict: it waits a day, or for a second person",
   "pilot.agreement_recorded": "Purser recorded your signed pilot agreement",

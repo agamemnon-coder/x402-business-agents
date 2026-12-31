@@ -130,7 +130,13 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   const out: Record<string, unknown>[] = [];
 
   // Documents first, a few at a time (each request stays well under the cloud's limit).
-  const invoices = has(db, "ap_invoices") ? apInvoices(db) : [];
+  // The invoices and the log in one read of the ledger (31 Dec 2026): another program may write to it meanwhile, and a row that says what
+  // became of an invoice must not go up beside that invoice as it was before. The next push has no such row any more, so whoever hears
+  // from the log (cloud/src/flow.ts) would never hear it. Only read here: what comes later is in the next push, both halves of it.
+  const { invoices, audit } = db.transaction(() => ({
+    invoices: has(db, "ap_invoices") ? apInvoices(db) : [],
+    audit: db.prepare("SELECT seq, ts, actor, event, subject, payload_json, prev_hash, row_hash FROM audit_log WHERE seq > ? ORDER BY seq").all(state.audit.seq) as Record<string, unknown>[],
+  }))();
   const docs = has(db, "ap_documents") ? (db.prepare("SELECT sha256, filename, mime, path FROM ap_documents ORDER BY received_at").all() as { sha256: string; filename: string; mime: string; path: string }[]) : [];
   let chunk: { sha256: string; filename: string; mime: string; base64: string }[] = [];
   let size = 0;
@@ -175,7 +181,6 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   const entries = has(db, "ledger_entries") ? ledgerRows(db).filter((e) => e.entry_id > state.ledger.entry_id) : [];
   // The transactions register, derived here from the rail tables; the cloud keeps each row versioned.
   const transactions = transactionRegister(db).rows.map((r) => ({ id: r.id, at: r.at, rail: r.rail, direction: r.direction, currency: r.currency, moved: r.moved, reconciliation: r.reconciliation, body: r as unknown as Record<string, unknown> }));
-  const audit = (db.prepare("SELECT seq, ts, actor, event, subject, payload_json, prev_hash, row_hash FROM audit_log WHERE seq > ? ORDER BY seq").all(state.audit.seq) as Record<string, unknown>[]);
 
   // The authority map, as a snapshot the cloud shows on its Agents page. A ledger it cannot be read from (no policy
   // tables) sends none, and the cloud keeps the last one it had.

@@ -116,6 +116,12 @@ export const pageOf = (origin: string, id: string): string => `${origin}/#/invoi
 export interface TabRow { supplier: string; amount: string; due: string; late: boolean; state: State; label: string; says: string; act: string; url: string }
 export interface TabAnswer { lang: Lang; heading: string; test: string; as_of: string; note: string; groups: { title: string; rows: TabRow[]; more: string }[]; foot: string }
 
+/** One payment in words, for the tab and for the pane beside a mail (./teamsOutlook.ts). */
+export function rowOf(p: Payment, o: { now: Date; lang: Lang; origin: string }): TabRow {
+  const { lang: l } = o, d = dueWords(p, o.now, l);
+  return { supplier: p.supplier || word(l, "supplier"), amount: money(p.amount, p.currency, l), due: d?.text ?? "", late: d?.late ?? false, state: p.state, label: word(l, p.label), says: whyWords(p.why, l), act: word(l, p.state === "waits" && p.mine ? "sign" : "open"), url: pageOf(o.origin, p.id) };
+}
+
 const ROWS_EACH = 25;
 /** The tab's whole answer, in words: the page only sets them as text. */
 export function tabAnswer(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; cut?: boolean }): TabAnswer {
@@ -125,10 +131,10 @@ export function tabAnswer(items: readonly Payment[], o: { now: Date; lang: Lang;
   const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid")]];
   const n = waits.length, s = stopped.length, head = n ? word(l, n === 1 ? "h1" : "hn", { n }) + (s ? `, ${word(l, s === 1 ? "s1" : "sn", { n: s })}` : "") : s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : word(l, "h0");
   return {
-    lang: l, heading: `${head}.`, test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot"), note: o.cut ? word(l, "cut") : "",
+    lang: l, heading: `${head}.`, test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot_tab"), note: o.cut ? word(l, "cut") : "",
     groups: groups.filter(([, x]) => x.length).map(([title, x]) => ({
       title: word(l, title), more: x.length > ROWS_EACH ? word(l, "more", { n: x.length - ROWS_EACH }) : "",
-      rows: x.slice(0, ROWS_EACH).map((p) => { const d = dueWords(p, o.now, l); return { supplier: p.supplier || word(l, "supplier"), amount: money(p.amount, p.currency, l), due: d?.text ?? "", late: d?.late ?? false, state: p.state, label: word(l, p.label), says: whyWords(p.why, l), act: word(l, p.state === "waits" && p.mine ? "sign" : "open"), url: pageOf(o.origin, p.id) }; }),
+      rows: x.slice(0, ROWS_EACH).map((p) => rowOf(p, o)),
     })),
   };
 }

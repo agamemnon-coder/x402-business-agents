@@ -2,7 +2,7 @@
 # What only the owner of the subscription can do for the parts of the Azure sandbox (docs/azure.md, "The parts"), each as one
 # word, in the Cloud Shell of the portal (the button >_ at the top; choose Bash):
 #   bash owner.sh look             changes nothing: which kind of subscription it is, and whether it may have what the parts ask for
-#   bash owner.sh ready            the kinds of service, and the one small right that `mail` needs
+#   bash owner.sh ready            the kinds of service, the role that `auditCopy` needs, and the one small right that `mail` needs
 #   bash owner.sh values           asks who gets the e-mails, and prints what goes in AZURE_PARTS_VALUES
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
@@ -20,6 +20,10 @@ umask 077
 GROUP=purser-azure
 SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key)
 KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault ManagedIdentity Network OperationalInsights Security ServiceBus Storage Web)
+# The role for the files of auditCopy, under the number that infra/azure/services/auditCopy-files.bicep has.
+ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
+ADDS_NAME="Purser audit copy"
+ROLES=https://management.azure.com
 POLL=${POLL_SECONDS:-10}
 TRIES=${OWNER_TRIES:-30}
 WORK=$(mktemp -d)
@@ -46,7 +50,7 @@ me() { az ad signed-in-user show --query id -o tsv; }
 
 # Only asks. What a new subscription, or one that runs on credit, is refused is better known before a run than in one.
 look() {
-  local sub kind region k models off=()
+  local sub kind region k models allowed off=()
   group > /dev/null
   sub=$(az account show --query id -o tsv)
   region=$(az group show --name "$GROUP" --query location -o tsv)
@@ -54,16 +58,37 @@ look() {
   say "Kind of subscription: ${kind:-not told}"
   for k in "${KINDS[@]}"; do [ "$(az provider show --namespace "Microsoft.$k" --query registrationState -o tsv 2> /dev/null)" = Registered ] || off+=("$k"); done
   if [ "${#off[@]}" = 0 ]; then say "Kinds of service: all on"; else say "Kinds of service, not on yet: ${off[*]} (bash owner.sh ready)"; fi
-  # For auditCopy: the one size of database it asks for (infra/azure/services/auditCopy.bicep).
-  if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "Database for auditCopy: Azure did not say. $(head -c 300 "$WORK/error")"
-  elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "Database for auditCopy: Standard_B1ms is offered in $region"
-  else say "Database for auditCopy: Standard_B1ms is NOT offered to this subscription in $region. Leave auditCopy off"; fi
+  # Microsoft lets some kinds of subscription make things in a few regions only, and says so when something is made (RequestDisallowedByAzure).
+  if az policy assignment list --disable-scope-strict-match -o json > "$WORK/policies" 2> /dev/null; then
+    allowed=$(jq -r '[.[]? | .parameters? // {} | to_entries[] | select(.key | test("location"; "i")) | .value.value | if type == "array" then .[] else . end | strings] | unique | join(" ")' "$WORK/policies" 2> /dev/null || true)
+    if [ -z "$allowed" ]; then say "Regions: no rule of this subscription names any"
+    elif grep -qw "$region" <<< "$allowed"; then say "Regions: $region is allowed (all: $allowed)"
+    else say "Regions: $region is NOT among the allowed ones: $allowed"; fi
+  else say "Regions: Azure did not say which are allowed"; fi
+  # For auditCopy, as it is without a word about it: files in the storage that is there already, and a role to write them with.
+  if ! az role definition list --custom-role-only true --scope "$(group)" --query "[].name" -o tsv > "$WORK/roles" 2> "$WORK/error"; then say "Files for auditCopy: Azure did not say whether their role is there. $(head -c 300 "$WORK/error")"
+  elif grep -qxF "$ADDS_ROLE" "$WORK/roles"; then say "Files for auditCopy: their role is there"
+  else say "Files for auditCopy: their role is not there yet (bash owner.sh ready)"; fi
+  # And the one size of database that it asks for instead (infra/azure/services/auditCopy-database.bicep). On the list is not the same as to be had.
+  if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "A database for auditCopy, only if you ask for one: Azure did not say. $(head -c 300 "$WORK/error")"
+  elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "A database for auditCopy, only if you ask for one: Standard_B1ms is offered in $region. Azure may still have none left when it is to be made, as in Sweden Central on 30 December 2026 (RegionalAllocationFailed)"
+  else say "A database for auditCopy, only if you ask for one: Standard_B1ms is NOT offered to this subscription in $region. Leave auditCopy in its files"; fi
   # For readers: only a model that stays in the EU (infra/azure/services/readers.bicep), and of which this subscription may have any.
   if ! az cognitiveservices usage list --location "$region" -o json > "$WORK/usage" 2> "$WORK/error"; then say "Models for readers: Azure did not say. $(head -c 300 "$WORK/error")"
   else
     models=$(jq -r '[.[] | select((.limit // 0) > 0) | .name.value // "" | capture("^OpenAI\\.(?<where>DataZoneStandard|Standard)\\.(?<model>.+)$") | "\(.model) (\(.where))"] | unique | join(", ")' "$WORK/usage" 2> /dev/null || true)
     say "Models for readers, inside the EU: ${models:-none that this subscription may have. Leave readers off}"
   fi
+}
+
+# What the server may do with the files of auditCopy: read, make a new one, add to one. No built-in role has only that, and the
+# deployment may give roles and not make one. It holds for this one group, and is given to nobody here. Again: brought up to date.
+audit_copy_role() {
+  local id
+  id=$(group)
+  jq -nc --arg n "$ADDS_NAME" --arg s "$id" '{ properties: { roleName: $n, type: "CustomRole", description: "Reads files, makes new ones and adds to them. Changes and deletes nothing.", assignableScopes: [$s], permissions: [{ actions: ["Microsoft.Storage/storageAccounts/blobServices/containers/read"], notActions: [], dataActions: ["Microsoft.Storage/storageAccounts/blobServices/containers/blobs/read", "Microsoft.Storage/storageAccounts/blobServices/containers/blobs/add/action"], notDataActions: [] }] } }' > "$WORK/role.json"
+  az rest --method put --url "$ROLES$id/providers/Microsoft.Authorization/roleDefinitions/$ADDS_ROLE?api-version=2022-04-01" --headers Content-Type=application/json --body "@$WORK/role.json" -o none
+  say "The role \"$ADDS_NAME\" is there: it reads and adds, and nothing else."
 }
 
 ready() {
@@ -73,6 +98,7 @@ ready() {
   say "The ${#KINDS[@]} kinds of service are asked for. Azure takes some minutes for them."
   for k in "${KINDS[@]}"; do az provider register --namespace "Microsoft.$k" --wait -o none; done
   say "They are on."
+  audit_copy_role
   sub=$(az account show --query id -o tsv) scope="/subscriptions/$sub"
   app=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
   [[ "$app" =~ ^[0-9a-f-]{36}$ ]] || stop "there is not exactly one app called purser-github"
@@ -206,8 +232,9 @@ register() {
     graph patch "applications/$object" --body "@$WORK/api.json" -o none
     jq -n --arg uri "$uri" '{ identifierUris: [$uri] }' > "$WORK/uri.json"
     graph patch "applications/$object" --body "@$WORK/uri.json" -o none
-    # Teams on a desktop or phone, and in a browser. No other program may ask for it.
-    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
+    # Teams (desktop and phone, browser), Microsoft 365 (browser, desktop) and Outlook (desktop, browser, phone): the ones the page takes
+    # (cloud/node-host/azure/teamsToken.ts). No other program may ask for it.
+    jq -n --arg id "$scope" '{ api: { preAuthorizedApplications: (["1fec8e78-bce4-4aaf-ab1b-5451cc387264", "5e3ce6c0-2b1f-4285-8d4b-75ee78787346", "4765445b-32c6-49b0-83e6-1d93765276ca", "0ec893e0-5785-4de6-99da-4ed124e5296c", "d3590ed6-52b3-4102-aeff-aad2292ab01c", "bc59ab01-8403-45c6-8796-ac3ef710b3e3", "27922004-5251-4030-b22d-91ecd9a37ea4"] | map({ appId: ., delegatedPermissionIds: [$id] })) } }' > "$WORK/who.json"
     graph patch "applications/$object" --body "@$WORK/who.json" -o none
   fi
   say "$name is registered, without a secret. Now give: bash owner.sh values"
@@ -256,7 +283,7 @@ package() {
       app=$(app_called "Purser for Teams")
       [ "$(grep -c . <<< "$app")" = 1 ] || stop "Purser for Teams is not registered yet: bash owner.sh register teams"
       tools; out=$HOME/purser-teams.zip
-      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
+      (cd "$TOOLS" && npx tsx scripts/teams-package.ts --outlook --host "$host" --client-id "$app" --out "$out" >&2) || stop "the package was not made"
       made "$out" ;;
     copilot)
       [[ "$id" =~ ^[A-Za-z0-9_+/=-]{16,200}$ ]] || stop "give the OAuth client registration ID behind it. No id yet? bash owner.sh register copilot"
@@ -275,7 +302,7 @@ package() {
 }
 
 values() {
-  local mail companies budget from scanner digest="" outlook teams
+  local mail companies budget from digest="" outlook teams
   group > "$WORK/id"
   read -rp "Who gets the e-mails when something is wrong (your address): " mail
   [[ "$mail" =~ ^[^@[:space:],]+@[^@[:space:],]+\.[^@[:space:],.]{2,}$ ]] || stop "that is no e-mail address"
@@ -289,8 +316,6 @@ values() {
   from=$(az rest --method get --url "https://management.azure.com$(cat "$WORK/id")/providers/Microsoft.Consumption/budgets/purser-azure-month?api-version=2024-08-01" --query properties.timePeriod.startDate -o tsv 2> /dev/null || true)
   from=${from:0:10}
   [[ "$from" =~ ^20[0-9]{2}-[01][0-9]-01$ ]] || from=$(date -u -d "$(date -u +%Y-%m-%d) +7 days" +%Y-%m-01)
-  scanner=$(az ad sp list --display-name StorageDataScanner --query "[?displayName=='StorageDataScanner'].id" -o tsv 2> /dev/null || true)
-  [[ "$scanner" =~ ^[0-9a-f-]{36}$ ]] || { scanner=""; say "The mail's scanner is not there yet: after the first run with \`mail\`, give this command once more."; }
   outlook=$(app_called Purser) teams=$(app_called "Purser for Teams")
   if [ -n "$(the_vault)" ]; then
     open_vault
@@ -302,10 +327,10 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg scanner "$scanner" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" '
+  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" '
     { companies: ($companies | split(" ") | map(select(. != ""))),
       monitor: { tell: $mail, budgetAMonth: $budget, budgetFrom: $from },
-      mail: ({ droppers: [$me] } + if $scanner == "" then {} else { scannerPrincipal: $scanner } end),
+      mail: { droppers: [$me] },
       fraudlab: { company: "fraud-lab" },
       evidence: { administrator: $me } }
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end

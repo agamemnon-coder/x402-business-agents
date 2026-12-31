@@ -1,7 +1,7 @@
 # Invoices by mail on Azure
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** It is built and tested against
-stand-ins; it has not been deployed, and no real Azure service has answered it yet.
+stand-ins, and on in the sandbox on Azure since 30 December 2026 ([run 12](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52838275336)): its containers, queues and scanner were made, and the server started with them. **No mail has gone through it yet.**
 
 A mail put in a container of Blob Storage is scanned by Microsoft Defender for Storage. Only when Defender found no threat in that very
 version does Purser take it, keep it encrypted, and file its PDF invoices for the company it was for. Service Bus keeps what is still to be done.
@@ -116,9 +116,9 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
    ```
 
    **Not tried yet**, as nothing here was: whether these two are enough shows in the first run. If they are not, it stops at the parts, with Azure's code, and leaves the server that runs alone.
-2. Add `mail` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Defender then makes its scanner's identity. Its object id goes in `mail.scannerPrincipal`
-   in `AZURE_PARTS_VALUES`, with who may put mail there (`droppers`, `dropFrom`), and `new version` is run again: without it no result arrives and no mail is taken. Microsoft says only that "the Defender for Storage service principal" needs the role
-   EventGrid Data Sender; `az ad sp list --display-name StorageDataScanner --query "[].id"` should give it, and `bash owner.sh values` asks that. **Not tried yet.**
+2. Add `mail` to `AZURE_PARTS` and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). Who may put mail there goes in
+   `AZURE_PARTS_VALUES` (`droppers`, `dropFrom`). Defender makes its scanner's identity and gives it the right to send its results (EventGrid Data Sender) itself: in run 13, on 30 December 2026, Azure refused
+   the same right a second time (`RoleAssignmentExists`), so the template gives none. **That a result arrives is not seen yet:** step 4 shows it. `scannerPrincipal` in an older block of values is taken and not used.
 3. The company the mail is for is on the list `companies` in `AZURE_PARTS_VALUES`. Any other one's mail is refused: here Microsoft keeps the data, and no agreement with a real company says so.
    The server gets its four settings from the deployment; with some of the four missing, or one misspelled, it does not start.
 4. Put a made-up mail there, then the EICAR test file as `<company>/eicar.eml`, and look for `mail_drop_taken` and `mail_drop_infected`.

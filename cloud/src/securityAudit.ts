@@ -129,11 +129,14 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "GET /v1/sandbox/accountant.pdf": "data.export",
   "GET /v1/sandbox/time.pdf": "data.export",
   "GET /v1/sandbox/end.pdf": "data.export",
+  "GET /v1/incident/{id}/register.csv": "data.export",
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
     "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
     "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
+    "/v1/engine/purchase-orders", "/v1/engine/stopped-files", "/v1/engine/bill-calls", "/v1/engine/bill-calls/{id}", "/v1/engine/bill-calls/{id}/withdrawal", "/v1/engine/bill-calls/{id}/statement", "/v1/engine/approval-log",
+    "/v1/incidents", "/v1/statements/{id}",
   ].map((p) => [`GET ${p}`, "data.access" as const])),
   // A Claude connector's tools read the same records (cloud/src/claude/).
   "POST /mcp": "data.access",
@@ -149,8 +152,8 @@ const TELLS_ITSELF = new Set(["POST /v1/engine/passkey/finish", "POST /v1/engine
   // An auditor's link is no API key: owners are told of it in its own words (./headless/routes.ts).
   "POST /v1/headless/auditor-links", "POST /v1/headless/auditor-links/{id}/revoke"]);
 
-/** The same for the routes a host adds to these, which are not on the API's own list: the tab in Teams on Azure (cloud/node-host/azure/teams.ts). */
-const HOST_ROUTES: Record<string, SecurityKind> = { "GET /v1/teams/mine": "data.access" };
+/** The same for the routes a host adds to these, which are not on the API's own list: the tab in Teams and the proof of a payment, on Azure (cloud/node-host/azure/). */
+const HOST_ROUTES: Record<string, SecurityKind> = { "GET /v1/teams/mine": "data.access", "GET /v1/evidence-ledger/{id}/proof": "data.access" };
 
 /** What kind of token a request carried (never the token): for an auth failure. */
 function tokenKind(authorization: string | null): string {

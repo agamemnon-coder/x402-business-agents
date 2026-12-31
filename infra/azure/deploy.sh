@@ -23,6 +23,8 @@ POLL=${POLL_SECONDS:-10}
 TRIES=4
 KEEP_IMAGES=5
 API_ROLES=2022-04-01
+# The role that reads and adds and nothing else, for the files of auditCopy (services/auditCopy-files.bicep). owner.sh makes it.
+ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 API_LOGS=2025-02-01
 # How often a failed job's own words are asked for: about a quarter of an hour. They come some 7 to 9 minutes late.
 LOG_TRIES=${LOG_TRIES:-90}
@@ -185,8 +187,8 @@ parts_parameters() {
   parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
 }
-# Two parts have a job of their own, whose program is in the setup image.
-has_job() { is_on fraudlab || is_on auditCopy; }
+# Three parts have a job of their own, whose program is in the setup image.
+has_job() { is_on fraudlab || is_on auditCopy || is_on backup; }
 # That image, for the jobs among the parts: known only once it is in the registry.
 setup_image() {
   jq --arg image "$1" '.parameters.setupImage = { value: $image }' "$WORK/parts.parameters.json" > "$WORK/parts.parameters.new"
@@ -219,10 +221,24 @@ parts_shown() {
     elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than all other parts together. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
     else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
   done < <(sort -u <<< "$left")
+  copy_moves
   if { is_on mail || is_on m365; } && ! jq -e '.values.companies // [] | length > 0' "$WORK/on.json" > /dev/null; then
     say "- \`mail\` or \`m365\` is on, and no company is named as made up (\`companies\` in AZURE_PARTS_VALUES): no invoice will be taken in"
   fi
   say ""
+}
+
+# The copy of the audit logs in another place than the server there is now has it: said before it is approved, since the new one knows nothing.
+copy_moves() {
+  local to=AZURE_AUDIT_COPY_HOST
+  is_on auditCopy && server_there || return 0
+  if copy_in_files; then to=AZURE_AUDIT_COPY_BLOBS; fi
+  if ! jq -e '[.properties.template.containers[]?.env[]?.name] | any(.[]; . == "AZURE_AUDIT_COPY_HOST" or . == "AZURE_AUDIT_COPY_BLOBS")' "$WORK/there.json" > /dev/null; then
+    say "- **\`auditCopy\` is new for the server that runs: it begins with nothing, and takes each ledger as it is now for the newest.** Was the disk put back to an earlier day, or was the copy on before and switched off? Then compare with the bank first (infra/azure/services/auditCopy.md, Moving it)"
+    return 0
+  fi
+  jq -e --arg to "$to" '[.properties.template.containers[]?.env[]?.name] | any(.[]; . == "AZURE_AUDIT_COPY_HOST" or . == "AZURE_AUDIT_COPY_BLOBS") and (index($to) == null)' "$WORK/there.json" > /dev/null || return 0
+  say "- **\`auditCopy\` moves to another place, and begins there with nothing.** A ledger that is an older one at that moment is then taken for the newest. Read infra/azure/services/auditCopy.md, Moving it, before you approve"
 }
 
 # In the job that changes things, before it does: what is in GitHub now is what was shown and approved.
@@ -234,10 +250,20 @@ parts_same() {
 # A secret is put in the vault by hand. One that is not there is said here, by its name, and not by a code of Azure's.
 part_secrets() {
   local name
+  copy_role
   in_vault "The server that runs was not touched"
   while IFS= read -r name; do
     lies_there "$name" || stop "the secret $name is not in the vault, and a part that is on needs it. Its page in infra/azure/services/ says how to put it there. The server that runs was not touched"
   done < <(secret_names)
+}
+# auditCopy keeps its files with a role of its own. Only an owner of the subscription can make one, so it is looked for here, and
+# said by its name. In the list, as with the secrets: how Azure says that there is no such role is not relied on.
+copy_in_files() { is_on auditCopy && jq -e '(.values.auditCopy.store // "file") == "file"' "$WORK/on.json" > /dev/null; }
+copy_role() {
+  copy_in_files || return 0
+  group
+  ask_at get "$ARM$(cat "$WORK/group")/providers/Microsoft.Authorization/roleDefinitions?api-version=$API_ROLES&\$filter=type%20eq%20'CustomRole'" "$WORK/own-roles.json" && jq -e '.value | type == "array"' "$WORK/own-roles.json" > /dev/null || unclear "the roles that were made here" "The server that runs was not touched"
+  jq -e --arg r "$ADDS_ROLE" 'any(.value[]; .name == $r)' "$WORK/own-roles.json" > /dev/null || stop "auditCopy needs a role that only the owner of the subscription can make, and it is not there. In the Cloud Shell: bash owner.sh ready (docs/azure.md, Switching a part on). The server that runs was not touched"
 }
 # The secrets that the parts that are on need: of the two with a proof of who they are, only where that is a secret.
 secret_names() { jq -r --slurpfile p "$WORK/on.json" '$p[0] as $p | .parts[] | select(.secret) | select(.name as $n | $p.on | index($n)) | select(($p.values[.name].proof // "secret") == "secret") | .secret' "$PARTS_LIST"; }
@@ -393,6 +419,7 @@ what_if() {
       changes parts "$WORK/parts.parameters.json" "The parts"
     else
       [ -z "$(secret_names)" ] || stop "a part that is on needs a secret that is put in the vault by hand ($(secret_names | paste -sd ' ' -)), and there is no vault before the first start. Take that part out of AZURE_PARTS for now"
+      copy_role
       planned parts "The parts" "$(jq -c .on "$WORK/on.json")"
     fi
     say "The server below is shown without the settings of these parts: they are known once the parts are made."
@@ -425,7 +452,31 @@ deploy() { # <template> <parameters or nothing> <another name than the template'
   [ -z "$2" ] || more=(--parameters "@$2")
   az deployment group create --resource-group "$GROUP" --name "purser-${3:-$1}-$RUN" --mode Incremental --template-file "$BUNDLE/$1.json" "${more[@]}" -o none > /dev/null 2> "$WORK/error" && return 0
   echo "Azure refused it: $(codes) (the whole answer: portal, $GROUP, Deployments, purser-${3:-$1}-$RUN)"
+  what_failed "purser-${3:-$1}-$RUN"
   return 1
+}
+
+# Of what failed: in which part, what kind of thing, and Azure's code for it. No name or id of anything of ours: this log is public.
+what_failed() { # <the deployment's name>. Says nothing where Azure does not answer; the run stops for its own reason
+  local part said codes='[.properties.statusMessage | .. | objects | .code? | strings | select(test("^[A-Za-z]{3,60}$"))] | unique | map(select(test("^(DeploymentFailed|ResourceDeploymentFailure)$") | not)) | join(" ")'
+  operations "$1" "$WORK/of-it.json" || return 0
+  jq -r "select(.properties.targetResource.resourceName | test(\"^part-[a-z-]{2,20}\$\")) | [.properties.targetResource.resourceName, ($codes)] | @tsv" "$WORK/of-it.json" | sort -u > "$WORK/failed-parts" || return 0
+  while IFS=$'\t' read -r part said; do
+    echo "  $part: $said"
+    part_failed "$part" "    " "$codes"
+  done < "$WORK/failed-parts"
+}
+# A part has a deployment of its own, unless Azure refused it before it began; and one of ours may have another in it (`auditCopy`).
+part_failed() { # <its deployment> <how far in> <the filter for the codes> <how many deeper>
+  local inner
+  operations "$1" "$WORK/of-$1.json" || return 0
+  jq -r "select(.properties.targetResource.resourceType | test(\"^[A-Za-z]+([.][A-Za-z]+)+(/[A-Za-z]+)+\$\")) | \"$2\\(.properties.targetResource.resourceType): \\($3)\"" "$WORK/of-$1.json" | sort -u || true
+  [ "${4:-2}" -gt 0 ] || return 0
+  jq -r 'select(.properties.targetResource.resourceType == "Microsoft.Resources/deployments") | .properties.targetResource.resourceName | select(test("^(part|purser)-[a-z-]{2,30}$"))' "$WORK/of-$1.json" | sort -u > "$WORK/inner-$1" || return 0
+  while read -r inner; do part_failed "$inner" "$2  " "$3" "$((${4:-2} - 1))"; done < "$WORK/inner-$1"
+}
+operations() { # <a deployment's name> <where to>: its failed operations, one JSON object after the other
+  az deployment operation group list --resource-group "$GROUP" --name "$1" --query "[?properties.provisioningState=='Failed']" -o json > "$2.all" 2> /dev/null && jq -c '.[]? | select(.properties.targetResource.resourceName and .properties.targetResource.resourceType)' "$2.all" > "$2" 2> /dev/null
 }
 
 # The first time a job or the server is made, Azure may not see its identity yet and says that it cannot read the keys with it
@@ -478,7 +529,7 @@ remove_old_images() {
   only Microsoft.ContainerRegistry/registries
   registry=$(cat "$WORK/only")
   : > "$WORK/used"
-  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy; do
+  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy jobs/purser-backup-drill; do
     code=0
     case "$path" in
       */revisions) ask_all "Microsoft.App/$path" "$API_APP" "$WORK/uses.json" || code=$? ;;

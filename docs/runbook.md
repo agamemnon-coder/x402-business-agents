@@ -47,6 +47,16 @@ it; one that is not listed shares both with every made-up id of that shape. A us
 held, and find who reached it. `test/cloud-honeytoken.test.ts`. List the ids you planted in the Worker secret
 `PLANTED_HONEYTOKENS` (comma-separated), or none of them reaches your phone: only a listed one does.
 
+**Decoys** (30 December; `src/decoys/door.ts`): off on every host unless its secret `PURSER_DECOY_KEY` is set, 32 characters or
+more that are used for nothing else (`openssl rand -base64 32`; the same value on the site and on Purser Cloud, so that each
+knows a login phrase the other gave out). A program that asks for a file a careless site leaves behind then gets made-up
+pages that lead to more of them, at most 500 a day for one address and 20,000 for everybody. To switch it off at once:
+`wrangler secret put PURSER_DECOYS_STOP`, with anything in it. On the Node host both are settings of the server, read when it
+starts. The security log has one `decoy.followed` row for a network in an hour, once the hour is over: the path it asked first
+and how many pages it got; no alarm. A phrase from a decoy that somebody tries is a
+`decoy.tried` row beside the request's own, one for a network in an hour: no alarm, no push, and nothing on the health page, because anybody can fetch a decoy
+and try what is in it. It means that a program read a decoy and tried what it found, not that anything real was read.
+
 **Security alarms** (ASVS V8.1.4, V11.1.8): the cloud's `GET /v1/health` and the relay's `/health` and
 `/health/live` carry `security.ok`, false when a security alarm was raised in the last 24 hours (bursts of failed
 sign-ins, refusals or rate-limit hits, or a tamper alarm; `src/lib/securityEvents.ts`, thresholds in the

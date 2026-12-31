@@ -14,7 +14,7 @@ import { RP_HOSTS } from "../cloud/src/hostOrigin.js";
 import { keys, rig, running, type World } from "./support/azureRig.js";
 import { SETTINGS } from "./support/nodeHttpHost.js";
 
-interface Rule { is: string; like?: string; not?: string; most?: number; min?: number; max?: number; whole?: boolean; even?: boolean; unlike?: string; must?: boolean }
+interface Rule { is: string; like?: string; not?: string; most?: number; min?: number; max?: number; whole?: boolean; even?: boolean; unlike?: string; must?: boolean; no_longer?: string }
 /** The names of the parts that can be on now. */
 const can = (): string => LIST.parts.filter((p) => !p.not_yet).map((p) => p.name).join(" ");
 const LIST = JSON.parse(readFileSync("infra/azure/parts.json", "utf8")) as { parts: { name: string; page: string; not_yet?: string; values: Record<string, Rule> }[] };
@@ -53,6 +53,7 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
+  "auditCopy.store": { yes: ["file", "database"], no: ["files", "Database", "file ", ["file"], true] },
   "evidence.administrator": { yes: [GUID, OTHER], no: NO_GUID },
 };
 const RULES = LIST.parts.flatMap((p) => Object.entries(p.values).map(([k, r]) => ({ at: `${p.name}.${k}`, part: p.name, key: k, r })));
@@ -76,7 +77,7 @@ function settings(v: Record<string, Record<string, unknown>>, companies = "baker
     [TEAMS_NAMES.tenant]: s(teams!.directory), [TEAMS_NAMES.client]: s(teams!.clientId), ...proof(teams!.proof, TEAMS_NAMES),
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
-    AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
+    ...(v.auditCopy!.store === "database" ? { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com" } : { AZURE_AUDIT_COPY_BLOBS: "https://purserblobsx.blob.core.windows.net/audit-copy" }), AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
     // Not the server's: the lab's own job is given these (services/fraudLab-job.bicep), and refuses them itself.
     [LAB]: JSON.stringify(fraudlab),
   };
@@ -147,6 +148,8 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
   it("each rule is at least as narrow as the template's own limit", () => {
     const TYPE: Record<string, string> = { text: "string", list: "array", number: "int", switch: "bool", model: "object" };
     for (const { at, part, key, r } of RULES) {
+      // One that no template takes any more has no limit there; test/azure-parts.test.ts sees that parts.bicep does not name it.
+      if (r.no_longer) continue;
       const l = limits(part, key);
       expect([at, l.type]).toEqual([at, TYPE[r.is]]);
       if (l.type === "int") expect([at, r.whole]).toEqual([at, true]);
@@ -163,7 +166,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
     // does, no part could be switched on but all of them together. What is given is the last word of its line in parts.bicep.
     const parts = readFileSync("infra/azure/parts.bicep", "utf8"), nothing = Object.fromEntries([.../var nothing = \{([\s\S]*?)\n\}/.exec(parts)![1]!.matchAll(/(\w+): '([^']*)'/g)].map((m) => [m[1]!, m[2]!]));
     const literal = (s: string): unknown => (s.startsWith("[") ? s.slice(1, -1).split(",").map((x) => x.trim()).filter(Boolean).map(literal) : s.startsWith("nothing.") ? nothing[s.slice(8)] : s === "{}" ? {} : s.startsWith("'") ? s.slice(1, -1) : JSON.parse(s)), looked: string[] = [];
-    for (const { at, part, key } of RULES.filter((x) => x.part !== "vault" && x.at !== "monitor.tell" && x.at !== "mail.domain")) {
+    for (const { at, part, key } of RULES.filter((x) => !x.r.no_longer && x.part !== "vault" && x.at !== "monitor.tell" && x.at !== "mail.domain")) {
       const line = new RegExp(`^ +\\w+: values\\.\\?${part}\\.\\?${key} \\?\\? (.+)$`, "m").exec(parts)![1]!, off = literal(new RegExp(`^\\(contains\\(on, '${part}'\\) \\? \\S+ : (.+)\\)$`).exec(line)?.[1] ?? line), l = limits(part, key);
       if (l.type === "int") { expect(off, at).toBeGreaterThanOrEqual(l.min ?? 0); expect(off, at).toBeLessThanOrEqual(l.max ?? Infinity); }
       if (l.allowed) expect(l.allowed, at).toContain(off);

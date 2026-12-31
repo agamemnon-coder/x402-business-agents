@@ -3,7 +3,7 @@
 Purser Cloud runs on Cloudflare: each company's engine lives in a Durable Object with a database of its own. The Node host
 (`cloud/node-host/`) runs that same object, `cloud/src/engine/object.ts`, unchanged, on Node with its storage on a disk.
 An HTTP server around it gives the Worker's own handlers, `cloud/src/worker.ts`, to a browser, in one container.
-It is a second, separate sandbox. **Test money only**, made-up invoices only. It has never been deployed; [azure.md](azure.md) says how it is meant to be. The Worker does not import it, and its bundle is as it was.
+It is a second, separate sandbox. **Test money only**, made-up invoices only. It runs on Azure since 30 December 2026; [azure.md](azure.md) says how, and what is not proven there. The Worker does not import it, and its bundle is as it was.
 
 ## What is where
 
@@ -50,7 +50,9 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `PURSER_HOST_IN_EU` | `yes`: this machine and its disk are in the EU. Otherwise `ENGINE_JURISDICTION` has to be `global` |
 | `PURSER_TRUSTED_PROXIES` | The addresses and ranges the proxy in front of it calls from. Needed where `ORIGIN` is https: this server speaks plain http, so something else ends TLS, and every visitor would count as that one |
 | `PURSER_DATA_DIR`, `PORT`, `PURSER_HOST_ADDRESS` | `/data`, `8080`, `0.0.0.0` |
-| `AZURE_AUDIT_COPY_HOST`, `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. Both or neither (exit 2) |
+| `AZURE_BACKUP_SETS`, `AZURE_BACKUP_DRILLS`, `AZURE_BACKUP_IDENTITY` | On Azure only: [a nightly backup](../infra/azure/services/backup.md) of the data folder. All three or none (exit 2) |
+| `AZURE_AUDIT_COPY_BLOBS` or `AZURE_AUDIT_COPY_HOST`, and `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. In files or in a database, never both; the place and the identity, or neither (exit 2) |
+| `AZURE_ABOUT_PAGE` | On Azure only: `on` for [a public page that says what runs here](../infra/azure/services/about.md) at `/v1/azure`. Not set: there is none |
 | `AZURE_EVIDENCE_LEDGER`, `AZURE_EVIDENCE_IDENTITY` | On Azure only: [a hash of each paid payment in a ledger that only grows](../infra/azure/services/evidence.md). No payment waits for it. Both or neither (exit 2) |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it
@@ -73,7 +75,7 @@ way (22 seconds at most), gives the lease back and ends with 0. A lease that is 
 
 The tests are `test/node-host-money.test.ts` (the real engine and a payment the CFO signed, the bank faked) and
 `test/node-host-parts.test.ts`; for the server `test/node-host-server.test.ts` (its parts) and `test/node-host-http.test.ts` (the built
-program in a process of its own, over HTTP only).
+program in a process of its own, over HTTP only). All of it is broken on purpose, many times over and under load, by `npm run azure:exercise`: [what came of it](exercise.md).
 
 - **A payment under way when the process dies is paid once.** The payout row is on the disk before the bank is called. A
   process killed at the bank, before or after the bank took the transfer in, leaves the row SUBMITTING; the next host looks
@@ -139,7 +141,7 @@ runner's ledger is: better-sqlite3 is built so that a power loss in WAL mode can
 - **Many companies.** Every company with a file stays open in this one process, and one that computes for long holds up the
   others; a minute without a renewal ends the host. At the start every file is read through, one after the other, with the lease
   renewed in between; one file that takes most of a minute alone still ends the start. Every engine
-  then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Not measured.
+  then opens at about the same moment, and stays: memory and the time a start takes grow with the number of companies. Measured with twelve young ones, on another machine than Azure's ([exercise.md](exercise.md)); not with many.
 - **A second host taking over by itself in a rolling deployment.** A platform that waits for the new one to be ready before it stops the old one waits
   for ever, since the new one is ready only when the old one is gone. Stop the old one first. One replica, never more.
 - **A flood from many addresses.** 600 requests a minute and 32 at once per address, 25 MB a request. There is nothing like Cloudflare's network in front of it, and many

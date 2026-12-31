@@ -51,6 +51,9 @@ import { moneyForPeople } from "./lineFacts.js";
 import { creditedBills, keptCredits } from "./fraudFacts.js";
 import { comparedSha, invoiceCase, markedMail, orderFinding, sameSupplierCopies, statusOf, type CheckContext } from "./checks.js";
 import { docStoreOf, readDoc } from "./docStore.js";
+import { isStatement } from "../statement/read.js";
+import { BY_STATEMENT, BY_STATEMENT_OR_BILL, namedByRules } from "../lib/statementMark.js";
+import { statementFiled } from "../statement/ledger.js";
 import { billWordsFinding, BY_BILL_WORDS, plainlyABill } from "./billWords.js";
 import { classifyDocument, ruleSignals, type DocKind, type RuleSignals } from "./classify.js";
 import { ensureCoded, startCoder, type CoderAnswer, type CoderDeps } from "./coderAgent.js";
@@ -308,6 +311,17 @@ export function releasedFinding(meta: Record<string, string> | undefined): Findi
   return { code: "released_file", level: "review", detail: `the file check stopped this file (${cleanText(meta.quarantine_finding, 200)}) and ${cleanText(meta.quarantine_by ?? "a person", 80)} let it in (${cleanText(meta.quarantine_note ?? "", 300)}): compare the payee, the account and the amount with the supplier's own words before anything is paid` };
 }
 
+/** How a file came in, where nobody saw who sent it: kept with the document as meta `came_by`. */
+export const CAME_BY_FLOW = "flow";
+/**
+ * A file that a flow in another program handed in (31 Dec 2026; cloud/src/flow.ts, meta came_by). No server said who sent it, as one
+ * does of a mail, and no person looked at it, as one does who uploads it: it could be a mail's attachment whose sender would not have
+ * passed. So a person looks at each before anything is paid. Who hands it in cannot say otherwise: the company's key says it is a flow.
+ */
+export function flowFinding(meta: Record<string, string> | undefined): Finding | null {
+  return meta?.came_by === CAME_BY_FLOW ? { code: "came_by_flow", level: "review", detail: "It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid" } : null;
+}
+
 export function senderFinding(senderAuth: string | undefined): Finding | null {
   if (senderAuth === undefined || senderAuth.startsWith("pass")) return null;
   return { code: "sender_unverified", level: "review", detail: `the e-mail it came in could not be shown to come from its sender (${senderAuth.slice(0, 120)}): a person checks with the supplier, on a number already on file, before anything is paid` };
@@ -448,12 +462,20 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   const claim = doc.mail?.claim;
   const told: Collects[] = [...(claim ? [{ from: "mail" as const, says: claim }] : []), ...(doc.collects ? [doc.collects] : [])];
   const message = doc.message || (doc.mail?.words ?? "");
+  /** Whether its sender passed. One that was cut off in a mail that did not is held for it, whoever hands the same file in (31 Dec 2026). */
+  const keptAuth = known ? keptMeta(db, bytes).sender_auth : undefined, cameWith = senderFinding(keptAuth) ? keptAuth : doc.meta?.sender_auth;
+  /** The same for one that came in by a flow, now or when it was cut off. */
+  const byFlow = flowFinding(known ? keptMeta(db, bytes) : undefined) ?? flowFinding(doc.meta);
   /** The invoice this reads again; null for every other document. */
   let again: string | null = null;
   if (known) {
     // Its own store keeps it once; where the kept copy no longer opens (22 Dec 2026), the same bytes sent again replace it.
     docStoreOf(db)?.put(sha, bytes);
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
+    // One that was cut off and that a flow hands in now: kept with the file, so each later reading and look finds it too.
+    if (!inv && doc.meta?.came_by === CAME_BY_FLOW) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.came_by', ?) WHERE sha256 = ?").run(CAME_BY_FLOW, sha);
+    // So is the word of a mail whose sender did not pass: read again later, from the kept file, it is held for it still.
+    if (!inv && !senderFinding(keptAuth) && senderFinding(doc.meta?.sender_auth)) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.sender_auth', ?) WHERE sha256 = ?").run(doc.meta!.sender_auth, sha);
     if (inv && opts.readAgain && waits(apInvoice(db, inv.id))) again = inv.id;
     else if (inv || !opts.resumeUnread) {
       audit(db, "system", "ap.duplicate_document", sha, { filename: doc.filename, source: doc.source, invoice_id: inv?.id ?? null }, now);
@@ -469,6 +491,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       if (before >= RESUMES_MAX) stopped = `the checks did not finish on it, ${before + 1} times`;
       else {
         audit(db, "system", "ap.read_resumed", sha, { filename: doc.filename.slice(0, 200), source: doc.source }, now);
+        await deviceWarns(db, deps, undefined, sha, doc.meta?.seen_on_device, now);
         // On disk before the document is opened: a reading that takes the process with it still counts as one.
         await deps.keep?.();
       }
@@ -585,16 +608,24 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // Speed (12 Nov): where the caller says so (the cloud engine), the full reading starts together with the label, so the
   // two model calls overlap; a document the label says is not read in full keeps the parser's reading, as before.
   // A Peppol invoice needs no model: its kind and fields are in the XML.
+  const ownName = deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY;
   const readAhead = deps.readInParallel && !scan && !noText && !peppol ? readDocument(db, deps.reader, text, sha).catch(() => null) : null;
   const named = peppol ? { kind: peppol.invoice.kind as DocKind, by: peppol.format } : scan ? { kind: scan.docKind as DocKind, by: readerName(scan.source, scan.model, true) } : noText ? { kind: "unread" as const, by: "none" } : await classifyDocument(db, deps.reader, text, sha);
+  // A paper with a statement's heading and list (../statement/read.ts; 30 Dec 2026). Called an invoice, by a model or the rules: code does not
+  // choose, it is held until a person says that it is one. Called nothing: it is the statement, and nothing of it is ever paid or booked. A
+  // reminder, a credit note or a receipt stays that, with its own hold.
+  const headed = !peppol && !noText && (named.kind === "invoice" || named.kind === "other") && isStatement(scan ? scan.transcription : text);
   // 24 Dec 2026: "other" by the model or the keyword rules, and plainly a bill by its heading: filed, and held for a person.
-  const cls = named.kind === "other" && !scan && !peppol && plainlyABill(text, deps.companyName ?? process.env.KIT11_COMPANY ?? COMPANY) ? { kind: "invoice" as const, by: BY_BILL_WORDS } : named;
+  const cls = named.kind === "other" && !scan && !peppol && plainlyABill(text, ownName) ? { kind: "invoice" as const, by: headed ? BY_STATEMENT_OR_BILL : BY_BILL_WORDS }
+    : headed ? named.kind === "invoice" ? { kind: "invoice" as const, by: BY_STATEMENT_OR_BILL } : { kind: "other" as const, by: BY_STATEMENT } : named;
+  const statement = cls.by === BY_STATEMENT;
   const readFully = cls.kind === "invoice" || cls.kind === "credit_note" || cls.kind === "reminder";
   const earlyRead = readAhead ? await readAhead : null;
   const got = peppol ? { reading: peppol.reading, readBy: peppol.format } : scan ? { reading: scan.reading, readBy: readerName(scan.source, scan.model, true) } : readFully ? earlyRead ?? await readDocument(db, deps.reader, text, sha) : { reading: parseApFallback(text), readBy: "parser" };
   // 22 Dec 2026: a scanned credit note a model gave the number of the invoice it credits takes its own, or none.
   const credited = scan ? creditedInvoiceNo(scan.transcription) : "";
   if (credited && sameInvoiceNo(got.reading.invoice_no, credited)) got.reading = { ...got.reading, invoice_no: parseApFallback(scan!.transcription).invoice_no };
+  if (statement) got.reading = statementFiled(db, scan ? scan.transcription : text, got.reading, ownName, now);
   const { reading, readBy } = got;
   // 21 Dec 2026 (src/lib/aiChain.ts): Claude was asked and gave no usable reading (unreachable on every configured
   // route, declined, or the wrong shape): the parser's reading is filed, held for a person (src/ap/read.ts AiHold).
@@ -619,7 +650,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   // The model's label or the keyword rules: either one saying credit note or reminder is enough (red team round 2: a
   // model that calls a "Gutschrift" or a reminder an invoice does not make it payable).
   const rules: RuleSignals = readFully ? ruleSignals(checkText) : { credit_note: null, reminder: null, receipt: null };
-  const says = whole && readFully && !noText ? saidWhole(db, reading, checkText, whole, ctx, cls.by === "rules") : [];
+  const says = whole && readFully && !noText ? saidWhole(db, reading, checkText, whole, ctx, namedByRules(cls.by)) : [];
   /** Code's own checks on what was read (src/ap/checks.ts), with what the inbox knows of the document itself. */
   const codeChecks = (): CodeChecks => {
     const c = readFully || noText ? invoiceCase(db, reading, checkText, ctx) : null;
@@ -635,8 +666,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     const maybe = billWordsFinding(cls.by);
     if (maybe) findings.push(maybe);
     if (scan && readFully) findings.push(scanFinding(scan));
-    const sent = senderFinding(meta?.sender_auth);
+    const sent = senderFinding(cameWith);
     if (sent) findings.push(sent);
+    if (byFlow) findings.push(byFlow);
     const letThrough = releasedFinding(again || known ? keptMeta(db, bytes) : meta);
     if (letThrough) findings.push(letThrough);
     findings.push(...deviceFindings(again || known ? keptMeta(db, bytes) : meta));
@@ -659,7 +691,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     }
     if (cls.kind === "reminder" || rules.reminder === "title") findings.push(reminderFinding(findings));
     if (cls.kind === "invoice" && rules.receipt === "title") findings.push(OWN_RECEIPT);
-    if (cls.kind === "invoice") findings.push(...mentions(rules, cls.by === "rules", reading.currency).filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
+    if (cls.kind === "invoice") findings.push(...mentions(rules, namedByRules(cls.by), reading.currency).filter((m) => !findings.some((x) => x.code === m.of)).map((m) => m.finding));
     // A canary an agent carried while deciding on this document (src/agents/loop.ts) blocks it too, as one in it does.
     if (!findings.some((x) => x.code === CANARY_FINDING) && canaryTrippedFor(db, sha)) {
       findings.unshift({ code: CANARY_FINDING, level: "block", detail: "an agent carried a canary account (one no real supplier has) while deciding on this document: nothing from it is paid, a person looks" });
@@ -672,7 +704,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   let lastSaid = "";
   const checksRun = (): CodeChecks => {
     const from = performance.now(), run = codeChecks(), ms = since(from), codes = (warn: boolean) => [...new Set(run.findings.filter((f) => (f.level === "warn") === warn).map((f) => f.code))];
-    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: meta?.sender_auth ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
+    const passed = run.c ? passedChecks(reading, run.findings.map((f) => f.code), { pdf: !peppol && !scan && !!text, sender: cameWith ?? meta?.mail_auth }) : [], failed = codes(false), noted = codes(true), all = JSON.stringify([passed, failed, noted]);
     if (all !== lastSaid) audit(db, "system", "ap.checks", sha, { doc_sha256: sha, passed, failed, noted, ms }, (deps.now ?? (() => new Date()))());
     lastSaid = all;
     return run;
@@ -1099,7 +1131,7 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     const codeChecks = (): CodeChecks => {
       const on = scanned ? scanned.transcription ?? "" : text, about = { docSha: inv.doc_sha256, now, selfId: inv.id, copyOf: sameSupplierCopies(inv.findings), ...(partly ? { notInFull: true as const } : {}), ...(peppol ? { itemNotes: peppol.invoice.itemNotes } : {}) };
       const c = invoiceCase(db, inv.reading, on, about);
-      const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, inv.classified_by === "rules") : [];
+      const says = whole && text ? saidWhole(db, inv.reading, text, whole, about, namedByRules(inv.classified_by)) : [];
       // Corrected by a person: held for one, and what the first reading was held for as a copy or another account stays.
       const findings = fixed ? withCorrection(db, inv, fixed, codeFindings(c), firstRead(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true }))), typedWithThisAccount(fixed).flatMap((r) => codeFindings(invoiceCase(db, r, on, { ...about, asFirstRead: true })))) : [...codeFindings(c)];
       // A credit note that held this bill holds it until an owner's passkey ends that, whatever became of the note.
@@ -1120,6 +1152,8 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       // Who sent it does not change on a second look: an unverified sender stays a hold.
       const sent = before.find((x) => x.code === "sender_unverified");
       if (sent) findings.push(sent);
+      const byFlow = flowFinding(keptMeta(db, null, inv.doc_sha256));
+      if (byFlow) findings.push(byFlow);
       // Nor that a person let in a file the scan could not check.
       const letThrough = releasedFinding(keptMeta(db, null, inv.doc_sha256));
       if (letThrough) findings.push(letThrough);

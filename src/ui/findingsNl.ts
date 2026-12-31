@@ -125,7 +125,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^the invoice names a factor's account \\((.+)\\) beside the seller's: .+$", "de factuur noemt naast de rekening van de verkoper die van een factoringbedrijf ($1): iemand vraagt de leverancier, " + CALL + ", wie betaald moet worden"],
   ],
   "finding.lookalike_vendor": [["^(\"[\\s\\S]*\" is not the allowlisted [\\s\\S]+)$", "⟦$1⟧"]],
-  "finding.maybe_a_bill": [["^We think this is a bill\\. .+$", "Wij denken dat dit een rekening is. Klopt dat? Dat staat er niet in woorden waar Purser zeker van is, dus er wordt niets betaald tot iemand ja zegt"]],
+  "finding.maybe_a_bill": [["^We think this is a bill\\. Is it\\? It also has .+$", "Wij denken dat dit een rekening is. Klopt dat? Er staat ook de kop en de lijst van een rekeningoverzicht op, dus er wordt niets betaald tot iemand ja zegt"], ["^We think this is a bill\\. .+$", "Wij denken dat dit een rekening is. Klopt dat? Dat staat er niet in woorden waar Purser zeker van is, dus er wordt niets betaald tot iemand ja zegt"]],
   "finding.missing_fields": [
     ["^(?:needs a person: )?the reading lacks (.+)$", "niet alles kon worden gelezen. Dit ontbreekt: ⟦$1⟧"],
     ["^(?:needs a person: )?the total (\"[\\s\\S]*\") is not a plain amount$", "het totaal $1 is geen gewoon bedrag"],
@@ -240,6 +240,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^a second check of its text gave no result.*$", "een tweede controle van de tekst gaf geen uitslag. Iemand leest de factuur zelf voordat er iets betaald wordt"],
   ],
   "finding.sender_unverified": [["^the e-mail it came in could not be shown to come from its sender \\(([\\s\\S]*)\\): .+$", "de e-mail waarmee hij kwam is niet aantoonbaar van de afzender ($1): iemand vraagt het de leverancier, " + CALL + ", voordat er iets betaald wordt"]],
+  "finding.came_by_flow": [["^It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid$", "Hij kwam binnen via een flow, dus Purser zag niet wie hem stuurde: iemand kijkt ernaar voordat er iets betaald wordt"]],
   "finding.sum_mismatch": [
     ["^the subtotal (\\S+) plus tax (\\S+) is (\\S+), not the total (\\S+)$", "subtotaal $1 plus btw $2 is $3, niet het totaal $4"],
     ["^the subtotal (\\S+) is not the total (\\S+), and this line between them says that no VAT is charged and asks for an amount: (\"[\\s\\S]*\")$", "het subtotaal $1 is niet het totaal $2, en de regel ertussen zegt dat er geen btw is en vraagt toch een bedrag: $3"],

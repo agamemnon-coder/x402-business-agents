@@ -119,10 +119,10 @@ function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin})
 ${/** That sentence with what the thread read (its row, who may sign). Until the thread has read it, nothing is said of what
  *  only it can know. */""}
 function headSays(i,p,twin,bank,eng){const th=threadOfHead(i,p,twin);return th?payState(i,p,twin,bank,eng,th):''}
-function detailTop(i,p,twin,bank,eng,copy){
+function detailTop(i,p,twin,bank,eng,copy){if(isStat(i))return statHead(i);
   const late=i.due_date&&i.due_date<today,open=!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
   const h=el('h1','',(copy?t('cs.copy.h')+': ':'')+pmw(i.doc_kind==='credit_note'?'credit':'to',{amount:(isCn(i)?ma(i.currency,i.total):maI(i))||'–',payee:i.vendor||t('unknown_supplier')}));
-  return el('div','dhead',[h,el('p','lede',[el('span','dst',headSays(i,p,twin,bank,eng)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])])])}
+  return el('div','dhead',[h,el('p','lede',[el('span','dst',headSays(i,p,twin,bank,eng)),' ',el('span','m',[pmw('inv',{no:i.invoice_no||t('no_number')})+', ',el('span','nb',i.id+'.'),(open?' '+(i.due_date?pmw(late?'was_due':'due',{day:nb(day(i.due_date))}):pmw('no_due')):'')])]),maySt(i)?statLink(i,'go'):''])}
 ${/** What happened to this invoice, oldest first: [{at,b,s,bad}]. evs: the engine's events; x: its own view of the invoice. Pure. */""}
 function happenedOf(i,evs,x){
   const p=x&&x.proposal,why=i.rationale,out=[],add=(at,b,s,bad)=>out.push({at,b,s:s||'',bad:!!bad,no:bad==='no'});

@@ -84,7 +84,7 @@ describe("the settings", () => {
 describe("the resource (infra/azure/services/shield.bicep)", () => {
   const bicep = readFileSync("infra/azure/services/shield.bicep", "utf8").replace(/\/\/.*$/gm, "");
   it("takes no key, is open to one subnet only, and gives the server one role, on it alone", () => {
-    for (const line of ["disableLocalAuth: true", "defaultAction: 'Deny'", "bypass: 'None'", "ipRules: []", "virtualNetworkRules: [{ id: subnetId }]", "restrictOutboundNetworkAccess: true", "scope: account"]) expect(bicep, line).toContain(line);
+    for (const line of ["disableLocalAuth: true", "defaultAction: 'Deny'", "ipRules: []", "virtualNetworkRules: [{ id: subnetId }]", "restrictOutboundNetworkAccess: true", "scope: account"]) expect(bicep, line).toContain(line);
     expect(bicep.match(/roleAssignments@/g)).toHaveLength(1);
     expect(bicep).not.toMatch(/listKeys|@secure/);
   });

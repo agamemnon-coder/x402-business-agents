@@ -15,7 +15,8 @@ function value(v: unknown): unknown {
   return typeof v === "boolean" ? Number(v) : v;
 }
 
-export function fileD1(db: Database.Database, mayAct: () => void, failed?: (file: string) => void): D1Like {
+/** `whole`: hands on the file itself, for a copy of it (./snapshot.ts), as guarded as every statement. */
+export function fileD1(db: Database.Database, mayAct: () => void, failed?: (file: string) => void): D1Like & { whole<T>(read: (db: Database.Database) => T): T } {
   const latch = new FileLatch("the cloud's database", failed);
   const guarded = <T>(act: () => T): T => {
     latch.check();
@@ -66,5 +67,6 @@ export function fileD1(db: Database.Database, mayAct: () => void, failed?: (file
       return done;
     }).immediate()),
     exec: async (sql) => { guarded(() => { db.exec(sql); }); return {}; },
+    whole: (read) => guarded(() => read(db)),
   };
 }

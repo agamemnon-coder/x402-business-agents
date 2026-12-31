@@ -31,6 +31,10 @@ and the future, and it finds more than a human eye. Test money only.
 | **The held-out evals** | New invoice sets, kept out until rules were written against the misses of the sets before | the figures after a fix are said to measure that fix, not new invoices | [worst-case-ai.md](worst-case-ai.md#held-out-follow-ups-100-new-invoices-each) |
 | **The red-team loop** | Every week Claude Opus writes new attacks (`redteam-weekly.yml`); every night the red team's fixed attacks on the /try API run again (`nightly-evidence.yml`) | code judges each attack; those it judged become corpus cases, replayed on every change with no model and no network; one that got through is held back until fixed, in code scanning | [redteam/learning-loop.md](redteam/learning-loop.md), [evidence/redteam-api.md](evidence/redteam-api.md) |
 
+Two helpers beside these agents only advise and ask no model at all: the Finder ([finder.md](finder.md)) and the comparison
+of a supplier's statement of account with the books ([statement.md](statement.md)): code reads, matches and writes the
+draft question, a person sends it. No real statement was tried yet.
+
 What the agents read (invoice text, memos, webhook bodies) is data, never an instruction, and no key reaches the
 model ([assurance.md](assurance.md)). The worst a model can do, measured: [worst-case-ai.md](worst-case-ai.md).
 

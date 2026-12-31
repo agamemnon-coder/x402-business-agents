@@ -4858,11 +4858,11 @@
     },
     {
       "name": "ws",
-      "SPDXID": "SPDXRef-Package-ws-8.23.0",
-      "versionInfo": "8.23.0",
+      "SPDXID": "SPDXRef-Package-ws-8.23.4",
+      "versionInfo": "8.23.4",
       "packageFileName": "node_modules/ws",
       "description": "Simple to use, blazing fast and thoroughly tested websocket client and server for Node.js",
-      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-8.23.0.tgz",
+      "downloadLocation": "https://registry.npmjs.org/ws/-/ws-8.23.4.tgz",
       "filesAnalyzed": false,
       "homepage": "https://github.com/websockets/ws",
       "licenseDeclared": "MIT",
@@ -4870,13 +4870,13 @@
         {
           "referenceCategory": "PACKAGE-MANAGER",
           "referenceType": "purl",
-          "referenceLocator": "pkg:npm/ws@8.23.0"
+          "referenceLocator": "pkg:npm/ws@8.23.4"
         }
       ],
       "checksums": [
         {
           "algorithm": "SHA512",
-          "checksumValue": "c029265fc40c3ab2a380ef075b65b20db4d219eaa4a1cc600f34bd891efdac401ec6dcbaff6ab38a5c77020f13a9ff72928a778ab2ca95ed0cb559f9aa3567a1"
+          "checksumValue": "7c2bc15bde74b023d0771b7d867c4cbc135f12ea155feca85f8ec07c557596b3641f65156b9d5e93d338e0c6cd62a27cc8be9a901dc935dcd26068de0efdc333"
         }
       ]
     },
@@ -6604,7 +6604,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-ws-8.23.0",
+      "spdxElementId": "SPDXRef-Package-ws-8.23.4",
       "relatedSpdxElement": "SPDXRef-Package-isows-1.0.7",
       "relationshipType": "PREREQUISITE_FOR"
     },
@@ -7074,7 +7074,7 @@
       "relationshipType": "DEPENDENCY_OF"
     },
     {
-      "spdxElementId": "SPDXRef-Package-ws-8.23.0",
+      "spdxElementId": "SPDXRef-Package-ws-8.23.4",
       "relatedSpdxElement": "SPDXRef-Package-viem-2.58.8",
       "relationshipType": "DEPENDENCY_OF"
     },

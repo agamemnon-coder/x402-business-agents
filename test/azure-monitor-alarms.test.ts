@@ -6,8 +6,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BACKUP_LATE_MS, DRILL_LATE_MS, startBackup } from "../cloud/node-host/azure/backup.js";
+import { backupDrillJob } from "../cloud/node-host/azure/backupDrill.js";
+import { readBackupSettings } from "../cloud/node-host/azure/backupSettings.js";
 import { consumer } from "../cloud/node-host/azure/mailConsumer.js";
-import { azureAuditCopy } from "../cloud/node-host/azure/auditCopy.js";
 import { entryOf, entryText, paymentFacts } from "../cloud/node-host/azure/evidenceEntry.js";
 import { serviceBusQueue } from "../cloud/node-host/azure/mailBus.js";
 import { mailDrop, readScanResult } from "../cloud/node-host/azure/mailDrop.js";
@@ -25,11 +27,11 @@ import { alarmRules } from "../src/lib/securityEvents.js";
 import { AuditLedgers, newest } from "./support/auditLedger.js";
 import { testCloud } from "./support/cloud.js";
 import { Books, dossierOf, invoice, withEvidence } from "./support/evidenceDesk.js";
-import { FakeAuditPg } from "./support/fakeAuditPg.js";
 import { FakeAzureMail } from "./support/fakeAzureMail.js";
+import { BACKUP, FakeBlobs, token } from "./support/fakeBlobs.js";
 import { FakeLedger } from "./support/fakeLedger.js";
 import { kql, type Row } from "./support/kql.js";
-import { certFor } from "./support/pgCert.js";
+import { STANDS } from "./support/copyStands.js";
 
 vi.mock("cloudflare:workers", () => import("../cloud/node-host/workers.js"));
 vi.mock("../cloud/src/engine/hostWorker.js", () => ({ openHost: async () => { throw new Error("this company's engine does not open"); } }));
@@ -331,26 +333,26 @@ describe("a ledger, an alarm and a disk, on the real host", () => {
     expect(ring(every(ended(new Error("the data folder is not there")), 1, 3, 5))).toEqual(["no-sign-of-life"]);
   });
 
-  it("a ledger the copy outside refuses rings, for that company; a copy that could be changed too; one that only does not answer does not", async () => {
-    const fine = await healthy(), HOST = "made-up.postgres.database.azure.com", cert = certFor(HOST), pg = await FakeAuditPg.start(cert), ledgers = new AuditLedgers();
-    const copy = () => azureAuditCopy({ host: HOST, address: "127.0.0.1", port: pg.port, ca: cert.cert, timeoutMs: 300, token: { get: async () => "t", forget: () => undefined } }), one = copy(), two = copy(), three = copy();
+  it.each(STANDS)("kept in a %s: a ledger the copy outside refuses rings, for that company; a copy that could be changed too; one that only does not answer does not", async (_, stand) => {
+    const fine = await healthy(), at = await stand(), ledgers = new AuditLedgers(), one = at.copy(), two = at.copy(), three = at.copy();
     try {
       const db = ledgers.make(A, 3), older = ledgers.copyOf(db);
       ledgers.write(db, 2);
       expect(await (await one.follow(A, db)).refusal()).toBeNull();
-      expect(pg.newest(A).seq).toBe(newest(db).seq);
+      expect(at.newest(A).seq).toBe(newest(db).seq);
       expect(ring([...fine, ...said.filter((l) => l.includes("audit_copy")).flatMap((l) => every(l, 1))])).toEqual([]);
       await one.follow(A, ledgers.make(A, 0, older));
       const refused = line("audit_copy_refused");
       expect(mails([[1, refused]], 5, { rules: ["ledger-refused"] })).toEqual([[5, `ledger-refused ${A}`, "fired"]]);
       expect(ring([...fine, ...every(refused, 1)])).toEqual(["ledger-refused"]);
-      pg.rights = ["true", "6"];
+      at.onlyGrows(false);
       await two.follow(B, ledgers.make(B, 1));
       expect(mails([[1, line("audit_copy_not_kept")]], 5, { rules: ["ledger-refused"] })).toEqual([[5, `ledger-refused ${B}`, "fired"]]);
-      pg.answers = false; pg.cut();
+      at.onlyGrows(true);
+      at.there(false);
       await three.follow(B, ledgers.make(B, 1));
       expect(ring([...fine, ...every(line("audit_copy_no_answer"), 1)])).toEqual([]);
-    } finally { for (const c of [one, two, three]) c.close(); await pg.stop(); ledgers.end(); }
+    } finally { await at.stop(); ledgers.end(); }
   });
 
   it("an alarm that keeps failing rings; a fault of one minute does not, nor two companies' together", async () => {
@@ -448,6 +450,30 @@ describe("something is left lying", () => {
     expect(m.filter(([, , what]) => what === "fired").map(([, alarm]) => alarm)).toEqual(["needs-a-look mail_drop_waits/infected", "needs-a-look azure_message_dead/mail-scans", "needs-a-look azure_part_not_started/m365", "needs-a-look mail_drop_waits/not_taken"]);
     // Only what is said once is over by itself.
     expect(m.filter(([, , what]) => what === "resolved").map(([, alarm]) => alarm)).toEqual(["needs-a-look azure_message_dead/mail-scans"]);
+  });
+
+  it("the backup: late, or its drill late or not passed, rings and stays up while it is so; a store that did not answer once does not, nor a night that went well", async () => {
+    const fine = await healthy(), blobs = new FakeBlobs(), sql = sqliteSql();
+    let t = NOW;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
+    const b = await startBackup({ settings: readBackupSettings(BACKUP)!, token, sql, fetch: blobs.fetch, now: () => t, everyMs: 1e9, againMs: 1, docs: { get: async () => null, list: async () => ({ objects: [], truncated: false }) },
+      host: { confirm: async () => undefined, snapshot: () => ({ files: ["ledgers/host.sqlite", "ledgers/cloud.sqlite"].map((name) => ({ name, bytes: Buffer.from("x") })), logs: [] }) } });
+    try {
+      await b.tick();
+      expect(ring([...fine, ...["backup_made", "backup_state"].flatMap((e) => every(line(e), 1))])).toEqual([]);
+      blobs.before = () => [403, "AuthorizationFailure"];
+      t += BACKUP_LATE_MS + 1; await b.tick();
+      const late = line("backup_late"), unread = line("backup_drill_unread");
+      expect(ring([...fine, ...every(unread, 1)])).toEqual([]);
+      expect(ring([...fine, ...every(unread, 1, 61)])).toEqual(["needs-a-look"]);
+      expect(mails(again(late, 0, 60, 2 * DAY), 2 * DAY, { rules: ["needs-a-look"], lag: 2 })).toEqual([[15, "needs-a-look backup_late/the backup", "fired"]]);
+      // No drill yet when there should have been one; then one that finds a file changed.
+      blobs.before = () => undefined;
+      t = NOW + DRILL_LATE_MS + 1; await b.tick();
+      expect(await backupDrillJob(BACKUP, { token, fetch: blobs.fetch, now: () => new Date(t), under: join(root, "drill") })).toBe(1);
+      t += 61 * MIN; await b.tick();
+      expect(mails([[0, late], [0, line("backup_drill_late")], [0, line("backup_drill_failed")]], 15, { rules: ["needs-a-look"], lag: 1 }).map(([, alarm]) => alarm).sort()).toEqual(["backup_drill_failed", "backup_drill_late", "backup_late"].map((e) => `needs-a-look ${e}/the backup`));
+    } finally { await b.stop(); sql.close(); }
   });
 
   it("the ledger of proofs: another entry about a payment, for its company, and a ledger that was replaced ring at once; one that is away, after an hour", async () => {

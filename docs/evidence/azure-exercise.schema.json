@@ -1,0 +1,653 @@
+{
+  "title": "The exercise of Purser's server for Azure",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "const": "purser.azure-exercise/v1"
+    },
+    "at": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "changed": {
+      "type": "boolean",
+      "description": "files differed from that commit"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "form": {
+      "type": "string",
+      "enum": [
+        "short",
+        "long"
+      ]
+    },
+    "seconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "machine": {
+      "type": "object",
+      "properties": {
+        "cpu": {
+          "type": "string"
+        },
+        "cores": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "memory_gb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "node": {
+          "type": "string"
+        },
+        "system": {
+          "type": "string"
+        },
+        "busy_before": {
+          "type": "number",
+          "minimum": 0,
+          "description": "the machine's load average over a minute just before, this exercise not in it"
+        },
+        "busy_after": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "cpu",
+        "cores",
+        "memory_gb",
+        "node",
+        "system",
+        "busy_before",
+        "busy_after"
+      ],
+      "additionalProperties": false
+    },
+    "load": {
+      "type": "object",
+      "properties": {
+        "companies": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "seconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "paid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "unsigned": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "refused_signatures": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "no_answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "requests with no answer or a 5xx"
+        },
+        "answers": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "all": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "a_second": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p50_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p95_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p99_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "longest_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "still_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "the longest time the process did nothing else, by its own clock"
+            },
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "requests",
+            "a_second",
+            "p50_ms",
+            "p95_ms",
+            "p99_ms",
+            "longest_ms",
+            "still_ms",
+            "memory_mb"
+          ],
+          "additionalProperties": false
+        },
+        "routes": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "requests": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "p50_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p95_ms": {
+                "type": "number",
+                "minimum": 0
+              },
+              "p99_ms": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "requests",
+              "p50_ms",
+              "p95_ms",
+              "p99_ms"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "companies",
+        "seconds",
+        "paid",
+        "unsigned",
+        "refused_signatures",
+        "no_answer",
+        "answers",
+        "all",
+        "routes"
+      ],
+      "additionalProperties": false
+    },
+    "hostile": {
+      "type": "object",
+      "properties": {
+        "what": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string"
+              },
+              "mb": {
+                "type": "number",
+                "minimum": 0
+              },
+              "answer": {
+                "type": "string"
+              },
+              "paid": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "file",
+              "mb",
+              "answer",
+              "paid"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "others": {
+          "type": "object",
+          "properties": {
+            "requests": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "a_second": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p50_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p95_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "p99_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "longest_ms": {
+              "type": "number",
+              "minimum": 0
+            },
+            "still_ms": {
+              "type": "number",
+              "minimum": 0,
+              "description": "the longest time the process did nothing else, by its own clock"
+            },
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "requests",
+            "a_second",
+            "p50_ms",
+            "p95_ms",
+            "p99_ms",
+            "longest_ms",
+            "still_ms",
+            "memory_mb"
+          ],
+          "additionalProperties": false
+        },
+        "others_no_answer": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "what",
+        "others",
+        "others_no_answer"
+      ],
+      "additionalProperties": false
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "after": {
+            "type": "string"
+          },
+          "stood": {
+            "type": "string",
+            "description": "the payout's row in the dead server's files"
+          }
+        },
+        "required": [
+          "step",
+          "after",
+          "stood"
+        ],
+        "additionalProperties": false
+      },
+      "description": "each step of one payment after which a server was killed"
+    },
+    "steps_of_a_payment": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "every step up to this one was tried; two payments may differ by one or two at the end"
+    },
+    "failures": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "what": {
+            "type": "string",
+            "description": "what was broken, in words"
+          },
+          "times": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "payments": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "payments under way at those moments: begun, and not answered"
+          },
+          "back_ms": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "median": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "most": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "median",
+                  "most"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "from the start of the next server until it answers; null: it never went away"
+          },
+          "settled_ms": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "median": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "most": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "median",
+                  "most"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "from the same moment (or from when the fault was over) until no signed payment was open any more, with nobody doing anything"
+          },
+          "by_itself": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "signed payments that the server finished by itself afterwards"
+          },
+          "by_hand": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "signed payments a person had to press again, each with the reason on the screen"
+          },
+          "asked_again": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "times the bank was asked for a transfer it had already taken in"
+          },
+          "faults": {
+            "type": "object",
+            "properties": {
+              "paid_twice": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "unsigned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "lost": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "stuck": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "crossed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "chain": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "paid_twice",
+              "unsigned",
+              "lost",
+              "stuck",
+              "crossed",
+              "chain"
+            ],
+            "additionalProperties": false
+          },
+          "not_as_expected": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "whatever else did not go as this exercise expects it, one line each"
+          }
+        },
+        "required": [
+          "id",
+          "what",
+          "times",
+          "payments",
+          "back_ms",
+          "settled_ms",
+          "by_itself",
+          "by_hand",
+          "asked_again",
+          "faults",
+          "not_as_expected"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "bills": {
+      "type": "object",
+      "properties": {
+        "handed_in": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "paid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "waiting": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "unsigned": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "refused": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "reasons": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        }
+      },
+      "required": [
+        "handed_in",
+        "paid",
+        "waiting",
+        "unsigned",
+        "refused",
+        "reasons"
+      ],
+      "additionalProperties": false
+    },
+    "bank": {
+      "type": "object",
+      "properties": {
+        "transfers": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "transfers"
+      ],
+      "additionalProperties": false
+    },
+    "faults": {
+      "type": "object",
+      "properties": {
+        "paid_twice": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "unsigned": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "lost": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "stuck": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "crossed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "chain": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "paid_twice",
+        "unsigned",
+        "lost",
+        "stuck",
+        "crossed",
+        "chain"
+      ],
+      "additionalProperties": false
+    },
+    "wrong": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "every fault in words; empty when there was none"
+    }
+  },
+  "required": [
+    "schema",
+    "at",
+    "commit",
+    "changed",
+    "seed",
+    "form",
+    "seconds",
+    "machine",
+    "load",
+    "hostile",
+    "steps",
+    "steps_of_a_payment",
+    "failures",
+    "bills",
+    "bank",
+    "faults",
+    "wrong"
+  ],
+  "additionalProperties": false
+}

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:2ad6fabf-0f97-56db-9912-55fb721ecf0b",
+  "serialNumber": "urn:uuid:6148ca9e-ee0d-553b-8289-27460da8f07e",
   "version": 1,
   "metadata": {
     "component": {
@@ -310,6 +310,9 @@
           },
           {
             "location": "src/dashboard/health.ts"
+          },
+          {
+            "location": "src/decoys/pages.ts"
           },
           {
             "location": "src/dossier/verify.ts"
@@ -1508,6 +1511,9 @@
           },
           {
             "location": "src/crypto/signer/awsKms.ts"
+          },
+          {
+            "location": "src/decoys/pages.ts"
           },
           {
             "location": "src/e2e/cardDrill.ts"

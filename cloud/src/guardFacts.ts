@@ -5,7 +5,7 @@
 import { ODDITIES, whoIs } from "../../src/guard/behaviour.js";
 import { ODD_WORDS, SIGNALS } from "../../src/guard/detectors.js";
 import { payeeKey, type GuardFinding, type GuardSeverity } from "../../src/guard/types.js";
-import { noLinks } from "./alerts.js";
+import { nameWords } from "./alertWords.js";
 import { ENGINE_FROZEN, FINDING_WORDS, fourLines, shownName, titleOf, type Paid, type Stopped, type WordFacts, type WordKind } from "./guardWords.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
@@ -53,7 +53,7 @@ async function payeeNames(sql: Sql, tenantId: string, keys: readonly string[]): 
       try { p = (JSON.parse(r.payload_json) ?? {}) as Record<string, unknown>; } catch { continue; }
       for (const n of [p.vendor, p.payee, ...(Array.isArray(p.payees) ? p.payees : [])]) {
         const k = typeof n === "string" ? payeeKey(n) : null;
-        if (k && keys.includes(k) && !names.has(k)) names.set(k, shownName(n as string, noLinks));
+        if (k && keys.includes(k) && !names.has(k)) names.set(k, shownName(n as string, nameWords));
       }
     }
   } catch { /* the key itself is shown */ }
@@ -87,7 +87,7 @@ const unusualIn = (id: string, summary: string, name: (who: string) => string | 
 /** The names of these people of the company, as they may stand in a sentence. */
 async function peopleNames(sql: Sql, tenantId: string, ids: readonly (string | null)[]): Promise<(who: string) => string | null> {
   const people = [...new Set(ids.filter((x): x is string => !!x?.startsWith("u_")))].slice(0, 60), names = new Map<string, string>();
-  if (people.length) try { for (const r of await new TenantDb(sql, tenantId).select<{ id: string; display_name: string }>("users", { id: { in: people }, erased_at: null })) names.set(r.id, shownName(r.display_name, noLinks)); } catch { /* "somebody in your company" */ }
+  if (people.length) try { for (const r of await new TenantDb(sql, tenantId).select<{ id: string; display_name: string }>("users", { id: { in: people }, erased_at: null })) names.set(r.id, shownName(r.display_name, nameWords)); } catch { /* "somebody in your company" */ }
   return (who) => names.get(who) || null;
 }
 

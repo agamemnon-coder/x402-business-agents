@@ -1,0 +1,110 @@
+{
+  "description": {
+    "short": "See which invoices wait for you, and send one in from a mail in Outlook.",
+    "full": "Purser reads and checks your supplier invoices. This app shows you in Teams, Outlook and Microsoft 365 what waits for you: the supplier, the amount, the due date, what the checks said, and whether it waits, is stopped, signed or paid. If you want, you also get one message in Teams for each payment, which changes along with it, and a short summary in the morning.\n\nBeside a mail in Outlook you can send its PDF or e-invoice to Purser with one press, and see what the checks say. Purser gets the file you send and reads nothing else of your mailbox.\n\nNothing here approves or pays anything. Each row and each message opens the invoice in Purser, in your own browser, and there you sign with your passkey.\n\nBefore you start: tie your Microsoft account once in Purser, under Connections. This is a sandbox: test money and made-up invoices only."
+  },
+  "authorization": {
+    "permissions": {
+      "resourceSpecific": [
+        {
+          "name": "MailboxItem.Read.User",
+          "type": "Delegated"
+        }
+      ]
+    }
+  },
+  "extensions": [
+    {
+      "requirements": {
+        "scopes": [
+          "mail"
+        ],
+        "capabilities": [
+          {
+            "name": "Mailbox",
+            "minVersion": "1.8"
+          }
+        ],
+        "formFactors": [
+          "desktop"
+        ]
+      },
+      "runtimes": [
+        {
+          "id": "PurserPane",
+          "type": "general",
+          "code": {
+            "page": "https://{{HOST}}/v1/teams/outlook"
+          },
+          "lifetime": "short",
+          "actions": [
+            {
+              "id": "openPane",
+              "type": "openPage",
+              "displayName": "Send an invoice to Purser",
+              "view": "pane"
+            }
+          ]
+        }
+      ],
+      "ribbons": [
+        {
+          "contexts": [
+            "mailRead"
+          ],
+          "tabs": [
+            {
+              "builtInTabId": "TabDefault",
+              "groups": [
+                {
+                  "id": "purserGroup",
+                  "label": "Purser",
+                  "icons": [
+                    {
+                      "size": 16,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                    },
+                    {
+                      "size": 32,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                    },
+                    {
+                      "size": 80,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                    }
+                  ],
+                  "controls": [
+                    {
+                      "id": "purserOpen",
+                      "type": "button",
+                      "label": "Send to Purser",
+                      "icons": [
+                        {
+                          "size": 16,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                        },
+                        {
+                          "size": 32,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                        },
+                        {
+                          "size": 80,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                        }
+                      ],
+                      "supertip": {
+                        "title": "Send an invoice to Purser",
+                        "description": "Send the PDF or e-invoice in this mail to Purser and see what the checks say. It approves and pays nothing."
+                      },
+                      "actionId": "openPane"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

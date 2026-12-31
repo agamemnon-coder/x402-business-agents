@@ -413,6 +413,8 @@ export const WHY = {
     released_file: { head: "Held: a person let this file in.", rule: "A file the check could not open in full is kept apart; an owner may let it in, and its invoice then waits for a person." },
     // 30 Nov (security review): an e-mailed invoice whose sender SPF, DKIM or DMARC could not confirm is held for a person.
     sender_unverified: { head: "Held: the e-mail could not be shown to come from the supplier.", rule: "An invoice e-mailed in must pass the sender checks (SPF, DKIM, DMARC); otherwise a person checks with the supplier, on a number already on file." },
+    // 31 Dec 2026: a file that a flow in another program handed in (cloud/src/flow.ts).
+    came_by_flow: { head: "Held: it came in through a flow.", rule: "Purser does not see who sent a file that a flow hands in, so a person looks at it before anything is paid." },
     // 16 Dec 2026: text in the PDF that a person does not see on the page (src/ap/pdfHidden.ts) holds the invoice.
     hidden_text: { head: "Held: the PDF holds text a person does not see on the page.", rule: "Text in the page's own colour, without opacity, in invisible mode, too small to read, under a shape or cut off is not read as part of the invoice, and a person checks why it is there." },
     unusual_for_supplier: { head: "Flagged: not numbered the way this supplier numbers its invoices.", rule: "When a supplier's earlier invoices all share one form of number and a new one is numbered another way, the agent does not pay it alone: the CFO checks it is the supplier's own." },

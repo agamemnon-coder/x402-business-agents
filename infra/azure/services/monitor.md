@@ -1,7 +1,7 @@
 # Azure Monitor: the security log outside the server, and alarms
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** It is built and tested against
-stand-ins; it has not been deployed, and no real Azure service has answered it yet.
+stand-ins, and on in the sandbox on Azure since 30 December 2026 ([run 10](https://github.com/agamemnon-coder/x402-business-agents/actions/runs/52833055486)): its rules and alarms were made, and the server started with them. **No alarm has rung yet, and nobody has looked at what arrived.**
 
 Every five minutes the server asks each company's ledger for payments that got stuck, sends the new rows of its security log to Azure, and writes
 one line that it is alive. Azure reads those lines, looks at the server from outside, and sends an e-mail when something is wrong.
@@ -29,7 +29,7 @@ the share's size, once an hour ──► one alarm;  the month's cost, once a da
 | `no-sign-of-life` | No line of life for 15 minutes. It is only written when the cloud's database answers | server | every 5 min |
 | `alarm-keeps-failing` | One company's alarm, which finishes its payments, failed four times or more over about ten minutes | company | every 15 min |
 | `nobody-was-told` | Purser's own push for a security alarm has nowhere to go, or keeps failing; or this log does not reach Azure | kind of alarm | every 15 min |
-| `needs-a-look` | Mail lay in the drop for an hour and was not taken; the drop could not be counted twice in a row; a message was given up; a part of the server did not start. With `evidence` on: its ledger holds another entry about a payment, was replaced, or has been away for an hour | verdict, queue, part or company | every 15 min |
+| `needs-a-look` | Mail lay in the drop for an hour and was not taken; the drop could not be counted twice in a row; a message was given up; a part of the server did not start. With `evidence` on: its ledger holds another entry about a payment, was replaced, or has been away for an hour. With `backup` on: the last backup or the last drill is late, or the drill did not pass | verdict, queue, part or company | every 15 min |
 | `down-from-outside` | Three of five places do not get 200 from `/-/ready`, or the certificate ends within a week | server | every 5 min |
 | `disk-fills` | The ledgers' share is more than four fifths full | share | every hour |
 | the budget | 80% and 100% of the month's amount is spent, or Azure expects more than 100% | month | once a day |
@@ -42,7 +42,7 @@ oldest (`more than 20`), two security alarms of the same kind, and a full disk, 
 **A second e-mail says that the lines stay away, not that all is well.** Azure sends it 25 to 45 minutes after the last one, for `nobody-was-told` and `needs-a-look` after about two and a
 half hours. A stuck payment, a refused ledger and an alarm that fails are said again about every five minutes for as long as they are so, and their alarms stay up. But:
 
-- `needs-a-look` for a message that was given up ends by itself, since that is said once. What lies in the drop and a part that is not there are said once an hour, and their alarms stay up.
+- `needs-a-look` for a message that was given up ends by itself, since that is said once. What lies in the drop, a part that is not there and a backup that is late are said once an hour, and their alarms stay up.
 - `ledger-refused` for a ledger that `auditCopy` refuses ends by itself too, and so does `needs-a-look` for an entry that differs: each is said once. The company is still not paid for, or its proof still does not hold.
 - `disk-full` ends when nothing more was refused for want of room. That can be because nothing more was written. Look at the disk.
 - Every alarm on the log except `no-sign-of-life` ends when the server itself falls silent. After a "resolved", see whether `no-sign-of-life` rings.

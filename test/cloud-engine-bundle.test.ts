@@ -173,9 +173,10 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // that a person accepts; a booked bill as a UBL file (cloud/src/bookFiles.ts, bookUbl.ts, two screens in two languages): 14,805,136 bytes, 4,831,701 gzipped, 59 KB and 23 KB more.
   // The same day, joined with the connections (a disconnect that is asked again, Xero looked up before a bill goes there, e-invoices by mail, the page in a
   // bookkeeper's words) and the hold that only an owner ends: 14.2 MB and 4.65 MiB.
-  it("stays under 14.2 MB, and under 4.65 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // The same day: 14.26 MB. A supplier's statement of account beside the books (src/statement/, a screen in two languages) and the decoys (src/decoys/): 14,898,010 bytes, 4,864,129 gzipped.
+  it("stays under 14.26 MB, and under 4.65 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.2 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.26 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.65 * 1024 * 1024);
   });
 });

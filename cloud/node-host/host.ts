@@ -25,6 +25,7 @@ import type { CompanyLedger } from "./azure/monitor.js";
 import { fileD1 } from "./d1.js";
 import { LeaseKeeper, type LeaseOptions, type LeaseStore } from "./lease.js";
 import { LedgerRefused, openLedgerFile } from "./ledgerFile.js";
+import { bytesOf, CLOUD_FILE, cloudEnds, companyFile, HOST_FILE, ledgerEnd, sizeOf, SnapshotTooLarge, type LogEnd, type Snapshot } from "./snapshot.js";
 import { CompanyStorage } from "./storage.js";
 
 /** A company's id, as ../src/tenant.ts has it: no dot and no slash, so it names a file in the folder and nothing else. */
@@ -86,7 +87,7 @@ function confirmed<T extends object>(binding: T, lease: LeaseKeeper): T {
 }
 
 export class NodeHost {
-  readonly db: D1Like;
+  readonly db: ReturnType<typeof fileD1>;
   readonly namespace: EngineNamespace;
   private readonly env: HostEnv;
   private readonly companies = new Map<string, Live>();
@@ -240,6 +241,36 @@ export class NodeHost {
       return { company: name, read: s?.open ? (query) => s.sql.exec(query).toArray() : null };
     });
   }
+
+  /**
+   * Every file of this host at this one moment (./snapshot.ts), or null while a company's call or alarm is under way: to be
+   * asked again a little later, so no payment stands still for it. All of them or a throw: a company whose file is not open
+   * here, a file that fails, one in a transaction, or more than `most` bytes together, which is found before any is read.
+   */
+  snapshot(most: number): Snapshot | null {
+    if (this.over) throw new Error(this.over);
+    this.lease.check();
+    if (this.running.size) return null;
+    const names = (this.list.prepare("SELECT name FROM files WHERE name <> 'cloud' ORDER BY name").all() as { name: string }[]).map((r) => r.name);
+    const companies = names.map((id) => {
+      const storage = this.companies.get(id)?.storage;
+      if (!storage?.open) throw new Error(`the ledger of ${id} is not open here, so nothing is copied`);
+      return { id, storage };
+    });
+    const bytes = sizeOf(this.list) + this.db.whole(sizeOf) + companies.reduce((n, c) => n + c.storage.whole(sizeOf), 0);
+    if (bytes > most) throw new SnapshotTooLarge(`the databases are ${bytes} bytes together, and ${most} is the most that is copied`);
+    const logs: LogEnd[] = [...this.db.whole(cloudEnds), ...companies.map((c) => c.storage.whole((db) => ledgerEnd(db, c.id)))];
+    return {
+      files: [
+        { name: HOST_FILE, bytes: bytesOf(this.list, "the host's own list") }, { name: CLOUD_FILE, bytes: this.db.whole((db) => bytesOf(db, "the cloud's database")) },
+        ...companies.map((c) => ({ name: companyFile(c.id), bytes: c.storage.whole((db) => bytesOf(db, `the ledger of ${c.id}`)) })),
+      ],
+      logs,
+    };
+  }
+
+  /** Throws unless the lease's own store says now that this host has it. */
+  confirm(): Promise<void> { return this.lease.confirm(); }
 
   private isListed(name: string): boolean { return this.list.prepare("SELECT 1 FROM files WHERE name = ?").get(name) !== undefined; }
   private enlist(name: string): void { this.list.prepare("INSERT INTO files (name, made_at) VALUES (?, ?) ON CONFLICT(name) DO NOTHING").run(name, new Date().toISOString()); }

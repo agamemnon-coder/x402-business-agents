@@ -24,7 +24,7 @@ import { d1Sql, type D1Like, type R2Like } from "../src/store.js";
 import type { Bindings } from "../src/worker.js";
 import { staticFiles } from "./assets.js";
 import { azureParts, readAll } from "./azure/parts.js";
-import { openVaultSettings } from "./azure/vault.js";
+import { openVaultSettings, vaultSettings } from "./azure/vault.js";
 import { blobLease } from "./blobLease.js";
 import { DAILY_CRON, startCrons, type CronsOptions } from "./crons.js";
 import { edgeLimit } from "./edge.js";
@@ -74,7 +74,7 @@ async function main(what: string[]): Promise<void> {
   if (what.length > 1 || (what.length && !create && !check)) { process.stderr.write("node main.mjs serves; node main.mjs init makes the data folder, once; node main.mjs check looks at the settings\n"); process.exit(2); }
   // Before the vault is asked for the keys: that call too goes to a public address or nowhere.
   await onlyPublicAddresses();
-  const { s, parts } = await settingsOrExit(!create), here = dirname(realpathSync(process.argv[1]!));
+  const { s, parts } = await settingsOrExit(!create), vault = vaultSettings(process.env) !== null, here = dirname(realpathSync(process.argv[1]!));
   // Before the environment is cleared: what the managed identity is asked with is in it.
   const blob = s.lease && blobLease({ url: s.lease.blob, token: managedIdentity({ resource: "https://storage.azure.com/", clientId: s.lease.identity }) });
   const azure = parts && azureParts(parts);
@@ -126,7 +126,7 @@ async function main(what: string[]): Promise<void> {
       await wait(ASK_AGAIN_MS, undefined, { signal: asked.signal }).catch(() => undefined);
     }
   }
-  const { db, namespace } = host, running = host;
+  const { db, namespace } = host, running = host, since = Date.now();
 
   /** Throws once this host does not have the lease any more: the database asks it before every statement. */
   const mayGoOn = () => db.prepare("SELECT 1").bind().first();
@@ -144,7 +144,7 @@ async function main(what: string[]): Promise<void> {
     after.add(run);
   } };
   // Before the page is made and anyone can ask: some of them add to both.
-  const azureRuns = await azure.start({ worker, bindings, sql: d1Sql(db), ledgers: () => running.ledgers() });
+  const azureRuns = await azure.start({ worker, bindings, sql: d1Sql(db), ledgers: () => running.ledgers(), host: running, since, vault });
   // The portal is cut into its parts on the first request, by every request that comes before that is done: a second and 50 MB
   // each, with nothing else running, the renewal of the lease included. So it is asked for once before anyone can.
   await (await worker.fetch(new Request(`${s.origin}/`), { ...bindings, STATS: "off" }, ctx)).body?.cancel();

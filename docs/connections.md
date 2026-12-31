@@ -61,7 +61,7 @@ pie showData
   "built, run once in a sandbox" : 1
 ```
 
-<sub>Record: [the table below](connections.md#connections-to-other-systems), counted by `test/docs-charts.test.ts`; it holds the connections this page describes. `GET /v1/connections` has a longer list from `cloud/src/connections.ts` (34 connections, 4 payment rails and 2 planned): each AI app, tool and way in by itself.</sub>
+<sub>Record: [the table below](connections.md#connections-to-other-systems), counted by `test/docs-charts.test.ts`; it holds the connections this page describes. `GET /v1/connections` has a longer list from `cloud/src/connections.ts` (35 connections, 4 payment rails and 2 planned): each AI app, tool and way in by itself.</sub>
 
 | Connection | Label | Direction | Where |
 |---|---|---|---|
