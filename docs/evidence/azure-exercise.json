@@ -1,83 +1,83 @@
 {
  "schema": "purser.azure-exercise/v1",
- "at": "2026-12-31T00:03:13.757Z",
- "commit": "9c6e471b7f84674265d86b56c4812b5cb920666c",
+ "at": "2026-12-31T00:52:01.031Z",
+ "commit": "aa2edf26e5087ce41dd300ec6aec321253c3f570",
  "changed": false,
  "seed": 20261230,
  "form": "long",
- "seconds": 518,
+ "seconds": 515,
  "machine": {
   "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
   "cores": 4,
   "memory_gb": 16,
   "node": "v22.24.0",
   "system": "Linux",
-  "busy_before": 1.4,
-  "busy_after": 2.1
+  "busy_before": 3.8,
+  "busy_after": 2
  },
  "load": {
   "companies": 12,
-  "seconds": 48,
-  "paid": 57,
+  "seconds": 50,
+  "paid": 64,
   "unsigned": 6,
-  "refused_signatures": 6,
+  "refused_signatures": 8,
   "no_answer": 0,
   "answers": {
-   "200": 441,
-   "409": 13
+   "200": 492,
+   "409": 14
   },
   "all": {
-   "requests": 454,
-   "a_second": 9.5,
-   "p50_ms": 66.6,
-   "p95_ms": 4798.6,
-   "p99_ms": 5008.6,
-   "longest_ms": 6006.2,
-   "still_ms": 711,
-   "memory_mb": 739
+   "requests": 506,
+   "a_second": 10.2,
+   "p50_ms": 70.6,
+   "p95_ms": 4386.3,
+   "p99_ms": 4652.1,
+   "longest_ms": 5375.9,
+   "still_ms": 876,
+   "memory_mb": 786
   },
   "routes": {
    "POST /v1/engine/invoices/{id}/pay": {
-    "requests": 76,
-    "p50_ms": 4488.7,
-    "p95_ms": 5025.7,
-    "p99_ms": 6006.2
-   },
-   "POST /v1/engine/documents": {
-    "requests": 63,
-    "p50_ms": 94.7,
-    "p95_ms": 2194.3,
-    "p99_ms": 2847.7
-   },
-   "GET /v1/payments": {
-    "requests": 63,
-    "p50_ms": 18.1,
-    "p95_ms": 49.3,
-    "p99_ms": 83.8
-   },
-   "GET /v1/engine/invoices": {
-    "requests": 63,
-    "p50_ms": 31.8,
-    "p95_ms": 100.7,
-    "p99_ms": 151.6
-   },
-   "GET /v1/engine/proposals/{id}": {
-    "requests": 63,
-    "p50_ms": 30,
-    "p95_ms": 142.2,
-    "p99_ms": 163.5
-   },
-   "GET /v1/engine": {
-    "requests": 63,
-    "p50_ms": 27.7,
-    "p95_ms": 133.5,
-    "p99_ms": 239.2
+    "requests": 84,
+    "p50_ms": 4061.3,
+    "p95_ms": 4709.7,
+    "p99_ms": 5375.9
    },
    "POST /v1/engine/proposals/{id}/approve": {
-    "requests": 63,
-    "p50_ms": 4334.9,
-    "p95_ms": 4902.4,
-    "p99_ms": 5008.6
+    "requests": 72,
+    "p50_ms": 3973.1,
+    "p95_ms": 4435.2,
+    "p99_ms": 4570.8
+   },
+   "POST /v1/engine/documents": {
+    "requests": 70,
+    "p50_ms": 95.9,
+    "p95_ms": 2299.2,
+    "p99_ms": 2876.1
+   },
+   "GET /v1/payments": {
+    "requests": 70,
+    "p50_ms": 22.7,
+    "p95_ms": 81.1,
+    "p99_ms": 166.5
+   },
+   "GET /v1/engine/invoices": {
+    "requests": 70,
+    "p50_ms": 34.8,
+    "p95_ms": 123.4,
+    "p99_ms": 146.6
+   },
+   "GET /v1/engine/proposals/{id}": {
+    "requests": 70,
+    "p50_ms": 30.7,
+    "p95_ms": 141,
+    "p99_ms": 144.3
+   },
+   "GET /v1/engine": {
+    "requests": 70,
+    "p50_ms": 27.9,
+    "p95_ms": 130.3,
+    "p99_ms": 242.6
    }
   }
  },
@@ -109,14 +109,14 @@
    }
   ],
   "others": {
-   "requests": 163,
-   "a_second": 6.8,
-   "p50_ms": 98.3,
-   "p95_ms": 7058.4,
-   "p99_ms": 7667.1,
-   "longest_ms": 7728.9,
-   "still_ms": 2042,
-   "memory_mb": 1683
+   "requests": 158,
+   "a_second": 6.9,
+   "p50_ms": 94.9,
+   "p95_ms": 7161.6,
+   "p99_ms": 7652.5,
+   "longest_ms": 7769.9,
+   "still_ms": 1323,
+   "memory_mb": 1713
   },
   "others_no_answer": 0
  },
@@ -442,18 +442,23 @@
    "stood": "PAID"
   },
   {
+   "step": 65,
+   "after": "cloud: evidence_cursors",
+   "stood": "PAID"
+  },
+  {
    "step": 66,
    "after": "cloud: security_log",
    "stood": "PAID"
   }
  ],
- "steps_of_a_payment": 64,
+ "steps_of_a_payment": 66,
  "failures": [
   {
    "id": "load",
    "what": "nothing is broken: many companies at once",
    "times": 1,
-   "payments": 57,
+   "payments": 64,
    "back_ms": null,
    "settled_ms": null,
    "by_itself": 0,
@@ -473,7 +478,7 @@
    "id": "hostile",
    "what": "a large and hostile bill comes in while the others work",
    "times": 4,
-   "payments": 22,
+   "payments": 19,
    "back_ms": null,
    "settled_ms": null,
    "by_itself": 0,
@@ -492,15 +497,15 @@
   {
    "id": "killed-at-each-step",
    "what": "the server is killed after each step of one payment, and at the bank just before and just after it paid",
-   "times": 65,
-   "payments": 132,
+   "times": 66,
+   "payments": 134,
    "back_ms": {
-    "median": 3321.6,
-    "most": 3878.3
+    "median": 3198,
+    "most": 3761.9
    },
    "settled_ms": {
-    "median": 3647.4,
-    "most": 4100.6
+    "median": 3544.5,
+    "most": 4039.5
    },
    "by_itself": 35,
    "by_hand": 0,
@@ -521,14 +526,14 @@
    "times": 24,
    "payments": 72,
    "back_ms": {
-    "median": 3624.2,
-    "most": 4265.4
+    "median": 3516.5,
+    "most": 4134.6
    },
    "settled_ms": {
-    "median": 3896.6,
-    "most": 4615.3
+    "median": 3823.2,
+    "most": 4476.2
    },
-   "by_itself": 8,
+   "by_itself": 19,
    "by_hand": 0,
    "asked_again": 0,
    "faults": {
@@ -547,12 +552,12 @@
    "times": 2,
    "payments": 6,
    "back_ms": {
-    "median": 63573.7,
-    "most": 63967.2
+    "median": 63833.5,
+    "most": 63874.1
    },
    "settled_ms": {
-    "median": 119974.7,
-    "most": 120096.4
+    "median": 120054.3,
+    "most": 120167.3
    },
    "by_itself": 2,
    "by_hand": 0,
@@ -574,8 +579,8 @@
    "payments": 9,
    "back_ms": null,
    "settled_ms": {
-    "median": 3114.7,
-    "most": 3196.6
+    "median": 3103,
+    "most": 3116
    },
    "by_itself": 0,
    "by_hand": 9,
@@ -596,14 +601,14 @@
    "times": 6,
    "payments": 12,
    "back_ms": {
-    "median": 170,
-    "most": 783.2
+    "median": 145.4,
+    "most": 929
    },
    "settled_ms": {
-    "median": 114978,
-    "most": 114978
+    "median": 115168,
+    "most": 115168
    },
-   "by_itself": 8,
+   "by_itself": 7,
    "by_hand": 0,
    "asked_again": 0,
    "faults": {
@@ -702,8 +707,8 @@
    "times": 1,
    "payments": 24,
    "back_ms": {
-    "median": 2811.1,
-    "most": 2811.1
+    "median": 2455.7,
+    "most": 2455.7
    },
    "settled_ms": null,
    "by_itself": 0,
@@ -745,12 +750,12 @@
    "times": 4,
    "payments": 4,
    "back_ms": {
-    "median": 3224.6,
-    "most": 3370
+    "median": 3008.7,
+    "most": 3185.1
    },
    "settled_ms": {
-    "median": 3456.2,
-    "most": 3672.1
+    "median": 3227.2,
+    "most": 3439.9
    },
    "by_itself": 4,
    "by_hand": 0,
@@ -771,8 +776,8 @@
    "times": 1,
    "payments": 3,
    "back_ms": {
-    "median": 3287.9,
-    "most": 3287.9
+    "median": 3007.9,
+    "most": 3007.9
    },
    "settled_ms": null,
    "by_itself": 0,
@@ -794,8 +799,8 @@
    "times": 4,
    "payments": 8,
    "back_ms": {
-    "median": 4559,
-    "most": 4896.6
+    "median": 4463.2,
+    "most": 4641.2
    },
    "settled_ms": null,
    "by_itself": 0,
@@ -817,8 +822,8 @@
    "times": 4,
    "payments": 8,
    "back_ms": {
-    "median": 7643.8,
-    "most": 7981
+    "median": 7212.4,
+    "most": 7828.2
    },
    "settled_ms": null,
    "by_itself": 0,
@@ -840,12 +845,12 @@
    "times": 8,
    "payments": 30,
    "back_ms": {
-    "median": 3042,
-    "most": 3592
+    "median": 2645.1,
+    "most": 3039.9
    },
    "settled_ms": {
-    "median": 3308.2,
-    "most": 3838.4
+    "median": 3012.4,
+    "most": 3239.4
    },
    "by_itself": 5,
    "by_hand": 0,
@@ -862,19 +867,19 @@
   }
  ],
  "bills": {
-  "handed_in": 481,
-  "paid": 439,
-  "waiting": 1,
-  "unsigned": 19,
+  "handed_in": 490,
+  "paid": 443,
+  "waiting": 3,
+  "unsigned": 22,
   "refused": 22,
   "reasons": {
    "… is needs review, not ready to pay: code's screen found text in the document that tries to steer its reader (a line addressed to an AI or telling its reader what to do); it is data, never an instruction; a person reads it before anything is paid": 1,
-   "it can still be cancelled until …": 1,
+   "it can still be cancelled until …": 3,
    "… is needs review, not ready to pay: a second check of its text gave no result: it could not be reached. A person reads the invoice before anything is paid": 21
   }
  },
  "bank": {
-  "transfers": 439
+  "transfers": 443
  },
  "faults": {
   "paid_twice": 0,

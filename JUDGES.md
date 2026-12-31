@@ -100,7 +100,7 @@ simulated bank: Container Apps, Key Vault, Azure Files, Blob Storage, Azure Moni
 is made of is in [`infra/azure/`](infra/azure), and [one workflow](.github/workflows/azure-deploy.yml), started by a person, puts it there after a few steps of its owner by hand. **Three of its fourteen parts are on.**
 Which, what the first runs showed, what Azure refused, and what nobody has seen yet is on [its page](docs/azure.md). No invoice has come in through Azure's own services yet.
 
-What that server does when it breaks was tried on our own machine, with stand-ins for Azure and a made-up bank: killed after each step of a payment, at random, with a full disk, a silent bank, a second server. In 172 breaks no
+What that server does when it breaks was tried on our own machine, with stand-ins for Azure and a made-up bank: killed after each step of a payment, at random, with a full disk, a silent bank, a second server. In 173 breaks no
 bill was paid twice, none without its signature and none was lost; one way to lose a bill was found and repaired: [the exercise](docs/exercise.md).
 
 ## The honest limits
