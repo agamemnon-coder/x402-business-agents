@@ -213,9 +213,18 @@ export class Stage {
       this.shut = "closed";
       if (was !== "closed") logEvent("error", "azure_live_not_put_aside", { error: e }, this.now());
     }
-    if (this.shut && !this.over) { this.putting = setTimeout(() => { void this.tidy(); }, this.o.againMs ?? AGAIN_MS); this.putting.unref(); }
+    if (this.shut) this.again();
     return this.shut === null;
   }
+  /** Tried again in a while, and never beside a run: what that one just handed in would be put aside under its eyes. */
+  private again(): void {
+    clearTimeout(this.putting);
+    if (this.over || !this.home) return;
+    this.putting = setTimeout(() => { if (this.current) this.again(); else void this.tidy(); }, this.o.againMs ?? AGAIN_MS);
+    this.putting.unref();
+  }
+  /** Nobody in line goes on, and they are told. */
+  private sendAway(): void { for (const { run } of this.line.splice(0)) this.end(run, { state: "failed", why: "closed" }); }
 
   /** The company, when invoices may go to it now; else why not, for the log. `door`: its engine is asked too, which reads its ledger through. */
   private async company(sql: Sql, door: Door | null): Promise<{ id: string; name: string; engine: LiveEngine | undefined } | string> {
@@ -332,7 +341,7 @@ export class Stage {
         logEvent("warn", "azure_live_late", {}, this.now());
         this.stuck = true;
         this.end(run, { state: "failed", why: "late" });
-        for (const { run: waiting } of this.line.splice(0)) this.end(waiting, { state: "failed", why: "closed" });
+        this.sendAway();
         await going;
         this.stuck = false;
       }
@@ -344,11 +353,15 @@ export class Stage {
   /** One run, to its end. Never throws. */
   private async run(run: Run, door: Door): Promise<void> {
     const { view: v } = run, { ears } = this.o, now = this.now;
-    let handed = false, engine: LiveEngine | null = null, verdict: Verdict | null = null, aside: boolean | null = null;
+    let handed = false, engine: LiveEngine | null = null, verdict: Verdict | null = null, aside: boolean | null = null, cleared = false;
     /** Whether nothing of it can be paid later. Refused, or no answer: the stage is shut until it is (tidy). */
     const putAside = async (): Promise<boolean> => {
-      try { aside = (await engine!.sandboxReset(BY)).ok; } catch (e) { aside = false; logEvent("error", "azure_live_not_put_aside", { error: e }, now()); }
-      if (!aside) { this.shut = "in_use"; logEvent("warn", "azure_live_in_use", { note: "what a run left could not be put aside" }, now()); if (this.home) { this.putting = setTimeout(() => { void this.tidy(); }, this.o.againMs ?? AGAIN_MS); this.putting.unref(); } }
+      cleared = handed;
+      try {
+        aside = (await engine!.sandboxReset(BY)).ok;
+        if (!aside) { this.shut = "in_use"; logEvent("warn", "azure_live_in_use", { note: "what a run left could not be put aside" }, now()); }
+      } catch (e) { aside = false; this.shut = "closed"; logEvent("error", "azure_live_not_put_aside", { error: e }, now()); }
+      if (!aside) { this.sendAway(); this.again(); }
       return aside;
     };
     try {
@@ -419,7 +432,8 @@ export class Stage {
       this.end(run, { state: "failed", why });
     } finally {
       ears.listen(null);
-      if (handed && !verdict) await putAside();
+      // Also after an error that came once the outcome was known: what was handed in is put aside whatever else went wrong.
+      if (handed && !cleared) await putAside();
     }
   }
 

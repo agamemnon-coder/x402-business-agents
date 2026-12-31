@@ -32,7 +32,7 @@ the page asks after that one run, by an id nobody can guess ◄── the engine
 | **Take anything of a visitor's** | They choose one of four words. Any other word, field, file or length is refused before anything runs |
 | **Approve, propose or pay** | It is given six things of the company's engine: its state, its events and the number of the newest, one invoice, the suppliers and the reset. None of them does. `test/azure-live.test.ts` looks afterwards: nothing was put forward and nothing paid |
 | **Use a company that could pay by itself** | The company is looked at before every press and again before every run: made up, a sandbox, no pilot, not closed, no limit up to which it pays alone, no practice limit, payments not frozen. Otherwise nothing is sent |
-| **Leave something payable behind** | When a run is over, before the next one, and when the server starts, whatever is unpaid in that company is put aside, by the sandbox's own reset, which deletes nothing. A deploy in the middle of a run can leave an honest one ready and payable until the next server is up: that server does this first, and nobody can press before it worked. The reset refuses while a payment waits there: then the page says so, the log once (`azure_live_in_use`), and it is tried again each minute. It is also why an honest one is not taken for a copy of an earlier one |
+| **Leave something payable behind** | When a run is over, before the next one, and when the server starts, whatever is unpaid in that company is put aside, by the sandbox's own reset, which deletes nothing. A deploy in the middle of a run can leave an honest one ready and payable until the next server is up: that server does this first, and nobody can press before it worked. A deploy that takes `live` out, or names another company, does not do it for the old one: see [Switching it off](#switching-it-off). The reset refuses while a payment waits there: then the page says so, the log once (`azure_live_in_use`), and it is tried again each minute. It is also why an honest one is not taken for a copy of an earlier one |
 | **Show another run or a company** | A run is read by its own random id, for ten minutes, from the server's memory. An account number is told by its country and its last four |
 | **Run away with the server** | One at a time and four in line; 12 in any ten minutes from one address, and half of a day's at most; `day` a day for everybody together, counted in the database, so a restart does not begin it again. An address is only remembered in memory, so a restart does forget that. After 90 seconds a run is said to be late, and none begins while it is still in the engine |
 
@@ -80,7 +80,7 @@ More suppliers on file make the papers less alike; a new company has one that is
 
 ## Switching it off
 
-Take `live` out of `AZURE_PARTS` and deploy: both addresses answer 404 and the page is as it was without it. The company stays, with its archived invoices, until it is closed.
+Take `live` out of `AZURE_PARTS` and deploy: both addresses answer 404 and the page is as it was without it. Then look once at the invoices of the old company, also when you only named another one: a run that this deploy cut off may have left an honest one that is ready. Reject it there, or close the company. Nothing pays it without that company's own passkey. The company stays, with its archived invoices, until it is closed.
 
 ## Not proven
 

@@ -250,6 +250,28 @@ describe("what the second reader reproduced", { timeout: 60_000 }, () => {
     expect(await s.press("honest", door(), "203.0.113.3")).toEqual({ no: "in_use" });
     await s.stop();
   });
+  it("an error after the verdict leaves nothing payable either", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true }), s = await made(), sql = k.env.sql;
+    const failing = new Proxy(sql, { get: (x, p) => (p === "run" ? (q: string, ...more: never[]) => (/SET\s+(honest|forged)_/.test(q) ? Promise.reject(new Error("the database is away")) : x.run(q, ...more)) : (x as unknown as Record<string | symbol, unknown>)[p]) });
+    expect((await ended(s, idOf(await s.press("honest", door({ sql: failing }), "203.0.113.1")))).state).toBe("failed");
+    await s.stop();
+    expect((await invoices(t)).map((i) => [i.payable, i.status])).toEqual([[false, "rejected"]]);
+  });
+  it("when what a run left could not be put aside, nobody in line goes on, and the next try waits for a run that is under way", async () => {
+    const k = cloud(), t = await k.tenant(STAGE, { sandbox: true }); let n = 0, away = true;
+    const e = (id: string): LiveEngine => { const x = k.env.engine!(id); return changed(x, { sandboxReset: async (by) => { if (++n === 2) throw new Error("no answer"); return x.sandboxReset(by); } }); };
+    const s = await made({ againMs: 30 }, (id) => { const x = k.env.engine!(id); return changed(x, { sandboxReset: async (by) => (away && n > 0 ? { ok: false, reason: "busy" } : x.sandboxReset(by)) }); });
+    const [one, two] = await Promise.all([1, 2].map((i) => s.press("honest", door({ engine: e }), `203.0.113.${i}`)));
+    expect(await ended(s, idOf(one!))).toMatchObject({ state: "done", aside: false });
+    expect(await ended(s, idOf(two!))).toMatchObject({ state: "failed", why: "closed" });
+    // No answer is not "a payment waits".
+    expect(["closed", "in_use"]).toContain(await s.open(k.env.sql));
+    away = false;
+    for (let i = 0; i < 200 && (await s.open(k.env.sql)); i++) await new Promise((ok) => setTimeout(ok, 15));
+    expect(await s.open(k.env.sql)).toBeNull();
+    expect((await invoices(t)).every((i) => !i.payable)).toBe(true);
+    await s.stop();
+  });
   it("not where a limit to pay alone is on record, nor where the engine's own view of an invoice has one", async () => {
     const k = cloud(), t = await k.tenant(STAGE, { sandbox: true }), s = await made(), view = (id: string): LiveEngine => { const x = k.env.engine!(id); return changed(x, { invoice: async (i) => { const v = await x.invoice(i); return v && { ...v, alone_limit: { currency: "EUR", amount: "250.00", within: false } } as never; } }); };
     expect(await ended(s, idOf(await s.press("honest", door({ engine: view }), "203.0.113.1")))).toMatchObject({ state: "failed", why: "closed" });
