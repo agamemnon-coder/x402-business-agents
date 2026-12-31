@@ -520,7 +520,7 @@ it("switched on in a process: its tables, its routes, its card beside the one th
   } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; (FREEZE_THROUGH as Set<string>).delete("DELETE /v1/teams/tie/{user}"); ROUTES.push(...t.routes); }
 });
 it("its routes are gone when the part is off", () => {
-  expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/teams")).sort()).toEqual(["/v1/teams", "/v1/teams/callback", "/v1/teams/finish", "/v1/teams/mine", "/v1/teams/notices", "/v1/teams/outlook", "/v1/teams/outlook/icon/{size}", "/v1/teams/outlook/me", "/v1/teams/outlook/send", "/v1/teams/tab", "/v1/teams/tie", "/v1/teams/tie/{user}"]);
+  expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/teams")).sort()).toEqual(["/v1/teams", "/v1/teams/callback", "/v1/teams/finish", "/v1/teams/mine", "/v1/teams/mine/{id}", "/v1/teams/notices", "/v1/teams/outlook", "/v1/teams/outlook/icon/{size}", "/v1/teams/outlook/me", "/v1/teams/outlook/send", "/v1/teams/tab", "/v1/teams/tie", "/v1/teams/tie/{user}"]);
   t.off();
   expect(ROUTES.filter((r) => r.path.startsWith("/v1/teams"))).toEqual([]);
   ROUTES.push(...t.routes);

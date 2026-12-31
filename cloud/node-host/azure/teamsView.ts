@@ -10,6 +10,7 @@ import { localDay } from "../../src/localDay.js";
 import { paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
+import { heldOf, reasonOf, type Reason } from "./teamsReason.js";
 import type { TieRole } from "./teamsTies.js";
 import { dayWords, localClock, money, word, type Lang, type RowWord } from "./teamsWords.js";
 
@@ -21,16 +22,18 @@ export interface Payment {
   id: string; supplier: string; amount: string; currency: string; due: string | null; state: State; label: RowWord; why: Why;
   /** Whether this person is the one who can do something about it, by the rules of the console's first screen. */
   mine: boolean;
+  /** Of one the checks hold: why, to look at (./teamsReason.ts), in either language. */
+  reason?: (l: Lang) => Reason | null;
 }
 export interface Person { tenantId: string; role: TieRole }
 
 const OPEN = ["waiting_cfo", "blocked", "needs_review", "needs_vendor", "ready", "bank_file"], HELD: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 const MOST = 2_000, PAID_DAYS = 7, DAY = 86_400_000;
-interface Inv { id: string; vendor: string; due_date: string; currency: string; total: string; status: string; updated_at: string; body_json: string }
+interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; updated_at: string; body_json: string }
 interface Body extends HeldInvoice { proposal_id?: unknown; paid_at?: unknown }
 
 /** An id of Purser's, as it goes into an address: AP-1001. */
-const ID = /^[A-Za-z0-9_.:-]{1,64}$/;
+export const INVOICE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 /** What becomes of a payout (../../../src/airwallex/port.ts, and Purser's own `submitting` and `refused`), in the small letters of the
  *  cloud's copy: it is out or under way; or it is over and nothing of it is out (as ../../src/billState.ts has it). */
 const UNDER_WAY: ReadonlySet<string> = new Set(["submitting", "in_approval", "scheduled", "overdue", "processing", "sent"]), OVER: ReadonlySet<string> = new Set(["failed", "cancelled", "refused"]);
@@ -41,7 +44,7 @@ const checks = (i: Inv, b: Body): Why => {
   if (!findings) return { own: "unknown" };
   if (!HELD.has(i.status) && !findings.some((f) => f && f.level !== "info")) return { own: "passed" };
   const { key, of } = heldReason({ ...b, status: i.status, findings });
-  return { today: (Object.hasOwn(TODAY_WORDS.en, key) ? key : "w_person") as Why["today"] & string, ...(ID.test(of) ? { of } : {}) };
+  return { today: (Object.hasOwn(TODAY_WORDS.en, key) ? key : "w_person") as Why["today"] & string, ...(INVOICE_ID.test(of) ? { of } : {}) };
 };
 
 /** Whether this person signs in this company now, by the Worker's own rule. */
@@ -63,14 +66,14 @@ function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "stat
   }
 }
 
-/** One company's payments as this person sees them: those that are open, those paid in the last days, and those of `also` whatever they are. */
-export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly string[] = []): Promise<{ items: Payment[]; cut: boolean }> {
+/** One company's payments as this person sees them: those that are open, those paid in the last days, and those of `also` whatever they are; `only`: those of `also` alone. */
+export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly string[] = [], only = false): Promise<{ items: Payment[]; cut: boolean }> {
   const db = new TenantDb(sql, p.tenantId), since = new Date(now.getTime() - PAID_DAYS * DAY).toISOString();
-  const [open, paid, may] = [await db.upTo<Inv>("invoices", { status: { in: OPEN } }, { order: ["due_date", "id"], max: MOST }), await db.upTo<Inv>("invoices", { status: "paid", updated_at: { op: ">=", v: since } }, { order: ["updated_at", "id"], desc: true, max: 200 }), await signs(sql, p, now)];
+  const none = { rows: [] as Inv[], cut: false }, [open, paid, may] = [only ? none : await db.upTo<Inv>("invoices", { status: { in: OPEN } }, { order: ["due_date", "id"], max: MOST }), only ? none : await db.upTo<Inv>("invoices", { status: "paid", updated_at: { op: ">=", v: since } }, { order: ["updated_at", "id"], desc: true, max: 200 }), await signs(sql, p, now)];
   const rows = new Map([...open.rows, ...paid.rows].map((r) => [r.id, r]));
   const rest = also.filter((id) => !rows.has(id));
   for (let i = 0; i < rest.length; i += 60) for (const r of await db.select<Inv>("invoices", { id: { in: rest.slice(i, i + 60) } })) rows.set(r.id, r);
-  const all = [...rows.values()].filter((r) => ID.test(r.id)).map((i) => ({ i, b: bodyOf(i.body_json) })), owner = p.role === "owner";
+  const all = [...rows.values()].filter((r) => INVOICE_ID.test(r.id)).map((i) => ({ i, b: bodyOf(i.body_json) })), owner = p.role === "owner";
   // `half`: those one of two people signed. Nobody decided on them yet, and they wait for the other.
   const half = new Set<string>(), waiting = all.filter(({ i }) => i.status === "waiting_cfo"), others = all.filter(({ i }) => i.status !== "waiting_cfo");
   const stands = new Map([...await paymentStands(db, waiting.map(({ i }) => i), half), ...await standsOf(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })))]);
@@ -98,7 +101,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
       if (i.status === "paid_elsewhere") return { state: "ended", label: "ended", why: { own: "elsewhere" }, mine: false };
       return { state: "stopped", label: "stopped", why: { own: "unknown" }, mine: owner };
     })();
-    return { id: i.id, supplier: plain(i.vendor), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at };
+    return { id: i.id, supplier: plain(i.vendor), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at, ...(at.state === "stopped" && at.why.today?.startsWith("w_") ? { reason: (l: Lang) => reasonOf(heldOf(i, b as Record<string, unknown>), l) } : {}) };
   });
   return { items, cut: open.cut || paid.cut };
 }
@@ -113,13 +116,26 @@ export const dueWords = (p: Pick<Payment, "due" | "state">, now: Date, l: Lang):
 /** The invoice's page in Purser: an address with no token, code or word that does anything. */
 export const pageOf = (origin: string, id: string): string => `${origin}/#/invoices/${encodeURIComponent(id)}`;
 
-export interface TabRow { supplier: string; amount: string; due: string; late: boolean; state: State; label: string; says: string; act: string; url: string }
-export interface TabAnswer { lang: Lang; heading: string; test: string; as_of: string; note: string; groups: { title: string; rows: TabRow[]; more: string }[]; foot: string }
+/** `brief`: the one line a list has room for: why, or when. */
+export interface TabRow { id: string; supplier: string; brief: string; amount: string; due: string; late: boolean; state: State; label: string; says: string; act: string; mine: boolean; url: string }
+export interface TabAnswer { lang: Lang; heading: string; /** The same in one or two sentences, for a large headline. */ lines: string[]; /** One figure for the day: what is to sign, together; "" where nothing is. */ sum: { figure: string; label: string; late: string }; test: string; as_of: string; note: string; groups: { title: string; count: number; /** What is this person's, or stopped: always open. The rest stands folded under it. */ first: boolean; rows: TabRow[]; more: string }[]; more_h: string; foot: string }
 
 /** One payment in words, for the tab and for the pane beside a mail (./teamsOutlook.ts). */
 export function rowOf(p: Payment, o: { now: Date; lang: Lang; origin: string }): TabRow {
   const { lang: l } = o, d = dueWords(p, o.now, l);
-  return { supplier: p.supplier || word(l, "supplier"), amount: money(p.amount, p.currency, l), due: d?.text ?? "", late: d?.late ?? false, state: p.state, label: word(l, p.label), says: whyWords(p.why, l), act: word(l, p.state === "waits" && p.mine ? "sign" : "open"), url: pageOf(o.origin, p.id) };
+  const says = whyWords(p.why, l), due = d ? `${d.text[0]!.toUpperCase()}${d.text.slice(1)}` : "";
+  return { id: p.id, brief: (p.state === "waits" || p.state === "ready") && p.why.own === "passed" && due ? due : says, supplier: p.supplier || word(l, "supplier"), amount: money(p.amount, p.currency, l), due: d?.text ?? "", late: d?.late ?? false, state: p.state, label: word(l, p.label), says, act: word(l, p.state === "waits" && p.mine ? "sign" : "open"), mine: p.mine, url: pageOf(o.origin, p.id) };
+}
+
+/** Together per currency, in whole cents; null when one of them does not read as an amount. */
+export function together(items: readonly Payment[], l: Lang): string | null {
+  const sums = new Map<string, bigint>();
+  for (const p of items) {
+    const m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(p.amount);
+    if (!m) return null;
+    sums.set(p.currency, (sums.get(p.currency) ?? 0n) + BigInt(m[1]!) * 100n + BigInt((m[2] ?? "").padEnd(2, "0")));
+  }
+  return [...sums].sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => money(`${n / 100n}.${String(n % 100n).padStart(2, "0")}`, c, l)).join(" + ");
 }
 
 const ROWS_EACH = 25;
@@ -129,11 +145,12 @@ export function tabAnswer(items: readonly Payment[], o: { now: Date; lang: Lang;
   const by = (a: Payment, b: Payment) => (a.due ?? "9999").localeCompare(b.due ?? "9999") || a.id.localeCompare(b.id);
   const waits = items.filter((p) => p.state === "waits" && p.mine).sort(by), stopped = items.filter((p) => p.state === "stopped").sort(by);
   const groups: [RowWord, Payment[]][] = [["g_waits", waits], ["g_stopped", stopped], ["g_ready", items.filter((p) => p.state === "ready").sort(by)], ["g_other", items.filter((p) => p.state === "waits" && !p.mine).sort(by)], ["g_way", items.filter((p) => p.state === "signed").sort(by)], ["g_paid", items.filter((p) => p.state === "paid")]];
-  const n = waits.length, s = stopped.length, head = n ? word(l, n === 1 ? "h1" : "hn", { n }) + (s ? `, ${word(l, s === 1 ? "s1" : "sn", { n: s })}` : "") : s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : word(l, "h0");
+  const n = waits.length, s = stopped.length, held = s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : "", head = n ? word(l, n === 1 ? "h1" : "hn", { n }) + (s ? `, ${word(l, s === 1 ? "s1" : "sn", { n: s })}` : "") : s ? word(l, s === 1 ? "sh1" : "shn", { n: s }) : word(l, "h0");
+  const late = waits.filter((p) => p.due && p.due < day).length;
   return {
-    lang: l, heading: `${head}.`, test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot_tab"), note: o.cut ? word(l, "cut") : "",
+    lang: l, heading: `${head}.`, lines: n && held ? [`${word(l, n === 1 ? "h1" : "hn", { n })}.`, `${held}.`] : [`${head}.`], sum: { figure: n ? together(waits, l) ?? "" : "", label: word(l, "to_sign"), late: late ? word(l, late === 1 ? "late1" : "laten", { n: late }) : "" }, more_h: word(l, "more_h"), test: word(l, "test"), as_of: word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` }), foot: word(l, "foot_tab"), note: o.cut ? word(l, "cut") : "",
     groups: groups.filter(([, x]) => x.length).map(([title, x]) => ({
-      title: word(l, title), more: x.length > ROWS_EACH ? word(l, "more", { n: x.length - ROWS_EACH }) : "",
+      title: word(l, title), count: x.length, first: title === "g_waits" || title === "g_stopped", more: x.length > ROWS_EACH ? word(l, "more", { n: x.length - ROWS_EACH }) : "",
       rows: x.slice(0, ROWS_EACH).map((p) => rowOf(p, o)),
     })),
   };

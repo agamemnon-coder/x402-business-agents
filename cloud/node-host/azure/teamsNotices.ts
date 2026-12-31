@@ -21,7 +21,7 @@ import { logEvent } from "../../src/log.js";
 import type { Sql } from "../../src/store.js";
 import { BotRefused, type Bot, type Chat } from "./teamsBot.js";
 import { TIE_ENDS_SOON_MS, type Tied, type Ties } from "./teamsTies.js";
-import { dueWords, pageOf, paymentsOf, whyWords, type Payment, type State } from "./teamsView.js";
+import { dueWords, pageOf, paymentsOf, together, whyWords, type Payment, type State } from "./teamsView.js";
 import { dayWords, localClock, money, say, word, type Lang } from "./teamsWords.js";
 
 // `end_told`: the end of the tie the person was told of, so a tie made anew is told of again.
@@ -81,17 +81,6 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
   ];
   // Without the time: a message whose words are the same is left alone.
   return { activity: message(`${word(l, p.label)}.`, card(l, body, word(l, sign ? "sign" : "open"), pageOf(o.origin, p.id))), says: JSON.stringify([...lines, sign]) };
-}
-
-/** Together per currency, in whole cents; null when one of them does not read as an amount. */
-function together(items: readonly Payment[], l: Lang): string | null {
-  const sums = new Map<string, bigint>();
-  for (const p of items) {
-    const m = /^(\d{1,13})(?:\.(\d{1,2}))?$/.exec(p.amount);
-    if (!m) return null;
-    sums.set(p.currency, (sums.get(p.currency) ?? 0n) + BigInt(m[1]!) * 100n + BigInt((m[2] ?? "").padEnd(2, "0")));
-  }
-  return [...sums].sort(([a], [b]) => a.localeCompare(b)).map(([c, n]) => money(`${n / 100n}.${String(n % 100n).padStart(2, "0")}`, c, l)).join(" + ");
 }
 
 /** The morning's few lines; null when nothing waits for this person. */
