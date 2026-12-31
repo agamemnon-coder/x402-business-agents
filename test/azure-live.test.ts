@@ -161,7 +161,7 @@ describe("how much", () => {
 
 describe("which company", () => {
   it.each([
-    ["none of that name", async (_k: TestCloud) => undefined, "no_company"],
+    ["none of that name", async (_k: TestCloud): Promise<void> => undefined, "no_company"],
     ["an ordinary company", async (k: TestCloud) => { await k.tenant(STAGE); }, "not_made_up"],
     ["a pilot, which is a customer's", async (k: TestCloud) => { const t = await k.tenant(STAGE, { sandbox: true }); await k.env.sql.run("UPDATE company_modes SET pilot = 1 WHERE tenant_id = ?", [t.id]); }, "not_made_up"],
     ["one that is closed", async (k: TestCloud) => { const t = await k.tenant(STAGE, { sandbox: true }); await k.env.sql.run("UPDATE tenants SET closed_at = ? WHERE id = ?", [NOW.toISOString(), t.id]); }, "company_closed"],
@@ -188,7 +188,7 @@ describe("which company", () => {
   it("not one that may pay anything without a person's passkey", async () => {
     const k = cloud();
     const t = await k.tenant(STAGE, { sandbox: true });
-    const engine = (id: string): LiveEngine => { const e = k.env.engine!(id); return { ...e, status: async () => ({ ...(await e.status()), practice_limit: { currency: "EUR", amount: "250.00" } }) }; };
+    const engine = (id: string): LiveEngine => { const e = k.env.engine!(id); return { ...e, status: async (): ReturnType<LiveEngine["status"]> => ({ ...(await e.status()), practice_limit: { currency: "EUR", amount: "250.00" } }) }; };
     const stage = new Stage({ settings: { company: STAGE, day: 40 }, ears: new Ears(), now: () => k.clock.now }), sent: string[] = [];
     const r = await stage.press("honest", { sql: k.env.sql, engine, handIn: async (d) => { sent.push(d.filename); return { status: 200, json: {} }; } }, "203.0.113.1");
     await stage.stop();
@@ -296,7 +296,7 @@ describe("what is said of it", () => {
   });
   it("the copy of the log is asked for this company alone, and what it says is not made better", async () => {
     const ears = new Ears(), asked: string[] = [];
-    const copy = ears.copy({ follow: async (id: string) => ({ refusal: async () => { asked.push(id); return id === "t_b" ? "older" : null; }, beforeCreate: async () => null, after: async () => undefined }), close: () => undefined });
+    const copy = ears.copy({ follow: async (id: string, _db: unknown) => ({ refusal: async () => { asked.push(id); return id === "t_b" ? "older" : null; }, beforeCreate: async () => null, after: async () => undefined }), close: () => undefined });
     await copy.follow("t_a", null as never); await copy.follow("t_b", null as never);
     expect([await ears.inTheCopy("t_a"), await ears.inTheCopy("t_b"), await ears.inTheCopy("t_c")]).toEqual([{ whole: true, ms: expect.any(Number) as number }, { whole: false, ms: expect.any(Number) as number }, null]);
     expect(asked).toEqual(["t_a", "t_b"]);

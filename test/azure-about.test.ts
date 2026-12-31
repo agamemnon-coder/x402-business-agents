@@ -111,7 +111,7 @@ describe("what somebody else could have written", () => {
   });
   it("and were one to come through all the same, the page escapes it", () => {
     const life = [{ of: "backup", last_backup_at: HOSTILE, backup_late: false, drill: { last_at: HOSTILE, passed: true, late: false } }, { of: "monitor", last_round_at: HOSTILE, log_sent: "failed", last_good_at: HOSTILE, late: false }] as const;
-    const s: AboutState = { looked_at: NOW.toISOString(), running_since: HOSTILE, commit: HOSTILE, test_money_only: true, made_up_companies_only: true, parts: PART_NAMES.map((name) => ({ name, on: name === "backup" || name === "monitor", started: true, life: life.find((x) => x.of === name) ?? null })) };
+    const s: AboutState = { looked_at: NOW.toISOString(), running_since: HOSTILE, commit: HOSTILE, test_money_only: true, made_up_companies_only: true, on_azure: true, parts: PART_NAMES.map((name) => ({ name, on: name === "backup" || name === "monitor", started: true, life: life.find((x) => x.of === name) ?? null })) };
     for (const lang of ["en", "nl"] as const) { const html = aboutPage({ state: s, lang, nonce: HOSTILE }); expect(html).not.toMatch(/<script|onclick='/); expect(html).toContain("&#60;script&#62;"); }
   });
   it("a language nobody offers is English, and is not repeated", async () => {
@@ -280,7 +280,7 @@ describe("what it says", () => {
     expect((await page()).html).not.toContain("/v1/fraud-lab");
   });
   it("the picture: each part once, on or off as it is, and one that needs a look is never drawn as well", () => {
-    const state = (o: Partial<Record<PartName, Partial<AboutState["parts"][number]>>>): AboutState => ({ looked_at: NOW.toISOString(), running_since: NOW.toISOString(), commit: SHA, test_money_only: true, made_up_companies_only: true, parts: PART_NAMES.map((name) => ({ name, on: false, started: null, life: null, ...o[name] })) });
+    const state = (o: Partial<Record<PartName, Partial<AboutState["parts"][number]>>>): AboutState => ({ looked_at: NOW.toISOString(), running_since: NOW.toISOString(), commit: SHA, test_money_only: true, made_up_companies_only: true, on_azure: true, parts: PART_NAMES.map((name) => ({ name, on: false, started: null, life: null, ...o[name] })) });
     const nodes = (s: AboutState, lang: "en" | "nl") => [...aboutPage({ state: s, lang, nonce: "n" }).matchAll(/<li class="n is-(on|off|bad)( at\d)?">[\s\S]*?<b>([^<]+)<\/b>[\s\S]*?<em>([^<]+)<\/em>/g)].map((m) => ({ is: m[1], lit: !!m[2], name: m[3], says: m[4] }));
     const s = state({ teams: { on: true, started: true }, shield: { on: true, started: false }, backup: { on: true, started: true, life: "not_known" } });
     for (const lang of ["en", "nl"] as const) {
