@@ -194,6 +194,11 @@ export interface Caller {
   approves?: "cfo" | "owner_without_cfo";
   /** An owner whose company lost its last CFO to an erasure: from when their approval counts (./cfoGone.ts). */
   approvesFrom?: string;
+  /**
+   * What a part of the server that hands a file in for this person knows of how it came (../node-host/azure/teamsOutlook.ts), and nobody else sets:
+   * nobody looked at who sent it, or its mail's own headers say that its sender did not pass. Each only holds the invoice for a person.
+   */
+  holds?: { unseen?: true; sender?: string };
   /** A key's expiry (ISO), for its renewal notice (./keyExpiry.ts; ASVS V2.3.3). */
   expiresAt?: string | null;
   /** A passkey session's id (./sessions.ts; ASVS V3.3.4), when it has one. */

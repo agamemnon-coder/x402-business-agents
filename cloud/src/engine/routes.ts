@@ -641,8 +641,8 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       try {
         // Asked once more at the moment the file is taken: a tick withdrawn meanwhile counts.
         await open();
-        // A flow's (../flow.ts): who it is comes from the key, never from what was sent, and it holds the invoice for a person.
-        const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}), ...(c.caller!.purpose === FLOW_KEY_PURPOSE ? { came_by: "flow" as const } : {}) });
+        // A flow's (../flow.ts), or one of a pile out of Office: how it came is the server's own word about its caller, never from what was sent, and it holds the invoice for a person.
+        const r = await e.upload({ bytes, filename: b.filename, ...(b.mime ? { mime: b.mime } : {}), ...(c.caller!.purpose === FLOW_KEY_PURPOSE ? { came_by: "flow" as const } : c.caller!.holds?.unseen ? { came_by: "unseen" as const } : {}), ...(c.caller!.holds?.sender ? { sender_auth: c.caller!.holds.sender } : {}) });
         if (r.kind === "duplicate_document") { if (release) await release(); if (intake) await intake(); }
         // Each further invoice of an e-mail takes its own count, as one that is mailed (../edge/inbox.ts); at the limit the rest are not counted past it.
         else if (intake) for (let i = 1; i < (r.filed ?? 1); i++) { try { await reserveIntake(c.env.sql!, c.caller!.tenantId, "upload", c.now, open); } catch (q) { if (q instanceof PilotRefused) break; throw q; } }

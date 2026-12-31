@@ -312,14 +312,19 @@ export function releasedFinding(meta: Record<string, string> | undefined): Findi
 }
 
 /** How a file came in, where nobody saw who sent it: kept with the document as meta `came_by`. */
-export const CAME_BY_FLOW = "flow";
+const CAME_BY: Record<string, Finding> = {
+  flow: { code: "came_by_flow", level: "review", detail: "It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid" },
+  // 31 Dec 2026 (cloud/node-host/azure/teamsOutlook.ts): one press for a pile of files or mails is no look at each sender.
+  unseen: { code: "came_unseen", level: "review", detail: "It was handed in without a look at who sent it: a person looks at it before anything is paid" },
+};
 /**
  * A file that a flow in another program handed in (31 Dec 2026; cloud/src/flow.ts, meta came_by). No server said who sent it, as one
  * does of a mail, and no person looked at it, as one does who uploads it: it could be a mail's attachment whose sender would not have
  * passed. So a person looks at each before anything is paid. Who hands it in cannot say otherwise: the company's key says it is a flow.
  */
 export function flowFinding(meta: Record<string, string> | undefined): Finding | null {
-  return meta?.came_by === CAME_BY_FLOW ? { code: "came_by_flow", level: "review", detail: "It came in through a flow, so Purser did not see who sent it: a person looks at it before anything is paid" } : null;
+  const how = meta?.came_by;
+  return how !== undefined && Object.hasOwn(CAME_BY, how) ? { ...CAME_BY[how]! } : null;
 }
 
 export function senderFinding(senderAuth: string | undefined): Finding | null {
@@ -472,8 +477,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // Its own store keeps it once; where the kept copy no longer opens (22 Dec 2026), the same bytes sent again replace it.
     docStoreOf(db)?.put(sha, bytes);
     const inv = db.prepare("SELECT id FROM ap_invoices WHERE doc_sha256 = ?").get(sha) as { id: string } | undefined;
-    // One that was cut off and that a flow hands in now: kept with the file, so each later reading and look finds it too.
-    if (!inv && doc.meta?.came_by === CAME_BY_FLOW) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.came_by', ?) WHERE sha256 = ?").run(CAME_BY_FLOW, sha);
+    // One that was cut off and that comes in unseen now, by a flow or in a pile: kept with the file, so each later reading and look finds it too.
+    if (!inv && flowFinding(doc.meta) && !flowFinding(keptMeta(db, bytes))) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.came_by', ?) WHERE sha256 = ?").run(doc.meta!.came_by!, sha);
     // So is the word of a mail whose sender did not pass: read again later, from the kept file, it is held for it still.
     if (!inv && !senderFinding(keptAuth) && senderFinding(doc.meta?.sender_auth)) db.prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.sender_auth', ?) WHERE sha256 = ?").run(doc.meta!.sender_auth, sha);
     if (inv && opts.readAgain && waits(apInvoice(db, inv.id))) again = inv.id;

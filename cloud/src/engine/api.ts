@@ -94,7 +94,7 @@ export interface EngineApi {
   /** The treasury's test money, floors and payees on the stand-in bank; safe to repeat. */
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; /** Handed in by a flow (../flow.ts): held for a person. */ came_by?: "flow" }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; /** Handed in by a flow (../flow.ts), or without a look at who sent it: held for a person. */ came_by?: "flow" | "unseen" }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
   invoices(): Promise<InvoiceView[]>;
   /** What the company's invoices say together (src/finder/ledger.ts): reads only. `paid`, `refused`: ids the company marked so in its own process. */
   finder(paid: string[], refused?: string[]): Promise<FinderResult>;
