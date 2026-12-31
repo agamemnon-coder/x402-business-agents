@@ -19,6 +19,7 @@ import { MADE_UP, SECRETS } from "../../cloud/node-host/settings.js";
 import { receiver } from "../../infra/azure/functions/events/receive.js";
 import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
 import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
+import { ASK_SETTINGS } from "../fakes/azureAsk.js";
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
 import { BACKUP, FakeBlobs, SETS } from "./fakeBlobs.js";
@@ -146,6 +147,8 @@ export class AzureWorld {
       // As Container Apps tells each container it starts.
       CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--made-up",
       AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: IDENTITY,
+      // Both are on beside all the others here; test/azure-ask-walk.test.ts asks them something.
+      AZURE_ASK: JSON.stringify(ASK_SETTINGS), AZURE_ASK_IDENTITY: IDENTITY, AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${IDENTITY}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: IDENTITY, AZURE_SPEECH_DAY_CENTS: "100",
       AZURE_MONITOR_ENDPOINT: MONITOR, AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: IDENTITY,
       AZURE_MAIL_CONTAINER: this.az.container, AZURE_MAIL_BUS: this.az.host, AZURE_MAIL_DOMAIN: "mail.invalid", AZURE_MAIL_IDENTITY: IDENTITY,
       AZURE_EVENTS_URL: "https://purser-events-x.azurewebsites.net", AZURE_EVENTS_BUS: this.az.host, AZURE_EVENTS_IDENTITY: IDENTITY, AZURE_EVENTS_STATE: WORD,

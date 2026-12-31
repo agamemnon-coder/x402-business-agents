@@ -138,7 +138,7 @@ if (!a.includes("--yes")) process.exit(require("node:child_process").spawnSync($
 const w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8")); w.asked = a.join(" ") + " | " + (w.readersOpen ?? []).length + " open, " + w.rights.length + " rights"; fs.writeFileSync(process.env.WORLD, JSON.stringify(w));
 const stat = (p) => fs.readFileSync("/proc/" + p + "/stat", "utf8").split(") ")[1].split(" ")[1], named = (p) => fs.readFileSync("/proc/" + p + "/cmdline", "utf8").includes("infra/azure/owner.sh");
 if (w.evalStops) { let p = process.ppid; while (named(stat(p))) p = stat(p); process.kill(Number(p), "SIGHUP"); setTimeout(() => process.exit(1), 200); }
-else if (w.evalFails) process.exit(2); else fs.writeFileSync("docs/evals/azure-readers.json", '{"made":"up"}');
+else if (w.evalFails) process.exit(2); else fs.writeFileSync(a.includes("src/cli/azureAskEval.ts") ? "docs/evals/azure-ask.json" : "docs/evals/azure-readers.json", '{"made":"up"}');
 `); chmodSync(join(dir, "bin/npx"), 0o755);
 writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
 let n = 0;
@@ -352,8 +352,12 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
       apps: { t: { name: "Purser for Teams", proof: [] } } };
     const r = owner(had, ["values"], "\n\n\n");
     expect([r.status, JSON.parse(r.out)]).toEqual([0, { companies: ["proef", "fraud-lab", "stage-two", "bakery"], monitor: { tell: "a@example.test, b@example.test", budgetAMonth: 450, budgetFrom: "2026-11-01" }, mail: { droppers: [ME], dropFrom: ["20.0.0.0/24"], domain: "in.example.test" },
-      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
+      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, ask: { model: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2 }, dayUsd: 1 }, speech: { region: "swedencentral", dayCents: 100 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
       teams: { directory: "99999999-9999-4999-8999-999999999999", clientId: "t", proof: "identity", messages: true, where: "global" } }]);
+    // A model of its own for Ask, and the most a day for each: they stay. One with which a question would cost too much is left out.
+    const own = { model: "made-up-3", version: "2026-01-03", reasoning: false, input_usd_per_million: 0.5, output_usd_per_million: 2 }, ask = (model: object) => (JSON.parse(owner({ ...had, env: { ...had.env, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-ask-tail.openai.azure.com", model, day_usd: 3 }), AZURE_SPEECH_ENDPOINT: "https://purser-speech-tail.cognitiveservices.azure.com", AZURE_SPEECH_DAY_CENTS: "50" } }, ["values"], "\n\n\n").out) as Record<string, unknown>);
+    expect(ask(own)).toMatchObject({ ask: { model: own, dayUsd: 3 }, speech: { region: "swedencentral", dayCents: 50 } });
+    expect(ask({ ...own, input_usd_per_million: 4 })).not.toHaveProperty("ask");
     for (const restDown of ["containerApps/purser", "jobs/purser-fraud-lab", "/budgets/", "purser-kek-tail"]) expect([restDown, owner({ ...had, restDown }, ["values"], "\n\n\n")]).toMatchObject([restDown, { status: 1, out: "", said: expect.stringContaining("Try again") as string }]);
   });
 
@@ -398,6 +402,23 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     // A door and a right that were there before are somebody's own, and stay.
     const own = { readersOpen: [`purser-openai-tail ${FROM}`], rights: [`${ME} /subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-openai-tail Cognitive Services OpenAI User`] };
     expect(owner({ ...RUNS, ...own }, ["measure"], "\nyes\n", tools).world).toMatchObject(own);
+  });
+
+  const ASK = { AZURE_ASK: JSON.stringify({ endpoint: "https://purser-openai-tail.openai.azure.com", model: { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 }, day_usd: 1 }) };
+  it("measure ask: only that model is let in to, for no more than was said, and it is shut after it; without a yes, or without that part, nothing is asked", () => {
+    for (const [env, typed] of [[RUNS.env, "\nyes\n"], [ASK, "\nno\n"], [ASK, "0\nyes\n"]] as const) {
+      const r = owner({ env }, ["measure", "ask"], typed, toolsOf());
+      expect([typed, r.status, r.world.asked, r.calls.includes("network-rule")]).toEqual([typed, 1, undefined, false]); expect(r.said).toContain("nothing was spent");
+    }
+    const r = owner({ env: ASK }, ["measure", "ask"], "1.50\nyes\n", toolsOf());
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureAskEval.ts --yes --max-usd 1.50 | 1 open, 1 rights"]);
+    expect(r.said).toMatch(/questions about a made-up company[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
+    expect([r.world.readersOpen, r.world.rights, readFileSync(join(r.at, "azure-ask.json"), "utf8")]).toEqual([[], [], '{"made":"up"}']);
+    // Without a word, each of the two that the server has, one after the other and each with a yes of its own.
+    const both = owner({ env: { ...RUNS.env, ...ASK } }, ["measure"], "\nyes\n2\nyes\n", toolsOf());
+    expect([both.status, both.world.asked, both.world.readersOpen, both.world.rights]).toEqual([0, expect.stringMatching(/^tsx src\/cli\/azureAskEval\.ts --yes --max-usd 2 /) as string, [], []]);
+    expect(existsSync(join(both.at, "azure-readers.json"))).toBe(true);
+    expect(owner({ env: ASK }, ["measure", "copilot"], "", toolsOf()).status).toBe(1);
   });
 
   it("measure: stopped half-way, broken off or never let in, both are shut all the same and no record is given; a door that stays open is said", () => {

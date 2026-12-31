@@ -51,6 +51,12 @@ const PROBES: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "readers.deploymentType": { yes: ["DataZoneStandard", "Standard"], no: ["GlobalStandard"] },
   "readers.from": IPS,
   "readers.evaluator": { yes: [GUID], no: NO_GUID },
+  "ask.model": { yes: [READ], no: NO_MODEL },
+  "ask.dayUsd": { yes: [1, 5], no: [0, 6, 1.5, "1"] },
+  "ask.deploymentType": { yes: ["DataZoneStandard", "Standard"], no: ["GlobalStandard"] },
+  "speech.region": { yes: ["swedencentral", "westeurope", "italynorth"], no: ["eastus", "uksouth", "Sweden Central"] },
+  "speech.dayCents": { yes: [100, 10, 1000], no: [9, 1001, 10.5, "100"] },
+  "speech.openNetwork": { yes: [false, true], no: ["yes", 1] },
   "fraudlab.company": { yes: ["fraud-lab"], no: ["Fraud Lab", "f", "-lab", "fraud-lab\n", ["fraud-lab"]] },
   "fraudlab.invoices": { yes: [20, 18, 60], no: [16, 19, 62, 20.5, "20"] },
   "fraudlab.costCents": { yes: [0, 500], no: [501, -1, 1.5, "0"] },
@@ -72,13 +78,15 @@ const refused = (v: object): string[] => {
 
 /** The settings the templates make of these values, as far as they depend on them (parts.bicep, services/*.bicep). */
 function settings(v: Record<string, Record<string, unknown>>, companies = "bakery-test,live-stage"): Record<string, string> {
-  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, fraudlab, live } = v as Record<string, Record<string, unknown>>;
+  const s = (x: unknown): string => (typeof x === "string" ? x : JSON.stringify(x) ?? ""), { mail, m365, teams, readers, fraudlab, live, ask, speech } = v as Record<string, Record<string, unknown>>;
   const proof = (p: unknown, n: { identity: string; secret: string }) => (p === "identity" ? { [n.identity]: GUID } : p === "secret" ? { [n.secret]: "a-made-up-client-secret" } : {});
   return {
     AZURE_MAIL_CONTAINER: "https://pursermailx.blob.core.windows.net/mail-drop", AZURE_MAIL_BUS: "purser-mail-x.servicebus.windows.net", AZURE_MAIL_IDENTITY: GUID, AZURE_MAIL_DOMAIN: s(mail!.domain),
     [M365_NAMES.tenant]: s(m365!.directory), [M365_NAMES.client]: s(m365!.clientId), ...proof(m365!.proof, M365_NAMES),
     [TEAMS_NAMES.tenant]: s(teams!.directory), [TEAMS_NAMES.client]: s(teams!.clientId), ...proof(teams!.proof, TEAMS_NAMES),
     AZURE_READERS_IDENTITY: GUID, AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://purser-openai-x.openai.azure.com", read: readers!.read, review: readers!.review }, document_intelligence: { endpoint: "https://purser-documents-x.cognitiveservices.azure.com", usd_per_1000_pages: readers!.usdPer1000Pages } }),
+    AZURE_ASK_IDENTITY: GUID, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-openai-x.openai.azure.com", model: ask!.model, day_usd: ask!.dayUsd }),
+    AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${GUID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: GUID, AZURE_SPEECH_DAY_CENTS: s(speech!.dayCents),
     [MADE_UP]: companies, AZURE_FRAUDLAB_RECORDS: "https://purserblobsx.blob.core.windows.net/fraud-lab", AZURE_FRAUDLAB_IDENTITY: GUID,
     ...(v.auditCopy!.store === "database" ? { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com" } : { AZURE_AUDIT_COPY_BLOBS: "https://purserblobsx.blob.core.windows.net/audit-copy" }), AZURE_AUDIT_COPY_IDENTITY: GUID, AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: GUID,
     AZURE_ABOUT_PAGE: "on", AZURE_LIVE_COMPANY: s(live!.company), AZURE_LIVE_DAY: s(live!.day),

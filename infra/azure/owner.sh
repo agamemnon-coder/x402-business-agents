@@ -6,6 +6,7 @@
 #   bash owner.sh values           asks a few things, and prints what goes in AZURE_PARTS_VALUES: what runs now stays as it is
 #   bash owner.sh stage            the two made-up companies for `fraudlab` and `live`: what to press, and the lab's key into the vault
 #   bash owner.sh measure          lets the two readers of `readers` read made-up invoices, for no more than you say, and gives a record to download
+#                                  and the same for the model of `ask`: `measure ask` for that one alone, `measure readers` for the two
 #   bash owner.sh load             hands in invoices by the hundred while this server is started again, counts them, and gives a record to download
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
@@ -425,6 +426,15 @@ values() {
     had AZURE_READERS | jq --arg sku "$was" '{ read: .openai.read, review: .openai.review, usdPer1000Pages: .document_intelligence.usd_per_1000_pages } + (if $sku == "Standard" then { deploymentType: $sku } else {} end)' > "$WORK/readers"
     say "Readers: they stay $(jq -r '"\(.read.model) and \(.review.model)"' "$WORK/readers")"
   else pick_readers "$region"; fi
+  # The model of `ask`: the one it has, or else the first reader, which is made for short work. Not one with which a question would cost more
+  # than the ten cents that one may (src/azure/ask.ts askTooDear): the server would not start with it. And speech, as it is.
+  if [ -n "$(had AZURE_ASK)" ]; then had AZURE_ASK | jq '{ model, dayUsd: .day_usd }' > "$WORK/asks"; else jq '{ model: (.read | del(.max_output_tokens)), dayUsd: 1 }' "$WORK/readers" > "$WORK/asks"; fi
+  jq 'select(.model.model != null and 2 * (14000 * .model.input_usd_per_million + 3000 * .model.output_usd_per_million) <= 100000)' "$WORK/asks" > "$WORK/ask"
+  if [ -s "$WORK/ask" ]; then say "Ask: $(jq -r '"\(.model.model) answers, for \(.dayUsd) US dollars a day at the most"' "$WORK/ask")"; else say "Ask: no model that suits, so the part is left out."; fi
+  echo '{ "region": "swedencentral" }' > "$WORK/there"
+  n=$(had AZURE_SPEECH_ENDPOINT) n=${n#https://}
+  if [ -n "$n" ]; then az cognitiveservices account show --resource-group "$GROUP" --name "${n%%.*}" --query "{ region: location, openNetwork: properties.networkAcls.defaultAction == 'Allow' }" -o json > "$WORK/there" 2> /dev/null || echo '{ "region": "swedencentral" }' > "$WORK/there"; fi
+  jq --arg cents "$(had AZURE_SPEECH_DAY_CENTS)" '. + { dayCents: (if $cents == "" then 100 else ($cents | tonumber) end) }' "$WORK/there" > "$WORK/speech"
   # What else was given before, where it can be read back: without it a new block of values would take it away.
   there lab.json "$id/providers/Microsoft.App/jobs/purser-fraud-lab?api-version=2025-07-01"
   az storage account list --resource-group "$GROUP" --query "[?starts_with(name, 'pursermail')].networkRuleSet.ipRules[].ipAddressOrRange" -o json > "$WORK/drop.json"
@@ -444,7 +454,7 @@ values() {
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
   jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
-    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
+    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];
     ($stage | if . == "" then "live-stage" else . end) as $stage | (said("AZURE_FRAUDLAB_COMPANY") // "fraud-lab") as $company | ($readers[0] // null) as $readers
     # An AI reads the invoices of the lab too: without room for that it would send none (fraudLab.md).
@@ -456,6 +466,7 @@ values() {
       live: { company: $stage, day: (if $day == "" then 40 else ($day | tonumber) end) },
       evidence: { administrator: $me } }
     + if $readers == null then {} else { readers: $readers } end
+    + if $ask == [] then {} else { ask: $ask[0] } end + { speech: $speech[0] }
     + if $wraps[0] == [] or $wraps[0] == ["settings-1"] then {} else { vault: { keys: $wraps[0] } } end
     + if $copy == "" then {} else { auditCopy: { store: "database" } } end
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end
@@ -541,28 +552,70 @@ let_in() { # <account> <role> <address>
   cat "$WORK/error" >&2
   stop "$1 does not let this shell in"
 }
+model_answers() { # <address of the models>
+  az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv 2> /dev/null | sed 's/^/authorization: Bearer /' > "$WORK/token"
+  curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$1/openai/v1/models" 2> "$WORK/error"
+}
 # Whether both let this person in by now. It only asks which models and settings there are, which costs nothing.
 both_answer() { # <address of the models> <address of Document Intelligence>
-  az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv 2> /dev/null | sed 's/^/authorization: Bearer /' > "$WORK/token"
-  curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$1/openai/v1/models" 2> "$WORK/error" && curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$2/documentintelligence/info?api-version=2024-11-30" 2> "$WORK/error"
+  model_answers "$1" && curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$2/documentintelligence/info?api-version=2024-11-30" 2> "$WORK/error"
 }
-measure() {
-  local set models documents at most yes n out=$HOME/azure-readers.json code=0
+# The most it may spend and a yes, for either of the two; the amount is in MOST.
+MOST=""
+agreed() { # <what to let it do>
+  local yes
+  say ""
+  say "That is your own money, on this subscription. It stops by itself at the most that you say; but then nothing counts as fit, and it has to be done again."
+  say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
+  read -rp "The most it may spend, in US dollars [5]: " MOST || true
+  MOST=${MOST:-5}
+  [[ "$MOST" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$MOST" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
+  read -rp "Type yes to let $1, for $MOST US dollars at the most: " yes || true
+  [ "$yes" = yes ] || stop "that was no yes. Nothing was asked and nothing was spent"
+}
+measure() { # [readers or ask]; neither: each of the two that the server has
   running
+  case ${1:-} in
+    readers) measure_readers ;;
+    ask) measure_ask ;;
+    "")
+      [ -n "$(had AZURE_READERS)$(had AZURE_ASK)" ] || stop "the server has no models yet. Put \`readers\` or \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
+      if [ -n "$(had AZURE_READERS)" ]; then measure_readers; fi
+      if [ -n "$(had AZURE_ASK)" ]; then measure_ask; fi ;;
+    *) stop "measure what: readers or ask? Nothing was asked and nothing was spent" ;;
+  esac
+}
+# The model of `ask`: questions about a made-up company, with orders hidden in what its suppliers wrote.
+measure_ask() {
+  local set models at n out=$HOME/azure-ask.json code=0
+  set=$(had AZURE_ASK)
+  jq -e '.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no model for Ask yet. Put \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
+  models=$(jq -r '.endpoint | rtrimstr("/")' <<< "$set")
+  tools
+  say ""
+  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
+  agreed "it answer"
+  at=$(my_address)
+  [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
+  say "Letting this shell in ($at). A new right takes some minutes to work."
+  n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
+  for ((n = 1; n <= TRIES * 3; n++)); do model_answers "$models" && break; sleep "$POLL"; done
+  [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the model did not let this shell in. Nothing was asked of it and nothing was spent. Try it again in a while"; }
+  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts --yes --max-usd "$MOST" >&2) || code=$?
+  [ "$code" = 0 ] || stop "the questions broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
+  cp "$TOOLS/docs/evals/azure-ask.json" "$out"
+  made "$out"
+  say "Give that file to whoever keeps the code: whether it may answer is decided there, by pull request."
+}
+measure_readers() {
+  local set models documents at n out=$HOME/azure-readers.json code=0
   set=$(had AZURE_READERS)
   jq -e '.openai.endpoint and .document_intelligence.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no readers yet. Put \`readers\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
   models=$(jq -r '.openai.endpoint | rtrimstr("/")' <<< "$set") documents=$(jq -r '.document_intelligence.endpoint | rtrimstr("/")' <<< "$set")
   tools
   say ""
   (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
-  say ""
-  say "That is your own money, on this subscription. It stops by itself at the most that you say; but then no reader counts as fit, and it has to be done again."
-  say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
-  read -rp "The most it may spend, in US dollars [5]: " most || true
-  most=${most:-5}
-  [[ "$most" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$most" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
-  read -rp "Type yes to let them read, for $most US dollars at the most: " yes || true
-  [ "$yes" = yes ] || stop "that was no yes. Nothing was asked and nothing was spent"
+  agreed "them read"
   at=$(my_address)
   [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
   say "Letting this shell in ($at). A new right takes some minutes to work."
@@ -570,8 +623,8 @@ measure() {
   n=${documents#https://}; let_in "${n%%.*}" "Cognitive Services User" "$at"
   for ((n = 1; n <= TRIES * 3; n++)); do both_answer "$models" "$documents" && break; sleep "$POLL"; done
   [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the readers did not let this shell in. Nothing was asked of them and nothing was spent. Try it again in a while"; }
-  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts --yes --max-usd "$most" >&2) || code=$?
-  [ "$code" = 0 ] || stop "the reading broke off, and no record was made. What it cost is in the portal, at most $most US dollars"
+  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts --yes --max-usd "$MOST" >&2) || code=$?
+  [ "$code" = 0 ] || stop "the reading broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
   cp "$TOOLS/docs/evals/azure-readers.json" "$out"
   made "$out"
   say "Give that file to whoever keeps the code: which of the two may read is decided there, by pull request."
@@ -666,7 +719,8 @@ STEPS
 
 command -v jq > /dev/null || stop "jq is not here; use the Cloud Shell of the portal"
 case ${1:-} in
-  look | ready | values | word | stage | measure | load) "$1" ;;
+  look | ready | values | word | stage | load) "$1" ;;
+  measure) measure "${2:-}" ;;
   secret) secret "${2:-}" ;;
   register) if [ "${2:-}" = copilot ]; then for_copilot; else register "${2:-}"; fi ;;
   package) package "${2:-}" "${3:-}" ;;

@@ -25,6 +25,7 @@ It shows:
 | `mail` | The last look into the drop | The memory of this server; that look is made once an hour |
 | `fraudlab` | How many forged invoices got through in the last night, how many honest ones were held, how many had no answer | The nights as [the lab's own page](fraudLab.md) has them |
 | `readers` | Whether they are asked, or are on and not asked yet | The server's own answer to that at its start |
+| `ask`, `speech` | Whether they are used, or are on and not used yet | The server's own answer to that at its start |
 | The others | No time | See below |
 
 **Some have no time, on purpose.** Outlook, Teams, Copilot, the shield, the copy of the audit logs and the ledger of proofs work when a company does something. When they last did would tell when that

@@ -97,6 +97,22 @@ const day = (iso: string, lang: AskLang) => { const d = new Date(`${iso.slice(0,
 /** A supplier's own words as one plain line: no markup, no link, no citation of its own. */
 const name = (s: unknown) => String(s ?? "").replace(/[[\]*`<>|]/g, " ").replace(/https?:\/\/\S+/gi, "").replace(/\s+/g, " ").trim().slice(0, 60) || "?";
 
+/**
+ * What waits in a company now: for a signature, stopped after one, and held. One already signed waits for its time or the
+ * bank, not for a person (../portalHome.ts). One rule for the answer below and for what is read out loud (../../node-host/azure/speechToday.ts).
+ */
+async function waitsIn(db: TenantDb, lang: AskLang, items: readonly Inv[]): Promise<{ sign: Inv[]; again: Inv[]; held: Inv[]; way: Map<string, At> }> {
+  const way = await onTheWay(db, lang, items);
+  return { way, sign: items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again: items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), held: items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id)) };
+}
+export interface Waiting { id: string; vendor: string; invoice_no: string; currency: string; cents: number; due: string | null; /** What is said of one that is held. */ why: string | null }
+/** The same with what a person needs to know of each. */
+export async function waitsNow(db: TenantDb, lang: AskLang): Promise<{ sign: Waiting[]; held: Waiting[]; more: boolean }> {
+  const { items, more } = await invoices(db), w = await waitsIn(db, lang, items);
+  const of = (i: Inv, why: string | null): Waiting => ({ id: i.id, vendor: name(i.vendor), invoice_no: name(i.invoice_no), currency: i.currency ?? "EUR", cents: Math.round(Number(i.total ?? 0) * 100), due: i.due_date ?? null, why });
+  return { more, sign: w.sign.map((i) => of(i, null)), held: [...w.again.map((i) => of(i, STUCK_ROW[w.way.get(i.id)!.way]![lang].replace("{why}", w.way.get(i.id)!.stopped).replace(/^: /, "").replace(/\.$/, ""))), ...w.held.map((i) => of(i, why(i, lang)))] };
+}
+
 /** Why an invoice is held, in one line: the same rule and words as the home page (../consoleToday.ts heldWhy). */
 function why(i: Inv, lang: AskLang): string {
   const W = TODAY_WORDS[lang] as unknown as Record<string, string>;
@@ -251,9 +267,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     return from("list_invoices", "Read your invoices", invs, `${nl ? `${late.length === 1 ? "Eén factuur is" : `${late.length} facturen zijn`} te laat [1]:` : `${late.length === 1 ? "One invoice is" : `${late.length} invoices are`} overdue [1]:`}\n${late.slice(0, 5).map((i) => row(i, lang, `, ${nl ? "verviel" : "was due"} ${day(i.due_date!, lang)}${GONE[going.get(i.id)?.way ?? ""]?.[lang] ?? ""}`)).join("\n")}${rest(late, nl)}${bound}`);
   }
   if (Q.why.test(question) || Q.waits.test(question)) {
-    // One already signed waits for its time or the bank, not for a person (../portalHome.ts).
-    const way = await onTheWay(db, lang, items);
-    const sign = items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again = items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), held = items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id));
+    const { way, sign, again, held } = await waitsIn(db, lang, items);
     const out: string[] = [];
     if (sign.length && !(/\b(held|vastgehouden|blocked|geblokkeerd)\b/i.test(question))) out.push(`${nl ? `${sign.length === 1 ? "Eén factuur wacht" : `${sign.length} facturen wachten`} op een handtekening [1]:` : `${sign.length === 1 ? "One invoice waits" : `${sign.length} invoices wait`} for a signature [1]:`}\n${sign.slice(0, 5).map((i) => row(i, lang)).join("\n")}${rest(sign, nl)}`);
     if (again.length) out.push(`${nl ? `${again.length === 1 ? "Eén betaling wordt" : `${again.length} betalingen worden`} vastgehouden [1]:` : `${again.length === 1 ? "One payment is" : `${again.length} payments are`} held [1]:`}\n${again.slice(0, 5).map((i) => row(i, lang, STUCK_ROW[way.get(i.id)!.way]![lang].replace("{why}", way.get(i.id)!.stopped).replace(/\.$/, ""))).join("\n")}${rest(again, nl)}`);

@@ -14,15 +14,15 @@
 import { z } from "zod";
 
 /** Only an address of the service itself: a token of this host goes there. */
-const endpoint = (hosts: RegExp) => z.string().max(200).transform((raw, ctx) => {
+export const endpoint = (hosts: RegExp) => z.string().max(200).transform((raw, ctx) => {
   let u: URL | null = null;
   try { u = new URL(raw); } catch { /* said below */ }
   if (!u || u.protocol !== "https:" || u.port || u.username || u.password || u.search || u.hash || u.pathname !== "/" || !hosts.test(u.hostname)) { ctx.addIssue({ code: "custom", message: "not the plain https address of an Azure resource" }); return z.NEVER; }
   return u.origin;
 });
-const NAME = "[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?";
+export const NAME = "[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?";
 const price = z.number().positive().max(10_000);
-const ModelSetting = z.strictObject({
+export const ModelSetting = z.strictObject({
   model: z.string().regex(/^[a-z0-9][a-z0-9.-]{0,60}$/), version: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** Whether it thinks before it answers: only then an effort is sent, which another model refuses. */
   reasoning: z.boolean(),

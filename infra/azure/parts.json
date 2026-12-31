@@ -80,6 +80,24 @@
       }
     },
     {
+      "name": "ask", "told": "AZURE_ASK", "what": "A person asks Purser about the books, and a model of Azure looks it up. It can only read", "euro": [0, 0], "and": "by use: about 0.02 a question, and never more than the day's most that you choose", "page": "services/ask.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-ask-",
+      "values": {
+        "model": { "is": "model", "must": true },
+        "dayUsd": { "is": "number", "whole": true, "min": 1, "max": 5 },
+        "deploymentType": { "is": "text", "like": "^(DataZoneStandard|Standard)$" }
+      }
+    },
+    {
+      "name": "speech", "told": "AZURE_SPEECH_ENDPOINT", "what": "A person holds a button and asks out loud, or has read out what waits today. No voice approves anything", "euro": [0, 0], "and": "by use: 0.33 for an hour of speech and 0.01 for a minute read out, and never more than the day's most", "page": "services/speech.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-speech-",
+      "values": {
+        "region": { "is": "text", "like": "^(swedencentral|westeurope|northeurope|francecentral|germanywestcentral|italynorth)$" },
+        "dayCents": { "is": "number", "whole": true, "min": 10, "max": 1000 },
+        "openNetwork": { "is": "switch" }
+      }
+    },
+    {
       "name": "shield", "told": "AZURE_SHIELD_ENDPOINT", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-shield-",
       "values": {}
