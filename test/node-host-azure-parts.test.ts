@@ -31,6 +31,7 @@ const WHOLE = {
   auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
   evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
   about: { AZURE_ABOUT_PAGE: "on" },
+  live: { AZURE_LIVE_COMPANY: "bakery-test" },
 };
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
 const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE), SHIELD);
@@ -38,10 +39,12 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, madeUp: [] });
-    const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test" }, { serves: true });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
+    const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
+    // Half of what Container Apps tells its containers is not that platform.
+    expect(readAll({ ...SETTINGS, CONTAINER_APP_NAME: "purser" }, { serves: true }).parts!.onAzure).toBe(false);
     // The first start answers nobody and reads none of them.
     expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
   });

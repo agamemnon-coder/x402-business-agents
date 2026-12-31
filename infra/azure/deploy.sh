@@ -170,6 +170,9 @@ parts_read() {
       ($parts[] | select(.not_yet) | select(.name as $n | $on | index($n)) | "\(.name) cannot be switched on yet: \(.not_yet)"),
       # The sandbox takes an invoice in for no other company, and the lab would write down every night that the door was closed.
       (if ($on | index("fraudlab")) and ([$v.fraudlab | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of fraudlab is not in companies (AZURE_PARTS_VALUES): the sandbox would take no invoice from it" else empty end),
+      # The same for the company that gets what a visitor of the page sends. Never the one of the lab: its invoices would be put aside with those of the page.
+      (if ($on | index("live")) and ([$v.live | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of live is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
+      (if ($on | index("live")) and ($on | index("fraudlab")) and ([$v.live | objects | .company | strings] as $c | $c != [] and $c == [$v.fraudlab | objects | .company | strings]) then "live and fraudlab have the same company: each needs one of its own" else empty end),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),

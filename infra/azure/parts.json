@@ -94,6 +94,13 @@
       "values": {}
     },
     {
+      "name": "live", "told": "AZURE_LIVE_COMPANY", "what": "On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it", "euro": [0, 1], "page": "services/live.md", "providers": [], "needs": ["about"],
+      "values": {
+        "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
+        "day": { "is": "number", "whole": true, "min": 1, "max": 200 }
+      }
+    },
+    {
       "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],
       "right": "/containers/audit-copy(-accepted)?$",
       "values": { "store": { "is": "text", "like": "^(file|database)$" } }

@@ -16,7 +16,8 @@
 //                     else in common with these: the fraud lab's page, and the ledger of proofs
 //                     the mail, and then the notices from Microsoft, which look into Microsoft 365's mailboxes: what brings
 //                     work in begins when everything that deals with it is there
-//                     last the page about all of these (./about.ts), which says of each whether it started
+//                     last the page about all of these (./about.ts), which says of each whether it started, and right before it
+//                     the invoices a visitor of that page can send (./live.ts)
 //
 // WHAT A PART CANNOT DO. None can make a payment pass. Two are asked before one and can hold it back, and with both of them no answer
 // is a no: the shield (./shield.ts), before an invoice may be paid, and the copy of the audit logs (./auditCopy.ts), before a payment
@@ -48,6 +49,8 @@ import { CopilotSettingsRefused, readCopilotSettings } from "./copilotSettings.j
 import { azureEvents, eventsToken, readEventsSettings, type EventsSettings } from "./events.js";
 import { evidenceToken, readEvidenceSettings, type EvidenceSettings } from "./evidenceSettings.js";
 import { readFraudLabSettings, type FraudLabSettings } from "./fraudLabSettings.js";
+import { Ears } from "./liveEars.js";
+import { readLiveSettings, type LiveSettings } from "./liveSettings.js";
 import { M365SettingsRefused, readM365Settings, GUID, type M365Settings } from "./m365Settings.js";
 import { azureMail, mailTokens, readMailSettings, type AzureMail, type MailHandlers, type MailSettings } from "./mail.js";
 import { azureMonitor, monitorToken, readMonitorSettings, type CompanyLedger, type MonitorSettings } from "./monitor.js";
@@ -75,6 +78,10 @@ export interface PartsSettings {
   evidence: EvidenceSettings | null;
   /** Whether there is a public page that says which of these are on, and when each last gave a sign of life (./about.ts). */
   about: boolean;
+  /** The one made-up company to which a visitor of that page can have a made-up invoice sent, and how many a day (./live.ts). */
+  live: LiveSettings | null;
+  /** Whether this very server runs in Azure Container Apps: that platform names the app and its revision to each container it starts. Only then does a page name it. */
+  onAzure: boolean;
   /** The companies the owner says are made up: only those take invoices in here (../../src/pilotAgreement.ts). */
   madeUp: readonly string[];
 }
@@ -85,7 +92,7 @@ const REFUSALS = [SettingsRefusedHere, M365SettingsRefused, TeamsSettingsRefused
 const SAID_AGAIN_MS = 3_600_000;
 const ABOUT = "AZURE_ABOUT_PAGE";
 /** The settings that begin so are read by a part, which refuses the ones it does not know. */
-const OF_A_PART = /^AZURE_(?:ABOUT|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE)_|^AZURE_READERS(?:_IDENTITY)?$/;
+const OF_A_PART = /^AZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|BACKUP|SHIELD|FRAUDLAB|AUDIT_COPY|EVIDENCE)_|^AZURE_READERS(?:_IDENTITY)?$/;
 
 function readReaders(env: Env): PartsSettings["readers"] {
   const text = env.AZURE_READERS?.trim() ?? "", identity = env.AZURE_READERS_IDENTITY?.trim() ?? "";
@@ -130,12 +137,13 @@ export function readParts(env: Env): PartsSettings {
     mail: read(readMailSettings), events: read(readEventsSettings), fraudlab: read(readFraudLabSettings), auditCopy: read(readAuditCopySettings), evidence: read(readEvidenceSettings), about: read(readAbout) ?? false,
     madeUp: read(readMadeUp) ?? [],
   };
+  const live = read((e) => readLiveSettings(e, { madeUp: p.madeUp, page: p.about }));
   // No part looks at a name that is almost its own (AZURE_MIAL_BUS), so it is looked for here.
   for (const n of Object.keys(env).sort()) if (n.startsWith("AZURE_") && env[n]?.trim() && !OF_A_PART.test(n)) problems.push(`${n} is no setting of this server`);
   // Asked of the names: where Microsoft 365 is half set, that is what is said.
   if (p.events && !p.m365 && !Object.keys(env).some((n) => n.startsWith("PURSER_AZURE_M365_") && env[n]?.trim())) problems.push("AZURE_EVENTS_* is set and PURSER_AZURE_M365_* is not: there is no mailbox to hear of");
   if (problems.length) throw new SettingsRefusedHere(problems);
-  return p;
+  return { ...p, live, onAzure: !!env.CONTAINER_APP_NAME?.trim() && !!env.CONTAINER_APP_REVISION?.trim() };
 }
 
 /** The server's own settings and those of its parts, with every problem of both at once. For the first start (../main.ts init) no part is read: it answers nobody. */
@@ -179,8 +187,9 @@ export function azureParts(p: PartsSettings): Parts {
   // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
   const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield);
-  const opinion = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) });
-  const auditCopy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
+  const shield = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) }), copy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
+  // Where a visitor can send an invoice, both are heard on their way: whether they were really asked about it, and for how long.
+  const ears = p.live && new Ears(), opinion = shield && (ears ? ears.opinion(shield) : shield), auditCopy = copy && (ears ? ears.copy(copy) : copy);
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
   const tokens = { monitor: p.monitor && monitorToken(p.monitor), backup: p.backup && managedIdentity({ resource: STORAGE_RESOURCE, clientId: p.backup.identity }), events: p.events && eventsToken(p.events), m365: p.m365 && entra(p.m365.proof), teams: p.teams && entra(p.teams.proof),
     fraudlab: p.fraudlab && managedIdentity({ resource: "https://storage.azure.com/", clientId: p.fraudlab.identity }), evidence: p.evidence && evidenceToken(p.evidence) };
@@ -214,7 +223,8 @@ export function azureParts(p: PartsSettings): Parts {
         // The notices bring the mailboxes' clock along. Without them the mailboxes need their own, or no invoice comes in.
         if (!heard) boxes.alone();
       } else if (events) notStarted.add("events");
-      if (p.about) await begin("about", async () => (await import("./about.js")).startAbout({ settings: p, vault, readersAsked: readers?.on ?? false, notStarted, since, commit: bindings.GIT_SHA, sql, nights: lab?.nights ?? null, mailLooked: drop?.looked ?? null }));
+      const live = p.live && await begin("live", async () => (await import("./live.js")).startLive({ settings: p.live!, ears: ears!, sql }));
+      if (p.about) await begin("about", async () => (await import("./about.js")).startAbout({ settings: p, live: live?.onPage ?? null, vault, readersAsked: readers?.on ?? false, notStarted, since, commit: bindings.GIT_SHA, sql, nights: lab?.nights ?? null, mailLooked: drop?.looked ?? null }));
       return { stop: async () => { await Promise.allSettled(running.map((r) => r.stop())); } };
     },
   };
