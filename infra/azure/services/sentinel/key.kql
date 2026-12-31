@@ -1,0 +1,21 @@
+// An API key that asked for something it never asked for in two weeks, or at an hour outside those it works at (UTC, an hour of room). Only a
+// key with a habit is judged: twenty rows or more, on five days or more. The security log has what a key reads, exports, changes or is refused.
+let log = PurserSecurity_CL
+| where TimeGenerated > ago(14d) and Source == 'purser-azure' and Kind in ('data.access', 'data.export', 'access.denied', 'auth.failure', 'key.created', 'key.revoked', 'policy.change', 'access.change') and isnotempty(Company)
+| extend here = ingestion_time(), key = iff(isempty(tostring(Detail.key_id)), Actor, tostring(Detail.key_id))
+| where key matches regex '^k[A-Za-z0-9]{12}$'
+| summarize here = min(here) by RowId, At, Company, Ip, Route, key;
+let habit = log
+| where here <= ago(65m)
+| summarize seen = count(), days = dcount(bin(At, 1d)), routes = make_set(Route), from_hour = min(hourofday(At)), to_hour = max(hourofday(At)) by Company, key
+| where seen >= 20 and days >= 5;
+log
+| where here > ago(65m)
+| join kind=inner habit on Company, key
+| extend hour = hourofday(At)
+| extend other = not(set_has_element(routes, Route)), late = hour < from_hour - 1 or hour > to_hour + 1
+| where other or late
+| summarize times = count(), when = min(At), other = max(toint(other)), late = max(toint(late)), asked = make_set(Route), Ip = take_any(Ip) by Company, Who = key
+| project Company, Who, Ip, when,
+    en = strcat('The key ', Who, ' of company ', Company, ' ', iff(other == 1, 'asked for something it never asked for before', 'was used at an hour it never works at'), ', ', times, ' times: ', strcat_array(asked, ', '), '. If you did not change the program that has it: revoke the key and make a new one (Settings, API keys).'),
+    nl = strcat('De sleutel ', Who, ' van bedrijf ', Company, ' ', iff(other == 1, 'vroeg iets wat hij nog nooit vroeg', 'is gebruikt op een uur waarop hij nooit werkt'), ', ', times, ' keer: ', strcat_array(asked, ', '), '. Heb je niets veranderd aan het programma dat hem heeft: trek de sleutel in en maak een nieuwe (Instellingen, API-sleutels).')

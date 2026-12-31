@@ -1,0 +1,24 @@
+// A supplier with its account was put on file, and a payment to it was signed within a day; and one of the two was signed from a network
+// that person had not used in the two weeks before, or soon after they got a new passkey. A first bill of a new supplier, signed twice
+// from the usual place, is an ordinary day and is not said. The first three days of a person are not judged.
+let log = PurserSecurity_CL
+| where TimeGenerated > ago(14d) and Source == 'purser-azure' and Kind in ('passkey.success', 'passkey.enrolled', 'access.change') and isnotempty(Company) and Actor startswith 'u_'
+| extend here = ingestion_time(), purpose = tostring(Detail.signed_for), payees = tostring(Detail.payees)
+| summarize here = min(here) by RowId, At, Kind, Company, Ip, Actor, purpose, payees;
+let added = log | where purpose == 'payee_add' and isnotempty(payees) | project Company, payee = payees, added_at = At, added_ip = Ip, added_by = Actor;
+let home = log | where At < ago(26h) | summarize places = make_set(Ip), days = dcount(bin(At, 1d)) by Company, person = Actor | where days >= 3;
+let keys = log | where Kind == 'passkey.enrolled' | summarize key_at = max(At) by Company, person = Actor;
+log
+| where isnotempty(payees) and purpose != 'payee_add' and here > ago(65m)
+| project Company, paid = payees, when = At, Ip, Who = Actor
+| join kind=inner added on Company
+| where when >= added_at and when < added_at + 1d and paid contains payee
+| extend person = Who
+| join kind=inner home on Company, person
+| join kind=leftouter keys on Company, person
+| extend new_place = not(set_has_element(places, Ip)) or (added_by == Who and not(set_has_element(places, added_ip))), new_key = isnotnull(key_at) and key_at > added_at - 3d
+| where new_place or new_key
+| summarize when = min(when) by Company, Who, Ip, payee, new_place
+| project Company, Who, Ip, when,
+    en = strcat('A new supplier with its account was put on file at company ', Company, ', and ', Who, ' signed a payment to it within a day, ', iff(new_place, 'from a network they had not used before', 'with a passkey that is a few days old'), '. Call the supplier on a number you had before, and take the payment back while that is possible.'),
+    nl = strcat('Bij bedrijf ', Company, ' kwam een nieuwe leverancier met zijn rekening erbij, en ', Who, ' tekende binnen een dag een betaling aan die leverancier, ', iff(new_place, 'vanaf een netwerk dat die persoon nog niet gebruikte', 'met een passkey van een paar dagen oud'), '. Bel de leverancier op een nummer dat je al had, en haal de betaling terug zolang dat kan.')
