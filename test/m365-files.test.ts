@@ -1,11 +1,10 @@
 // Paid invoices, their proof and the month's workbook in one folder at Microsoft (cloud/node-host/azure/m365Files.ts,
-// m365Workbook.ts): nothing of somebody else's is overwritten, nothing twice, names and words from outside are inert, and
+// m365Workbook.ts; the workbook itself: test/m365-workbook.test.ts): nothing of somebody else's is overwritten, nothing twice, names and words from outside are inert, and
 // one company's papers never reach another's folder. Microsoft is a stand-in (./support/fakeMicrosoft.ts); no network.
 import { createHash } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { inflateRawSync } from "node:zlib";
 import { fileWords, sharePointFolder } from "../cloud/node-host/azure/m365Files.js";
-import { monthWorkbook, workbook } from "../cloud/node-host/azure/m365Workbook.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -296,7 +295,7 @@ describe("the month's workbook", () => {
     books()[0]!.cTag = "c-by-sharepoint";
     hour(); await m.run(A.id);
     expect(books()).toHaveLength(1);
-    expect(unzip(books()[0]!.bytes)["xl/worksheets/sheet2.xml"]).toContain("AP-1001");
+    expect(unzip(books()[0]!.bytes)["xl/worksheets/sheet3.xml"]).toContain("AP-1001");
   });
   it("one a person changed is theirs: it stays, and Purser goes on beside it", async () => {
     await m.run(A.id);
@@ -325,33 +324,12 @@ describe("the month's workbook", () => {
     ms.wrong = null;
     hour(); await m.run(A.id);
     expect(books()).toHaveLength(1);
-    expect(unzip(books()[0]!.bytes)["xl/worksheets/sheet2.xml"]).toContain("AP-1001");
+    expect(unzip(books()[0]!.bytes)["xl/worksheets/sheet3.xml"]).toContain("AP-1001");
   });
-  it("a name that begins like a formula is text in the file itself, and so is all else from outside", async () => {
-    const odd = ["=HYPERLINK(\"https://evil.example\",\"x\")", "+1", "-1", "@SUM(A1)", "\t=1", "＝1+1", "_x003D_1", "<c r=\"A1\"><f>1</f></c>", "\u0000\u0001&"];
-    for (const [i, v] of odd.entries()) await paid(A, `AP-20${i}`, { vendor: v, no: v });
-    const { bytes, sheets } = await monthWorkbook(c.env.sql, A.id, "2026-11"), files = unzip(bytes), all = Object.values(files).join("");
-    expect(sheets.map((s) => s.rows.length)).toEqual([0, odd.length, odd.length, 5]);
-    expect(all).not.toMatch(/<f[ >]|externalLink|hyperlink |vbaProject|DDE/);
-    const sheet = files["xl/worksheets/sheet2.xml"]!, cells = [...sheet.matchAll(/<c r="B(\d+)"([^>]*)>(.*?)<\/c>/g)].slice(1);
-    expect(cells).toHaveLength(odd.length);
-    for (const x of cells) { expect(x[2]).toContain("t=\"inlineStr\""); expect(x[3]).toMatch(/^<is><t xml:space="preserve">[^<]*<\/t><\/is>$/); }
-    // Excel's own mark for "this is text" on those that begin like one.
-    expect(cells.filter((x) => x[2]!.includes("s=\"4\"")).length).toBe(6);
-    expect(sheet).toContain("_x005F_x003D_1");
-    expect(files["xl/styles.xml"]).toContain("quotePrefix=\"1\"");
-  });
-  it("numbers and days are numbers and days; the same month gives the same bytes; only a month is asked for", async () => {
-    await paid(A, "AP-1001");
-    const a = await monthWorkbook(c.env.sql, A.id, "2026-11"), b = await monthWorkbook(c.env.sql, A.id, "2026-11");
-    expect(Buffer.from(a.bytes).equals(Buffer.from(b.bytes))).toBe(true);
-    expect(unzip(a.bytes)["xl/worksheets/sheet2.xml"]).toContain('<c r="A2" s="2"><v>46334</v></c>');
-    expect(unzip(a.bytes)["xl/worksheets/sheet2.xml"]).toContain('<c r="E2" s="1"><v>1850.00</v></c>');
-    expect((await monthWorkbook(c.env.sql, B.id, "2026-11")).sheets.slice(0, 3).map((s) => s.rows)).toEqual([[], [], []]);
+  it("is given for download to a signed-in person who may, for a month and nothing else", async () => {
     const r = await c.req("GET", "/v1/m365/workbook/2026-11", { key: A.session });
     expect(r.res.headers.get("content-disposition")).toBe('attachment; filename="purser-2026-11.xlsx"');
     expect((await c.req("GET", "/v1/m365/workbook/2026-13", { key: A.session })).status).toBe(400);
     expect((await c.req("GET", "/v1/m365/workbook/2026-11", { key: A.key })).status).toBe(403);
-    expect(Object.keys(unzip(workbook([{ name: "a", head: ["x"], wide: [9], rows: [] }]))).length).toBe(6);
   });
 });
