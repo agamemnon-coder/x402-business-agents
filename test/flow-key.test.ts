@@ -303,6 +303,24 @@ describe("nothing told twice, nothing lost", () => {
   });
 });
 
+describe("a payment from the company's own bank account", () => {
+  it("is never said to be on its way: signed, and somebody uploads its file at the bank, before that file is made and after", async () => {
+    await begin();
+    const { key } = await flowKey(A), signed = async (id: string, kind: string, status: string) => { await comesIn(A, id, status, { proposal: `P-${id}` }); await log(A, "proposal.created", `P-${id}`, { kind }); await log(A, "proposal.approved", `P-${id}`); };
+    await signed("AP-1", "bank_file_payment", "waiting_cfo"); await signed("AP-2", "bank_file_payment", "bank_file"); await signed("AP-3", "supplier_payment", "waiting_cfo");
+    // Not signed yet: it waits, as any other. And one that a check stopped after the signature is held.
+    await comesIn(A, "AP-4", "waiting_cfo"); await log(A, "proposal.created", "P-AP-4", { kind: "bank_file_payment" });
+    await signed("AP-5", "bank_file_payment", "waiting_cfo"); await log(A, "execution.blocked", "P-AP-5", { check: "payee_changed" });
+    const at = async () => Object.fromEntries((await ask(key, "open")).items.map((i) => [i.id, [i.state, i.says]]));
+    const nl = "Getekend. Iemand levert het bestand in bij je eigen bank; Purser stuurt daar niets heen.";
+    expect(await at()).toEqual({ "AP-1": ["to_upload", nl], "AP-2": ["to_upload", nl], "AP-3": ["on_its_way", "Onderweg, nog niet betaald."], "AP-4": ["waiting", "Wacht op een handtekening."], "AP-5": ["held", "Gestopt nadat erover beslist was."] });
+    await c.env.sql.run("UPDATE tenants SET language = 'en' WHERE id = ?", [A.id]);
+    expect((await at())["AP-2"]![1]).toBe("Signed. Somebody uploads its file at your own bank; Purser sends nothing there.");
+    // And neither of them waits for a signature any more.
+    expect(ids(await ask(key, "waiting", "0-0000000000000000"))).toEqual(["AP-4"]);
+  });
+});
+
 describe("a file from a flow goes in as an upload does", () => {
   const send = (key: string, file: Buffer, filename = "invoice.pdf") => c.req("POST", "/v1/flow/documents", { key, headers: { origin: "null-omit" }, body: { filename, content: file.toString("base64") } });
   const filed = async (t: TestTenant) => (await c.env.engine!(t.id).invoices()).length;
@@ -326,6 +344,12 @@ describe("a file from a flow goes in as an upload does", () => {
     expect((await send(k.key, emlWith(PDF), "invoice.pdf")).status).toBe(400);
     for (const body of [{}, { filename: "a.pdf" }, { filename: "a.pdf", content: "not base64!" }, { filename: "a.pdf", content: "JVBERi0=", approve: true }, { filename: "a\n.pdf", content: PDF.toString("base64") }]) expect((await c.req("POST", "/v1/flow/documents", { key: k.key, body })).status).toBe(400);
     expect(await filed(A)).toBe(0);
+  });
+
+  it("a file that comes with another site's address in it is refused, in the words the guide gives", async () => {
+    const k = await flowKey(A), r = await c.req("POST", "/v1/flow/documents", { key: k.key, headers: { origin: "https://make.example.com" }, body: { filename: "a.pdf", content: PDF.toString("base64") } });
+    expect([r.status, r.json.error, await filed(A)]).toEqual([403, "this request came from another site", 0]);
+    expect(readFileSync("docs/integrations/power-automate.md", "utf8")).toContain(`*403* with *${String(r.json.error)}*`);
   });
 
   it("while the platform is frozen none, and only so many a minute", { timeout: 60_000 }, async () => {

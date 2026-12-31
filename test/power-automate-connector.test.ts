@@ -54,7 +54,7 @@ describe("the two files", () => {
     expect(PROPERTIES.properties.connectionParameters).toEqual({ api_key: expect.objectContaining({ type: "securestring" }) });
     const said = [read(DEFINITION_FILE), read(PROPERTIES_FILE)].join("");
     for (const o of ops()) for (const text of [o.op.summary, o.op.description]) expect(text.length).toBeGreaterThan(5);
-    expect(said).not.toMatch(/pck_|purseragent|partner|certified|endorsed|\bbank(?:ing)?\b/i);
+    expect(said).not.toMatch(/pck_|purseragent|partner|certified|endorsed|\bbanking\b|Purser(?: is|'s) (?:a |own )?bank/i);
     // A place in the log is the connector's own business: nobody fills it in and nobody sees it.
     for (const o of ops().filter((x) => x.op["x-ms-trigger"])) {
       expect(o.op["x-ms-trigger-metadata"]).toEqual({ mode: "polling", kind: "query" });

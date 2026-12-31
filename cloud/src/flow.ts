@@ -49,7 +49,7 @@ export const FLOW_FILES_PER_MINUTE = 20;
 const FILE_BODY_MAX = 22_000_000;
 
 const text = (title: string, description: string) => z.string().meta({ title, description });
-const STATE = z.enum(["waiting", "held", "ready", "on_its_way"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet." });
+const STATE = z.enum(["waiting", "held", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. ready: every check passed, and a person sends it on. on_its_way: decided, and not paid yet. to_upload: signed, and somebody uploads its file at your own bank." });
 /** One open invoice, as a flow gets it. Its names and descriptions are what the person who builds the flow reads. */
 export const FlowInvoice = z.object({
   id: text("Invoice", "Purser's own number of the invoice, such as AP-1001."),
@@ -88,8 +88,8 @@ export type FlowInvoiceView = z.infer<typeof FlowInvoice>;
 export type FlowEventView = z.infer<typeof FlowEvent>;
 
 const SAYS = {
-  en: { waiting: "Waits for a signature.", second: "Waits for the second signature.", held: "Held.", after: "Stopped after it was decided on.", ready: "Every check passed. A person sends it on in Purser.", ready_noted: "Ready.", on_its_way: "On its way, not paid yet.", other: "Purser has it. Look there.", not_yet: "Purser has the file. Look there for what it made of it." },
-  nl: { waiting: "Wacht op een handtekening.", second: "Wacht op de tweede handtekening.", held: "Tegengehouden.", after: "Gestopt nadat erover beslist was.", ready: "Alle controles in orde. Iemand stuurt hem door in Purser.", ready_noted: "Klaar.", on_its_way: "Onderweg, nog niet betaald.", other: "Purser heeft hem. Kijk daar.", not_yet: "Purser heeft het bestand. Kijk daar wat het ervan maakte." },
+  en: { waiting: "Waits for a signature.", second: "Waits for the second signature.", held: "Held.", after: "Stopped after it was decided on.", ready: "Every check passed. A person sends it on in Purser.", ready_noted: "Ready.", on_its_way: "On its way, not paid yet.", to_upload: "Signed. Somebody uploads its file at your own bank; Purser sends nothing there.", other: "Purser has it. Look there.", not_yet: "Purser has the file. Look there for what it made of it." },
+  nl: { waiting: "Wacht op een handtekening.", second: "Wacht op de tweede handtekening.", held: "Tegengehouden.", after: "Gestopt nadat erover beslist was.", ready: "Alle controles in orde. Iemand stuurt hem door in Purser.", ready_noted: "Klaar.", on_its_way: "Onderweg, nog niet betaald.", to_upload: "Getekend. Iemand levert het bestand in bij je eigen bank; Purser stuurt daar niets heen.", other: "Purser heeft hem. Kijk daar.", not_yet: "Purser heeft het bestand. Kijk daar wat het ervan maakte." },
 } as const;
 
 interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; body_json: string }
@@ -120,11 +120,11 @@ function reason(i: Inv, b: Record<string, unknown>, l: Lang): string {
   return `${(words[key] ?? words.w_person!).replace("{id}", /^[A-Za-z0-9_.:-]{1,64}$/.test(of) ? of : "?")}.`;
 }
 
-function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefined; half?: boolean }): FlowInvoiceView {
+function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefined; half?: boolean; ownBank?: boolean }): FlowInvoiceView {
   const b = obj(i.body_json), w = SAYS[o.lang], noted = findingsOf(b).some((f) => f.level !== "info");
   const at = ((): [FlowInvoiceView["state"], string] => {
-    if (o.stand) return ON_ITS_WAY.has(o.stand.stand) ? ["on_its_way", w.on_its_way] : ["held", w.after];
-    if (i.status === "bank_file") return ["on_its_way", w.on_its_way];
+    if (o.stand) return ON_ITS_WAY.has(o.stand.stand) ? o.ownBank ? ["to_upload", w.to_upload] : ["on_its_way", w.on_its_way] : ["held", w.after];
+    if (i.status === "bank_file") return ["to_upload", w.to_upload];
     if (i.status === "waiting_cfo") return ["waiting", `${o.half ? w.second : w.waiting}${noted ? ` ${reason(i, b, o.lang)}` : ""}`];
     if (i.status === "ready") return ["ready", noted ? `${w.ready_noted} ${reason(i, b, o.lang)}` : w.ready];
     return ["held", `${w.held} ${reason(i, b, o.lang)}`];
@@ -199,7 +199,10 @@ export async function flowOpen(db: TenantDb, o: { lang: Lang; origin: string; on
   const mine = rows.filter((i) => !settled(obj(i.body_json))), half = new Set<string>();
   // Where a decided payment stands; and of the others, whether a payment of one may be out all the same (./portalHome.ts).
   const stands = new Map([...await paymentStands(db, mine.filter((i) => i.status === "waiting_cfo"), half), ...await standsOf(db, mine.filter((i) => i.status !== "waiting_cfo").map((i) => { const p = obj(i.body_json).proposal_id; return { id: i.id, status: i.status, proposal_id: typeof p === "string" ? p : null }; }))]);
-  const items = mine.map((i) => view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id) }));
+  // Signed, and paid from the company's own bank account: Purser makes a file there and sends nothing, so it is not on its way.
+  const pids = new Map(mine.filter((i) => { const s = stands.get(i.id); return !!s && ON_ITS_WAY.has(s.stand); }).map((i) => [String(obj(i.body_json).proposal_id ?? ""), i.id])), ownBank = new Set<string>();
+  for (const r of await ofMany([...pids.keys()], (subject) => db.select<LogRow>("audit_rows", { event: "proposal.created", subject }))) if (obj(r.payload_json).kind === "bank_file_payment") ownBank.add(pids.get(r.subject!)!);
+  const items = mine.map((i) => view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id), ownBank: ownBank.has(i.id) }));
   return { items, count: items.length, more: cut };
 }
 

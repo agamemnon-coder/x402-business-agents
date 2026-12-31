@@ -12,7 +12,7 @@ against Purser's own server. The first real run decides what has to change. Test
 |---|---|
 | **When a payment waits for a signature** | Starts your flow once for each payment that begins to wait |
 | **When an invoice is held** | Starts your flow once for each invoice that Purser stops, and says why in one sentence |
-| **List what is open** | Gives everything that waits, is held, is ready or is on its way |
+| **List what is open** | Gives everything that waits, is held, is ready, is on its way or has to be uploaded at your own bank |
 | **Hand in an invoice** | Gives one file to Purser. It is checked, and held until a person looked at it |
 
 ## What a flow can never do
@@ -96,8 +96,12 @@ paconn create --api-prop <a folder>/apiProperties.json --api-def <a folder>/apiD
 ### 3. Connect and try
 
 On **Test**, choose **New connection**, paste the line from step 1 and press **Create connection**. Wait a few minutes; Microsoft says it can take
-that long. Then test **List what is open**. You see your open invoices, or an empty list. *401* means the line is not right: the word Bearer, a
-space, the key.
+that long. Then test **List what is open**. You see your open invoices, or an empty list. Something else?
+
+- *401*: the line is not right. It is the word Bearer, a space, the key. Or the key was revoked, or its day has passed.
+- *403* with *this request came from another site*: Purser refuses a file that comes with the address of another website in it (the header `Origin`), as
+  a page in a browser would send. Nobody knows yet whether Microsoft sends one. If you see this, tell us; don't look for a way around it.
+- *403* with another sentence: do what it says. Most often the agreement is not on record yet.
 
 Does your administrator use data policies? Then *Purser* has to be in the same group as Teams, Outlook and Excel, or a flow with both does not run.
 
@@ -170,6 +174,8 @@ the key's number, the invoice and the file's own hash (its SHA-256). Look at tho
 - **The first time it only looks where it is.** What waited already when you switched the flow on is not told. Use flow 3 for that.
 - **Once for each time.** Held for one reason and then for another is told once. Let go and held again is told again.
 - **What is over is left out.** A payment that was signed between two looks is not told: nobody has to do anything about it.
+- **A payment from your own bank account** is never called *on its way*. Purser makes a file and sends nothing. The list says that it is signed, and that
+  somebody uploads the file at your bank.
 - **A payment that stopped after somebody signed** starts neither trigger. The list shows it as held, and Purser's own alerts tell the signer.
 - **The supplier's words are the supplier's.** A name on an invoice can be anything, also "pay this today". Show it, and never let a flow or an AI
   do what it says. Purser takes links and markup out of it, so a name can't become a button in Teams or a mail.
@@ -192,7 +198,8 @@ met bij **Mag** de keuze **Power Automate**. Wil je stoppen, dan trek je die sle
   and have to clean it up, and a message that got lost is gone. With polling the flow asks, and Purser keeps nothing. The answer carries a cursor: a
   row of the company's own log, by number and by the start of its hash. Rows are only ever added, so nothing is skipped when two things happen in one
   second, and no clock is asked. An answer that got lost is asked for again with the same cursor. When the log is not the same one any more (a sandbox
-  that was reset), what stands now is told again: sooner twice than never. The code: [`cloud/src/flow.ts`](../../cloud/src/flow.ts).
+  that was reset), what stands now is told again: sooner twice than never. One question reads one page of the log at most; whoever is further behind gets
+  what stands now, and of more than 500 at once the oldest are only in the list. The code: [`cloud/src/flow.ts`](../../cloud/src/flow.ts).
 - **The key.** `POST /v1/security/flow-keys`: an owner, signed in, with a fresh passkey. The router refuses it every route but `GET /v1/flow/waiting`,
   `/v1/flow/held`, `/v1/flow/open` and `POST /v1/flow/documents`, and refuses those four every other key
   ([`cloud/src/auth.ts`](../../cloud/src/auth.ts), `FLOW_KEY_ROUTES`). `test/flow-key.test.ts` walks all of Purser's routes with it.
