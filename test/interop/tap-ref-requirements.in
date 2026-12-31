@@ -15,7 +15,7 @@
 # wrote them; the interop job passed on #562's head (not re-run locally).
 # Compiled to tap-ref-requirements.txt with hashes, wheels only, nothing newer than 2026-11-19:
 #   uv pip compile test/interop/tap-ref-requirements.in --generate-hashes --python-version 3.12 --only-binary :all: --exclude-newer 2026-11-19 -o test/interop/tap-ref-requirements.txt
-fastapi>=0.168.4
+fastapi>=0.168.5
 starlette>=1.11.2
 anyio>=4.4.0
 uvicorn==0.58.0
