@@ -178,7 +178,7 @@ export function azureParts(p: PartsSettings): Parts {
   const readers = p.readers && theReaders(p.readers.text, (resource) => managedIdentity({ resource, clientId: p.readers!.identity }));
   // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
-  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield);
+  const elsewhere = azureElsewhere(readers?.on ? readers.reader : null, p.madeUp, !!p.shield, !!p.backup);
   const opinion = p.shield && promptShield({ settings: p.shield, token: shieldToken(p.shield) });
   const auditCopy = p.auditCopy && azureAuditCopy({ ...p.auditCopy, token: auditCopyToken(p.auditCopy) });
   const mail: AzureMail | null = p.mail && azureMail({ settings: p.mail, tokens: mailTokens(p.mail) });
