@@ -57,7 +57,7 @@ export const ACTIVITIES: readonly Activity[] = [
   {
     id: "R1", controller: "customer", name: "Accounts and sign-in to Purser Cloud", purpose: "Let the company's people sign in, with roles, and keep their access safe",
     basis: "Art. 6(1)(b) contract with the company; (f) security", interests: "Keeping the company's account safe: spotting a stolen session or a sign-in from an unusual network", subjects: "The company's staff (owners, CFO, accountants, viewers)",
-    data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut); of a question asked with Ask for the key: who asked whom and when, an amount if one was named, and how it ended",
+    data: "Name, e-mail, role, passkeys' public keys, sessions, linked sign-in accounts (subject, e-mail), network (cut)",
     // tenant_keys (4 Dec): which customer-held key protects the company's secrets (BYOK/HYOK; no key material).
     // tenant_deks (10 Dec): the company's own data keys, kept only wrapped by Purser's key (P04-003; cloud/src/tenantDek.ts).
     // sync_channel_keys (4 Dec): the runner's public keys pinned to a sync API key (cloud/src/syncChannel.ts).
@@ -65,17 +65,17 @@ export const ACTIVITIES: readonly Activity[] = [
     // people_access (12 Dec): whether a person was deactivated, by whom and when, and their last sign-in (cloud/src/people.ts).
     // sealed_files (22 Dec): the keys of the company's files, kept only wrapped (cloud/src/sealedFiles.ts); its row names the engine's too.
     // cfo_old_passkeys (26 Dec): the public half of a CFO's passkey an owner removed, so the CFO can still say no (cloud/src/cfoStop.ts).
-    // key_checks (1 Jan 2027): a colleague asked in a call whether it is really them, and what their passkey signed (cloud/src/askKey.ts).
-    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys", "sign_in_places", "key_renewals", "key_checks"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
-    retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding; a question asked with Ask for the key 30 days ([Cloud](../privacy/retention.md))",
+    rows: ["users", "identity_links", "api_keys", "tenant_keys", "tenant_deks", "sealed_files", "sync_channel_keys", "pending_changes", "platform_admin_passkeys", "admin_keys_seen", "people_access", "cfo_old_passkeys", "sign_in_places", "key_renewals"], recipients: ["cloudflare", "google", "microsoft", "github", "apple"],
+    retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof",
-    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms", subjects: "Approvers (CFO, second approver)",
-    data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
+    id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof; let a colleague in a call prove with theirs that it is them",
+    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms, and in being protected against somebody who poses as a colleague", subjects: "Approvers (CFO, second approver); who asks a colleague for their key, and who is asked",
+    data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval; of a question asked with Ask for the key: who asked whom and when, an amount if one was named, and how it ended",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers"], recipients: ["cloudflare"], retention: BOOKS,
+    // key_checks (1 Jan 2027): a colleague asked in a call whether it is really them, and what their passkey signed (cloud/src/askKey.ts).
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers", "key_checks"], recipients: ["cloudflare"], retention: `${BOOKS}; a question asked with Ask for the key 30 days`,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",

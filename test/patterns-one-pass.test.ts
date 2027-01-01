@@ -99,7 +99,7 @@ describe("patterns that read a text from outside", () => {
     const of = (...ms: number[]) => () => ms.shift()!, ok = (a: number[], b: number[]) => keepsPace(of(...a), of(...b), 240).ok;
     expect([ok([50], [400]), ok([15, 15], [900, 250]), ok([30, 30, 30], [1_920, 1_921, 1_925]), ok([1], [239])]).toEqual([true, true, false, true]);
     const square = (n: number): number => { const a = process.cpuUsage(); let x = 0; for (let k = 0; k < n; k++) for (let m = 0; m < n; m++) x = (x + m) | 0; const u = process.cpuUsage(a); expect(x).toBeTypeOf("number"); return (u.user + u.system) / 1000; };
-    square(4_000); expect(keepsPace(() => square(4_000), () => square(32_000), 240).ok).toBe(false);
+    square(1_000); expect(keepsPace(() => square(1_000), () => square(8_000), 10).ok).toBe(false);
   });
   it.each(Object.keys(SAME))("%s: finds what it found, over 15,000 made-up texts", (name) => {
     seed = 20270101; const [now, was] = SAME[name]!, other: [string, unknown, unknown][] = [];
