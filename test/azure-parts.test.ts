@@ -127,11 +127,11 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect((none.world().partsGiven as { on: unknown; values: { value: object } }).values.value).toEqual({ companies: VALUES.companies });
   });
 
-  it("the ledger of proofs is the last in the order, and costs more than all the others at their dearest: the what-if says so where it is approved", () => {
-    const others = LIST.parts.filter((p) => p.name !== "evidence").reduce((n, p) => n + p.euro[1], 0);
+  it("the ledger of proofs is the last in the order, and costs more than four times any other at its dearest: the what-if says so where it is approved", () => {
+    const dearest = Math.max(...LIST.parts.filter((p) => p.name !== "evidence").map((p) => p.euro[1]));
     expect(names.at(-1)).toBe("evidence");
-    expect(part("evidence").euro[0]).toBeGreaterThan(others);
-    expect(rig(there(), { fresh: true }).run("what_if", all({}, "evidence")).said).toMatch(/\| \*\*on\*\* \| `evidence` \| [^|]*It costs more than all the other parts together \| 107 to 108 \|/);
+    expect(part("evidence").euro[0]).toBeGreaterThan(4 * dearest);
+    expect(rig(there(), { fresh: true }).run("what_if", all({}, "evidence")).said).toMatch(/\| \*\*on\*\* \| `evidence` \| [^|]*It costs more than four times any other part \| 107 to 108 \|/);
   });
 
   it("the look from outside only where the internet reaches the server", () => {

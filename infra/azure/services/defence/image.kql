@@ -1,0 +1,13 @@
+// An image was put in the registry by somebody who had not done so in the two weeks before, while another one had. The registry is on the internet, behind Azure's sign-in alone; the
+// server starts an image by its digest and from a run that was approved, so this one runs nowhere yet. The first two weeks it has nothing to compare with and stays silent.
+ContainerRegistryRepositoryEvents
+| where TimeGenerated > ago(14d) and OperationName == 'Push' and isnotempty(Identity)
+| extend here = ingestion_time()
+| summarize first_here = min(here), when = min(TimeGenerated), Address = take_any(CallerIpAddress), name = take_any(Repository) by Who = Identity, one = 1
+| join kind=inner (ContainerRegistryRepositoryEvents
+  | where TimeGenerated > ago(14d) and OperationName == 'Push'
+  | summarize oldest = min(TimeGenerated) by one = 1) on one
+| where first_here > ago(20m) and oldest < when - 1d
+| project Who, Address, What = name, when,
+    en = strcat('An image was put in the registry under ', name, ' by ', Who, ', who had not done that in two weeks. Did you change who deploys? Then close this. If not: take away the rights of that account on the registry (Access control), and delete the image.'),
+    nl = strcat('Er is een image in de registry gezet onder ', name, ' door ', Who, ', die dat twee weken niet deed. Heb je veranderd wie er uitrolt? Sluit dit dan. Zo niet: neem de rechten van dat account op de registry weg (Access control), en verwijder de image.')
