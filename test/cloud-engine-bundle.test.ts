@@ -196,9 +196,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // The same day, 4.77 MiB (was 4.75): what an earlier ledger counted twice in a month is found, named and put right, and a VAT correction follows
   // its bill: 4,985,560 gzipped, 5 KB over. The other limit stays.
   // With all of it joined: 14.6 MB and 4.8 MiB.
-  it("stays under 14.6 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // And 14.64 MB: the Caseworker, its sentences and mails in two languages and its place on the invoice's page (src/ap/caseCore.ts, caseWords.ts,
+  // src/engine/casework.ts, cloud/src/consoleCase.ts): 15,333,216 bytes, 24 KB over 14.6. The gzipped limit stays.
+  it("stays under 14.64 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.6 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.64 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.8 * 1024 * 1024);
   });
 });

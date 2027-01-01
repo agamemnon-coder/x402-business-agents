@@ -194,7 +194,7 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.
   "POST /v1/engine/reconciliation/{id}/take", "POST /v1/engine/reconciliation/{id}/sign-off",
   // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
-  "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/import",
+  "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/link", "POST /v1/engine/purchase-orders/import",
   // 25 Dec 2026: a file the malware scan refused, deleted before its time (src/ap/fileQuarantine.ts).
   "POST /v1/engine/stopped-files/{id}/delete",
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.

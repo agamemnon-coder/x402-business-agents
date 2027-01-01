@@ -39,6 +39,7 @@ import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
+import { documentText } from "../ap/docText.js";
 import { decideQuarantined, mayRelease, purgeQuarantine, quarantinedFiles, released, toRelease, type Carry } from "../ap/fileQuarantine.js";
 import { refusalOf, type FileRefusal } from "../lib/fileRefusal.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
@@ -67,7 +68,10 @@ import { statementTextView, statementView, type SheetView, type StatementView } 
 import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { endedMonth, monthEndLook, monthEndNow, monthEndPackage, monthEndPress, type MonthEndDesk } from "./monthEnd.js";
 import { MonthEndRefused, type MonthEndView } from "../accounting/monthEnd.js";
-import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
+import { caseOf } from "../ap/caseLedger.js";
+import type { CaseView } from "../ap/caseWords.js";
+import { toWorkOut, workOut, type CaseDesk } from "./casework.js";
+import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, linkByPerson, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { scanName, type ScanName } from "../ap/scanName.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
@@ -270,6 +274,8 @@ export interface EngineDeps {
    * uses that answer when its plan is the same case (startEarlyPayer). Default false; the cloud's Worker turns it on.
    */
   earlyPayer?: boolean;
+  /** 1 Jan 2027: held invoices are worked out beside everything else (./casework.ts). Absent: nobody does. */
+  casework?: boolean;
   /** How long Pay waits for an early Payer that is under way on this very invoice before it runs its own (takeEarlyPayer). Default: EARLY_PAYER_WAIT_MS. */
   earlyPayerWaitMs?: number;
   /**
@@ -524,6 +530,7 @@ export type OrderRecord = { person: string } & (
   | { do: "add"; po_no: string; vendor: string; currency: string; amount: string }
   | { do: "receive"; po_no: string; amount: string }
   | { do: "close"; po_no: string }
+  | { do: "link"; po_no: string; invoice_id: string }
   | { do: "import"; csv: string });
 /** A difference between the books and the bank that nobody closed yet, for the people who deal with it. */
 export interface ReconExceptionView {
@@ -563,6 +570,8 @@ export interface InvoiceView {
   doc_sha256: string;
   /** 1 Jan 2027: nobody pressed Pay: it was paid by the CFO's own rule (./selfPay.ts). When it was started, and when that rule was signed. */
   self_paid?: { at: string; signed_at: string };
+  /** 1 Jan 2027: what the Caseworker worked out of a held invoice (./casework.ts): one step, its facts and its sentence. Absent: nothing, or it is another case by now. */
+  case?: CaseView;
   /** 30 Dec 2026: what a second opinion on its words came to (src/ap/textOpinion.ts). Absent where nobody is asked, so always on the live product. It is only told: what it holds stands in findings. */
   text_opinion?: OpinionKept;
   proposal: ProposalView | null;
@@ -974,7 +983,42 @@ export class EngineHost {
     this.group = null;
     const run = this.tail.then(async () => { this.ruleKept ??= selfPayMark(this.deps.db); try { return await fn(); } finally { await this.keepRule(); await this.ownAgain(true); } });
     this.tail = run.catch(() => undefined);
+    void this.tail.then(() => this.caseworkSoon());
     return run;
+  }
+
+  private caseworking = false;
+  /**
+   * The Caseworker, after an action and beside the next (./casework.ts): held invoices that stand otherwise than when they were last
+   * worked out. Nobody waits for it, and nothing of it is in an action but its one row in the log. What it may spend is reserved
+   * as the early Payer's is, only with room to spare; with no model, code's own part is done all the same.
+   */
+  private caseworkSoon(): void {
+    const { db, claude } = this.deps;
+    if (!this.deps.casework || this.caseworking) return;
+    let ids: string[] = [];
+    try { ids = toWorkOut(db, this.now()); } catch { return; /* the ledger is closed, or cannot be read now */ }
+    if (!ids.length) return;
+    this.caseworking = true;
+    const desk: CaseDesk = { db, now: () => this.now(), company: this.deps.company.name, write: (fn) => this.act(async () => fn()),
+      ask: async (id) => {
+        const got = claude?.agents ? await claude.reserve({ spare: true }) : null;
+        if (!got?.ok) return null;
+        const { micros, settle } = got.reservation, budget = actionBudget(micros);
+        return { client: claude!.agents!(budget, this.aboutOf(id)), done: (cost) => settle(Math.max(cost, micros - budget.left())) };
+      } };
+    const work = (async () => {
+      let some = false;
+      for (const id of ids) try { if (await workOut(desk, id)) some = true; } catch { /* this one stands as it stood */ }
+      if (some && this.deps.feed) await this.act(() => this.tell());
+    })().catch(() => undefined).then(() => { this.caseworking = false; });
+    this.notes = Promise.all([this.notes, work]);
+  }
+
+  /** After a person's press on an order: what is worked out of the invoices it touched is there when the page is read again. Code's own part takes a moment; a model is never waited for long. */
+  private async workedOutSoon(): Promise<void> {
+    await new Promise((r) => setTimeout(r, 0));
+    await Promise.race([this.notes.catch(() => undefined), new Promise((r) => setTimeout(r, 1_500))]);
   }
 
   private ruleKept: string | null = null;
@@ -1601,6 +1645,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...((s) => (s ? { self_paid: s } : {}))(selfPaidView(this.deps.db, inv)),
+      ...((c) => (c ? { case: c } : {}))(caseOf(this.deps.db, inv, this.deps.company.name)),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
@@ -4021,6 +4066,7 @@ export class EngineHost {
         if (a.do === "add") addPurchaseOrder(db, { po_no: a.po_no, vendor: a.vendor, currency: a.currency, amount: a.amount, by }, now);
         else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, by }, now);
         else if (a.do === "close") closePurchaseOrder(db, { po_no: a.po_no, by }, now);
+        else if (a.do === "link") linkByPerson(db, { invoice_id: a.invoice_id, po_no: a.po_no, by }, await this.wordsOf(a.invoice_id), now);
         else counts = importPurchaseOrdersCsv(db, a.csv, { by, source: "portal" }, now);
         vendors = a.do === "import" ? (db.prepare("SELECT po_no, vendor FROM purchase_orders").all() as { po_no: string; vendor: string }[]).filter((r) => !known.has(r.po_no)).map((r) => r.vendor)
           : [orderVendor(db, a.po_no) ?? ""];
@@ -4032,7 +4078,13 @@ export class EngineHost {
       for (const i of apInvoices(db)) if (["needs_vendor", "needs_review", "blocked", "ready"].includes(i.status) && theirs(i.vendor)) before.set(i.id, i.status);
       const after = before.size ? await recheckUnsent(db, { now: () => this.now(), reader: parserOnly, agents: false }, [...before.keys()]) : [];
       return { ok: true as const, checked_again: after.filter((i) => before.get(i.id) !== i.status).map((i) => ({ id: i.id, status: i.status })), ...counts };
-    });
+    }).then(async (r) => { if (this.deps.casework) await this.workedOutSoon(); return r; });
+  }
+
+  /** The words of an invoice's own document; none where it has none, or they cannot be read now. */
+  private async wordsOf(invoiceId: string): Promise<string> {
+    const { db } = this.deps, r = db.prepare("SELECT d.path FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256 WHERE i.id = ?").get(invoiceId) as { path: string } | undefined;
+    try { return r ? (await documentText(readDoc(db, r.path), db)).text : ""; } catch { return ""; }
   }
 
   /**
