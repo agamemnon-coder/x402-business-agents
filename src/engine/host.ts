@@ -1462,7 +1462,8 @@ export class EngineHost {
   }
 
   private monthDesk(): MonthEndDesk { return { db: this.deps.db, now: () => this.now(), company: this.deps.company.name, finder: () => this.finder([]) }; }
-  private looking: Promise<void> | null = null;
+  private looking: Promise<unknown> = Promise.resolve();
+  private looksAt = new Map<string, Promise<void>>();
   /** The month-end clerk (./monthEnd.ts): what is missing, odd or open in a month that is over. It reads. Null: the month is not over. */
   async monthEnd(month: string): Promise<MonthEndView | null> { return endedMonth(month, this.now()) ? monthEndNow(this.monthDesk(), month) : null; }
   /** A person's press on one line; then the books follow. */
@@ -1475,7 +1476,13 @@ export class EngineHost {
   /** The Controller agent looks at the month, beside everything else and on the company's own budget; code's list stands without it. One look at a time. */
   async monthEndLook(month: string): Promise<MonthEndView | null> {
     if (!endedMonth(month, this.now())) return null;
-    await (this.looking ??= this.withClaude(`engine.month_end:${month}`, async (_reader, agents) => monthEndLook(this.monthDesk(), month, agents.client), true).finally(() => { this.looking = null; }));
+    // Asked twice for one month: one look. Another month waits for its turn and is looked at then.
+    let look = this.looksAt.get(month);
+    if (!look) {
+      look = this.looking.then(() => this.withClaude(`engine.month_end:${month}`, async (_reader, agents) => monthEndLook(this.monthDesk(), month, agents.client), true)).finally(() => { this.looksAt.delete(month); });
+      this.looksAt.set(month, look); this.looking = look.catch(() => undefined);
+    }
+    await look;
     // What it said stands in the audit log: the read model follows.
     if (this.deps.feed) await this.act(() => this.tell());
     return monthEndNow(this.monthDesk(), month);

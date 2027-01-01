@@ -15,7 +15,7 @@ import { accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, 
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { openingLines } from "../accounting/books.js";
-import { backInItsMonth, monthEndPosts } from "../accounting/monthEndPosts.js";
+import { claimOf, isMonthEnd, monthEndPosts } from "../accounting/monthEndPosts.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { postEntry, reverseEntry, type LineInput } from "./core.js";
@@ -59,6 +59,12 @@ function activeFeed(db: DB): Active[] {
   });
 }
 
+const ACCRUAL = "ap-accrual|";
+/**
+ * A bill's own entry, and what the month's end rests on it, go back on the day they stood on and not today: posted again on that day, its
+ * month counts it once (1 January 2027: a December bill corrected in January stood twice in December). A closed month is never posted into.
+ */
+const onItsOwnDay = (key: string): boolean => key.startsWith(ACCRUAL) || isMonthEnd(key);
 const docDayOf = (db: DB, entryId: number): string => (db.prepare("SELECT doc_date FROM ledger_entries WHERE entry_id = ?").get(entryId) as { doc_date: string }).doc_date;
 
 /** The highest version ever posted under a key, reversed ones included, so a new version never reuses a key. */
@@ -164,7 +170,7 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
       if (e.account === "2100") return { ...base, doc_ref: key, ...(inv.due_date && !note ? { due_date: inv.due_date } : {}) };
       return base;
     }).map((l) => (note ? turned(l) : l));
-    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: note ? `${inv.vendor} credit note ${inv.invoice_no} (accepted)` : `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
+    want.set(`${ACCRUAL}${inv.id}`, { date: net.date, description: note ? `${inv.vendor} credit note ${inv.invoice_no} (accepted)` : `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
     // Seeded as paid with no payout (a test company's history, simulated): settled against equity, so 2100 does not stay open.
     // A bill a person closed as paid another way (src/ap/paidElsewhere.ts) is settled the same way; opening it again reverses it.
     const away = elsewhereEntries(db, inv);
@@ -180,13 +186,16 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   }
 
   // What a person booked at a month's end, for as long as its reason stands (src/accounting/monthEndPosts.ts).
-  for (const [key, w] of monthEndPosts(db, bills)) want.set(key, w);
-  for (const key of takenOut(db)) want.delete(key);
+  const out = takenOut(db);
+  for (const key of out) want.delete(key);
+  const claims = new Map([...want].flatMap(([key, w]) => (key.startsWith(ACCRUAL) ? [[key.slice(ACCRUAL.length), claimOf(w.pair)] as const] : [])));
+  const monthEnd = monthEndPosts(db, bills, claims, (id) => held.has(ACCRUAL + id));
+  for (const [key, w] of monthEnd.want) want.set(key, { ...w, coded: true });
 
   const standing = new Map<string, Active>();
   const extra: Active[] = [];
   for (const a of activeFeed(db)) {
-    if (held.has(a.base)) continue;
+    if (held.has(a.base) || monthEnd.left.some((k) => a.base === k || a.base.startsWith(`${k}|`))) continue;
     const had = standing.get(a.base);
     if (had) extra.push(had);
     standing.set(a.base, a);
@@ -200,16 +209,20 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     const lines = pair.map((p) => ({ ...p, debit: p.debit ?? 0, credit: p.credit ?? 0 }));
     // A coded accrual is also the same only when its cost centres and VAT codes are: one posted before the coding was
     // stored is reversed and posted again with them.
-    if (a && a.shape === shape(lines) && (!coded || a.detail === detail(lines))) { already += 1; continue; }
-    if (a) { reverseEntry(db, a.entry_id, rebooked ? "a person changed its booking" : "its source changed", FEED_ACTOR, now, rebooked ? date : undefined); reversed += 1; }
+    // One of the month's end stands on a day that can move too: a bill's last day was corrected, or the day it was paid.
+    if (a && a.shape === shape(lines) && (!coded || a.detail === detail(lines)) && (!isMonthEnd(key) || docDayOf(db, a.entry_id) === date)) { already += 1; continue; }
+    if (a) { reverseEntry(db, a.entry_id, rebooked ? "a person changed its booking" : "its source changed", FEED_ACTOR, now, onItsOwnDay(key) ? docDayOf(db, a.entry_id) : undefined); reversed += 1; }
     const v = lastVersion(db, key) + 1;
     const r = postEntry(db, { date, description, created_by: FEED_ACTOR, source_key: v === 1 ? key : `${key}@v${v}`, doc_ref, lines: pair }, now);
     if (r.duplicate) already += 1;
     else posted += 1;
   }
   // What the records no longer show (a card charge reversed, a duplicate merged away) is reversed, never deleted.
+  // A bill turned down leaves the books today. One that is held or waits again may come back, on its own day: then that month would count it twice.
+  const down = new Set(bills.filter((i) => i.status === "rejected").map((i) => i.id)), known = new Set(bills.map((i) => i.id));
   for (const a of [...standing.values(), ...extra]) {
-    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now, backInItsMonth(a.base) ? docDayOf(db, a.entry_id) : undefined);
+    const id = a.base.startsWith(ACCRUAL) ? a.base.slice(ACCRUAL.length) : null, today = id !== null && (down.has(id) || !known.has(id) || out.has(a.base));
+    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now, onItsOwnDay(a.base) && !today ? docDayOf(db, a.entry_id) : undefined);
     reversed += 1;
   }
   return { posted, already, reversed, ...(refusals.size ? { refused: [...refusals.values()] } : {}) };
