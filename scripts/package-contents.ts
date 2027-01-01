@@ -151,6 +151,7 @@ const distinct = (text: string, re: RegExp) => new Set(text.match(re) ?? []).siz
 export function unreadable(text: string): string | null {
   if (distinct(text, /\b_0x[0-9a-f]{4,}\b/gi) >= 12) return "its names are numbers, as a program that hides code writes them";
   if ((text.match(/\\x[0-9a-f]{2}\\x[0-9a-f]{2}\\x[0-9a-f]{2}/gi) ?? []).length >= 60 && /\beval\b|\bFunction\b|\brequire\b/.test(text) && !/charset|unicode|codepage|entities/i.test(text.slice(0, 4000))) return "its words are written as numbers";
+  // eslint-disable-next-line no-misleading-character-class
   if (/[\u200B-\u200F\u2060-\u206F\uFE00-\uFE0F\u{E0000}-\u{E0FFF}]{12,}/u.test(text)) return "it carries a message in characters nobody can see";
   return null;
 }
