@@ -47,7 +47,7 @@ export type KeyType = (typeof KEY_TYPES)[number];
 
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
 const B64U = (max: number) => z.string().min(1).max(max).regex(/^[A-Za-z0-9_-]+$/);
-const ISO = z.string().max(40).refine((s) => Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s, "an ISO time");
+const ISO = z.string().max(40, { abort: true }).refine((s) => Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s, "an ISO time");
 const CREDENTIAL = z.string().min(8).max(400).regex(/^[A-Za-z0-9_-]+$/);
 
 /** A WebAuthn assertion as the log keeps it: what the signature covers, nothing more. */

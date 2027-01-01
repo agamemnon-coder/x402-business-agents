@@ -21,7 +21,7 @@ import { HeadlessRefused } from "./asks.js";
 export const PUSH_HOSTS: readonly string[] = ["fcm.googleapis.com", "updates.push.services.mozilla.com", "push.apple.com", "notify.windows.com"];
 const B64U = z.string().regex(/^[A-Za-z0-9_-]+=*$/);
 export const SubscriptionBody = z.strictObject({
-  endpoint: z.string().url().max(800).refine((u) => { try { const x = new URL(u); return x.protocol === "https:" && !x.port && PUSH_HOSTS.some((h) => x.hostname === h || x.hostname.endsWith(`.${h}`)); } catch { return false; } }, "a push service's https URL (Apple, Google, Mozilla or Microsoft)"),
+  endpoint: z.string().max(800, { abort: true }).url().refine((u) => { try { const x = new URL(u); return x.protocol === "https:" && !x.port && PUSH_HOSTS.some((h) => x.hostname === h || x.hostname.endsWith(`.${h}`)); } catch { return false; } }, "a push service's https URL (Apple, Google, Mozilla or Microsoft)"),
   keys: z.strictObject({ p256dh: B64U.max(120), auth: B64U.max(40) }),
 });
 

@@ -19,7 +19,7 @@ const B64U = /^[A-Za-z0-9_-]+$/;
 /** A public key as a statement or a chain carries it: the agent identity key's public halves and what its id binds. */
 export const PublicKeySchema = z.strictObject({
   key_id: z.string().max(40).regex(/^(aik2_[0-9a-f]{32}|aik_[0-9a-f]{16})$/),
-  suite: z.string().max(80).refine(isSuite, "not a known agent key suite"),
+  suite: z.string().max(80, { abort: true }).refine(isSuite, "not a known agent key suite"),
   tenant: z.string().min(1).max(80).regex(/^[A-Za-z0-9:_-]+$/),
   agent: z.string().min(1).max(80).regex(/^[a-z0-9:_-]+$/),
   ed25519: z.string().min(40).max(120).regex(B64U),

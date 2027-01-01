@@ -7,7 +7,7 @@ import { scrubText } from "../src/airi/client.js";
 import { personalIn } from "../src/breach/cases.js";
 import { ideaRefusal, questionsIn } from "../src/company/support.js";
 import { inert } from "../src/lib/inert.js";
-import { invoiceKey, referenceTokens } from "../src/lib/invoiceKey.js";
+import { invoiceKey, namedInvoiceNos, referenceTokens, unknownInvoiceWord } from "../src/lib/invoiceKey.js";
 import { ungrouped } from "../src/lib/iban.js";
 import { ACCOUNTS, EMAIL, hideAccounts, holdsAccountOrAddress, withoutAccountsOrAddresses } from "../src/lib/personalData.js";
 import { cleanDetail, secretsAt } from "../src/lib/securityEvents.js";
@@ -58,6 +58,31 @@ const SAME: Record<string, [now: (s: string) => unknown, was: (s: string) => unk
   "an idea for the site": [(s) => ideaRefusal(s, []) !== null, wasAsk], "a question by mail": [(s) => questionsIn(s.replace(/>/g, "?")), (s) => questionsIn(wasWithoutMail(s.replace(/>/g, "?")))],
 };
 
+const ON_FILE = ["NW-10", "NW-11", "NW/7", "NW/7/2", "NW/2026/7", "A/1", "7/2", "INV-9", "nw-r 101", "X", ""];
+/** As it was: every run of every word, one after the other. */
+const wasWords = (reference: string): string[][] => reference.normalize("NFKC").replace(/\p{Cf}/gu, "").toUpperCase().replace(/\s*[‐-―−﹘﹣－-]\s*/g, "-").split(/[^\p{L}\p{N}/-]+/u).map((t) => t.replace(/^[-/]+|[-/]+$/g, "")).filter(Boolean).map((w) => {
+  const out = new Set<string>([w]), parts = w.split("/").map((t) => t.replace(/^-+|-+$/g, "")).filter(Boolean); for (let i = 0; i < parts.length; i++) for (let j = i + 1; j <= parts.length; j++) out.add(parts.slice(i, j).join("/")); return [...out];
+});
+const wasNamed = (reference: string, nos: readonly string[]): string[] => {
+  const perWord = wasWords(reference), found = nos.filter((no) => perWord.some((w) => w.includes(invoiceKey(no)))), within = (a: string, b: string): boolean => a !== b && `/${b}/`.includes(`/${a}/`);
+  const partOnly = (k: string): boolean => perWord.filter((w) => w.includes(k)).every((w) => found.some((o) => within(k, invoiceKey(o)) && w.includes(invoiceKey(o)))); return found.filter((no) => !partOnly(invoiceKey(no)));
+};
+const wasUnknown = (reference: string, nos: readonly string[]): string | null => {
+  const keys = new Set(nos.map(invoiceKey)), prefixes = new Set([...keys].map((k) => /^[\p{L}]+[-/]/u.exec(k)?.[0]).filter((x): x is string => !!x));
+  return [...new Set(wasWords(reference).flat())].find((t) => !keys.has(t) && /\p{N}/u.test(t) && [...prefixes].some((p) => t.startsWith(p))) ?? null;
+};
+
+describe("the invoices a payment's reference names", () => {
+  it("are the same over 40,000 made-up references", () => {
+    seed = 3; const bits = ["NW", "NW-10", "NW-11", "NW-1077", "7", "2", "2026", "INV", "INV-9", "A", "1", "X", "nw-r-101", "ref", "-", "--", "/", "//", "\u2013", ".", "\u0662", "B-", "-C"], other: [string, unknown, unknown][] = [];
+    for (let i = 0; i < 40_000; i++) {
+      let s = ""; for (let n = 1 + Math.floor(rnd() * 8); n > 0; n--) s += pick(bits) + pick(["/", "/", "/", " ", "", "-", ", "]);
+      const nos = ON_FILE.filter(() => rnd() < .6), a = [namedInvoiceNos(s, nos), unknownInvoiceWord(s, nos), referenceTokens(s)], b = [wasNamed(s, nos), wasUnknown(s, nos), [...new Set(wasWords(s).flat())]]; if (JSON.stringify(a) !== JSON.stringify(b)) other.push([s, a, b]);
+    }
+    expect(other.slice(0, 5)).toEqual([]);
+  }, 60_000);
+});
+
 describe("patterns that read a text from outside", () => {
   it.each(Object.keys(SAME))("%s: finds what it found, over 15,000 made-up texts", (name) => {
     seed = 20270101; const [now, was] = SAME[name]!, other: [string, unknown, unknown][] = [];
@@ -66,8 +91,8 @@ describe("patterns that read a text from outside", () => {
   }, 120_000);
 
   const LONG: Record<string, (s: string) => unknown> = { "a breach's note": personalIn, "a payer's text": withoutAccountsOrAddresses, "a snapshot": holdsAccountOrAddress, "the cloud's log": (s) => redact(`${s} a@b`), "a security event": (s) => cleanDetail({ note: s }), "the trail of a checkout": scrubText,
-    "a message's words": noLinks, "a message's words, in one line": inert, "a path": withoutLink, "an invoice number": invoiceKey, "a payment's words": referenceTokens, "an idea for the site": (s) => ideaRefusal(s, []), "a question by mail": questionsIn };
-  const BAD = ["a", "1", "a.", "1.", "a-", "-", ".", " ", "\t", "a@", "@", "a@b", "€", "汉", "é", "[", "[](", "[a]", "(", "a b", "_", "%", "a ", "\"", "a.b-", "1.1.1", "a1234567.", "( at "];
+    "a message's words": noLinks, "a message's words, in one line": inert, "a path": withoutLink, "an invoice number": invoiceKey, "a payment's words": (s) => [namedInvoiceNos(s, ON_FILE), unknownInvoiceWord(s, ON_FILE)], "the same, with nothing on file like it": (s) => unknownInvoiceWord(s, ["QQ-1"]), "an idea for the site": (s) => ideaRefusal(s, []), "a question by mail": questionsIn };
+  const BAD = ["a", "1", "a.", "1.", "a-", "-", ".", " ", "\t", "a@", "@", "a@b", "€", "汉", "é", "[", "[](", "[a]", "(", "a b", "_", "%", "a ", "\"", "a.b-", "1.1.1", "a1234567.", "( at ", "a/", "NW/", "NW/7/", "1/", "a-/", "/", "//a", "-/", "NW-10/"];
   it.each(Object.keys(LONG))("%s: a text of twice the length takes about twice as long", (name) => {
     const read = LONG[name]!, time = (s: string): number => { const a = process.cpuUsage(); read(s); const u = process.cpuUsage(a); return (u.user + u.system) / 1000; }; read("warm up a@b.co");
     for (const p of BAD) { const of = (n: number): string => p.repeat(Math.ceil(n / p.length)); let one = time(of(50_000)), two = time(of(100_000)); if (two > 60 && two > one * 3) { one = time(of(50_000)); two = time(of(100_000)); } expect([p, two <= 60 || two <= one * 3, two < 5_000]).toEqual([p, true, true]); }

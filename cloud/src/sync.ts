@@ -31,7 +31,7 @@ const isRealDay = (s: string) => {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   return !!m && new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toISOString().slice(0, 10) === m[0];
 };
-const DAY = z.string().max(40).regex(/^\d{4}-\d{2}-\d{2}/, "a date is YYYY-MM-DD").refine(isRealDay, "not a real day");
+const DAY = z.string().max(40, { abort: true }).regex(/^\d{4}-\d{2}-\d{2}/, "a date is YYYY-MM-DD").refine(isRealDay, "not a real day");
 /** An ISO timestamp (or a bare day): a real day, and a time Date can read. */
 const STAMP = DAY.refine((s) => !Number.isNaN(Date.parse(s)), "not a timestamp");
 const SHA = z.string().regex(/^[0-9a-f]{64}$/);

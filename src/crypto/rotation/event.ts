@@ -31,7 +31,7 @@ export const ROTATION_TAG = "purser/key-rotation/v1";
 export const REASONS = ["schedule", "on_demand", "compromise"] as const;
 
 const HEX64 = z.string().regex(/^[0-9a-f]{64}$/);
-const ISO = z.string().max(40).refine((s) => Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s, "an ISO time");
+const ISO = z.string().max(40, { abort: true }).refine((s) => Number.isFinite(Date.parse(s)) && new Date(s).toISOString() === s, "an ISO time");
 const KEY_TEXT = z.string().min(1).max(20_000).regex(/^[A-Za-z0-9_.-]+$/);
 
 /** A key as an event names it: its id, algorithm and public half; a WebAuthn key's relying party; a data key's KEK. */

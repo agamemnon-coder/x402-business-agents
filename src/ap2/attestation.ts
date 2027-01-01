@@ -23,7 +23,7 @@ const ISO = z.string().max(40).regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{
 export const StatementSchema = z.strictObject({
   type: z.literal(ATTESTATION_TYPE),
   tenant: z.string().min(1).max(80).regex(/^[A-Za-z0-9:_-]+$/),
-  agent: z.string().max(20).refine(isApRole, "not a payables agent"),
+  agent: z.string().max(20, { abort: true }).refine(isApRole, "not a payables agent"),
   agent_key: PublicKeySchema,
   capabilities: z.array(z.enum(CAPABILITIES)).max(CAPABILITIES.length),
   tools: z.array(z.string().max(60).regex(/^[a-z_]+$/)).max(40),
