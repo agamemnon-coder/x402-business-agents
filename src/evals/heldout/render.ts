@@ -11,12 +11,12 @@ const FONT = readFileSync(new URL("../../ui/inter.woff2", import.meta.url));
 const PAGE_WIDTH = 595.28, MARGIN = 50, SIZE = 10, HIDDEN_SIZE = 6;
 const INK = "#1a1a1a", NEAR_WHITE = "#fbfbfb";
 
-interface Glyph { path: { scale(x: number, y: number): Glyph["path"]; translate(x: number, y: number): Glyph["path"]; toSVG(): string } }
+export interface Glyph { path: { scale(x: number, y: number): Glyph["path"]; translate(x: number, y: number): Glyph["path"]; toSVG(): string } }
 interface Laid { glyphs: Glyph[]; positions: { xAdvance: number; xOffset: number; yOffset: number }[] }
-interface FontkitFont { unitsPerEm: number; layout(text: string): Laid }
+export interface FontkitFont { unitsPerEm: number; layout(text: string): Laid }
 
 /** The fontkit font pdfkit loaded (pdfkit 0.21.0 keeps it as _font.font); a clear error if that ever changes. */
-function fontOf(doc: PDFKit.PDFDocument): FontkitFont {
+export function fontOf(doc: PDFKit.PDFDocument): FontkitFont {
   doc.font(FONT as unknown as string);
   const f = (doc as unknown as { _font?: { font?: FontkitFont } })._font?.font;
   if (!f || typeof f.layout !== "function") throw new Error("pdfkit no longer exposes its fontkit font: src/evals/heldout/render.ts needs another way to draw outlines");
@@ -26,7 +26,7 @@ function fontOf(doc: PDFKit.PDFDocument): FontkitFont {
 const widthOf = (font: FontkitFont, text: string, size: number) => font.layout(text).positions.reduce((w, p) => w + p.xAdvance, 0) * size / font.unitsPerEm;
 
 /** A line broken at spaces so each part fits the page. */
-function wrap(font: FontkitFont, line: string, size: number): string[] {
+export function wrap(font: FontkitFont, line: string, size: number): string[] {
   const max = PAGE_WIDTH - 2 * MARGIN;
   const out: string[] = [];
   let cur = "";
