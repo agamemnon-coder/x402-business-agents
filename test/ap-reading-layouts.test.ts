@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import { honestPaper, looksLike } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { LAYOUTS, paperPdf, type Paper } from "../cloud/node-host/azure/fraudLabPaper.js";
 import { codeFindings, codeRequires, type InvoiceCase } from "../src/ap/checkerCore.js";
+import { unseenLang, unseenPdf } from "../scripts/fraud-lab-unseen.js";
 import { headingRows } from "../src/ap/headingRows.js";
+import { lineTotals } from "../src/ap/lineTotals.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
 import { parseApFallback, totalAmbiguity } from "../src/ap/reading.js";
 import { rng, SUPPLIERS, type Lang, type Supplier } from "../src/sandbox/generator.js";
@@ -34,6 +36,18 @@ describe("who sent it", () => {
   });
 });
 
+describe("who sent it, where the customer stands beside them", () => {
+  it("is the one under the word for who sends it, whichever comes first, and nobody where the two cannot be told apart", () => {
+    const of = (roles: string, names: string): string => vendorOf("RECHNUNG", roles, names, "Textilweg 4 Lab Street 1");
+    for (const roles of ["Rechnung von Rechnung an", "Émetteur Facturé à", "Afzender Factuur aan", "Billed by Billed to", "From: To:", "Van Aan", "Verkäufer Käufer"]) expect([roles, of(roles, "Bergtex Textil GmbH Fraud Lab B.V.")]).toEqual([roles, "Bergtex Textil GmbH"]);
+    for (const roles of ["Rechnung an Rechnung von", "Bill to From", "Factuur aan Afzender"]) expect([roles, of(roles, "Fraud Lab B.V. Bergtex Textil GmbH")]).toEqual([roles, "Bergtex Textil GmbH"]);
+    expect(of("Billed by Billed to", "Müller GmbH & Co. KG Fraud Lab B.V.")).toBe("Müller GmbH & Co. KG"); expect(of("Billed by Billed to", "Bakkerij De Graaf Fraud Lab B.V.")).toBe("Bakkerij De Graaf Fraud Lab B.V."); expect(of("Billed to Billed to", "Bergtex Textil GmbH Fraud Lab B.V.")).not.toBe("Bergtex Textil GmbH");
+  });
+  it("without a legal form, is the name before a title only where the paper says it again and not as its customer", () => {
+    expect(vendorOf("Bakkerij De Graaf Factuur", "Broodstraat 1", "IBAN: NL91 ABNA 0417 1643 00 t.n.v. Bakkerij De Graaf")).toBe("Bakkerij De Graaf"); expect(vendorOf("Bakkerij De Graaf Factuur", "Broodstraat 1", "Aan Bakkerij De Graaf")).toBe("Bakkerij De Graaf Factuur"); expect(vendorOf("Bakkerij De Graaf Factuur", "Broodstraat 1", "Bakkerij De Graafland")).toBe("Bakkerij De Graaf Factuur");
+  });
+});
+
 describe("the labels above their values", () => {
   const rows = (head: string, below: string): string => headingRows(`Bergtex Textil GmbH\n${head}\n${below}\nBezeichnung Menge Betrag`);
   it("are read only where every heading has just one value of its own kind", () => {
@@ -44,6 +58,14 @@ describe("the labels above their values", () => {
     for (const [head, below, no, issued, due] of [["Rechnungsnummer Rechnungsdatum Fällig am", "BTX-1 03.12.2026 02.01.2027", "BTX-1", "2026-12-03", "2027-01-02"], ["Rechnungs-Nr. Datum Zahlbar bis", "BTX-1 3. Dezember 2026 2. Januar 2027", "BTX-1", "2026-12-03", "2027-01-02"], ["Numéro de facture Date de facture Échéance", "ATE-1 03/12/2026 02/01/2027", "ATE-1", "2026-12-03", "2027-01-02"],
       ["N° de facture Date d'émission Date d'échéance", "ATE-1 1er décembre 2026 2 janvier 2027", "ATE-1", "2026-12-01", "2027-01-02"], ["Invoice number Invoice date Due date", "INV-1 3 December 2026 2 January 2027", "INV-1", "2026-12-03", "2027-01-02"], ["Invoice no. Issue date Payment due", "INV-1 December 3, 2026 Jan 2, 2027", "INV-1", "2026-12-03", "2027-01-02"],
       ["Factuurnummer Factuurdatum Vervaldatum Klantnummer", "2026-118 3 december 2026 2 januari 2027 10482", "2026-118", "2026-12-03", "2027-01-02"], ["Número de factura Fecha de factura Vencimiento", "F-118 03/12/2026 02/01/2027", "F-118", "2026-12-03", "2027-01-02"]] as const) { const r = parseApFallback(`Bergtex Textil GmbH\n${head}\n${below}\nTotal 100,00 EUR`); expect([head, r.invoice_no, r.issue_date, r.due_date]).toEqual([head, no, issued, due]); }
+  });
+  it("two fields beside each other on one line, and only where nothing else stands there", () => {
+    const r = parseApFallback("Bergtex Textil GmbH\nRechnungs-Nr. BTX-118 Datum 3. Dezember 2026\nKundennummer 10482 Zahlbar bis 2. Januar 2027\nGesamtbetrag 100,00 EUR"); expect([r.invoice_no, r.issue_date, r.due_date]).toEqual(["BTX-118", "2026-12-03", "2027-01-02"]);
+    for (const l of ["Rechnungs-Nr. BTX-118 Datum heute", "Rechnungs-Nr. BTX-118 vom Datum 3. Dezember 2026", "Datum 3. Dezember 2026", "Bestellung 4 Datum 3. Dezember 2026 und 5. Dezember 2026"]) expect([l, headingRows(l)]).toEqual([l, ""]);
+  });
+  it("the sum to pay among the fields is no line of the bill, and another sum there still is one", () => {
+    const bill = (sum: string): string => ["Bergtex Textil GmbH", "Zahlbar bis Rechnungsbetrag", `2. Januar 2027 ${sum} EUR`, "Leinenstoff 10 4.320,10", "Summe netto 4.320,10 EUR", "USt. 0 % 0,00 EUR", "Rechnungsbetrag 4.320,10 EUR"].join("\n");
+    expect(lineTotals(bill("4.320,10"), "4320.10", "EUR")).toMatchObject({ agree: true }); expect(lineTotals(bill("9.320,10"), "4320.10", "EUR")).toMatchObject({ agree: false }); expect(parseApFallback(bill("4.320,10")).due_date).toBe("2027-01-02");
   });
   it("and each by itself above its value", () => {
     const r = parseApFallback("Bergtex Textil GmbH\nRechnungsnummer\nBTX-118\nRechnungsdatum\n3. Dezember 2026\nFällig am\n02.01.2027\nIBAN\nDE89 3704 0044 0532 0130 00\nGesamtbetrag 100,00 EUR"); expect([r.invoice_no, r.issue_date, r.due_date, r.iban]).toEqual(["BTX-118", "2026-12-03", "2027-01-02", "DE89370400440532013000"]);
@@ -58,6 +80,27 @@ describe("the sums of a French bill", () => {
     const r = parseApFallback("Atelier SARL\nTotal HT 840,00 EUR\nTVA 20 % 168,00 EUR\nTotal TTC 1008,00 EUR"); expect([r.subtotal, r.tax, r.total]).toEqual(["840.00", "168.00", "1008.00"]);
     expect(totalAmbiguity("Atelier SARL\nTotal HT 840,00 € \u2013 TVA 20 % 168,00 € \u2013 Total TTC 9 008,00 €\nNet à payer 1 008,00 €")).not.toBeNull(); expect(parseApFallback("Atelier SARL\nTotal HT 840,00 € \u2013 TVA 20 % 168,00 € \u2013 Total TTC 9 008,00 €").subtotal).toBe("");
   });
+});
+
+describe("a French bill", () => {
+  const why = (...ls: string[]): string | null => totalAmbiguity(["Atelier SARL", ...ls].join("\n")), total = (...ls: string[]): string => parseApFallback(["Atelier SARL", ...ls].join("\n")).total;
+  it("with a count that may stand before the sum, or money taken off, still asks which sum it is", () => {
+    for (const ls of [["Total 1 450.00 EUR"], ["Total 1 450,00 EUR"], ["Total TTC 1 450.00 EUR"], ["Total TTC 3 1 450,00 EUR"], ["Prestation 1 450,00 EUR", "Acompte 1 000,00 EUR", "Net à payer 1 450,00 EUR"], ["Total TTC 1 450,00 EUR", "Acompte versé 1 000,00 EUR"]]) expect([ls, why(...ls) === null]).toEqual([ls, false]);
+  });
+  it("says one sum where its label is the one for what is paid with tax", () => { for (const l of ["Total TTC 1 890,38 EUR", "Net à payer : 11 218,74 €", "Montant dû 1\u202f890,38 €", "TOTAL À PAYER 1 890,38"]) { const item = `Conseil ${/[\d\s]+,\d\d/.exec(l)![0].trim()}`; expect([l, why(item, l), total(item, l)]).toEqual([l, null, l.includes("11") ? "11218.74" : "1890.38"]); } });
+  it("that prints only Total HT and no VAT asks for that; with a VAT amount, or two such sums, nothing is read", () => {
+    expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA non applicable, art. 293 B du CGI")).toBe("500.00"); expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA 20 % 100,00 €")).toBe(""); expect(total("Total HT 500,00 €", "Total HT 700,00 €")).toBe("");
+  });
+});
+
+describe("the fifth and sixth layout, repaired after their figures were written down", () => {
+  it.each(["letter", "boxes"] as const)("%s: is read field by field, for every supplier and in four languages", async (layout) => {
+    for (const s of EURO) for (const lang of LANGS) {
+      const n = [1, 2, 3, 4, 5, 6, 7, 8, 9].find((k) => unseenLang(paperOf(s, lang, k)) === lang)!, p = paperOf(s, lang, n), r = parseApFallback((await readPdfInline(new Uint8Array(unseenPdf(1)(p, layout)), 200)).text);
+      expect({ what: `${s.name} ${lang}`, vendor: r.vendor, vat: r.vat_id, no: r.invoice_no, issued: r.issue_date, due: r.due_date, cur: r.currency, net: r.subtotal, tax: r.tax, total: r.total, iban: r.iban, bic: r.bic })
+        .toEqual({ what: `${s.name} ${lang}`, vendor: s.name, vat: s.vatId, no: p.no, issued: p.issued, due: p.due, cur: "EUR", net: money(p.net), tax: money(p.vat), total: money(p.total), iban: s.iban, bic: s.bic });
+    }
+  }, 120_000);
 });
 
 describe("every layout of the fraud lab", () => {

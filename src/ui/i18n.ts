@@ -170,6 +170,8 @@ const EN = {
   "finding.credited_by_note": "a credit note names this bill; carrying on pays the full amount",
   "finding.account_denied_before": "another supplier told you this bank account is not theirs",
   "finding.old_invoice": "a bill more than half a year old; it may have been paid before",
+  "finding.vat_not_expected": "VAT that was not expected from this supplier; ask why before you pay",
+  "finding.far_above_usual": "far above all this supplier asked before; check what was ordered",
   "finding.earlier_account_unread": "an earlier invoice of this supplier cannot be opened now, so its account was not compared with this one; ask the supplier whether it ever was another one",
   "finding.no_bank_details": "no bank details on the invoice",
   "finding.no_text": "Purser could not read this. Type the amounts yourself, or upload the PDF your supplier sent.",
@@ -3173,6 +3175,8 @@ const NL: { readonly [K in Key]: string } = {
   "finding.offer_line": "Er staat",
   "finding.credited_by_note": "een creditnota noemt deze factuur; ga je door, dan betaal je het volle bedrag",
   "finding.account_denied_before": "een andere leverancier zei dat dit rekeningnummer niet van hen is",
+  "finding.vat_not_expected": "btw die van deze leverancier niet verwacht was; vraag waarom voordat je betaalt",
+  "finding.far_above_usual": "veel meer dan deze leverancier ooit vroeg; controleer wat er besteld is",
   "finding.old_invoice": "een factuur van meer dan een half jaar oud; misschien is hij al betaald",
   "finding.earlier_account_unread": "een eerdere factuur van deze leverancier is nu niet te openen, dus de rekening daarop is niet vergeleken met deze; vraag de leverancier of het ooit een andere was",
   "finding.no_bank_details": "geen bankgegevens op de factuur",
@@ -6263,7 +6267,7 @@ export function findingNl(f: { code: string; detail: string }): string | null {
   return said === f.detail ? findingSentence(f.code, f.detail) : said;
 }
 /** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
-const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
+const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier", "vat_not_expected", "far_above_usual"];
 /**
  * Two findings about an invoice's own words that an honest invoice meets too, in plain English: why it waits, and what to do
  * (29 Dec 2026). Only while it waits for a reader; what is recorded stays the engine's sentence, which a page that asks for a

@@ -202,16 +202,16 @@ describe("a sum taken off is seen however it is written, and wherever", () => {
 describe("how many true bills with spaces wait for a person", () => {
   // Made-up bills, the same every run: 200 a kind, each with a true total from 1 000,00 to 9 999,99 and no count column.
   // Where one item says the same as the total and nothing else is printed, nothing on the bill can prove it: 176 of 200
-  // wait (the other 24 have a tail nobody writes, "1 034,00"). A net with its VAT, or several items, mostly do prove it.
+  // wait (the other 24 have a tail nobody writes, "1 034,00"), but for a French bill (1 Jan 2027): "Net à payer" has no count before its sum. A net with its VAT, or several items, mostly do prove it.
   const spaced = (c: number) => `${String(Math.floor(c / 100)).replace(/\B(?=(\d{3})+$)/g, " ")},${String(c % 100).padStart(2, "0")}`;
   const amounts = (() => { let x = 20261224; return Array.from({ length: 200 }, () => { x = (x * 48271) % 2147483647; return 100_000 + (x % 900_000); }); })();
   const parts = (c: number) => { const a = Math.floor(c * 0.37), b = Math.floor(c * 0.25); return [a, b, c - a - b]; };
   const held = (of: (c: number) => string[]) => amounts.filter((c) => why(...of(c)) !== null).length;
   const KINDS: [string, (c: number) => string[], number][] = [
-    ["French, no VAT, one item", (c) => [`Prestation ${spaced(c)} €`, `Net à payer ${spaced(c)} €`], 176],
-    ["French, no VAT, three items", (c) => [...parts(c).map((x, i) => `Prestation ${"abc"[i]} ${spaced(x)} €`), `Net à payer ${spaced(c)} €`], 14],
+    ["French, no VAT, one item", (c) => [`Prestation ${spaced(c)} €`, `Net à payer ${spaced(c)} €`], 0],
+    ["French, no VAT, three items", (c) => [...parts(c).map((x, i) => `Prestation ${"abc"[i]} ${spaced(x)} €`), `Net à payer ${spaced(c)} €`], 0],
     ["Polish, no VAT, one item", (c) => [`Usługa ${spaced(c)} PLN`, `Razem do zapłaty ${spaced(c)} PLN`], 176],
-    ["French, a net and VAT at 20 %", (c) => { const vat = Math.round(c / 6); return [`Prestation ${spaced(c - vat)} €`, `Montant HT ${spaced(c - vat)} €`, `TVA 20 % ${spaced(vat)} €`, `Net à payer ${spaced(c)} €`]; }, 12],
+    ["French, a net and VAT at 20 %", (c) => { const vat = Math.round(c / 6); return [`Prestation ${spaced(c - vat)} €`, `Montant HT ${spaced(c - vat)} €`, `TVA 20 % ${spaced(vat)} €`, `Net à payer ${spaced(c)} €`]; }, 0],
     ["Polish, a net and VAT at 23%", (c) => { const vat = Math.round((c * 23) / 123); return [`Usługa ${spaced(c - vat)} PLN`, `Netto ${spaced(c - vat)} PLN`, `VAT 23% ${spaced(vat)} PLN`, `Razem do zapłaty ${spaced(c)} PLN`]; }, 0],
     ["French, a net, VAT and a deposit of 30 %", (c) => { const vat = Math.round(c / 6), paid = Math.round(c * 0.3); return [`Prestation ${spaced(c - vat)} €`, `Montant HT ${spaced(c - vat)} €`, `TVA 20 % ${spaced(vat)} €`, `Acompte versé ${spaced(paid)} €`, `Net à payer ${spaced(c - paid)} €`]; }, 4],
     ["French, no VAT, the currency first", (c) => [`Prestation € ${spaced(c)}`, `Net à payer € ${spaced(c)}`], 0],

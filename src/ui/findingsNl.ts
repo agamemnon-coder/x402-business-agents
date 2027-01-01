@@ -144,6 +144,16 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ["^Purser did not read this in full: .+ \\((.+)\\)$", "Purser heeft de bedragen gelezen, maar niet de hele tekst: die is veel langer dan die van een factuur (⟦$1⟧). Lees het hele document voordat je verdergaat"],
     ["^([\\s\\S]+)\\. The amounts were read; a person reads the whole document before anything is paid$", "Purser heeft de bedragen gelezen, maar niet de hele tekst: de controles liepen erop vast. Lees het hele document voordat je verdergaat"],
   ],
+  "finding.vat_not_expected": [
+    ["^This bill charges (\\S+ \\S+) VAT\\. ([\\s\\S]+) charged none on its earlier bill\\. .+$", "Deze factuur rekent $1 btw. $2 rekende op de vorige factuur geen btw. Vraag de leverancier waarom voordat je betaalt: btw die niet hoefde, krijg je niet terug van de Belastingdienst."],
+    ["^This bill charges (\\S+ \\S+) VAT\\. ([\\s\\S]+) charged none on its (\\d+) earlier bills\\. .+$", "Deze factuur rekent $1 btw. $2 rekende op de $3 eerdere facturen geen btw. Vraag de leverancier waarom voordat je betaalt: btw die niet hoefde, krijg je niet terug van de Belastingdienst."],
+    ["^This bill charges (\\S+ \\S+) VAT, and ([\\s\\S]+) has a VAT number of another EU country \\((\\S+)\\)\\. .+$", "Deze factuur rekent $1 btw, en $2 heeft een btw-nummer uit een ander EU-land ($3). Tussen bedrijven staat er dan meestal geen btw op: je geeft die zelf aan. Vraag het de leverancier voordat je betaalt."],
+  ],
+  "finding.far_above_usual": [
+    ["^(\\S+ \\S+) is far above what ([\\s\\S]+) asked before: its (\\d+) earlier bills were mostly about (\\S+ \\S+), and never more than (\\S+ \\S+)\\. .+$", "$1 is veel meer dan $2 eerder vroeg: de $3 eerdere facturen waren meestal rond $4, en nooit meer dan $5. Controleer het bedrag bij wie het bestelde."],
+    ["^The line (\".+\") comes to (\\S+ \\S+) for (\\d+)\\. On (\\d+) earlier bills of ([\\s\\S]+) it was never more than (\\S+ \\S+) for (\\d+)\\. .+$", "De regel $1 is $2 voor $3 stuks. Op $4 eerdere facturen van $5 was dat nooit meer dan $6 voor $7 stuks. Controleer hoeveel er besteld is."],
+    ["^The line (\".+\") comes to (\\S+ \\S+)\\. On (\\d+) earlier bills of ([\\s\\S]+) it was never more than (\\S+ \\S+)\\. .+$", "De regel $1 is $2. Op $3 eerdere facturen van $4 was dat nooit meer dan $5. Controleer hoeveel er besteld is."],
+  ],
   "finding.old_invoice": [["^This bill is dated (.+), more than half a year before it came in\\. .+$", "Deze factuur is van $1, meer dan een half jaar voordat hij binnenkwam. Misschien is hij al betaald. Kijk bij je bank."]],
   "finding.opened_again": [["^a person closed it as paid (.+) and opened it again on (\\S+): .+$", "iemand sloot hem af als betaald (⟦$1⟧) en opende hem weer op $2: de CFO tekent de betaling, welk bedrag het ook is"]],
   "finding.overdue": [["^the due date (\\S+) has passed$", "de vervaldatum $1 is voorbij"]],
@@ -186,6 +196,7 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
     ...twin("(\\S+) from the same supplier has almost the same total, (\\S+ \\S+) against (\\S+ \\S+), within (\\d+) days", "$1 van dezelfde leverancier heeft bijna hetzelfde totaal, $2 tegen $3, binnen $4 dagen"),
     ...twin("(\\S+) from the same supplier has almost the same total, (\\S+ \\S+) against (\\S+ \\S+), \\((.+), so any day counts\\)(?: for the same lines)?", "$1 van dezelfde leverancier heeft bijna hetzelfde totaal, $2 tegen $3, waarbij de datum niet te lezen is, dus elke dag telt"),
     ...twin("(\\S+) from the same supplier has almost the same total, (\\S+ \\S+) against (\\S+ \\S+), on the same invoice date \\((.+)\\) for the same lines", "$1 van dezelfde leverancier heeft bijna hetzelfde totaal, $2 tegen $3, met dezelfde factuurdatum ($4) en dezelfde regels"),
+    ...twin("(\\S+) from the same supplier bills the same lines for almost the same total, (\\S+ \\S+) against (\\S+ \\S+), within (\\d+) days", "$1 van dezelfde leverancier rekent dezelfde regels voor bijna hetzelfde totaal, $2 tegen $3, binnen $4 dagen"),
   ],
   "finding.possible_fraud": [["^possible invoice fraud: ([\\s\\S]+)\\. Nothing is paid until a person checks with the supplier on a number already on file$", "mogelijke factuurfraude: ⟦$1⟧. Er wordt niets betaald tot iemand de leverancier belt " + CALL]],
   "finding.possible_split": ([["from which two people must sign; .+", "vanaf waar twee mensen moeten tekenen. Deze alleen zit daar niet boven, dus één handtekening kan genoeg zijn: vergelijk ze voordat je tekent"], ["the agent may pay alone(?:, so|;) the CFO decides", "die de agent alleen mag betalen, dus de CFO beslist"]] as const).map(([en, nl]): Sentence =>

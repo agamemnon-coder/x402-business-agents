@@ -300,7 +300,7 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     const second = await e.upload(as(SMALL, "BTX-2026-40", "10 November 2026"));
     expect(held(e.db, second)).toEqual(["needs_review", ["rejected_renumbered"]]);
     expect(await e.host.propose(second)).toMatchObject({ ok: false });
-    expect(e.host.invoice(second)!.findings).toMatchObject([{ code: "rejected_renumbered", earlier: { id: first } }]);
+    expect(e.host.invoice(second)!.findings.filter((f) => f.level !== "warn")).toMatchObject([{ code: "rejected_renumbered", earlier: { id: first } }]);
     expect((await e.clear(second)).cleared).toBe(true);
     // Another look, a week later: the words are the same, so the owner's answer stands.
     e.clock.t += 7 * 86_400_000;
@@ -327,7 +327,7 @@ describe("in the ledger", { timeout: 60_000 }, () => {
     expect(apInvoice(e.db, note)).toMatchObject({ doc_kind: "credit_note", credits_no: "BTX/2026/21" });
     const id = await e.upload(SMALL);
     expect(held(e.db, id)).toEqual(["needs_review", ["credited_by_note"]]);
-    expect(apInvoice(e.db, id)).toMatchObject({ total: "119.00", findings: [{ of: note }] });
+    expect(apInvoice(e.db, id)).toMatchObject({ total: "119.00" }); expect(apInvoice(e.db, id)!.findings.filter((f) => f.level !== "warn")).toMatchObject([{ of: note }]);
     expect(held(e.db, await e.upload(as(SMALL, "BTX-2026-77").replace("100.00", "200.00").replace("119.00", "219.00")))).toEqual(["ready", []]);
   });
 

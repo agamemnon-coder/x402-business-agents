@@ -112,9 +112,11 @@ function paymentService(p: Paper, f: Font): Ink[] {
 }
 
 const LANGS: readonly Lang[] = ["de", "nl", "fr", "en"];
-/** The paper of one invoice. Its language goes by its number: the lab has few suppliers on file, and they come from one country. */
+/** Its language goes by its number: the lab has few suppliers on file, and they come from one country. */
+export const unseenLang = (p: Paper): Lang => LANGS[[...p.no].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65_521, 7) % 4]!;
+/** The paper of one invoice. */
 export const unseenPdf = (round: Round) => (p: Paper, layout: Layout, serif = false): Uint8Array => {
-  const paper = { ...p, lang: LANGS[[...p.no].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65_521, 7) % 4]! }, f: Font = serif ? "T" : "H";
+  const paper = { ...p, lang: unseenLang(p) }, f: Font = serif ? "T" : "H";
   return drawn(round, paper, layout, f);
 };
 const drawn = (round: Round, p: Paper, layout: Layout, f: Font): Uint8Array => {

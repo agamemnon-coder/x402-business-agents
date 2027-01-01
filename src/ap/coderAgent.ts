@@ -9,6 +9,7 @@
 // accrual is then booked from it (src/ap/books.ts accrualEntries, src/ledger/feed.ts syncLedger). The row's own
 // gl_account and cost_centre stay the engine's default, which is what the ERP feed still sends.
 
+import { COMPANY_COUNTRY } from "./vatCountry.js";
 import { documentText as fileText } from "./docText.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import type { Json } from "@metalntwx/metal-pay/mandates";
@@ -43,8 +44,6 @@ export const apAgentsOn = (env: Record<string, string | undefined> = process.env
 
 // ── The case, from the ledger ──
 
-/** The company's home country: its VAT codes are the Dutch ones (src/ledger/vat.ts). */
-const COMPANY_COUNTRY = "NL";
 /** The stored ledger's chart; only the expense accounts a supplier invoice may be booked to take purchase lines. */
 const CHART: ChartAccount[] = Object.entries(LEDGER_ACCOUNTS).map(([account, name]) => ({ account, name, purchase: Object.hasOwn(EXPENSE_ACCOUNTS, account) }));
 // The Coder's codes are the Dutch return's: a foreign code (13 Nov, PF_DE19) is set by the books from the supplier's own VAT

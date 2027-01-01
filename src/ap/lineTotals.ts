@@ -7,6 +7,7 @@
 // deposit, another currency, an invoice that says it continues elsewhere, an unpriced line where the lines come short.
 // No Node modules: the Worker bundles it.
 
+import { repeatsTotal } from "./headingRows.js";
 import { TOTALS } from "./period.js";
 import { amountsOn, bareOn, labelled, LOOSE_MONEY, negative, otherCurrency, readingsOf, whole, type Found } from "./reading.js";
 
@@ -162,7 +163,9 @@ export function linesSay(ls: string[], line: string, readings: readonly string[]
  */
 export function lineTotals(text: string, total: string, currency = ""): LineTotals | null {
   if (typeof text !== "string" || !/^\d+\.\d{2}$/.test(total ?? "") || PARTIAL.test(foldLine(text))) return null;
-  const ls = text.split(/\r?\n/).map((l) => l.replace(/[\u00a0\u202f]/g, " ").trim()).filter(Boolean);
+  const ls = text.split(/\r?\n/).map((l) => l.replace(/[\u00a0\u202f]/g, " ").trim()).filter(Boolean)
+    // The sum to pay once more, under its heading beside the dates: no line of the bill. Another sum there stays one.
+    .filter((l, i, all) => !(i && /\d[.,]\d{2}(?!\d)/.test(l) && repeatsTotal(all[i - 1]!, l, cents(total))));
   const want = cents(total);
   const rows = rowsAbove(ls, (l) => { const x = labelled(l); return x?.kind === "total" && readingsOf(x.amounts.at(-1)!).includes(total); }, currency, [currency]);
   if (!rows) return null;

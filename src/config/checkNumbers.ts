@@ -58,6 +58,20 @@ export const NEAR_TWIN_DAYS = 14;
  * the same day on each side of its EUR 500.00 limit are no copy; two orders of the same goods the same day are.
  */
 export const SAME_DAY_TWIN_CENTS = 500;
+/** The same lines again under another number, a little dearer or weeks later (src/ap/patternChecks.ts sameLinesAs): at most this many days apart ... */
+export const COPY_DAYS = 120;
+/** ... and at most this many cents, or NEAR_TWIN_PERCENT of the larger total where that is more. */
+export const NEAR_COPY_CENTS = 600;
+/** A total or a line is far above what a supplier asks (src/ap/patternChecks.ts farAboveUsual) only with this many earlier bills that were taken ... */
+export const FAR_ABOVE_EARLIER = 5;
+/** ... when the total is more than this many times the usual one (the median) and this many times the largest ... */
+export const FAR_ABOVE_USUAL = 5;
+export const FAR_ABOVE_LARGEST = 2;
+/** ... or one line, and how many of the thing, more than this many times the largest for that thing. */
+export const LINE_ABOVE_LARGEST = 3;
+/** ... and with this many earlier lines of that thing, when the largest of them says much more, this many times it. */
+export const LINE_MANY_EARLIER = 20;
+export const LINE_ABOVE_LARGEST_MANY = 1.75;
 /** The range a company's own window may take, in days: a setting outside it is not used, and the default stands. */
 export const WINDOW_MIN_DAYS = 1;
 export const WINDOW_MAX_DAYS = 180;
