@@ -233,15 +233,22 @@ async function claim(db: TenantDb, keys: readonly string[], now: Date): Promise<
 const send = (env: ClockEnv, tenantId: string, now: Date, key: string, m: Message, invoice = "") => dispatchTold({ sql: env.sql, tenantId, now, out: env.outbound, providers: env.alerts, retryDelayMs: env.retryDelayMs ?? 0, origin: env.origin ?? "" }, { key, invoice, ...m });
 const failed = (what: string, tenant: string, e: unknown): void => { logEvent("error", what, { tenant, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); };
 
+/** The open companies, each with its language, at most ninety at a time: what a clock reads names the companies that it reads for. */
+async function companies(env: ClockEnv): Promise<Map<string, Lang>[]> {
+  const all = (await env.sql.all<{ id: string; language: string }>("SELECT id, language FROM tenants WHERE closed_at IS NULL ORDER BY id")).filter((t) => raisesEvents(t.id)), out: Map<string, Lang>[] = [];
+  for (let n = 0; n < all.length; n += 90) out.push(new Map(all.slice(n, n + 90).map((t) => [t.id, langOf(t.language)])));
+  return out;
+}
+
 /** Requests that ran out unsigned, told to the people who heard of them. */
 async function tellLapses(env: ClockEnv, now: Date): Promise<number> {
   const iso = (ms: number) => new Date(now.getTime() - ms).toISOString(), of = new Map<string, { lang: Lang; asked: Asked[] }>();
   // Told at its first try, whatever became of the webhook: `attempts`, not `sent_at`, says that the people got it.
-  for (const e of await env.sql.all<{ tenant_id: string; invoice_id: string | null; data_json: string; language: string }>(`SELECT e.tenant_id, e.invoice_id, e.data_json, t.language FROM engine_events e JOIN tenants t ON t.id = e.tenant_id
-    WHERE t.closed_at IS NULL AND e.type = 'approval.needed' AND e.attempts > 0 AND e.created_at > ? AND e.created_at <= ?
-      AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = e.tenant_id AND m.key = 'lapsed|' || json_extract(e.data_json, '$.proposal_id')) ORDER BY e.tenant_id, e.created_at`, [iso(LOOK_BACK_MS), iso(LIVES_MS)])) {
-    const a = raisesEvents(e.tenant_id) ? askedOf(e) : null; if (!a) continue;
-    const x = of.get(e.tenant_id) ?? { lang: langOf(e.language), asked: [] }; x.asked.push(a); of.set(e.tenant_id, x);
+  for (const open of await companies(env)) for (const e of await env.sql.all<{ tenant_id: string; invoice_id: string | null; data_json: string }>(`SELECT e.tenant_id, e.invoice_id, e.data_json FROM engine_events e
+    WHERE e.tenant_id IN (${[...open].map(() => "?").join(", ")}) AND e.type = 'approval.needed' AND e.attempts > 0 AND e.created_at > ? AND e.created_at <= ?
+      AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = e.tenant_id AND m.key = 'lapsed|' || json_extract(e.data_json, '$.proposal_id')) ORDER BY e.tenant_id, e.created_at`, [...open.keys(), iso(LOOK_BACK_MS), iso(LIVES_MS)])) {
+    const a = askedOf(e), lang = open.get(e.tenant_id); if (!a || !lang) continue;
+    const x = of.get(e.tenant_id) ?? { lang, asked: [] }; x.asked.push(a); of.set(e.tenant_id, x);
   }
   let looks = 0, told = 0;
   for (const [id, x] of turned([...of], now)) try {
@@ -288,13 +295,13 @@ const hourOf = (at: Date): number => Number(new Intl.DateTimeFormat("en-GB", { t
 async function tellDay(env: ClockEnv, now: Date): Promise<number> {
   const today = businessDay(now), hour = hourOf(now), key = `day|${today}`;
   if (!isBankDay(today)) return 0;
-  const due = (await env.sql.all<Setting & { tenant_id: string; language: string }>(`SELECT s.tenant_id, s.weekday, s.hour, s.brief, s.set_at, t.language FROM payday_settings s JOIN tenants t ON t.id = s.tenant_id
-    WHERE t.closed_at IS NULL AND s.hour <= ? AND (s.weekday IS NOT NULL OR s.brief = 1) AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = s.tenant_id AND m.key = ?) ORDER BY s.tenant_id`, [hour, key]))
+  const due = (await Promise.all((await companies(env)).map(async (open) => (await env.sql.all<Setting & { tenant_id: string }>(`SELECT s.tenant_id, s.weekday, s.hour, s.brief, s.set_at FROM payday_settings s
+    WHERE s.tenant_id IN (${[...open].map(() => "?").join(", ")}) AND s.hour <= ? AND (s.weekday IS NOT NULL OR s.brief = 1) AND NOT EXISTS (SELECT 1 FROM told_messages m WHERE m.tenant_id = s.tenant_id AND m.key = ?) ORDER BY s.tenant_id`, [...open.keys(), hour, key])).flatMap((s) => { const l = open.get(s.tenant_id); return l ? [{ ...s, l }] : []; })))).flat()
     // An owner who sets it after that hour is on the page now: the first message comes on the next day that has one.
-    .filter((s) => raisesEvents(s.tenant_id) && (paydayOf(today, s.weekday) || !!s.brief) && !(businessDay(s.set_at) === today && hourOf(new Date(s.set_at)) >= s.hour));
+    .filter((s) => (paydayOf(today, s.weekday) || !!s.brief) && !(businessDay(s.set_at) === today && hourOf(new Date(s.set_at)) >= s.hour));
   let told = 0;
   for (const s of turned(due, now).slice(0, COMPANIES)) try {
-    const db = new TenantDb(env.sql, s.tenant_id), l = langOf(s.language), payday = paydayOf(today, s.weekday);
+    const db = new TenantDb(env.sql, s.tenant_id), l = s.l, payday = paydayOf(today, s.weekday);
     const last = (await db.select<{ at: string }>("told_messages", { key: { op: "<", v: key } }, { order: ["key"], desc: true, limit: 1 }))[0]?.at ?? s.set_at;
     let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, out = { lapsed: 0, unsure: false };
     // What came by mail in the night is in the lists only once its engine told them.

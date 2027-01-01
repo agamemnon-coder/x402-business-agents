@@ -109,6 +109,15 @@ describe("what cannot be paid from it", () => {
 });
 
 describe("the whole of it, once", () => {
+  it("with more companies than one question holds: each open one whose hour it is hears it once, a closed one never", async () => {
+    await w.target("ntfy", NTFY); await set(w.A.session); await w.bill({ no: "BTX-2026-777", amount: "100.00", due: "2026-11-18" });
+    const made = (n: number) => `t_${n % 2 ? "0" : "z"}MadeCompany${String(n).padStart(3, "0")}`;
+    for (let n = 0; n < 200; n++) await w.c.env.sql.run("INSERT INTO tenants (id, slug, name, created_at, language, closed_at) VALUES (?, ?, ?, ?, 'nl', ?)", [made(n), `many-${n}`, `Many ${n}`, "2026-11-01T00:00:00.000Z", n >= 195 ? "2026-11-02T00:00:00.000Z" : null]);
+    for (const n of [0, 1, 196, 197]) await w.c.env.sql.run("INSERT INTO payday_settings (tenant_id, weekday, hour, brief, set_at, set_by) VALUES (?, NULL, 9, 1, '2026-11-02T00:00:00.000Z', 'u')", [made(n)]);
+    w.later(65); w.out.length = 0; const run = () => paydayClock({ sql: w.c.env.sql, origin: "https://cloud.test", outbound: w.c.env.outbound, engine: (id) => (id === w.A.id ? w.c.env.engine!(id) : { sync: async () => undefined } as never) }, w.c.clock.now);
+    await run(); await run(); expect(w.out.filter((x) => x.url === NTFY).length).toBe(1);
+    expect((await w.c.env.sql.all<{ tenant_id: string }>("SELECT tenant_id FROM told_messages WHERE key = 'day|2026-11-13' ORDER BY tenant_id", [])).map((r) => r.tenant_id)).toEqual([made(1), w.A.id, made(0)].sort());
+  }, 60_000);
   it("the message, the list, one press, one signature, eleven paid exactly once, the receipt", async () => {
     await w.target("ntfy", NTFY); await w.target("ntfy", `${NTFY}-2`); await w.target("ntfy", `${NTFY}-3`); await set(w.A.session);
     for (let i = 1; i <= 11; i++) await w.bill({ no: `BTX-2026-${100 + i * 7}`, amount: (100 + i * 17.13).toFixed(2), due: "2026-11-18" });
