@@ -477,5 +477,8 @@ describe("the words", () => {
       expect(!!mail, `${step} ${why}`).toBe(step.startsWith("ask_"));
     }
     expect(caseSays({ step: "cannot_tell", why: "unsure", about: null }, g, "en")).toBeNull();
+    // Where the other one stands: what the company's own bank said of it is said here too.
+    for (const [status, en, nl] of [["paid", /is paid/, /is al betaald/], ["sent_back", /Your bank sent the money of that one back/, /stuurde je bank het geld terug/], ["unsure", /may have been paid: look at your bank/, /kan al betaald zijn: kijk bij je bank/], ["waiting_cfo", /on its way/, /onderweg/]] as const)
+      for (const [l, is] of [["en", en], ["nl", nl]] as const) expect(caseSays({ step: "same_bill", why: "same_number", about: "x" }, { ...g, twin: { ...twin, status } }, l)!.p, `${status} ${l}`).toMatch(is);
   });
 });

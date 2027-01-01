@@ -5,6 +5,7 @@ import { createHash } from "node:crypto";
 import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
+import { ownBankState } from "../payouts/ownBank.js";
 import { sameName } from "../policy/fraudCore.js";
 import { candidates, CASE_STEPS, workable, type CaseFile, type CaseMade, type CaseStep, type CaseTwin, type CaseWhy, VAT_NOTE } from "./caseCore.js";
 import { caseAct, caseMail, caseSays, type CaseFact, type CaseGround, type CaseView } from "./caseWords.js";
@@ -30,12 +31,17 @@ export const workedOn = (db: DB, id: string): boolean => !!db.prepare("SELECT 1 
 
 const namesTwins = (inv: ApInvoiceRow): string[] => [...new Set(inv.findings.filter((f) => f.code === "possible_duplicate" && f.level === "review").flatMap((f) => f.twin_of ?? f.of ?? []))];
 /** The invoices a check named, as the ledger has them now: of this supplier, and not refused. */
+/** Where the other one stands, as its sentence says it: what the company's own bank said of its file goes before the file's own state. */
+function standsAt(db: DB, t: ApInvoiceRow): string {
+  const said = t.status === "waiting_cfo" && t.proposal_id ? ownBankState(db, t.proposal_id)?.state : undefined;
+  return said === "booked" || said === "confirmed" ? "paid" : said === "returned" ? "sent_back" : said === "check" || said === "unpaid" ? "unsure" : t.status;
+}
 function twinsOf(db: DB, inv: ApInvoiceRow): CaseTwin[] {
   const lines = (id: string): string[] | null => { const r = db.prepare("SELECT lines FROM ap_invoices WHERE id = ?").get(id) as { lines: string | null } | undefined; return r?.lines ? (JSON.parse(r.lines) as string[]) : null; }, mine = lines(inv.id);
   return namesTwins(inv).flatMap((id): CaseTwin[] => {
     const t = apInvoice(db, id), its = t && lines(id);
     if (!t || t.id === inv.id || t.unopened || t.status === "rejected" || !sameName(t.vendor, inv.vendor)) return [];
-    return [{ id: t.id, invoice_no: t.invoice_no, currency: t.currency, total: plainCents(t.total), issue_date: t.issue_date, received_at: t.received_at, status: t.status, same_no: !!inv.invoice_no && sameInvoiceNo(t.invoice_no, inv.invoice_no),
+    return [{ id: t.id, invoice_no: t.invoice_no, currency: t.currency, total: plainCents(t.total), issue_date: t.issue_date, received_at: t.received_at, status: standsAt(db, t), same_no: !!inv.invoice_no && sameInvoiceNo(t.invoice_no, inv.invoice_no),
       same_lines: mine?.length && its?.length ? sameLines(mine, its) : null }];
   });
 }

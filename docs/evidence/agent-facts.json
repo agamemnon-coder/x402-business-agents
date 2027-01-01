@@ -40,7 +40,7 @@
       "claim": "The latest version of Purser in the repository",
       "value": "2.1.1",
       "record": "package.json",
-      "record_sha256": "a716b000a1cbe58990203a5d7e94a1eb8c9d48d9dfa6fdbdcd9182f04c945fa3"
+      "record_sha256": "a5d5f3dec4bd6a258a221422669d5ef1ddccc6ae2eb65d25811aebba67f91d68"
     },
     {
       "id": "attacks-stopped",
@@ -89,7 +89,7 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "66008ebbd320e24b2db8c05fadf8e2c72a50d25166d69e28b4eb70cf4fd99cf4"
+      "record_sha256": "e7ef5f1097b3ad13876df20752ced253a94dd7b51068a30f2a074188352b9f4e"
     },
     {
       "id": "fuzz-runs",
@@ -134,5 +134,5 @@
       "record_sha256": "d21d17ecce7533cced6c0dd094a77489e2ae87ef3c9ce0032293871592ed5b1d"
     }
   ],
-  "bundle_sha256": "899d01b03579a5940aa8b952adb78ac597c551179d6d7a46ab9949fa0e918c64"
+  "bundle_sha256": "c65dd32a8e7d3bab2a665501ecef747e4a8a965bb59e70c97cb10e4c8a126775"
 }

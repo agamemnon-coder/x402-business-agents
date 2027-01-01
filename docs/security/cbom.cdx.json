@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:28b117e9-ebc0-5947-bff2-b3b76202177d",
+  "serialNumber": "urn:uuid:3d95ebf5-3b99-5d5a-b8cd-cf23312e0a50",
   "version": 1,
   "metadata": {
     "component": {
@@ -99,6 +99,9 @@
             "location": "src/ap/autopilot.ts"
           },
           {
+            "location": "src/ap/caseLedger.ts"
+          },
+          {
             "location": "src/ap/checkerAgent.ts"
           },
           {
@@ -115,6 +118,9 @@
           },
           {
             "location": "src/ap/letInSigned.ts"
+          },
+          {
+            "location": "src/ap/ownReading.ts"
           },
           {
             "location": "src/ap/payerAgent.ts"
@@ -345,6 +351,9 @@
             "location": "src/evals/azureReaders.ts"
           },
           {
+            "location": "src/evals/azureScans.ts"
+          },
+          {
             "location": "src/evals/heldout/generate.ts"
           },
           {
@@ -358,6 +367,9 @@
           },
           {
             "location": "src/evals/packageBench.ts"
+          },
+          {
+            "location": "src/evals/scanSet.ts"
           },
           {
             "location": "src/evals/series.ts"
@@ -4328,6 +4340,9 @@
           },
           {
             "location": "src/evals/packageBench.ts"
+          },
+          {
+            "location": "src/evals/scanSet.ts"
           },
           {
             "location": "src/evidence/intent.ts"

@@ -49,7 +49,7 @@ What is kept is that a person booked it, not the amount. At every sync the amoun
 - A bill's own entry follows the same rule when it is corrected, held or let go. One that is turned down leaves the books on the day it was turned down.
 - A line with a booking that stands stays on the list, under "Answered", with what came back since.
 - In a closed month nothing is posted: what comes after lands in the first open month, and the closed one says what it said.
-- A booking that rests on a bill whose signed terms or reading do not open is left as it stands, like that bill's own entry.
+- Sometimes Purser cannot open a bill's signed terms or its reading. Then it leaves that bill's booking as it is, like that bill's own entry.
 
 **Close the months of a return once it is sent** (`npm run ledger -- close --month 2026-12`, by who runs Purser; the page has no button for it). Until
 then a correction, a bill that is held or a copy taken out still changes them, which is right while the return is being made and wrong after it.

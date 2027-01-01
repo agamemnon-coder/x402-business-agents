@@ -35,7 +35,7 @@ Azure asks them each time something is made, changed or deleted in the group, wh
 | Rule | |
 |---|---|
 | `stays` | **Nobody deletes** a vault, a store, the workspace with the logs, or the environment that the server's address and so every passkey belongs to: every one in the group, whatever its name or its tags, for whoever may change a thing may change its tags. Works from the first day. Not a lock: a lock would also keep the deployment from taking a right away, which it does for each part that is switched off |
-| `rights` | In this group only the roles on [a list](../defence/roles.json) can be given: the ones our own templates and `owner.sh` use, and two to look with. **Nobody can be made Owner, Contributor or administrator, by the deployment neither.** It can still give a role that is on the list: the rule on the activity log tells of one that somebody else gives. **Of one that the deployment gives, itself included, nothing rings**: it gives these roles in every run that was approved, and the two cannot be told apart |
+| `rights` | In this group only the roles on [a list](../defence/roles.json) can be given: the ones our own templates and `owner.sh` use, and two to look with. **Nobody can be made Owner, Contributor or administrator, not even by the deployment.** It can still give a role that is on the list: the rule on the activity log tells of one that somebody else gives. **No alarm goes off when the deployment gives a role, even to itself**: it gives these roles in every run that was approved, and the two cannot be told apart |
 | `noKeys` | Storage, queues, topics, models, the workspace and the registry take Azure's sign-in and no key |
 | `shut` | Vaults and storage answer the server's own network, no file is public, a vault can be brought back, the server is asked over https. Not the store of `events`, known by its name (`purserfunc...`), which holds its program and no data, and whose plan can have no such fence |
 | `inEurope` | Nothing is made outside the EU |
@@ -50,7 +50,7 @@ A job, `purser-defence-look`, asks the three at 06:00 UTC and writes one small r
 - **On the public page** [`/v1/azure`](about.md): the number and the time, and nothing about what it is.
 - **By mail**: an alert and an incident at once, through `sentinel`. What is only not set well waits for the morning. And `needs-a-look` of [`monitor`](monitor.md) when nobody looked for a day.
 
-**Nought is said only when it was seen.** Azure answers an empty list as well to somebody who may not read, and before it has looked. So the job also asks how much was looked at. When that is nothing, or one of the three does not answer, it is *not known*, and the line says so.
+**It says 0 only when somebody really looked.** Azure answers an empty list as well to somebody who may not read, and before it has looked. So the job also asks how much was looked at. When that is nothing, or one of the three does not answer, it is *not known*, and the line says so.
 
 ## What it costs
 

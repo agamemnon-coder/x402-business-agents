@@ -11,6 +11,7 @@
 //     and what stands there stays
 //   - a label that could not be written holds up no invoice: it is tried again later
 import { z } from "zod";
+import { bankSaid } from "../../src/billState.js";
 import { logEvent } from "../../src/log.js";
 import type { EngineApi, InvoiceView } from "../../src/engine/api.js";
 import type { Sql } from "../../src/store.js";
@@ -30,9 +31,12 @@ export type Label = keyof typeof LABELS;
 const OURS: ReadonlySet<string> = new Set(Object.values(LABELS).flat());
 
 /** What is said of a mail by its invoices, the one that asks most of a person first; null: nothing is known of them. */
-export function labelOf(invoices: readonly Pick<InvoiceView, "status" | "proposal">[]): Label | null {
+export function labelOf(invoices: readonly (Pick<InvoiceView, "status" | "proposal"> & Partial<Pick<InvoiceView, "own_bank" | "unmatched_lines">>)[]): Label | null {
   const each = invoices.map((i): Label => {
-    if (i.status === "paid") return "paid";
+    // What the company's own bank said goes before the file's own state, as in every other answer (../../src/billState.ts).
+    const bank = bankSaid(i);
+    if (i.status === "paid" || bank === "paid") return "paid";
+    if (bank) return "waits";
     if (i.status === "waiting_cfo") return i.proposal?.status === "PENDING_APPROVAL" ? "sign" : ["APPROVED", "EXECUTING", "EXECUTED"].includes(i.proposal?.status ?? "") ? "way" : "waits";
     // Rejected, or paid another way as a person said: Purser does nothing more with it.
     return i.status === "blocked" || i.status === "rejected" || i.status === "paid_elsewhere" ? "stopped" : "waits";

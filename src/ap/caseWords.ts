@@ -32,8 +32,8 @@ export function caseMoney(cur: string, n: number, l: Lang): string {
 }
 
 const TWIN: Record<Lang, Record<string, string>> = {
-  en: { paid: "That one is paid.", paid_elsewhere: "That one was paid another way.", waiting_cfo: "That one waits for a signature or is on its way.", ready: "That one is ready to pay.", other: "That one is stopped too." },
-  nl: { paid: "Die is al betaald.", paid_elsewhere: "Die is op een andere manier betaald.", waiting_cfo: "Die wacht op een handtekening of is onderweg.", ready: "Die staat klaar om te betalen.", other: "Die is ook tegengehouden." },
+  en: { paid: "That one is paid.", paid_elsewhere: "That one was paid another way.", waiting_cfo: "That one waits for a signature or is on its way.", sent_back: "Your bank sent the money of that one back.", unsure: "That one may have been paid: look at your bank.", ready: "That one is ready to pay.", other: "That one is stopped too." },
+  nl: { paid: "Die is al betaald.", paid_elsewhere: "Die is op een andere manier betaald.", waiting_cfo: "Die wacht op een handtekening of is onderweg.", sent_back: "Van die stuurde je bank het geld terug.", unsure: "Die kan al betaald zijn: kijk bij je bank.", ready: "Die staat klaar om te betalen.", other: "Die is ook tegengehouden." },
 };
 
 /** The sentence and what stands under it. null where a fact it needs is gone: then nothing is said at all. */

@@ -43,7 +43,7 @@ The sentence, the amounts and the mail are written by code from the ledger (`src
 | Closing an order lets no bill go that waited for it. It stays held, says what never came in, and an owner's passkey over that reason ends it, as for other holds that a look answers; its payment then asks a signature | `closedWhileHeld` in `src/ap/purchaseOrders.ts`, `recheck` | "a closed order lets nothing go", `test/casework-cloud.test.ts` |
 | A new bill that names a closed order gets that as a remark, in the same words, and asks a signature. Not the last bill of an order whose goods came in and were not asked for yet | `closedNote` in `src/ap/purchaseOrders.ts` | the same |
 | A link that ended, taken back, by a correction or because its order was closed, does not come back | `linkedOrder` | the same |
-| In any order of events, of no order is more ready than came in on it | `orderOf`, `linkInvoiceToOrder` | `test/order-walk.test.ts`, a random walk with a recount of its own |
+| Whatever happens, and in whatever order, the bills that are ready on one order never add up to more than what came in on it | `orderOf`, `linkInvoiceToOrder` | `test/order-walk.test.ts`, a random walk with a recount of its own |
 | Words that cannot be read say nothing: no guess, no link. A scan's words are its transcription | `checkedWords` | the same |
 | No sentence says that an invoice names no order: it says that it names no *open* one | `caseSays` | "what it says of an order's number is true" |
 | Words in the invoice that say what to answer change nothing | `casePrompt`, `checkAnswer` | the same |
@@ -75,7 +75,7 @@ people at once, one wins), or when its words cannot be read. A correction takes 
 "It came in" notes what has to be in for this invoice and for the others that wait for the same goods, and says so first. It is refused when somebody
 noted something in between, so the same goods are not noted twice.
 
-A mail to a supplier says nothing of what you ordered for or of what others asked, and promises no payment. Beside the button stands: use the address
+A mail to a supplier does not say for how much you ordered or what others asked, and promises no payment. Beside the button stands: use the address
 you already had, not the one on this invoice.
 
 ## What was measured

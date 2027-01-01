@@ -105,6 +105,10 @@ describe("the label on the mail", () => {
     expect(labelOf([i("paid"), i("waiting_cfo", "PENDING_APPROVAL")])).toBe("sign");
     expect(labelOf([i("paid"), i("waiting_cfo", "APPROVED")])).toBe("way");
     expect(labelOf([i("ready"), i("blocked"), i("paid")])).toBe("stopped");
+    // What the company's own bank said goes before the file's own state, as everywhere else (cloud/src/billState.ts bankSaid).
+    const own = (state: string) => ({ ...i("waiting_cfo", "EXECUTED"), own_bank: { state } }) as unknown as Parameters<typeof labelOf>[0][number];
+    expect(["booked", "confirmed", "returned", "check", "unpaid"].map((x) => labelOf([own(x)]))).toEqual(["paid", "paid", "waits", "waits", "waits"]);
+    expect([labelOf([own("filed")]), labelOf([own("pending")]), labelOf([own("booked"), own("returned")])]).toEqual(["way", "way", "waits"]);
     expect([labelOf([i("paid"), i("paid")]), labelOf([]), labelOf([i("a state of tomorrow")]), labelOf([i("paid_elsewhere")])]).toEqual(["paid", null, "waits", "stopped"]);
   });
   it("keeps what other people put there, also what they put there in the same moment, and is never read back", async () => {

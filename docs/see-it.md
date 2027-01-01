@@ -4,7 +4,7 @@ Three addresses, nothing to install, no account. Everything is test money, and e
 
 | | Where | What you see |
 |---|---|---|
-| **10 seconds** | The open company: `/v1/azure` on [the second Purser, on Microsoft Azure](azure.md) | A company that does not exist and keeps its own books in public. Twelve made-up invoices a day, three of them forged. One ring for each, one column a day: thin rings were paid by a rule that its owner signed once, a seal means that a person signed that very payment, a broken red ring is a forged one that was stopped. **Solid red is one that got through.** Press a ring: the paper, who said what, its place in the books, its fingerprints |
+| **10 seconds** | The open company: `/v1/azure` on [the second Purser, on Microsoft Azure](azure.md) | *Built, not switched on yet (1 January 2027).* A company that does not exist and keeps its own books in public. Twelve made-up invoices a day, three of them forged. One ring for each, one column a day: thin rings were paid by a rule that its owner signed once, a seal means that a person signed that very payment, a broken red ring is a forged one that was stopped. **Solid red is one that got through.** Press a ring: the paper, who said what, its place in the books, its fingerprints |
 | **1 minute** | [purseragent.com/try](https://purseragent.com/try) | You are the one who signs. An agent pays a small invoice by itself, within a limit. Above it your passkey signs the exact terms; change one cent after that, and nothing is paid |
 | **30 seconds** | [purseragent.com/proof](https://purseragent.com/proof) | Every figure Purser claims, with the record it comes from |
 

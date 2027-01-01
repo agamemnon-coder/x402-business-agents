@@ -28,17 +28,17 @@ the server's clock ──► one invoice, at a minute of its own in every two ho
 
 | | |
 |---|---|
-| **Pay, propose or approve** | The clock is given five things of an engine: the suppliers, what a document would be, the two ways of filing one, and the copy of the ledger for the page. None of them pays. What the signed rule allows is paid by whoever reads that rule (`cloud/src/selfPayRun.ts`), which is told of the engine's own papers and of no other. **That file is not joined yet: until it is, every invoice waits for a person, and the page says so** |
+| **Pay, propose or approve** | The clock is given five things of an engine: the suppliers, what a document would be, the two ways of filing one, and the copy of the ledger for the page. None of them pays. What the signed rule allows is paid by whoever reads that rule (`cloud/src/selfPayRun.ts`), which is told of the engine's own papers and of no other. **Until its owner signs that rule, every invoice waits for a person, and the page says so** |
 | **Pay a forged one by itself** | A forged one has no word of the engine that it was made here, so the rule does not cover it, also when every check missed it |
 | **Use another company** | Before every invoice: made up and named so, a sandbox, no pilot, not closed, payments not frozen. Otherwise nothing is filed |
 | **File one twice, or catch up** | An invoice's place is taken in one statement, with the hash of the very document, before it is filed. Of two clocks at once the second finds it taken. A server that stops in between leaves a place without an invoice; a moment that was missed stays missed |
 | **Run on without end** | 12 a day, and 450 in all. Then it stops and the page says that it is full |
 | **Show anything of anybody else** | No other company's row is read. Of an account its country and last four, no address of a mail. `GET /v1/azure/open`, the figures as data, has no free word in it at all |
-| **Cost more with a crowd** | One look in three seconds serves everybody, before which stands the server's own limit for each address |
+| **Cost more with a crowd** | The server looks once in three seconds for all visitors together, and limits how often one address may ask |
 
 ## What the month looks like
 
-One month of the real engine, with code alone reading, on a clock that was moved from one invoice to the next, with the owner coming by once an evening (1 January 2027, [the script](../../../test/support/openMonth.ts)). The rule for paying by itself was joined for it. **It is no figure of the sandbox:** the page shows those.
+One month of the real engine, with code alone reading, on a clock that was moved from one invoice to the next, with the owner coming by once an evening (1 January 2027, [the script](../../../test/support/openMonth.ts)). The rule for paying by itself was signed for it. **It is no figure of the sandbox:** the page shows those.
 
 | 34 days | |
 |---|---|
