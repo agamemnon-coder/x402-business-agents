@@ -22,6 +22,7 @@ import { isAccountFingerprint } from "../../src/lib/accountForm.js";
 import { z } from "zod";
 import { ACCOUNT_TOKEN } from "../../src/lib/accountToken.js";
 import { LET_GO, PAYMENT_EVENTS, paymentLogOf, readLog, type Bounced, type LogRow } from "./paymentLog.js";
+import { unsettledOf } from "./billState.js";
 import { unsureOf } from "./stands.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
@@ -123,11 +124,15 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
 
 /**
  * The invoices of which a payment may be out: the first screen's own rule (./stands.ts). One thing is known better here: a file for the
- * company's own bank says its own state. While that is no end, an earlier payment of the bill may be out beside it.
+ * company's own bank says its own state. While that is no end, an earlier payment of the bill may be out beside it; and where the bank sent
+ * that file's money back or did not pay it, the bill is not paid by it, and the question is the earlier payments alone.
  */
 async function mayBePaid(db: TenantDb, rows: readonly InvoiceRow[], bodies: ReadonlyMap<string, InvoiceBody | null>): Promise<Set<string>> {
-  const own = (id: string) => bodies.get(id)?.own_bank;
-  return unsureOf(db, rows.filter((r) => r.status !== "paid_elsewhere" && (!own(r.id) || (r.status === "bank_file" && ["filed", "pending", "check"].includes(own(r.id)!.state ?? "")))));
+  const own = (id: string) => bodies.get(id)?.own_bank, asked = rows.filter((r) => r.status !== "paid_elsewhere"), of = (r: InvoiceRow) => bodies.get(r.id)?.proposal_id ?? null;
+  const unsure = await unsureOf(db, asked.filter((r) => !own(r.id) || (r.status === "bank_file" && ["filed", "pending", "check"].includes(own(r.id)!.state ?? ""))));
+  const back = asked.filter((r) => r.status !== "paid" && ["returned", "unpaid"].includes(own(r.id)?.state ?? "")), at = back.length ? await unsettledOf(db, back.map((r) => ({ id: r.id, status: r.status, proposal_id: of(r) }))) : null;
+  for (const r of back) if (at!.get(r.id)!.some((u) => u.proposal_id !== of(r))) unsure.add(r.id);
+  return unsure;
 }
 
 /** The company's newest invoices, each with its parsed body and its group. `audit`: the log, when the caller read it. */

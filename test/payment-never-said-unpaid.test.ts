@@ -105,6 +105,17 @@ describe("a bill for which the bank holds money is never said to be unpaid", () 
     for (const k of ["unfinished", "signed"]) expect(reached[k] ?? 0, JSON.stringify(reached)).toBeGreaterThan(0);
   }, 7_200_000);
 
+  // Found by seed 14: a file that an owner threw away had been uploaded after all, and the file made after it came back from the bank.
+  it.each([["the later file's money was sent back", ["its bank sends it back"]], ["the later file was taken", []]] as const)("a file thrown away was paid all the same: %s", async (_how, more) => {
+    const m = new MadeLife(), file = (x: number) => { m.take("file", x); m.take("approve"); m.take("its file is made"); };
+    file(5); m.take("the file is thrown away"); file(5);
+    m.take("somebody took the file, and the bank carried it out"); if (more.length) m.take("the statement says so", 2);
+    m.take("found after it was closed"); for (const s of more) m.take(s);
+    expect(m.held()).toContain("rid");
+    const { db, bill } = await ledgerOf(m);
+    try { const says = await saysOf(c.env.sql, await copyOf(db), bill, new Date(T0 + 864e5 * 20)); expect(says.filter((s) => !s.out)).toEqual([]); } finally { db.close(); }
+  });
+
   it("over every kind of row it writes about a payment, in the orders the bank allows; and once the bank has nothing and said so, no page says that it may have been paid", async () => {
     const steps: Record<string, number> = {}, stood: Record<string, number> = {};
     await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.nat(9_999), fc.nat(9_999)), { minLength: 4, maxLength: 26, size: "max" }), async (ops) => {
