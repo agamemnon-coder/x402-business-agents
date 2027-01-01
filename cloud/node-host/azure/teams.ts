@@ -15,12 +15,15 @@ import { AuthError, PasskeyRequired, withinRate } from "../../src/auth.js";
 import { ConnectRefused } from "../../src/connect.js";
 import { MORE_IN_CONSOLE } from "../../src/console.js";
 import type { EventWords } from "../../src/consoleEvents.js";
-import { randomToken } from "../../src/crypto.js";
+import { randomToken, sha256Hex } from "../../src/crypto.js";
 import { isDemoTenant } from "../../src/guest/guest.js";
 import { logEvent } from "../../src/log.js";
+import { ENGINE_MODE, engineStubs } from "../../src/engine/client.js";
+import { placementLookup } from "../../src/engine/placement.js";
 import { edgeKey } from "../../src/netKey.js";
 import { NOTICE_WORDS, tellEveryOwner, type OwnerNoticeEnv } from "../../src/ownerNotice.js";
 import { freezeState, FREEZE_THROUGH } from "../../src/platformFreeze.js";
+import type { PaydayEngine } from "../../src/payday.js";
 import { useSealingKeys } from "../../src/sealingEnv.js";
 import { SECURITY_ROUTES } from "../../src/securityAudit.js";
 import { freshPasskey, StepUpRequired } from "../../src/stepUp.js";
@@ -28,8 +31,10 @@ import { d1Sql, type Sql } from "../../src/store.js";
 import { alertsOf, type Bindings } from "../../src/worker.js";
 import type { TokenSource } from "../managedIdentity.js";
 import type { Fetch } from "./m365Graph.js";
-import { Bot } from "./teamsBot.js";
+import { answerOf, askOf, helpAnswer, strangerAnswer } from "./teamsAsk.js";
+import { Bot, BotRefused } from "./teamsBot.js";
 import { teamsCard } from "./teamsCard.js";
+import { Door, DoorShut, HEARD_MS, HEARD_TABLES, MOST_BYTES, type Heard } from "./teamsDoor.js";
 import { forgetting, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
 import { outlookRoutes } from "./teamsOutlook.js";
 import type { TeamsSettings } from "./teamsSettings.js";
@@ -37,6 +42,7 @@ import { langOf, tabHeaders, tabPage, themeOf } from "./teamsTab.js";
 import { MAY_TIE, TIE_DAYS, TIE_TABLES, Ties, type Tied } from "./teamsTies.js";
 import { TAB_CLIENTS, TabRefused, TabTokens } from "./teamsToken.js";
 import { invoiceAnswer } from "./teamsPaper.js";
+import { offerMessage, RoomBody, ROOM_TABLES, Rooms } from "./teamsRoom.js";
 import { ASKS, toOf, translationAnswer, type Translations } from "./translate.js";
 import { TRANSLATE_CSS, TRANSLATE_JS, translateWord } from "./translateView.js";
 import { INVOICE_ID, paymentsOf, tabAnswer } from "./teamsView.js";
@@ -45,13 +51,15 @@ import { say } from "./teamsWords.js";
 type Route = (typeof ROUTES)[number];
 type Ctx = Parameters<Route["run"]>[0];
 
-export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date; /** The paper in the reader's language (./translate.ts), where that part is on. */ translations?: Translations | null }
+export interface TeamsDeps { settings: TeamsSettings; origin: string; sql: Sql; proof: TokenSource | null; tell: OwnerNoticeEnv; fetch?: Fetch; now?: () => Date; /** The paper in the reader's language (./translate.ts), where that part is on. */ translations?: Translations | null; /** Each company's own engine, for what is ready on its payment day; without one no chat shows that day. */ engine?: ((tenantId: string) => PaydayEngine) | null }
 export interface Teams { routes: Route[]; /** One round: rows that are no tie any more go, then everybody's messages, one person after the other. */ round(): Promise<void>; /** Nothing new is sent from here on. */ halt(): void }
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
 const CODE = /^[\x21-\x7e]{1,4096}$/, STATE = /^[A-Za-z0-9_-]{16,200}$/, USER = /^[A-Za-z0-9_-]{1,80}$/;
 /** What one address, and one person, may ask of the tab's route in a minute; the page itself asks once. */
 const PER_ADDRESS = 120, PER_PERSON = 30;
+/** Questions in Teams: all of them come from a few addresses of Microsoft's, so the share of an address is a wide one, and a person's is counted once it is sure who it is. */
+const DOOR_ADDRESS = 1_200, ASKS_A_MINUTE = 20;
 /** The same for single invoices, one after the other down the list, and for what a pane follows while Purser reads (./teamsOutlook.ts): each its own share, so none takes another's. */
 export interface Share { of: string; address: number; person: number }
 const EACH: Share = { of: "teams-one", address: 400, person: 90 };
@@ -82,7 +90,7 @@ async function body<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
 }
 
 /** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
-export async function teamsTables(sql: Sql): Promise<void> { for (const t of [...TIE_TABLES, ...NOTICE_TABLES]) await sql.run(t); }
+export async function teamsTables(sql: Sql): Promise<void> { for (const t of [...TIE_TABLES, ...NOTICE_TABLES, ...HEARD_TABLES, ...ROOM_TABLES]) await sql.run(t); }
 
 export function teams(d: TeamsDeps): Teams {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
@@ -93,7 +101,8 @@ export function teams(d: TeamsDeps): Teams {
       say: `${who} no longer sees in Microsoft Teams what waits in Purser, and gets no message there, also when a payment waits. ${why === "days" ? `A tie lasts ${TIE_DAYS} days, and this one is over.` : "The passkey this person had when the account was tied is gone, and the tie ended with it."}\n\nTo go on, that person signs in to Purser Cloud and ties the account again: Connections, Purser in Teams.\nThis notice approves nothing and carries no link.` }, now());
   };
   const ties = new Ties({ sql, settings, origin, fetch: fetch_, now, proof: d.proof, ended }), tokens = new TabTokens({ settings, fetch: fetch_, now });
-  const notices = settings.notices ? new Notices({ sql, ties, origin, now, bot: new Bot({ settings, fetch: fetch_, now, proof: d.proof }) }) : null;
+  const bot = settings.notices ? new Bot({ settings, fetch: fetch_, now, proof: d.proof }) : null, door = new Door({ settings, fetch: fetch_, now });
+  const notices = bot ? new Notices({ sql, ties, origin, now, bot }) : null, rooms = bot && d.engine ? new Rooms({ sql, bot, ties, origin, now, engine: d.engine }) : null;
   const event = (tenantId: string, kind: string, actor: string, of: string) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail: { person: of } }, now());
   const mine = async (p: ReturnType<typeof person>): Promise<Tied> => { const t = await ties.ofUser(p.tenantId, p.user); if (!t) throw new ConnectRefused(409, say("not_tied")); return t; };
   const view = async (p: ReturnType<typeof person>) => ({
@@ -101,6 +110,8 @@ export function teams(d: TeamsDeps): Teams {
     // Who else sees the company's payments in Teams: an owner's to know, and to end.
     others: p.owner ? (await ties.list(p.tenantId)).filter((t) => t.user !== p.user) : [],
     notices: notices ? await notices.view(p.tenantId, p.user) : null,
+    // The chat that shows payment day; the offer only to the owner who put Purser there.
+    chat: rooms ? await rooms.view(p.tenantId, p.user) : null,
     rule: "Teams, Outlook and Microsoft 365 show what waits, and beside a mail in Outlook an owner hands in its invoice. Nothing there can approve a payment: only the passkey in Purser can.",
   });
   /** Whose account the request's token is of, for a token that one of `programs` asked for; or the answer that refuses it. The two pages' own door: no other route takes such a token. */
@@ -122,6 +133,32 @@ export function teams(d: TeamsDeps): Teams {
     c.audit.actor = t.user_id;
     if (!(await withinRate(sql, `${share.of}:${t.tenant_id}:${t.user_id}`, c.now, { windowSec: 60, max: share.person }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
     return t;
+  };
+
+  /** To one person in the chat they are in, and to nobody else there. */
+  const only = async (h: Heard, says: object): Promise<void> => {
+    if (h.kind === "personal") { await bot!.post(h.chat, says); return; }
+    try { await bot!.whisper(h.chat, h.from, says, h.whispered ? h.id : null); } catch (e) {
+      // Teams did not take it for this person alone: then in the chat between the two, and never for all to see.
+      if (!(e instanceof BotRefused) || e.unsure || e.kind === "busy") throw e;
+      await bot!.post(await bot!.chat(h.person!), says);
+    }
+  };
+  /** Purser was put in a chat of several, or taken out of it. */
+  const placed = async (c: Ctx, h: Heard): Promise<void> => {
+    if (h.kind !== "group") return;
+    if (h.action.startsWith("remove")) { const t = await rooms?.gone(h.chat.id); if (t) { c.audit.tenant = t; await tellEveryOwner(d.tell, t, { kind: "teams.room_off", actor: "purser", hook: "security.teams_room_off", detail: {} }, now()); } return; }
+    if (!h.action.startsWith("add") || !h.person || h.from.startsWith("28:") || !(await withinRate(sql, `teams-ask:${h.person}`, c.now, { windowSec: 60, max: ASKS_A_MINUTE }))) return;
+    const t = await ties.of({ directory: settings.tenant, person: h.person });
+    if (t) { c.audit.tenant = t.tenant_id; c.audit.actor = t.user_id; }
+    await only(h, !t ? strangerAnswer(langOf(h.locale), origin) : t.role === "owner" && await rooms?.offer(t.tenant_id, t.user_id, h.chat) ? offerMessage(t.lang, origin) : helpAnswer(t.lang, origin));
+  };
+  /** One question, answered to whoever asked it and to nobody else. */
+  const asked = async (c: Ctx, h: Heard): Promise<void> => {
+    if (!h.person || h.from.startsWith("28:") || !(await withinRate(sql, `teams-ask:${h.person}`, c.now, { windowSec: 60, max: ASKS_A_MINUTE }))) return;
+    const t = await ties.of({ directory: settings.tenant, person: h.person });
+    if (t) { c.audit.tenant = t.tenant_id; c.audit.actor = t.user_id; }
+    await only(h, t ? await answerOf(sql, t, askOf(h.text), { now: c.now, origin }) : strangerAnswer(langOf(h.locale), origin));
   };
 
   const routes: Route[] = [
@@ -153,6 +190,26 @@ export function teams(d: TeamsDeps): Teams {
       if (t instanceof Response) return t;
       const to = toOf(await body(c, z.unknown()));
       return to ? translationAnswer(d.translations!, t.tenant_id, c.params[0]!, to) : json(400, { error: "{ to } is nl or en", code: "to" });
+    } } satisfies Route] : []),
+    ...(bot ? [{ method: "POST", path: "/v1/teams/bot", summary: "Where Microsoft Teams brings what somebody asks Purser's bot: /due, /stopped or /why and an invoice's number. Authorization: Bearer <the token of Microsoft's bot service, for this bot and this message>; nobody else is heard. The answer goes to the asker alone, in Teams; this route itself answers {}. It reads, and nothing that is typed approves, pays or changes anything.", need: "public", run: async (c: Ctx): Promise<Response> => {
+      if (!(await withinRate(sql, `teams-door:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: DOOR_ADDRESS }))) return json(429, { error: "too many requests; wait a minute", code: "limit" });
+      if (!/^application\/json\s*(?:;|$)/i.test(c.req.headers.get("content-type") ?? "")) return json(400, { error: "send the body as JSON" });
+      const text = await cappedText(c.req, MOST_BYTES);
+      if (text === null) return json(413, { error: "the message is too large" });
+      let h: Heard;
+      try { h = await door.open(c.req.headers.get("authorization"), text); } catch (e) {
+        if (!(e instanceof DoorShut)) throw e;
+        logEvent("warn", "teams_door_refused", { why: e.message }, c.now);
+        return json(e.status, { error: e.status === 503 ? "Purser cannot look now; try again" : "this is not for Purser's bot" });
+      }
+      // Once: whoever sends the same one again gets no second answer.
+      if (h.id && (await sql.run("INSERT OR IGNORE INTO teams_heard (id_sha256, at) VALUES (?, ?)", [await sha256Hex(`${h.chat.id}\0${h.id}\0${h.type}`), c.now.getTime()])).changes !== 1) return json(200, {});
+      try { if (h.type === "message" && h.id && h.kind !== "other") await asked(c, h); else if (h.type === "installationUpdate" && h.id) await placed(c, h); } catch (e) {
+        // It was heard, and Teams does not take the answer. Nobody is asked to send it again.
+        if (!(e instanceof BotRefused)) throw e;
+        logEvent("warn", "teams_answer_failed", { kind: e.kind, status: e.status }, c.now);
+      }
+      return json(200, {});
     } } satisfies Route] : []),
     { method: "GET", path: "/v1/teams", summary: "Purser in Teams, for a signed-in owner or CFO: whether their Teams account is tied and until when, their messages' settings, and for an owner whose accounts are tied besides. Never a token.", need: "read", run: async (c) => json(200, await view(person(c))) },
     { method: "POST", path: "/v1/teams/tie", summary: "Start tying one's own Teams account: answers Microsoft's sign-in address. A signed-in owner or CFO after a fresh passkey assertion.", need: "read", run: async (c) => { const p = await personNow(c); await body(c, z.object({}).strict()); return json(200, await ties.start(p.tenantId, p.user)); } },
@@ -186,18 +243,35 @@ export function teams(d: TeamsDeps): Teams {
       if (!(await freezeState(sql)).on) await notices.run(p.tenantId, p.user);
       return json(200, await view(p));
     } },
+    ...(rooms ? [{ method: "POST", path: "/v1/teams/room", summary: "Show the company's payment day in the chat in Teams this owner put Purser in: { id } of the offer in GET /v1/teams, within a day, after a fresh passkey assertion. Counts and totals, no supplier; everybody in that chat reads it. Every owner is told.", need: "read", run: async (c: Ctx): Promise<Response> => {
+      const p = person(c), b = await body(c, RoomBody);
+      if (!p.owner) throw new AuthError(403, "only an owner shows the payment day in a chat");
+      await personNow(c); await mine(p);
+      await rooms.tie(p.tenantId, p.user, b.id);
+      await event(p.tenantId, "teams.room_on", p.user, p.user);
+      return json(201, await view(p));
+    } } satisfies Route, { method: "DELETE", path: "/v1/teams/room/{id}", summary: "Stop showing the payment day in that chat in Teams, and take the last card away there: an owner or the CFO. No passkey is asked for closing. Every owner is told.", need: "read", run: async (c: Ctx): Promise<Response> => {
+      const p = person(c);
+      if (!RoomBody.safeParse({ id: c.params[0] }).success || !(await rooms.end(p.tenantId, c.params[0]!))) throw new ConnectRefused(404, say("no_room"));
+      await event(p.tenantId, "teams.room_off", p.user, p.user);
+      return json(200, await view(p));
+    } } satisfies Route] : []),
   ];
   return { routes, round: async () => {
     await ties.sweep();
+    await sql.run("DELETE FROM teams_heard WHERE at < ?", [now().getTime() - HEARD_MS]);
     if ((await freezeState(sql)).on) return;
     await notices?.round();
-  }, halt: () => { notices?.halt(); } };
+    await rooms?.round();
+  }, halt: () => { notices?.halt(); rooms?.halt(); } };
 }
 
 /** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
 const NOTICES: EventWords = {
   "teams.tied": ["A Teams account can now read what waits in Purser", "Een Teams-account kan nu lezen wat er wacht in Purser"],
   "teams.untied": ["A Teams account can no longer read anything in Purser", "Een Teams-account kan niets meer lezen in Purser"],
+  "teams.room_on": ["A chat in Teams shows your payment day: counts and totals, to everybody in it", "Een chat in Teams laat je betaaldag zien: aantallen en totalen, aan iedereen erin"],
+  "teams.room_off": ["The chat in Teams no longer shows your payment day", "De chat in Teams laat je betaaldag niet meer zien"],
   "teams.ended": ["The tie to a Teams account is over: no messages there any more", "De koppeling met een Teams-account is voorbij: daar komen geen berichten meer"],
 };
 /** How often everybody's messages are looked at; and how long a stop waits for the message under way. */
@@ -211,14 +285,14 @@ const EVERY_MS = 60_000, STOP_MS = 3_000;
 export async function startTeams(o: { settings: TeamsSettings; bindings: Bindings; proof: TokenSource | null; everyMs?: number; translations?: Translations | null }): Promise<{ stop(): Promise<void> }> {
   const b = o.bindings, sql = d1Sql(b.DB);
   await useSealingKeys(b, sql).ready();
-  const it = teams({ translations: o.translations ?? null, settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
+  const it = teams({ translations: o.translations ?? null, settings: o.settings, origin: b.ORIGIN, sql, proof: o.proof, engine: b.ENGINE && b.ENGINE_MODE === ENGINE_MODE ? engineStubs(b.ENGINE, placementLookup(sql)) : null, tell: { sql, outbound: (u, i) => fetch(u, i), alerts: alertsOf(b) } });
   await teamsTables(sql);
   ROUTES.push(...it.routes);
   for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
   MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
-  for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices"]) SECURITY_ROUTES[r] = "access.change";
+  for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices", "POST /v1/teams/room", "DELETE /v1/teams/room/{id}"]) SECURITY_ROUTES[r] = "access.change";
   // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
-  (FREEZE_THROUGH as Set<string>).add("DELETE /v1/teams/tie/{user}");
+  for (const r of ["DELETE /v1/teams/tie/{user}", "DELETE /v1/teams/room/{id}"]) (FREEZE_THROUGH as Set<string>).add(r);
   MORE_IN_CONSOLE.connections = teamsCard(MORE_IN_CONSOLE.connections);
   let under: Promise<void> | null = null;
   const timer = setInterval(() => {

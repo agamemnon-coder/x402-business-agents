@@ -31,6 +31,9 @@ export interface Payment {
 }
 export interface Person { tenantId: string; role: TieRole }
 
+/** What a company still has to pay: it waits for a signature, is ready, or is signed and not paid yet. What is stopped, or may be out already, is not in it. */
+export const stillToPay = (p: Payment): boolean => (p.state === "waits" || p.state === "ready" || p.state === "signed") && !p.credit;
+
 const OPEN = ["waiting_cfo", "blocked", "needs_review", "needs_vendor", "ready", "bank_file"], HELD: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 const MOST = 2_000, PAID_DAYS = 7, DAY = 86_400_000;
 interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; updated_at: string; body_json: string }

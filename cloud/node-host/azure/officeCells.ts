@@ -16,7 +16,7 @@ import { TenantDb } from "../../src/tenant.js";
 import { json, type Ctx, type OutlookDeps } from "./teamsOutlook.js";
 import type { Share } from "./teams.js";
 import { PANE_CLIENTS } from "./teamsToken.js";
-import { INVOICE_ID, pageOf, paymentsOf, whyWords, type Payment } from "./teamsView.js";
+import { INVOICE_ID, pageOf, paymentsOf, stillToPay, whyWords, type Payment } from "./teamsView.js";
 import { langOf } from "./teamsTab.js";
 import { word, type Lang } from "./teamsWords.js";
 
@@ -42,9 +42,8 @@ export interface CellsAnswer {
 
 /** 1309.00 as whole cents; null for anything that is no amount, or has more than cents. */
 export const centsOf = (amount: string): number | null => { const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(amount.trim()); return m ? Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0")) : null; };
-const COUNTS: ReadonlySet<Payment["state"]> = new Set(["waits", "ready", "signed"]);
 
-const rowOf = (p: Payment, l: Lang, origin: string): CellRow => ({ id: p.id, no: p.number ?? "", supplier: p.supplier, cents: centsOf(p.amount), currency: p.currency, due: p.due ?? "", state: p.state, label: word(l, p.label), says: `${whyWords(p.why, l)}.`, counts: COUNTS.has(p.state) && !p.credit, url: pageOf(origin, p.id) });
+const rowOf = (p: Payment, l: Lang, origin: string): CellRow => ({ id: p.id, no: p.number ?? "", supplier: p.supplier, cents: centsOf(p.amount), currency: p.currency, due: p.due ?? "", state: p.state, label: word(l, p.label), says: `${whyWords(p.why, l)}.`, counts: stillToPay(p), url: pageOf(origin, p.id) });
 function sums(own: readonly DigestPaid[], practice: readonly DigestPaid[]): CellsAnswer["paid"][string] {
   const out: Record<string, Sum> = {};
   let whole = true;

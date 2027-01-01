@@ -37,7 +37,7 @@ export const NOTICE_TABLES = [
 ];
 
 /** What hangs on a tie to one account and goes with it: the settings of the messages, their chat, and which message is which. */
-export const forgetting = (t: string, u: string): { sql: string; params: string[] }[] => ["teams_notices", "teams_messages"].map((x) => ({ sql: `DELETE FROM ${x} WHERE tenant_id = ? AND user_id = ?`, params: [t, u] }));
+export const forgetting = (t: string, u: string): { sql: string; params: string[] }[] => ["teams_notices", "teams_messages", "teams_rooms"].map((x) => ({ sql: `DELETE FROM ${x} WHERE tenant_id = ? AND user_id = ?`, params: [t, u] }));
 
 const CLOCK = /^(?:[01]\d|2[0-3]):[0-5]\d$/, clock = z.string().regex(CLOCK);
 export const NoticesBody = z.union([
@@ -68,20 +68,20 @@ export const isQuiet = (at: string, from: string, to: string): boolean => (from 
 /** No "Accent": in Teams that is Teams' own purple, and Purser has none. Red for what is refused, green for what is well, and always with a word. */
 const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", unsure: "Default", signed: "Default", paid: "Good", ended: "Default" };
 /** Words that may come from outside go in a TextRun, which knows no markup, without the braces a card reads as a formula. */
-const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
+export const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
 /** Schema 1.5, which has every part used here. Teams takes up to 1.6, on a phone too, and at most three columns:
  *  https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference (22 December 2026) */
-const card = (l: Lang, body: object[], title: string, url: string, /** Whether it asks something of the person: then it has a button. Otherwise the card itself is the link, since Teams gives no button another look (the page above: no positive or destructive styling). */ asks = true) => {
+export const card = (l: Lang, body: object[], title: string, url: string, /** Whether it asks something of the person: then it has a button. Otherwise the card itself is the link, since Teams gives no button another look (the page above: no positive or destructive styling). */ asks = true) => {
   const open = { type: "Action.OpenUrl", title, url };
   return { contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5", lang: l, body, ...(asks ? { actions: [open] } : { selectAction: open }) } };
 };
 /** `summary`: what a phone shows before Teams is opened. No amount and no name. */
-const message = (toast: string, attachment: object) => ({ type: "message", summary: `Purser. ${toast}`, attachments: [attachment] });
+export const message = (toast: string, attachment: object) => ({ type: "message", summary: `Purser. ${toast}`, attachments: [attachment] });
 const foot = (text: string) => ({ type: "TextBlock", text, isSubtle: true, wrap: true, spacing: "Large" });
 /** What Purser knows beside what this invoice says, each in the ground Teams gives it by day, by night and in high contrast. */
 const sides = (known: Side, here: Side) => ({ type: "ColumnSet", spacing: "Medium", columns: [[known, "emphasis"], [here, "attention"]].map(([x, style]) => { const v = x as Side; return { type: "Column", width: "stretch", style, verticalContentAlignment: "bottom", items: [{ type: "TextBlock", text: v.label, wrap: true }, run(v.big, { size: v.big.length > 10 ? "Medium" : "Large", weight: "Bolder" }, { spacing: "Small" }), ...(v.small ? [run(v.small, {}, { spacing: "None" })] : [])] }; }) });
 
-export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: string }): { activity: object; says: string } {
+export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: string; /** Somebody asked for it (./teamsAsk.ts): then it has its button, and is whole also when it is done. */ asked?: boolean }): { activity: object; says: string } {
   const { lang: l } = o, due = dueWords(p, o.now, l), sign = p.state === "waits" && p.mine;
   // Of a sentence that was found in a document only that it is there: what somebody else wrote is not brought into a chat, where it would stay.
   const why = p.reason?.(l) ?? null, pair = why?.known && why.here && (why.kind === "account" || why.kind === "sum") ? [why.known, why.here] as const : null;
@@ -89,7 +89,7 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
   const label = word(l, p.label === "stopped" && p.why.own !== "came_back" && p.why.today !== "at_refused_there" ? "stopped_long" : p.label), supplier = p.supplier || word(l, "supplier"), toast = `${word(l, p.label)}.`, url = pageOf(o.origin, p.id);
   const lines = [money(p.amount, p.currency, l), label, supplier, due ? `${due.text[0]!.toUpperCase()}${due.text.slice(1)}` : "", `${whyWords(p.why, l)}.`, why?.next ?? ""] as const, says = JSON.stringify([...lines, ...(pair ?? []), sign]);
   // Done: two lines, so that an old chat is a list and no wall. What may be paid already is not done.
-  if (p.state === "signed" || p.state === "paid" || p.state === "ended") return { activity: message(toast, card(l, [run(`${supplier}, ${lines[0]}`, { weight: "Bolder" }), { type: "TextBlock", text: `${label}. ${lines[4]}`, color: COLOR[p.state], wrap: true, spacing: "Small" }], word(l, "open"), url, false)), says };
+  if (!o.asked && (p.state === "signed" || p.state === "paid" || p.state === "ended")) return { activity: message(toast, card(l, [run(`${supplier}, ${lines[0]}`, { weight: "Bolder" }), { type: "TextBlock", text: `${label}. ${lines[4]}`, color: COLOR[p.state], wrap: true, spacing: "Small" }], word(l, "open"), url, false)), says };
   const body = [
     // Who, then how much and largest, then what it is.
     run(supplier, { size: "Medium", weight: "Bolder" }), run(lines[0], { size: "ExtraLarge", weight: "Bolder" }, { spacing: "None" }), { type: "TextBlock", text: label, size: "Large", weight: "Bolder", color: COLOR[p.state], wrap: true, spacing: "None" },
@@ -99,7 +99,7 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
     foot(`${word(l, "test")}. ${localClock(o.now)}.${sign ? ` ${word(l, "foot")}` : ""}`),
   ];
   // Without the time: a message whose words are the same is left alone.
-  return { activity: message(toast, card(l, body, word(l, sign ? "sign" : "open"), url, p.mine)), says };
+  return { activity: message(toast, card(l, body, word(l, sign ? "sign" : "open"), url, p.mine || o.asked)), says };
 }
 
 /** The morning's few lines; null when nothing waits for this person. */
