@@ -18,7 +18,7 @@ It is a proof that somebody is there, and nothing more. It approves no payment, 
 | **This is not Anna.** | Hang up now. Call Anna on a number you already had. Pay nothing they asked for. | Anna said so with her passkey, in time or up to a day later. Every owner, the CFO and the asker are told, and the screen says only what went out. It stays with the asker, on Home too, until they say they saw it |
 | **No key came.** | That proves nothing. Do not pay on this call. Call Anna on a number you already had. | Three minutes went by, or the digits were wrong three times. Purser never calls this a fake |
 
-With an amount, it also says what the records say: "No invoice of exactly EUR 48,000 is in Purser." Or that one waits, waits for somebody to look at it, is on its way, was stopped, was paid, or may have been paid. What is still open goes before what was paid.
+With an amount, it also says what the records say: "No invoice of exactly EUR 48,000 is in Purser." Or that one waits, waits for somebody to look at it, is on its way, was stopped, was rejected, was paid, or may have been paid. What is still open goes before what was paid, and a rejected invoice of that sum is always named: whoever tries a refused invoice again by phone asks for the same sum.
 
 ## What it does not stop
 
