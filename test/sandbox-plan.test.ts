@@ -58,7 +58,8 @@ describe("a plan, then one at a time", () => {
   const ask = (body: object, t = A) => c.req("POST", PATH, { key: t.key, body });
   const made = async () => (await intakeUsage(c.env.sql, A.id, c.clock.now)).by_channel.generated!;
   const views = () => c.env.engine!(A.id).invoices();
-  const newest = async () => { for (let after = 0; ;) { const p = await c.env.engine!(A.id).events(after, 200); if (!p.items.length) return after; after = p.next; } };
+  // What the Caseworker writes of an invoice filed before this comes when it comes, and is no part of what is asked here.
+  const newest = async () => { let last = 0; for (let after = 0; ;) { const p = await c.env.engine!(A.id).events(after, 200); if (!p.items.length) return last; for (const e of p.items) if (e.event !== "ap.case_made") last = e.seq; after = p.next; } };
 
   it("a plan files nothing, asks nothing, counts no invoice, says where to follow from, and is quick for 25", async () => {
     await ask({ pack: "mixed", n: 1 });

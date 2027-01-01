@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { CLOSABLE } from "../src/ap/paidElsewhere.js";
 import { consolePage } from "../cloud/src/console.js";
+import { CASE_JS } from "../cloud/src/consoleCase.js";
 import { OUTSIDE_JS, OUTSIDE_WORDS } from "../cloud/src/consolePaidElsewhere.js";
 import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { FIX_JS } from "../cloud/src/consoleFix.js";
@@ -38,7 +39,7 @@ function page(nl: boolean, answer: (path: string, o: { body?: object }) => Promi
   class Expired extends Error {}
   const text = { NL: nl, el, ic: () => null, btn: (l: string) => el("button", "", l), fld: (l: string, x: unknown) => el("div", "", [l, x]), note: (s: string) => el("p", "", s), t: (k: string) => k, finding: (f: { detail?: string }) => f.detail ?? "", cap: (x: string) => x, nb: (s: string) => s, day: (d: string) => d, today: "2026-12-24", isCn: () => false,
     how: (k: string) => k, answerLost: () => false, hoKeep: (s: string) => { kept.push(s); }, Expired, api: answer, encodeURIComponent, document: { querySelector: () => null }, S: null };
-  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${ASIDE};${WAYS_JS}` : ""};${OUTSIDE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
+  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${ASIDE};${WAYS_JS}` : ""};${OUTSIDE_JS};${CASE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
 }
 const none = async () => ({});
 const REAL = { code: "sandbox_real_iban", level: "block" }, FRESH = { code: "new_supplier", level: "wait" };
