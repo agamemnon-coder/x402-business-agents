@@ -136,6 +136,13 @@ export const PAPER_NL: Readonly<Record<PaperAgent, { name: string; role: string;
     limit: "Boekt niets dat niet tot op de cent optelt tot de factuur",
     did: "Koos een grootboekrekening", may: ["De grootboekrekening en de btw van een factuur kiezen"], may_not: ["Iets boeken dat niet optelt tot de factuur", "Iets betalen"],
   },
+  caseworker: {
+    name: "Dossierwerker", role: "Crediteuren: een factuur die wacht",
+    job: "Zoekt uit waarom een factuur wacht en wat de volgende stap is. Eerst met de eigen regels van Purser, en alleen met AI waar die het niet weten.",
+    model_note: "Haiku wijst een order of factuur uit een lijst aan; de code zoekt die op en schrijft zelf elk woord en elk bedrag",
+    limit: "Stelt één stap voor en doet er zelf geen: een mens drukt",
+    did: "Zocht een factuur uit die wacht", may: ["Zeggen wat een factuur die wacht nodig heeft: één stap, met waar die op rust"], may_not: ["Die stap zelf doen: een mens drukt", "Kijken naar een factuur die wacht om fraude, de rekening of de afzender", "Iets betalen"],
+  },
 };
 
 /** What each agent does, as the company's records say it (src/config/brand.ts), by id. */

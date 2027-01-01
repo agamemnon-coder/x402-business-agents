@@ -111,6 +111,14 @@ describe("the team, as the company's own log has it", () => {
     const two = [row("claude.read", "ap.read:x", { model: "claude-haiku-5-5" }), row("ap.corrected", "AP-1", { typed: true }, "human"), row("ap.corrected", "AP-1", {}, "human"), { ...row("ap.corrected", "AP-1", {}, "human"), ts: "2026-11-30T10:00:00Z" }];
     expect(teamOf(two, [{ id: "AP-1", vendor: "v" }], "2026-12")[0]).toMatchObject({ id: "reader", did: 1, overruled: { n: 1 } });
   });
+  it("the Caseworker: what it worked out, with whose rules, and where a person linked another order or carried on; one it could not tell counts for nothing", () => {
+    const row = (event: string, subject: string, p: object, actor = "system", day = "05"): TeamRow => ({ seq: 1, ts: `2026-12-${day}T10:00:00Z`, actor, event, subject, payload_json: JSON.stringify(p) });
+    const said = (id: string, step: string, about: string | null, by = "code", day = "05") => row("ap.case_made", id, { step, about, by, model: by === "model" ? "claude-haiku-5-5" : null }, by === "model" ? "caseworker" : "system", day), who = ["AP-1", "AP-2", "AP-3", "AP-4"].map((id) => ({ id, vendor: `v ${id}` }));
+    const log = [said("AP-1", "link_order", "PO-1"), said("AP-2", "same_bill", "AP-1", "model"), said("AP-3", "cannot_tell", null), said("AP-4", "link_order", "PO-4"), said("AP-4", "ask_receipt", "PO-4", "code", "06"),
+      row("po.linked", "AP-1", { po_no: "PO-9" }, "human", "07"), row("ap.hold_cleared", "AP-2", {}, "human", "07"), row("po.linked", "AP-4", { po_no: "PO-4" }, "human", "07"), row("agent.run", "ap.case.AP-3", { agent: "caseworker" }, "caseworker")];
+    expect(teamOf(log, who, "2026-12")).toEqual([{ id: "caseworker", did: 3, ever: 3, last_at: "2026-12-06T10:00:00Z", models: ["claude-haiku-5-5"], by_code: 0, by_rules: 2, overruled: { n: 2, invoices: [{ id: "AP-2", vendor: "v AP-2" }, { id: "AP-1", vendor: "v AP-1" }] } }]);
+    expect(teamOf([said("AP-3", "cannot_tell", null)], who, "2026-12")).toEqual([]);
+  });
   it("a pilot sees its agents in the menu", async () => { expect((await consolePages(c.env.sql, A.id)).pages).not.toContain("agents"); });
 });
 const rows = (): TeamRow[] => ledgers.get(A.id)!.prepare("SELECT seq, ts, actor, event, subject, payload_json FROM audit_log WHERE ts LIKE '2026-12%' ORDER BY seq").all() as TeamRow[];
