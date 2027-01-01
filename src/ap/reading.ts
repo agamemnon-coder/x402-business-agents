@@ -746,7 +746,7 @@ const LATE_40 = /indemnit[ée][^\d;,]{0,60}recouvrement[^\d;,]{0,20}40(?:[.,]00)
 /** The line without them. */
 export const withoutLate40 = (l: string): string => (/recouvrement/i.test(l) ? l.replace(LATE_40, " ") : l);
 /** French words for what is still to be paid: a number that ends their line is a sum, also without its cents. */
-const STILL_ASKED = /(?<!\p{L})(?:r[ée]gler|payer|verser|virer|d[ûu]e?|reste|solde)(?!\p{L})/iu;
+const STILL_ASKED = /(?<!\p{L})(?:r[ée]gle[rz]|paye[rz]|verse[rz]|vire[rz]|d[ûu]e?|restant|reste|solde)(?!\p{L})/iu;
 /** Whether a line below the total names another amount than it. */
 const namesAnotherSum = (ls: string[], due: string, total: number): boolean => ls.slice(ls.lastIndexOf(due) + 1).map(withoutLate40).some((l) => amountsOn(l).some((f) => !readingsOf(f).map(toCentsPlain).includes(total))
   || bareOn(l).some((b) => (b.marked || (b.last && STILL_ASKED.test(l))) && !b.cents.includes(total)));

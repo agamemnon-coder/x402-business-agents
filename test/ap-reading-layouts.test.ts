@@ -99,7 +99,7 @@ describe("a French bill", () => {
   });
   it("whose sum is asked again as another one stays unclear, and the sum for late payment that the law prints does not count", () => {
     const own = ["Conseil 1 890,38 EUR", "Total TTC 1 890,38 EUR"];
-    for (const l of ["Somme à régler 890,38 EUR", "À virer 600,00 EUR", "Déjà versé 1 000,00 EUR", "Reste 890,38", "Somme à régler 890,38 EUR, indemnité recouvrement 40 €", "Indemnité forfaitaire de recouvrement 40 €, à régler 890,38 EUR", "Indemnité forfaitaire pour frais de recouvrement : 400 €", "Indemnité forfaitaire pour frais de recouvrement : 40 €. Reste dû 890 €", "Somme à régler 890", "À régler : 890", "Reste à payer 890 EUR", "Net à verser 1 000"]) expect([l, why(...own, l) === null]).toEqual([l, false]);
+    for (const l of ["Payez 890", "Réglez 890", "Versez 890", "Virez 890", "Restant 890", "Somme à régler 890,38 EUR", "À virer 600,00 EUR", "Déjà versé 1 000,00 EUR", "Reste 890,38", "Somme à régler 890,38 EUR, indemnité recouvrement 40 €", "Indemnité forfaitaire de recouvrement 40 €, à régler 890,38 EUR", "Indemnité forfaitaire pour frais de recouvrement : 400 €", "Indemnité forfaitaire pour frais de recouvrement : 40 €. Reste dû 890 €", "Somme à régler 890", "À régler : 890", "Reste à payer 890 EUR", "Net à verser 1 000"]) expect([l, why(...own, l) === null]).toEqual([l, false]);
     for (const l of ["Indemnité forfaitaire pour frais de recouvrement : 40 €", "Indemnité forfaitaire pour frais de recouvrement : 40,00 EUR", "Indemnité forfaitaire de 40 € pour frais de recouvrement", "En cas de retard : indemnité forfaitaire pour frais de recouvrement de 40 euros.", "Tél. 01 23 45 67 89", "Page 1 sur 2", "À régler 1 890,38 EUR"]) expect([l, why(...own, l)]).toEqual([l, null]);
   });
 });
