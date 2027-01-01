@@ -1145,9 +1145,10 @@ const menu = await p.locator("#tabs a:not([hidden])").evaluateAll((as) => as.fil
   const tree = await p.$$eval(".archive details", (ds) => ds.map((d) => { let depth = 0; for (let x = d.parentElement; x; x = x.parentElement) if (x.tagName === "DETAILS") depth++; return { name: d.querySelector("summary")?.textContent ?? "", depth, open: (d as HTMLDetailsElement).open }; }));
   ok(tree.some((d) => d.name.startsWith("Purchase invoices")) && tree.some((d) => d.name.startsWith("Payments")), `archive: an English company's folders are in English (${tree.map((d) => d.name).join(" | ")})`);
   ok(tree.every((d) => d.open === d.depth < 2), "archive: the company and its years are open, everything below the year folded");
-  await p.locator(".archive summary", { hasText: /^\d{4}-Q\d/ }).first().click();
+  // The quarter of the payment: early in January the invoice stands in the quarter before it.
+  const receipt = files.find((f) => /\/Payments\//.test(f.path))!, quarter = /\d{4}-Q\d/.exec(receipt.path)![0];
+  await p.locator(".archive summary", { hasText: new RegExp(`^${quarter}`) }).first().click();
   await p.locator(".archive summary", { hasText: /^Payments/ }).first().click();
-  const receipt = files.find((f) => /\/Payments\//.test(f.path))!;
   const b = p.locator(".archive ul.files button", { hasText: nameOf(receipt.path) });
   ok(await b.isVisible(), "archive: opening the quarter and Payments shows the receipt");
   await b.click();
