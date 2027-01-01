@@ -155,12 +155,11 @@ export const paidByMonth = async (sql: Sql, tenantId: string, months: readonly s
 export async function paidReading(sql: Sql, tenantId: string, most: number = DIGEST_LIMITS.invoices): Promise<(months: readonly string[]) => Promise<PaidMonths>> {
   const db = new TenantDb(sql, tenantId);
   if ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM invoices WHERE tenant_id = ? LIMIT ?)", [tenantId, most + 1]))!.n > most) {
-    const had = new Map<string, Promise<PaidMonths>>();
+    const had = new Map<string, { month: PaidMonths["months"][string]; partial: boolean }>();
     return async (months) => {
       const miss = months.filter((m) => !had.has(m));
-      if (miss.length) { const read = paidFromRows(sql, db, miss); for (const m of miss) had.set(m, read); read.catch(() => { for (const m of miss) had.delete(m); }); }
-      const all = await Promise.all(months.map(async (m) => [m, await had.get(m)!] as const));
-      return { partial: all.some(([, r]) => r.partial), months: Object.fromEntries(all.map(([m, r]) => [m, r.months[m]!])) };
+      if (miss.length) { const r = await paidFromRows(sql, db, miss); for (const m of miss) had.set(m, { month: r.months[m]!, partial: r.partial }); }
+      return { partial: months.some((m) => had.get(m)!.partial), months: Object.fromEntries(months.map((m) => [m, had.get(m)!.month])) };
     };
   }
   type At = Sum & { at: string };
