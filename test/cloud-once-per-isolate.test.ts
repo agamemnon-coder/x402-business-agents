@@ -84,6 +84,7 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "src/redteam/doorSurface.ts world": "the red team's two companies in memory: it runs in Node, for one night's attempts, never in a Worker",
   "cloud/src/agentPassRoutes.ts seen": "one looker's own: askers() is made anew for every request that lists or opens asks",
   "cloud/src/approvallog/setup.ts turn": COMPANY,
+  "cloud/src/ask/routes.ts last": "one answer's own: streamed() makes it for one question and waits on it before that answer's stream closes",
   "cloud/src/engine/checkpoints.ts telling": COMPANY,
   "cloud/src/engine/client.ts stub": "one request's own: engineStubs is made anew for every request (cloud/src/worker.ts envOf)",
   "cloud/src/engine/fileKey.ts asking": COMPANY,
