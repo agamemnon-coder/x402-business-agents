@@ -130,11 +130,12 @@ describe("the label on the mail", () => {
     expect(A.on("S-3")).toEqual([]);
     expect(await c.env.sql.all("SELECT 1 FROM m365_labels WHERE tenant_id = ?", [A.w.t.id])).toEqual([]);
     // And while its invoice is being filed: the label that would follow is not written.
-    const D = await box("filing", { language: "en" }), real = c.env.engine!; let left: Promise<unknown> | null = null;
-    c.env.engine = (id) => new Proxy({} as EngineApi, { get: (_t, k) => (k === "upload" ? async (d: Parameters<EngineApi["upload"]>[0]) => { const r = await real(id).upload(d); await (left ??= c.req("DELETE", "/v1/m365", { key: D.w.t.session })); return r; } : (real(id) as unknown as Record<string | symbol, unknown>)[k]) });
+    const D = await box("filing", { language: "en" }), F = await box("stood", { language: "en" }), real = c.env.engine!; let left: Promise<unknown> | null = null;
+    const still = (on: boolean) => setFreeze(c.env.sql, { on, by: "the test", reason: "a drill", now: c.clock.now });
+    c.env.engine = (id) => new Proxy({} as EngineApi, { get: (_t, k) => (k === "upload" ? async (d: Parameters<EngineApi["upload"]>[0]) => { const r = await real(id).upload(d); if (id === F.w.t.id) await still(true); else await (left ??= c.req("DELETE", "/v1/m365", { key: D.w.t.session })); return r; } : (real(id) as unknown as Record<string | symbol, unknown>)[k]) });
     m.off(); m = await withM365(c, ms);
-    try { await D.drop("S-4"); await m.run(D.w.t.id); } finally { c.env.engine = real; m.off(); m = await withM365(c, ms); }
-    expect(D.on("S-4")).toEqual(["Purser: reading"]);
+    try { await D.drop("S-4"); await m.run(D.w.t.id); await F.drop("S-5"); await m.run(F.w.t.id); await still(false); } finally { c.env.engine = real; m.off(); m = await withM365(c, ms); }
+    expect([D.on("S-4"), F.on("S-5")]).toEqual([["Purser: reading"], ["Purser: reading"]]);
     const B = await box("frozen", { language: "en" }); await B.drop("F-1"); const b4 = writes().length;
     await setFreeze(c.env.sql, { on: true, by: "the test", reason: "a drill", now: c.clock.now }); await m.run(B.w.t.id); await m.tick();
     expect(writes().length).toBe(b4);
@@ -175,7 +176,10 @@ describe("what Microsoft wrote of the sender", () => {
     // A line that names Cloudflare's server, which never saw this mail: only its sender can have written it.
     await A.drop("M-4", { bills: [{ no: "M-4", total: "77.44" }], microsoft: "mx.cloudflare.net; spf=pass smtp.mailfrom=bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example" }); await m.run(A.w.t.id);
     expect((await A.w.invoice("M-4")).findings.map((f) => f.code)).toContain("sender_unverified");
-    const recent = (await A.view()).mail.recent.filter((r) => r.sender_why !== "unreadable");
+    // A saved file with nothing of Microsoft's in it and Cloudflare's line on top, put in the folder by hand.
+    A.who.put({ id: "M-5", receivedDateTime: c.clock.now.toISOString(), hasAttachments: true, raw: new Uint8Array(await mailOf({ bills: [{ no: "M-5", total: "66.55" }] }, new Date())) }); await m.run(A.w.t.id);
+    expect((await A.w.invoice("M-5")).findings.map((f) => f.code)).toContain("sender_unverified");
+    const recent = (await A.view()).mail.recent.slice(-3);
     expect(recent.map((r) => [r.sender, r.sender_why])).toEqual([["unclear", "no_line"], ["failed", "failed"], ["passed", null]]);
     for (const no of ["M-1", "M-2", "M-3"]) expect((await A.w.invoice(no)).findings.map((f) => f.code), no).toContain("sender_unverified");
     expect(A.w.payouts()).toBe(was);
