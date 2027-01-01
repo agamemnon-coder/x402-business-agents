@@ -843,6 +843,23 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const list = batches.listBatches.bind(batches); let n = 0; batches.listBatches = async () => { n++; return (await list()).map((b) => (n > 2 ? { ...b, status: "SCHEDULED" } : b)); }; batches.calls.length = 0;
     await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 3 lines not paid/); expect(reads()).toBe(4);
   });
+  it.each([["the list and its own read", "DRAFTING", "DRAFTING"], ["the list alone", "DRAFTING", "IN_APPROVAL"], ["its own read alone", "IN_APPROVAL", "DRAFTING"]])("a draft by %s gets a line while the signed batch runs, and the list does not say so: that bill is not sent", async (_, inList, byId) => {
+    const { again, sent } = await restoredAfter([...INVOICES, C]), all = lines(again.proposal_id), last = sent.items.find((i) => i.requestId === all[2]!.terms.transfer_request_id)!, state = sent.batch; sent.batch.status = "DRAFTING";
+    sent.items.splice(0, sent.items.length, { ...last, id: "bti_other", requestId: "a bill of nobody here" }); listAs({ status: inList, totalItemCount: null, validItemCount: 0 }); readAs((b) => { b.status = byId; });
+    takesAll(); const create = awx.createTransfer.bind(awx); let n = 0; awx.createTransfer = async (t) => { const made = await create(t); if (!n++) sent.items.push(last); return made; };
+    vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off"); try { await expect(flow(again.proposal_id)).rejects.toThrow(/1 of 3 lines not paid/); } finally { vi.unstubAllEnvs(); }
+    expect([state.id, sentFor(), sends().length]).toEqual(["btr_1", all.slice(0, 2).map((l) => l.terms.transfer_request_id), 2]);
+  });
+  it("a batch that this ledger refused itself and that ended at Airwallex stops no other payment, whatever it shows; one that its own read says is not over does", async () => {
+    const first = await signed(); batches.tamper = (items) => { items[0]!.input.amountCents += 1; }; expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, first.proposal_id, { env: ON })).toMatchObject({ outcome: "REFUSED" }); batches.tamper = null;
+    const [dead] = [...batches.batches.values()], view = (status: string) => ({ ...dead!.batch, status, totalItemCount: 2 }), list = batches.listBatches.bind(batches), get = batches.getBatch.bind(batches), items = batches.listItems.bind(batches);
+    batches.listBatches = async () => [view("CANCELLED"), ...(await list())]; batches.listItems = async (id) => (id === dead!.batch.id ? [] : items(id)); takesAll();
+    const [x, y] = lines((await signed(now, [C, D])).proposal_id); batches.getBatch = async (id) => (id === dead!.batch.id ? view("IN_APPROVAL") : get(id));
+    await expect(flow(x!.proposal_id)).rejects.toThrow(/could not be read in full \(it shows 0 of its 2 lines\)/); expect(sends()).toEqual([]);
+    batches.getBatch = async (id) => (id === dead!.batch.id ? view("CANCELLED") : get(id)); await flow(x!.proposal_id); await flow(y!.proposal_id); expect(sends()).toHaveLength(2);
+    // The same of one that this ledger knows nothing of: no whole answer.
+    db.prepare("DELETE FROM awx_batches").run(); const other = lines((await signed(now, [bergtex("BTX-2026-45", "800.00", "152.00", "952.00"), bergtex("BTX-2026-46", "700.00", "133.00", "833.00")])).proposal_id)[0]!; await expect(flow(other.proposal_id)).rejects.toThrow(/could not be read in full/); expect(sends()).toHaveLength(2);
+  });
 
   it("not found any more, the other bill signed again without the first: it waits still; the batch is there after all without it: it is paid", async () => {
     const { again, sent } = await restoredAfter(), [a, b] = lines(again.proposal_id), get = batches.getBatch.bind(batches), list = batches.listBatches.bind(batches); takesAll(); noteOnly(a!, sent.batch.id);
