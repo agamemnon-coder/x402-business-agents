@@ -213,7 +213,7 @@ the longer list.
 ## Security & compliance
 
 - [security/README.md](security/README.md): **the security artefacts**: the software bill of materials and the supply-chain and static-analysis checks.
-- **Purser Security, new in [v1.8.0](releases/v1.8.0.md):** [post-quantum](security/post-quantum.md) on every channel Purser owns and [hybrid post-quantum passkeys](security/pq-passkey.md) (experimental); the AI defence, [Sentinel Guard](security/sentinel-guard.md) and [agent separation](security/agent-separation.md); the [formal proofs](evidence/formal-proofs.md) and the [verified core](security/verified-core.md); [Purser OS](security/purser-os.md) (not booted yet).
+- **Purser Security, since [v1.8.0](releases/v1.8.0.md):** [post-quantum](security/post-quantum.md) on every channel Purser owns and [hybrid post-quantum passkeys](security/pq-passkey.md) (experimental); the AI defence, [Sentinel Guard](security/sentinel-guard.md) and [agent separation](security/agent-separation.md); the [formal proofs](evidence/formal-proofs.md) and the [verified core](security/verified-core.md); [Purser OS](security/purser-os.md) (not booted yet).
 - [security.md](security.md): the threat model, the attacks and what stops each one.
 - [security/requirements.md](security/requirements.md): what you can and cannot expect in terms of security: assumptions, secure design principles, the common weaknesses countered, hardening, input validation and cryptography.
 - [security/openssf-silver.md](security/openssf-silver.md): the OpenSSF Best Practices silver criteria, one by one, with the evidence and what is still open.
@@ -273,7 +273,7 @@ the longer list.
 - [local.md](local.md): Purser on your own computer, with a company of your own and made-up money; how to connect a local AI.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
-- [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the release notes are [releases/v1.2.0.md](releases/v1.2.0.md) and [releases/v1.1-submission.md](releases/v1.1-submission.md).
+- [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the newest release notes are [releases/v2.1.1.md](releases/v2.1.1.md); all of them are in [releases/](releases/).
 - [dependencies.md](dependencies.md): every override in package.json, why it is there and when to look at it again.
 - [ops/migrations.md](ops/migrations.md): how the database changes: forward only, one numbered file for each change.
 - [repo-structure.md](repo-structure.md): the repository's folders, one line each.
