@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { accountsPrinted, accountToPay } from "../src/ap/accountPrinted.js";
 import { codeFindings, codeRequires, ibansIn, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { parseApFallback } from "../src/ap/reading.js";
-import { ibanValid, IBAN_LENGTHS } from "../src/lib/iban.js";
+import { accountsAt, ibanValid, IBAN_LENGTHS } from "../src/lib/iban.js";
+import { vatNumberAt } from "../src/policy/vatNumber.js";
 import * as before from "./fixtures/accounts-before.js";
 
 const OWN = "DE89370400440532013000";
@@ -112,14 +113,21 @@ const wrongly = (no: string): string => { const at = no.startsWith("SE") ? no.le
 const beside = (no: string): string | null => { const cc = no.slice(0, 2), n = IBAN_LENGTHS[cc]! - no.length; for (let i = 0; i < 5_000; i++) { const tail = figures(n); if (ibanValid(no + tail)) return `${no} - ${tail}`; } return null; };
 
 describe("a VAT number is no account", () => {
-  it.each(SAMPLES)("%s: with its own check number it needs no word, whatever figures stand behind it", (no) => {
-    seed = 5; for (let i = 0; i < 4; i++) for (const sep of [" - ", " / ", " \u00b7 "]) for (const says of ["#", "Acme - #", "VAT: #", "Ondernemingsnummer # Gent", "CVR-nr. #"]) { const l = says.replace("#", beside(no)!.replace(" - ", sep)); expect([l, ibansIn(l), needs(bill([l]))]).toEqual([l, [], "pay"]); }
+  it.each(SAMPLES)("%s: behind a word that calls it that, with its own check number, whatever figures stand behind it", (no) => {
+    seed = 5; for (let i = 0; i < 4; i++) for (const sep of [" - ", " / ", " \u00b7 "]) for (const says of ["VAT: #", "IBAN: zie boven. BTW-nr. # Gent", "CVR-nr. #"]) { const l = says.replace("#", beside(no)!.replace(" - ", sep)); expect([l, ibansIn(l), needs(bill([l]))]).toEqual([l, [], "pay"]); }
+  });
+  it("a Belgian one without that word too, but not behind a word for a bank or a payment", () => {
+    seed = 5; const x = beside("BE0776091951")!.replace("0776091951", "0776.091.951"); for (const says of ["#", "Acme - #", "Ondernemingsnummer # Gent", "IBAN 12 \u00b7 BTW-plichtig, Acme BV #"]) { const l = says.replace("#", x); expect([l, ibansIn(l)]).toEqual([l, []]); }
+    for (const l of [`Bank 12: ${x}`, `IBAN 2 van Acme: ${x}`, `Bankverbindung:\n${x}`, `BTW 12 \u00b7 rekening 2: ${x}`, x.replace(/\./g, "-")]) expect([l, ibansIn(l).length]).toEqual([l, 1]);
   });
   it.each(SAMPLES)("%s: with another check number it is held where it has an account's, also with a word", (no) => {
     seed = 6; for (const says of ["#", "VAT: #", "BTW-nr. #"]) { const l = says.replace("#", beside(wrongly(no))!); expect([l, ibansIn(l).length]).toEqual([l, 1]); }
   });
   it("as it is printed: in its country's own groups", () => {
-    seed = 8; for (const [no, as] of [["DK88146328", "DK88 14 63 28"], ["BE0776091951", "BE0776.091.951"], ["BE0776091951", "BE 0776 091 951"], ["DE111111125", "DE111 111 125"], ["NO974760673", "NO974 760 673"], ["PL5260001246", "PL526-000-12-46"], ["SE556188840401", "SE556188-8404 01"], ["PT502757191", "PT502 757 191"]] as const) { const l = `VAT ${beside(no)!.replace(no, as)}`; expect([l, ibansIn(l)]).toEqual([l, []]); }
+    seed = 8; for (const [no, as] of [["DK88146328", "DK88 14 63 28"], ["BE0776091951", "BE0776.091.951"], ["BE0776091951", "BE 0776 091 951"], ["DE111111125", "DE111 111 125"], ["NO974760673", "NO974 760 673"], ["PL5260001246", "PL526-000-12-46"], ["SE556188840401", "SE556188-8404 01"], ["PT502757191", "PT502 757 191"], ["DK88146328", "DK8814 6328"], ["DK88146328", "DK 8814 6328"], ["BE0776091951", "BE 776.091.951"], ["BE0776091951", "BE.0776.091.951"], ["BE0776091951", "BE776091951"], ["SK4030000007", "SK 4030 000 007"], ["EE100207415", "EE 100 207 415"], ["LU10000356", "LU 1000 0356"]] as const) { const l = `VAT ${beside(no)!.replace(no, as)}`; expect([l, ibansIn(l)]).toEqual([l, []]); }
+  });
+  it("is known in each of the ways it is written, and not one figure off", () => {
+    for (const as of ["BE 428.759.497", "BE428759497", "BE.0428.759.497", "BE 0428 759 497", "DK 1358 5628", "DK3249 3947", "SK 2022 749 619", "EE 100 594 102", "LU 1502 7442", "FI-0985360-8", "SE556188-8404 01"]) { expect([as, vatNumberAt(as)]).toEqual([as, true]); const off = as.replace(/\d(?=\D*\d{2}$)|\d(?=\D*\d$)/, (c) => String((Number(c) + 1) % 10)); expect([off, vatNumberAt(off)]).toEqual([off, false]); }
   });
   it("of a country whose rule is not known, with a word that calls it that right before it, and by its length", () => {
     seed = 9; for (const no of ["CZ12345678", "CZ1234567890", "HR12345678901", "FR12345678901"]) { const x = beside(no)!; for (const word of ["VAT: ", "VAT no. ", "USt-IdNr.: ", "N\u00b0 TVA intracommunautaire : ", "DI\u010c: ", "BTW-nummer ", "VAT reg. no. ", "Umsatzsteuer-Identifikationsnummer "]) expect([word, x, ibansIn(word + x)]).toEqual([word, x, []]); expect([x, ibansIn(`Ref ${x}`).length]).toEqual([x, 1]); }
@@ -133,7 +141,30 @@ describe("a VAT number is no account", () => {
   it("nor where it goes on in the same groups: then it is an account in twos or threes", () => {
     seed = 14; for (let k = 0; k < 5;) { const d = figures(16); if (d[0] === "0" || [...d.slice(0, 8)].reduce((t, c, i) => t + Number(c) * [2, 7, 6, 5, 4, 3, 2, 1][i]!, 0) % 11 || !ibanValid(`DK${d}`)) continue; k++; const l = `VAT DK${d.match(/../g)!.join(".")}`; expect([l, ibansIn(l)]).toEqual([l, [`DK${d}`]]); }
   });
-  it("20,000 numbers of companies, without a word, are found no more often than before the one scanner", () => {
-    seed = 77; let now = 0, was = 0; for (let i = 0; i < 20_000; i++) { const l = `${pick(["Acme - ", "", "Firma: ", "Reg. "])}${pick(SAMPLES)}${pick([" - ", " / ", " \u00b7 ", ", "])}${pick([phone, date, () => figures(4), () => `${figures(4)} ${figures(6)}`])()}${pick(["", " - "])}${rnd() < .5 ? phone() : ""}`; now += ibansIn(l).length; was += before.ibansIn(l).length; } expect(now).toBeLessThanOrEqual(was);
+  it("20,000 numbers of companies, called that, are found no more often than before the one scanner", () => {
+    seed = 77; let now = 0, was = 0; for (let i = 0; i < 20_000; i++) { const l = `${pick(["Acme - VAT ", "CVR ", "Firma: USt-IdNr. ", "Bank 1 \u00b7 BTW-nr. "])}${pick(SAMPLES)}${pick([" - ", " / ", " \u00b7 ", ", "])}${pick([phone, date, () => figures(4), () => `${figures(4)} ${figures(6)}`])()}${pick(["", " - "])}${rnd() < .5 ? phone() : ""}`; now += ibansIn(l).length; was += before.ibansIn(l).length; } expect(now).toBeLessThanOrEqual(was);
   }, 60_000);
+});
+
+describe("an account whose first figures are a VAT number's too", () => {
+  /** An account of that country of which the first figures pass its rule for a VAT number, parted behind them. */
+  const both = (sample: string): string => { const cc = sample.slice(0, 2), n = sample.length - 2; for (;;) { const no = `${cc}${cc === "EE" ? "10" : cc === "BE" ? "0" : ""}${figures(n)}`.slice(0, n + 2); if (vatNumberAt(`${no} `) && IBAN_LENGTHS[cc]) { const x = beside(no); if (x) return x.replace(" - ", "-"); } } };
+  const LINES = ["IBAN 2: #", "Bankverbindung (ab 01.01.2027): #", "Bankverbindung:\n#", "Nieuw: #"];
+  it.each([...SAMPLES.filter((x) => !x.startsWith("BE")), "CZ12345678", "FR12345678901", "HR12345678901"])("like %s is held, whatever says it", (sample) => {
+    seed = 21; for (let i = 0; i < 6; i++) { const x = both(sample); for (const says of LINES) for (const sep of ["-", " - ", " / "]) { const l = says.replace("#", x.replace("-", sep)); expect([l, ibansIn(l)]).toEqual([l, [x.replace("-", "")]]); } expect(needs(bill([LINES[3]!.replace("#", x)]))).toMatch(/^hold:/); }
+  }, 60_000);
+  it("like a Belgian one is held behind a word for a bank or a payment", () => { seed = 22; for (let i = 0; i < 6; i++) { const x = both("BE0776091951"); for (const says of LINES.slice(0, 3)) { const l = says.replace("#", x); expect([l, ibansIn(l)]).toEqual([l, [x.replace("-", "")]]); } } });
+  it("the one that was shown: DE249990366-78345710577", () => { for (const says of LINES) expect(ibansIn(says.replace("#", "DE249990366-78345710577"))).toEqual(["DE24999036678345710577"]); });
+  it("nothing that was found on 1 January (a3925e48) without such a word right before it is missed, over 20,000 made-up lines", () => {
+    // That rule, for countries whose accounts are figures only: a figure right behind the country, or all in ones or twos; and what it took for a VAT number.
+    const wasVat = (line: string, at: number, as: string): boolean => { const be = /^BE ?([01]\d{3})[. ]?(\d{3})[. ]?(\d)(\d\d)(?!\d)/.exec(as); return as.startsWith("BE") ? !!be && Number(be[1]! + be[2]! + be[3]!) % 97 + Number(be[4]) === 97
+      : /^[A-Z]{2} ?\d(?:[. ]?\d){7,11}(?! ?[.\dA-Z])/.test(as) && /\b(?:BTW|VAT|TVA|UST|MWST|IVA|MOMS|CVR|ALV)(?!\D*(?:KONT|CONT|COMPT|ACC|REK|IBAN))\D{0,20}$/.test(line.slice(Math.max(0, at - 32), at)); };
+    const was = (text: string): string[] => text.toUpperCase().split("\n").flatMap((line) => accountsAt(line).filter((r) => { const as = line.slice(r.start, r.end); return (/^[A-Z]{2}\d/.test(as) || as.split(/[\s./\u00b7-]+/).every((g) => g.length < 3)) && /(^|[^\p{L}\d]|IBAN)$/u.test(line.slice(0, r.start)) && !wasVat(line, r.start, as); }).map((r) => r.flat));
+    seed = 23; const pool = [...SAMPLES, "CZ12345678", "FR12345678901", "HR12345678901"].map((x) => [both(x), both(x), both(x)]).flat(), words = ["IBAN 2: ", "Bank: ", "Nieuw: ", "Konto 12 - ", "Ref. 2026 ", "VAT 12 \u00b7 ", "VAT: see above. ", "Acme BV - ", "", "Te betalen op ", "Bankverbindung:\n", "BTW-rekening ", "Tel. 010-222 77 44 / ", "\n"];
+    let n = 0; for (let i = 0; i < 20_000; i++) {
+      const x = pick(pool), size = pick([0, 0, 0, 2, 4]), form = size ? x.replace("-", "").match(new RegExp(`.{1,${size}}`, "g"))!.join(pick([" ", "-", ".", " - "])) : x.replace("-", pick(["-", " - ", " / ", ".", " \u00b7 ", ""])), l = `${pick(words)}${pick(words)}${form}${pick(["", " graag", " - 9000 Gent", ", 010-222 77 44"])}`;
+      const seen = ibansIn(l, true); for (const a of was(l)) { n++; if (!seen.includes(a)) expect([l, seen]).toEqual([l, expect.arrayContaining([a])]); }
+    }
+    expect(n).toBeGreaterThan(10_000);
+  }, 120_000);
 });

@@ -30,6 +30,7 @@ import { namesAsRead } from "./readable.js";
 import { withoutTypography } from "./scripts.js";
 import { amountsInWords, wordsToNumber } from "../ap/amountWords.js";
 
+/* A list nobody asks for is left out of a build (the own screen, /rob): @__NO_SIDE_EFFECTS__ */
 const lazy = (make: () => RegExp) => { let re: RegExp | undefined; return () => (re ??= make()); };
 const either = (...res: RegExp[]) => new RegExp(res.map((r) => `(?:${r.source})`).join("|"), "u");
 

@@ -81,11 +81,14 @@ export const PAID_INTO = "(?<!\\p{L})(?:IBAN|BIC|SWIFT|\\p{L}*BANK\\p{L}*|BANC[A
 const INTO = new RegExp(PAID_INTO, "iu");
 /** Right before a run: the word IBAN, or such a word. Between the two only signs, and behind IBAN also "no.", "number" or a word in brackets. */
 const IBAN_IS = /(?<!\p{L})IBAN[^\p{L}\d]*(?:N(?:UMMER|UMBER|UM|R|O)?(?!\p{L})[^\p{L}\d]*|\([^()]{1,20}\)[^\p{L}\d]*)?$/iu, INTO_THIS = new RegExp(`${PAID_INTO}[\\s:=]*$`, "iu");
-/** Up to where a line's first such word runs; kept for the line asked last, as a line can hold many accounts. */
-let asked = { s: "", at: -1, to: Infinity };
-function intoBefore(s: string, at: number, start: number): boolean {
-  if (asked.at !== at || asked.s !== s) { const end = s.indexOf("\n", at), m = INTO.exec(s.slice(at, end < 0 ? undefined : end)); asked = { s, at, to: m ? at + m.index + m[0].length : Infinity }; }
-  return asked.to <= start;
+/** The line a place in a text is on, and up to where its first such word runs. The last two asked are kept (a line, and the one above), as a line can hold many accounts. */
+interface Line { s: string; at: number; end: number; to: number }
+const asked: Line[] = [];
+function lineAt(slot: 0 | 1, s: string, place: number): Line {
+  const was = asked[slot];
+  if (was && was.s === s && was.at <= place && place <= was.end) return was;
+  const at = place ? s.lastIndexOf("\n", place - 1) + 1 : 0, lf = s.indexOf("\n", place), end = lf < 0 ? s.length : lf, m = INTO.exec(s.slice(at, end));
+  return (asked[slot] = { s, at, end, to: m ? at + m.index + m[0].length : Infinity });
 }
 /** Countries whose letters are no word before a number in any of those languages ("no.", "de", "at" are). */
 const NO_WORD = /^(?:AE|CH|CY|CZ|DK|EG|FR|GR|GT|HU|KZ|LB|LT|MK|PL|RS|SK|UA|XK)/;
@@ -106,8 +109,8 @@ export function asWritten(s: string, r: Run, above = ""): boolean {
   const near = s.slice(Math.max(0, r.start - 40), r.start), capital = /^[A-Z]{2}/.test(t) && !t.startsWith("NO");
   if (IBAN_IS.test(near) || (capital && INTO_THIS.test(near))) return true;
   if (!groups.every((g, i) => g.length === (i < 2 ? 2 : 4) || (i === groups.length - 1 && g.length < 4))) return false;
-  const at = s.lastIndexOf("\n", r.start) + 1, prior = at ? s.slice(s.lastIndexOf("\n", at - 2) + 1, at - 1) : above, line = s.slice(Math.max(at, r.start - 40), r.start).trimEnd();
-  return intoBefore(s, at, r.start) || INTO.test(prior) || (capital && new Set(t.match(GAPS)).size === 1 && !/^[^\p{L}\d]*\d/u.test(s.slice(r.end, r.end + 6)) && (NO_WORD.test(t) || !WORD.test(line.at(-1) ?? "")));
+  const { at, to } = lineAt(0, s, r.start), prior = at ? lineAt(1, s, at - 1) : lineAt(1, above, 0), line = s.slice(Math.max(at, r.start - 40), r.start).trimEnd();
+  return to <= r.start || prior.to < Infinity || (capital && new Set(t.match(GAPS)).size === 1 && !/^[^\p{L}\d]*\d/u.test(s.slice(r.end, r.end + 6)) && (NO_WORD.test(t) || !WORD.test(line.at(-1) ?? "")));
 }
 
 /** A text in which what may be an account has one space where signs or more blanks stand ("NL91-ABNA-0417-1643-00"): the rules that read words know it so. */

@@ -1,6 +1,8 @@
 // The patterns that read a text from outside read a long one in one pass (1 Jan 2027): a text of twice the length takes about twice as long, and what is found is
 // what was found. Each is held to the pattern it was, over made-up texts, and to its time on long texts without what it looks for.
 import { describe, expect, it } from "vitest";
+import { accountsPrinted } from "../src/ap/accountPrinted.js";
+import { ibansIn } from "../src/policy/accountsNamed.js";
 import { noLinks } from "../cloud/src/alertWords.js";
 import { redact } from "../cloud/src/log.js";
 import { scrubText } from "../src/airi/client.js";
@@ -91,10 +93,14 @@ describe("patterns that read a text from outside", () => {
   }, 120_000);
 
   const LONG: Record<string, (s: string) => unknown> = { "a breach's note": personalIn, "a payer's text": withoutAccountsOrAddresses, "a snapshot": holdsAccountOrAddress, "the cloud's log": (s) => redact(`${s} a@b`), "a security event": (s) => cleanDetail({ note: s }), "the trail of a checkout": scrubText,
-    "a message's words": noLinks, "a message's words, in one line": inert, "a path": withoutLink, "an invoice number": invoiceKey, "a payment's words": (s) => [namedInvoiceNos(s, ON_FILE), unknownInvoiceWord(s, ON_FILE)], "the same, with nothing on file like it": (s) => unknownInvoiceWord(s, ["QQ-1"]), "an idea for the site": (s) => ideaRefusal(s, []), "a question by mail": questionsIn };
-  const BAD = ["a", "1", "a.", "1.", "a-", "-", ".", " ", "\t", "a@", "@", "a@b", "€", "汉", "é", "[", "[](", "[a]", "(", "a b", "_", "%", "a ", "\"", "a.b-", "1.1.1", "a1234567.", "( at ", "a/", "NW/", "NW/7/", "1/", "a-/", "/", "//a", "-/", "NW-10/"];
+    "a message's words": noLinks, "a message's words, in one line": inert, "a path": withoutLink, "an invoice number": invoiceKey, "a bill's accounts": ibansIn, "the account a bill prints": accountsPrinted, "a payment's words": (s) => [namedInvoiceNos(s, ON_FILE), unknownInvoiceWord(s, ON_FILE)], "the same, with nothing on file like it": (s) => unknownInvoiceWord(s, ["QQ-1"]), "an idea for the site": (s) => ideaRefusal(s, []), "a question by mail": questionsIn };
+  const BAD = ["a", "1", "a.", "1.", "a-", "-", ".", " ", "\t", "a@", "@", "a@b", "€", "汉", "é", "[", "[](", "[a]", "(", "a b", "_", "%", "a ", "\"", "a.b-", "1.1.1", "a1234567.", "( at ", "a/", "NW/", "NW/7/", "1/", "a-/", "/", "//a", "-/", "NW-10/", "DE 44 5001 0517 5407 3249 31 ", "BE0776.091.951 - 9000 ", "VAT DE445001051 - 75407324931 "];
   it.each(Object.keys(LONG))("%s: a text of twice the length takes about twice as long", (name) => {
     const read = LONG[name]!, time = (s: string): number => { const a = process.cpuUsage(); read(s); const u = process.cpuUsage(a); return (u.user + u.system) / 1000; }; read("warm up a@b.co");
     for (const p of BAD) { const of = (n: number): string => p.repeat(Math.ceil(n / p.length)); let one = time(of(50_000)), two = time(of(100_000)); if (two > 60 && two > one * 3) { one = time(of(50_000)); two = time(of(100_000)); } expect([p, two <= 60 || two <= one * 3, two < 5_000]).toEqual([p, true, true]); }
   }, 120_000);
+  it("accounts below a long line, which is read once for all of them", () => {
+    const time = (n: number): number => { const s = `${"word ".repeat(n / 10)}\n${"DE 44 5001 0517 5407 3249 31 ".repeat(n / 58)}`, a = process.cpuUsage(); ibansIn(s); accountsPrinted(s); const u = process.cpuUsage(a); return (u.user + u.system) / 1000; };
+    time(10_000); let one = time(100_000), two = time(200_000); if (two > 100 && two > one * 3) { one = time(100_000); two = time(200_000); } expect([two <= 100 || two <= one * 3, two < 2_000]).toEqual([true, true]);
+  }, 60_000);
 });

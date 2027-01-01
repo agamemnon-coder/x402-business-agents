@@ -11,34 +11,28 @@ const lithuanian = (d: string): boolean => {
   const n = d.length - 1, at = (shift: number): number => sum(d, Array.from({ length: n }, (_, i) => ((i + shift) % 9) + 1)) % 11, one = at(0);
   return d[n - 1] === "1" && Number(d[n]) === (one < 10 ? one : at(2) % 10);
 };
-/** By country: the groups its number stands in, by their size, and whether its check number is right. */
+/** By country: the groups its number stands in, by their size (Belgium's also without the 0 it once had not), and whether its check number is right. */
 const RULES: Readonly<Record<string, [groups: string, right?: (d: string) => boolean]>> = {
-  BE: ["10 4-3-3", (d) => d < "2" && Number(d.slice(0, 8)) % 97 + Number(d.slice(8)) === 97],
+  BE: ["10 4-3-3 9 3-3-3", (nine) => { const d = nine.padStart(10, "0"); return d < "2" && Number(d.slice(0, 8)) % 97 + Number(d.slice(8)) === 97; }],
   DE: ["9 3-3-3", german],
-  DK: ["8 2-2-2-2", (d) => d[0] !== "0" && sum(d, [2, 7, 6, 5, 4, 3, 2, 1]) % 11 === 0],
-  EE: ["9", (d) => d.startsWith("10") && sum(d, [3, 7, 1, 3, 7, 1, 3, 7, 1]) % 10 === 0],
+  DK: ["8 2-2-2-2 4-4", (d) => d[0] !== "0" && sum(d, [2, 7, 6, 5, 4, 3, 2, 1]) % 11 === 0],
+  EE: ["9 3-3-3", (d) => d.startsWith("10") && sum(d, [3, 7, 1, 3, 7, 1, 3, 7, 1]) % 10 === 0],
   FI: ["8 7-1", (d) => sum(d, [7, 9, 10, 5, 8, 4, 2, 1]) % 11 === 0],
   HU: ["8", (d) => sum(d, [9, 7, 3, 1, 9, 7, 3, 1]) % 10 === 0],
   LT: ["9 12", lithuanian],
-  LU: ["8", (d) => Number(d.slice(0, 6)) % 89 === Number(d.slice(6))],
+  LU: ["8 4-4", (d) => Number(d.slice(0, 6)) % 89 === Number(d.slice(6))],
   NO: ["9 3-3-3", (d) => sum(d, [3, 2, 7, 6, 5, 4, 3, 2, 1]) % 11 === 0],
   PL: ["10 3-3-2-2 3-2-2-3", (d) => sum(d, [6, 5, 7, 2, 3, 4, 5, 6, 7]) % 11 === Number(d[9])],
   PT: ["9 3-3-3", (d) => { const r = 11 - sum(d, from(9)) % 11; return d[0] !== "0" && (r > 9 ? 0 : r) === Number(d[8]); }],
   SE: ["12 6-4-2 10-2", (d) => luhn(d.slice(0, 10)) && d.slice(10) > "00" && d.slice(10) < "95"],
   SI: ["8", (d) => { const r = 11 - sum(d, from(8)) % 11; return r < 11 && r % 10 === Number(d[7]); }],
-  SK: ["10", (d) => /^[1-9]\d[234789]/.test(d) && Number(d) % 11 === 0],
+  SK: ["10 4-3-3", (d) => /^[1-9]\d[234789]/.test(d) && Number(d) % 11 === 0],
   CZ: ["8 9 10"], FR: ["11 2-3-3-3"], HR: ["11"],
 };
-const SHAPES: Readonly<Record<string, RegExp>> = Object.fromEntries(Object.entries(RULES).map(([c, [groups]]) => [c, new RegExp(`^${c}[ -]?(?:${groups.split(" ").map((g) => g.split("-").map((n) => `\\d{${n}}`).join("[ .-]")).join("|")})(?![\\dA-Z])`)]));
+const SHAPES: Readonly<Record<string, RegExp>> = Object.fromEntries(Object.entries(RULES).map(([c, [groups]]) => [c, new RegExp(`^${c}[ .-]?(?:${groups.split(" ").map((g) => g.split("-").map((n) => `\\d{${n}}`).join("[ .-]")).join("|")})(?![\\dA-Z])`)]));
 
-/**
- * Whether a text in capitals begins with a VAT number: "right": its own check number is; "maybe": its country published none. Null: with a wrong one, of another
- * length, in other groups than it is printed in, or going on in the same groups.
- */
-export function vatNumberAt(s: string): "right" | "maybe" | null {
-  const m = SHAPES[s.slice(0, 2)]?.exec(s)?.[0];
-  if (!m) return null;
-  const digits = m.replace(/\D/g, ""), parted = /\d([ .-])/.exec(m)?.[1], right = RULES[s.slice(0, 2)]![1];
-  if (parted && s[m.length] === parted && /\d/.test(s[m.length + 1] ?? "")) return null;
-  return !right ? "maybe" : right(digits) ? "right" : null;
+/** Whether a text in capitals begins with a VAT number: of its country's length, in the groups it is printed in and not going on in them, and with its check number where the rule is known. */
+export function vatNumberAt(s: string): boolean {
+  const m = SHAPES[s.slice(0, 2)]?.exec(s)?.[0], parted = m && /\d([ .-])/.exec(m)?.[1];
+  return !!m && !(parted && s[m.length] === parted && /\d/.test(s[m.length + 1] ?? "")) && (RULES[s.slice(0, 2)]![1]?.(m.replace(/\D/g, "")) ?? true);
 }

@@ -18,22 +18,32 @@ const capitals = (as: string): [line: string, as: string] => { const line = as.t
 
 /** Its country and check figures in one piece, then one space between its groups or none, and no letter or figure right beside it: so they were first found, by length and check number alone, and that still counts. */
 const asFirst = (line: string, r: Run): boolean => /^[A-Z]{2}\d\d(?: ?[A-Z\d])+$/.test(line.slice(r.start, r.end)) && !/\w/.test(line[r.start - 1] ?? "") && !/[A-Z\d]/.test(line[r.end] ?? "");
-/** What calls a number a VAT number, in the languages suppliers write in, right before it: between the two only "no.", "number", "ID" and the like. */
-const CALLED_VAT = /(?<!\p{L})(?:BTW|VAT|TVA|UST|UMSATZSTEUER|MWST|MEHRWERTSTEUER|IVA|MOMS|MVA|CVR|ALV|UID|DI\u010c|DPH|PVM|KMKR|NIP|NIPC|\u00c1FA|DDV|PDV)(?:[\s.:#()/\u00b0-]|NR|NO?(?!\p{L})|NUM(?:MER|BER|\u00c9RO|ERO|ER)?|N\u00daMERO|ID|(?:IDENT|REG|INTRA)\p{L}*(?!\p{L})|DE|DU|K\u00d3D|KODAS)*$/u;
-/** A word for an account or a payment before it, without a figure between. */
-const INTO_IT = new RegExp(`${PAID_INTO}\\D*$`, "iu");
+/** What calls a number a VAT number, in the languages suppliers write in; and that right before it: between the two only "no.", "number", "ID" and the like. */
+const VAT = "(?<!\\p{L})(?:BTW|VAT|TVA|UST|UMSATZSTEUER|MWST|MEHRWERTSTEUER|IVA|MOMS|MVA|CVR|ALV|UID|DI\u010c|DPH|PVM|KMKR|NIP|NIPC|\u00c1FA|DDV|PDV)";
+const CALLED_VAT = new RegExp(`${VAT}(?:[\\s.:#()/\u00b0-]|NR|NO?(?!\\p{L})|NUM(?:MER|BER|\u00c9RO|ERO|ER)?|N\u00daMERO|ID|(?:IDENT|REG|INTRA)\\p{L}*(?!\\p{L})|DE|DU|K\u00d3D|KODAS)*$`, "u");
+const SAYS = new RegExp(`(${PAID_INTO})|${VAT}`, "giu");
 /**
- * A VAT number, and behind it a telephone number or a postcode: together they can have an account's length, and one in a hundred its check number. With its own
- * check number (./vatNumber.ts) it needs no word, unless a payment or an account is what stands before it; where its country published none, it is called one right before it.
+ * For the accounts of a line, in their order: whether one is a VAT number, and behind it a telephone number or a postcode: together they can have an account's
+ * length, and one in a hundred its check number. It is called a VAT number right before it (./vatNumber.ts). Without that word it is held, about one in a hundred
+ * of such lines: a person looks, and an account whose first figures are a VAT number's too is not missed. Only a Belgian one, as the Belgians print it, needs no
+ * word, unless the last word before it, here or on the line above, is for a bank or a payment and not for VAT.
  */
-function isVat(line: string, r: Run): boolean {
-  const is = vatNumberAt(line.slice(r.start, r.start + 24)), before = line.slice(Math.max(0, r.start - 60), r.start);
-  return is !== null && (CALLED_VAT.test(before) || (is === "right" && !INTO_IT.test(before)));
+function vatNumbers(line: string, above: string): (r: Run) => boolean {
+  let says: RegExpExecArray[] | undefined, n = 0;
+  return (r) => {
+    const as = line.slice(r.start, r.start + 24);
+    if (!vatNumberAt(as)) return false;
+    if (CALLED_VAT.test(line.slice(Math.max(0, r.start - 60), r.start))) return true;
+    if (!/^BE ?[01]\d{3}[. ]?\d{3}[. ]?\d{3}/.test(as)) return false;
+    says ??= [...`${above}\n${line}`.matchAll(SAYS)];
+    while (n < says.length && says[n]!.index <= above.length + r.start) n++;
+    return !says[n - 1]?.[1];
+  };
 }
 
 /** The accounts one line names, each with its place in the line as it is read. `as`: the line in its own letters; `above`: the line before. `below`: the next line, where the sentence may go on. */
 function onLine(line: string, as: string, above: string, below: string, oldOnesToo: boolean): Run[] {
-  const found = runsIn(line).filter((r) => (isAccount(r) && asWritten(as, r, above) && !isVat(line, r)) || (ibanValid(r.flat) && asFirst(line, r)));
+  const isVat = vatNumbers(line, above), found = runsIn(line).filter((r) => (isAccount(r) && asWritten(as, r, above) && !isVat(r)) || (ibanValid(r.flat) && asFirst(line, r)));
   if (oldOnesToo || !found.length) return found;
   // An account its own sentence calls old, closed or not to be used ("Old bank details (DE12 …) are closed; please do not use them") is left out.
   const two = `${line} ${below}`, stops = [-1, ...[...two.matchAll(/[.;]/g)].map((m) => m.index), two.length];
