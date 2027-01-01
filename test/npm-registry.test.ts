@@ -14,6 +14,21 @@ describe("the npm registry is pinned", () => {
     }
   });
 
+  // An entry may say that it came inside another package and so needs no address and no hash; npm fetches one that turns
+  // out not to be there. So each that says so lies under a package that does bring others, in every lockfile.
+  it("every package in a lockfile has an address and a hash, or came inside one that brings it", () => {
+    type Entry = { inBundle?: boolean; link?: boolean; resolved?: string; integrity?: string; bundleDependencies?: string[] | boolean };
+    const open = (packages: Record<string, Entry>) => {
+      const bundles = Object.entries(packages).filter(([at, p]) => at && (Array.isArray(p.bundleDependencies) ? p.bundleDependencies.length > 0 : p.bundleDependencies === true)).map(([at]) => `${at}/`);
+      return Object.entries(packages).filter(([at, p]) => at.includes("node_modules/") && !p.link && !(p.resolved && p.integrity) && !(p.inBundle && bundles.some((b) => at.startsWith(b)))).map(([at]) => at);
+    };
+    expect(open({ "": {}, "node_modules/a": { inBundle: true } })).toEqual(["node_modules/a"]);
+    expect(open({ "": {}, "node_modules/a": { resolved: "r", integrity: "i", bundleDependencies: ["b"] }, "node_modules/a/node_modules/b": { inBundle: true } })).toEqual([]);
+    const locks = execFileSync("git", ["ls-files", "-z", "*package-lock.json"], { encoding: "utf8" }).split("\0").filter(Boolean);
+    expect(locks.length).toBeGreaterThan(8);
+    for (const f of locks) expect({ f, open: open((JSON.parse(readFileSync(f, "utf8")) as { packages: Record<string, Entry> }).packages) }).toEqual({ f, open: [] });
+  });
+
   // 1 Jan 2027: nothing that is installed runs at install. On a clone by .npmrc; where a folder has its own (worker/,
   // notary/), and where somebody reads the command and not the file, by the flag.
   it("no install script runs: .npmrc says so, and so does every npm ci in a workflow, a script, an image or the dev container", () => {
