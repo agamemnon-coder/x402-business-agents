@@ -6,7 +6,7 @@ ${/* stands for this company and a button only where the console really connects
    connecting: your AI (MCP), the signed webhook, Slack and Teams, approval alerts, accounts by OAuth (when the cloud
    offers them), Moneybird on the runner, and the company's own Airwallex account (when the cloud offers it). */""}
 const scrollToAt=(q)=>{const at=q&&q.get&&q.get('at');if(!at||!/^[a-z-]{1,30}$/.test(at))return;const n=document.getElementById(at);if(n){n.scrollIntoView({block:'start'});n.classList.add('flash');setTimeout(()=>n.classList.remove('flash'),1600)}};
-${/* 22 Dec 2026 (the owner: the overview fits two screens): each form opens from its own row, in its own view
+${/* 22 Dec 2026, so that the overview fits two screens: each form opens from its own row, in its own view
    (#/connections/<form>, a link back on top); the overview holds none. An old link to a form (?at=) lands on it. */""}
 ${/* A day in words. Its own, small: the one other screens share would bring their file along. */""}
 const cxDay=(d)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(d));

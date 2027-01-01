@@ -353,7 +353,7 @@ a.st-step:hover { border-color: color-mix(in srgb, var(--accent) 40%, var(--bord
 `;
 
 /**
- * Purser Cloud's own look (13 Nov, owner: "white and enterprise, clearly not the /try demo"): white surfaces with
+ * Purser Cloud's own look (13 Nov; plain and white, clearly not the /try demo): white surfaces with
  * hairline borders in light; since 15 Nov (live measurement) it follows a dark colour scheme as /try does (the shared
  * tokens' dark block, :root:not([data-theme="light"]), wins over the light values below), a neutral
  * page, calmer type and spacing, square-ish corners. Last in the one style, so it settles what the shared kit leaves.

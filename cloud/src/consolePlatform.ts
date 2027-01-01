@@ -11,10 +11,10 @@ export const PLATFORM_PAGE_JS = String.raw`function platformView(q){
   const lab=(td,l)=>{td.dataset.l=l;return td};
   ${/* The token lives in this closure only: never in storage, gone when the page is left or the person signs out here. */""}
   let token='',keys=pkStore();
-  ${/* 18 Dec 2026 (the owner: "I am getting tired of this admin key stuff"): Face ID first. The admin key is pasted once,
+  ${/* 18 Dec 2026: Face ID first. The admin key is pasted once,
      to set up the admin's passkey; after that the passkey alone signs in (POST /v1/admin/signin, cloud/src/adminPasskeys.ts). */""}
   const face=btn(t('cs.pf.face'),'primary','scan-face');face.id='pf-face';let faceIn=false;
-  ${/* 27 Dec 2026 (the owner could not get in, and called the page what it was): one card in the middle, Face ID on this
+  ${/* 27 Dec 2026, so that the way in is plain: one card in the middle, Face ID on this
      device or on the phone, and the admin key's field folded away, for the first time only. A pilot key pasted there is
      shown the way to where it does work. */""}
   const phone=btn(t('cs.pf.phone'),'','smartphone');phone.id='pf-phone';

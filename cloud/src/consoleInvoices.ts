@@ -131,7 +131,7 @@ async function invoicesView(q,embed){
       totals.append(cv.ok?el('p','ilist-cv',[el('b','num',mc(cv.target,cv.cents)),' ',t('cs.il.converted',{rates:cv.used.map((u)=>t('cs.il.rate',{from:u.from,per:u.per_unit,to:u.to,at:stamp(u.at),proposal:u.proposal_id})).join('; ')})])
         :el('p','sub',t('cs.il.no_rate',{missing:cv.missing.join(', '),target:cv.target})))},()=>undefined)}
   const list=el('div','card list');const bar=el('div','bar'+(embed?'':' chipsbar'),embed?[el('h2','',t('nav.invoices'))]:[]);const more=btn(t('cs.load_more'));more.hidden=true;
-  ${/* Where the money stands (26 Nov, Max: "more colours ... more details"): waiting for Face ID (violet), to act on
+  ${/* Where the money stands (26 Nov): waiting for Face ID (violet), to act on
      (amber), paid (green), stopped (rose), each its total and count, and one bar of their shares; a cell filters the list.
      Amounts only when every invoice is in one currency; counts otherwise. */""}
   const sum=el('div','isum');

@@ -31,7 +31,7 @@ import { FINDING_SENTENCES } from "../../src/ui/findingsNl.js";
 import { consoleKeys, DATA_NL, I18N_JS, keysUsedIn, MESSAGES, t as tr } from "../../src/ui/i18n.js";
 import { escAttr, ICON_SET, PAYABLES_CSS, svg } from "../../src/ui/payablesKit.js";
 
-/** Purser Cloud's mark (11 Dec 2026, the owner: "Purser Cloud: the pen with a cloud"): Purser's feather, small, inside
+/** Purser Cloud's mark (11 Dec 2026): Purser's feather, small, inside
  * a cloud (Lucide's cloud, ISC, src/ui/lucide-LICENSE.txt), as Purser Security's is the feather inside a shield. */
 const CLOUD_MARK = `<svg class="i" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/><g transform="translate(7.6 8.6) scale(.42)" stroke-width="3.4"><path d="M12.67 19a2 2 0 0 0 1.416-.588l6.154-6.172a6 6 0 0 0-8.49-8.49L5.586 9.914A2 2 0 0 0 5 11.328V18a1 1 0 0 0 1 1z"/><path d="M16 8 2 22"/><path d="M17.5 15H9M20.2 10.5h-6.7"/></g></svg>`;
 import { fromB64 } from "./crypto.js";
@@ -544,7 +544,7 @@ function startView(q){
       let got;try{got=await api('/v1/me',{token:key})}catch(e){if(e.status===401||e.status===403)deadKey(e);else status.replaceChildren(note(signInWords(e),'bad'));return}
       info=got;if(!info||!info.tenant||(inv&&key===inv.k&&info.tenant.slug!==inv.c)){status.replaceChildren(note(t('cs.other_company_key'),'bad'));return}
       if(!info.user){status.replaceChildren(note(t('cs.not_owner_key'),'bad'));return}
-      ${/* A pilot key opens the company at once (23 Dec 2026, the owner: "first just get into the sandbox after putting in the key"). */""}
+      ${/* A pilot key opens the company at once (23 Dec 2026). */""}
       if(info.sandbox&&info.sandbox.on&&!info.owner_has_passkey){b.disabled=true;status.replaceChildren();if(S&&S.via!=='starter'&&S.slug!==info.tenant.slug){await logOff();notice=null}
         try{await lookAround(key,info)}catch(e){b.disabled=false;if(e.status===401||e.status===403)deadKey(e);else status.replaceChildren(note(signInWords(e),'bad'))}return}
       slug=info.tenant.slug;stage2()};
@@ -717,7 +717,7 @@ ${/* The footer's one line: the engine's own when it runs (it pays, on a stand-i
 var ENG_ON=false;
 function footLine(){$('#foot').textContent=ENG_ON?t('cs.eng.foot'):document.body.classList.contains('demo')?t('cs.demo.line'):t('cs.foot')}
 function engineChip(on){ENG_ON=!!on;if(S)companyBlock();footLine();if(ENG_ON)mailWatch()}
-${/* 18 Dec 2026 (the owner: "send something to the e-mail and it pops up"): an invoice that comes in by e-mail pops up on
+${/* 18 Dec 2026: an invoice that comes in by e-mail pops up on
    whatever page is open, a card with its amount that opens it. A quiet look at the engine's events every 20 s while the
    page is visible and signed in; the first look only notes where the events stand, so nothing old pops up.
    22 Dec 2026: only once this session's engine answered (engineStatus), not on ENG_ON, which a view assumes while it opens:
@@ -801,7 +801,7 @@ ${CONNECTIONS_PAGE_JS}
 ${/* --- The platform's companies: for Purser's operator, with the platform admin token (kept in this page only) --------- */""}
 ${DOOR_JS}
 ${PLATFORM_PAGE_JS}
-${/** 21 Nov (Max): opening Purser Cloud lands on the Overview, for a guest (the demo company) as for a signed-in owner; what
+${/** 21 Nov: opening Purser Cloud lands on the Overview, for a guest (the demo company) as for a signed-in owner; what
  * waits for the CFO's Face ID is one click away from it. Deep links (#/invoices?f=waiting_cfo …) still open where they point. */""}
 const GUEST_LANDING='#/overview';
 ${/** Try as guest: a read-only session for the demo company (POST /v1/auth/guest), then its pending approvals. From a link, a failure is said on the sign-in. */""}
@@ -1144,7 +1144,7 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
     return new Response(breachCard(url.searchParams.get("lang") === "en" ? "en" : "nl", n), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": breachCardCsp(n) } });
   }
   // A named platform admin's passkey registration (./adminPasskeyPage.ts): a page of its own, its own strict CSP.
-  // 11 Dec 2026 (the owner, on an iPhone: "not found"): with a trailing slash too, as a phone or a chat app may add one.
+  // 11 Dec 2026 ("not found" on an iPhone): with a trailing slash too, as a phone or a chat app may add one.
   if (url.pathname === ADMIN_PASSKEY_PATH || url.pathname === `${ADMIN_PASSKEY_PATH}/`) {
     const n = nonce();
     return new Response(adminPasskeyPage(n, { rpId: env.rpId }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": adminPasskeyCsp(n) } });

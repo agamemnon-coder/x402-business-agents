@@ -492,9 +492,9 @@ async function settingsView(q){
     settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),ownReadRow(m),held,fwd,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await asked.ids.catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await asked.sessions.catch(()=>null):null;
-  ${/* 21 Nov (the owner): Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
+  ${/* 21 Nov: Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
      the approval policy in short, notifications, API and MCP access, then people and keys, and the danger zone.
-     20 Dec (the owner: "veel strakker"): the same cards, arranged by ./consoleSettings.ts: a sub-navigation with a search,
+     20 Dec: the same cards, arranged by ./consoleSettings.ts: a sub-navigation with a search,
      sections in four groups (You, Company, Safety, Advanced), simple settings as rows. Who sees and may change what is
      as before: each card decides, and the API checks again. */""}
   const [policy,notify]=await Promise.all([asked.policy.catch((e)=>{if(e instanceof Expired)throw e;return null}),asked.notify.catch((e)=>{if(e instanceof Expired)throw e;return null})]);
