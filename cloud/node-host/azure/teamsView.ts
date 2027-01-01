@@ -8,7 +8,7 @@ import { approvalsWait, companyHasCfo, raisesTo } from "../../src/auth.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../../src/consoleToday.js";
 import { bankSaid } from "../../src/billState.js";
 import { localDay } from "../../src/localDay.js";
-import { paidTwice, paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
+import { paidByBankToo, paidTwice, paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
 import { sentBackOn } from "../../src/stands.js";
 import { sentBackWords } from "../../../src/lib/ownBankWords.js";
 import type { Sql } from "../../src/store.js";
@@ -101,13 +101,15 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   const stands = new Map([...await paymentStands(db, waiting.map(({ i }) => i), half), ...await standsOf(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })))]);
   // Closed as paid another way, while a payment by Purser may be out as well.
   const twice = await paidTwice(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })));
+  // Paid by the own bank, while one by Purser may be out as well: paid, and somebody looks whether twice.
+  const both = await paidByBankToo(db, all.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null, own_bank: b.own_bank, unmatched_lines: b.unmatched_lines })));
   // Which of the paid ones the bank itself says are paid.
   const bank = new Map<string, string[]>(), done = all.filter(({ i }) => i.status === "paid").map(({ i }) => i.id);
   for (let i = 0; i < done.length; i += 60) for (const r of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: done.slice(i, i + 60) } })) bank.set(r.invoice_id, [...(bank.get(r.invoice_id) ?? []), r.status.toLowerCase()]);
 
   const items = all.map(({ i, b }): Payment => {
     // That money came back is said of one payment: another one of this bill that may be out stays so (../../src/stands.ts withBank).
-    const s = stands.get(i.id), word = byBank(i, b, may, owner), own = word?.state === "sent_back" && s?.stand === "unfinished" ? unsure(may || owner) : word, at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
+    const s = stands.get(i.id), word = byBank(i, b, may, owner), own = word?.state === "sent_back" && s?.stand === "unfinished" ? unsure(may || owner) : word && both.has(i.id) ? { ...word, why: { own: "was_paid_own_too" as const } } : word, at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
       if (i.status === "paid") {
         const said = bank.get(i.id) ?? [];
         // A payout that is out and not at its end is not paid yet, whatever the invoice says (../../src/portalHome.ts `settled`).

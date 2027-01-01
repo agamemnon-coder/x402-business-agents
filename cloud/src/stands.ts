@@ -121,6 +121,12 @@ export async function paidTwice(db: TenantDb, items: readonly { id: string; stat
   return new Set([...open].filter(([, u]) => u.some((x) => x.why !== "unread")).map(([id]) => id));
 }
 
+/** Of these invoices those that the company's own bank paid, and of which another payment, by Purser, may be out as well: paid, and somebody looks at the bank whether twice. */
+export async function paidByBankToo(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null; own_bank?: unknown; unmatched_lines?: unknown }[]): Promise<Set<string>> {
+  const at = new Map(items.filter((i) => bankSaid(i) === "paid").map((i) => [i.id, { id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null }])); if (!at.size) return new Set();
+  return new Set([...await unsettledOf(db, [...at.values()])].filter(([id, u]) => leftOpen(at.get(id)!, u.filter((x) => x.why !== "unread"))).map(([id]) => id));
+}
+
 /** Of these invoices those of which a payment may be out, and nobody knows (`unfinished`): never to be said to wait, to be stopped, or not to be paid. */
 export const unsureOf = (db: TenantDb, rows: readonly { id: string; status: string; body_json: string }[]): Promise<Set<string>> => unsure(db, rows.map((r) => ({ id: r.id, status: r.status, proposal_id: str(obj(r.body_json).proposal_id) || null })));
 /** The same, where the caller has the request it was last filed under. */

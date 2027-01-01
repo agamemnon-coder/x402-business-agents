@@ -9,7 +9,7 @@ import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../consol
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
 import { bankSaid } from "../billState.js";
-import { ON_ITS_WAY, paidTwice, standsOf, type Stand } from "../portalHome.js";
+import { ON_ITS_WAY, paidByBankToo, paidTwice, standsOf, type Stand } from "../portalHome.js";
 import { sentBackWords } from "../../../src/lib/ownBankWords.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
 import type { Sql } from "../store.js";
@@ -187,7 +187,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const way = (await onTheWay(db, lang, [i])).get(i.id);
     // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
     const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
-    const said = back + (bankSaid(i) === "paid" ? (nl ? "Hij is betaald: je eigen bank betaalde hem." : "It is paid: your own bank paid it.") : i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
+    const said = back + (bankSaid(i) === "paid" ? (nl ? "Hij is betaald: je eigen bank betaalde hem." : "It is paid: your own bank paid it.") + ((await paidByBankToo(db, [i])).size ? (nl ? " Er kan ook een betaling van Purser weg zijn. Kijk bij de bank of hij twee keer betaald is." : " A payment by Purser may be out as well. Look at the bank whether it was paid twice.") : "") : i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
       : way?.way === "sent_back" ? `${backWords(i, lang)}.`
       : way ? `${nl ? "Hij is" : "It is"} ${WAY[way.way][lang].replace("{why}", way.stopped)}.`
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")

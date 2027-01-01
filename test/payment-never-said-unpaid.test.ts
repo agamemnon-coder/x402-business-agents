@@ -124,6 +124,14 @@ describe("a bill for which the bank holds money is never said to be unpaid", () 
     try { const says = await saysOf(c.env.sql, await copyOf(db), bill, new Date(T0 + 864e5 * 20)); expect(says.filter((s) => !s.out)).toEqual([]); } finally { db.close(); }
   });
 
+  // Found by seed 20270101: the own bank paid it, and a payment of it before that is in a batch whose end nobody saw.
+  it("paid by the own bank, while another payment of it may be out: both are said, so that somebody looks whether it was paid twice", async () => {
+    const m = new MadeLife(); m.take("file", 1); m.take("approve"); m.take("it is in a batch nobody here knows"); m.take("nobody told"); m.take("its time is over", 0); m.take("the checks hold it"); m.take("that batch is booked, and then no longer listed"); m.take("let go"); m.take("file", 5); m.take("approve"); m.take("a check stops it", 8); m.take("its file is made"); m.take("somebody took the file, and the bank carried it out"); m.take("the statement says so", 2);
+    expect(m.held().length).toBe(2);
+    const { db, bill } = await ledgerOf(m);
+    try { const says = await saysOf(c.env.sql, await copyOf(db), bill, new Date(T0 + 864e5 * 20)); expect(says.filter((s) => !s.out)).toEqual([]); for (const who of ["Ask Purser, en: is it paid", "Ask Purser, nl: is it paid", "Copilot: get_invoice", "Copilot: route_money_out", "the pane in Office, nl"]) expect(says.find((s) => s.who === who)!.what, who).toMatch(/whether it was paid twice|of hij twee keer betaald is/); } finally { db.close(); }
+  });
+
   it("over every kind of row it writes about a payment, in the orders the bank allows; and once the bank has nothing and said so, no page says that it may have been paid", async () => {
     const steps: Record<string, number> = {}, stood: Record<string, number> = {};
     await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.nat(9_999), fc.nat(9_999)), { minLength: 4, maxLength: 26, size: "max" }), async (ops) => {

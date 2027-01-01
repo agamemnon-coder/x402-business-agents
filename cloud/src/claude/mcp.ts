@@ -23,9 +23,9 @@ import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
 import { BadRequest, insights, listInvoices, listTransactions, oneInvoice, report } from "../read.js";
-import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, PAID_TWICE, pendingApprovals, quarterOf, spendBy, standWords, whoSigns, withStands } from "./insight.js";
+import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, PAID_BY_BANK_TOO, PAID_TWICE, pendingApprovals, quarterOf, spendBy, standWords, whoSigns, withStands } from "./insight.js";
 import { bankSaid } from "../billState.js";
-import { paidTwice, standsOf } from "../portalHome.js";
+import { paidByBankToo, paidTwice, standsOf } from "../portalHome.js";
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
 import { RAIL_LABELS } from "../../../src/money/registerShape.js";
@@ -529,7 +529,7 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
     && (a.currency === undefined || i.currency === a.currency));
   const first = fits.slice(0, 10);
   // One a payment of which may be out is never sent to the tool that files a payment (../billState.ts).
-  const stands = await standsOf(c.db, first), twice = await paidTwice(c.db, first), matches = first.map((i) => {
+  const stands = await standsOf(c.db, first), twice = await paidTwice(c.db, first), too = await paidByBankToo(c.db, first), matches = first.map((i) => {
     const route = bankSaid(i) === "paid" ? "paid" : bankSaid(i) || stands.get(i.id)?.stand === "unfinished" ? "held" : ROUTE_OF[i.status] ?? "held";
     const next = route === "propose" ? (canPropose ? "propose_invoice_payment" : null)
       : route === "waiting_cfo" ? (canPropose && i.proposal_id ? "payment_proposal" : "pending_approvals")
@@ -551,7 +551,7 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
     new_supplier: one && `${what(one)} is from a new supplier: Purser checks the payee's bank details and the CFO approves the supplier with Face ID in Purser Cloud before it can be paid. Nothing can be filed yet.`,
     held: one && (at?.stand === "unfinished" || at?.stand === "nothing_out" || at?.stand === "sent_back") ? `${what(one)} cannot be filed. ${standWords(at)}.` : one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
     bank_file: one && `${what(one)} is signed and its file for the company's own bank is made: do not file it again. A file is not a payment: only the bank's statement says it was booked.`,
-    paid: one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
+    paid: one && too.has(one.invoice_id) ? `${what(one)}: do not pay it again. ${PAID_BY_BANK_TOO}.` : one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
     paid_elsewhere: one && twice.has(one.invoice_id) ? `${what(one)}: do not pay it. ${PAID_TWICE}.` : one && `${what(one)} was already paid another way, a person said (not by Purser): do not pay it.`,
     rejected: one && `${what(one)} was rejected; nothing will be paid for it.`,
     choose: `${plural(fits.length, "invoice")} fit${fits.length === 1 ? "s" : ""}${asked ? ` ${asked}` : ""}${fits.length > matches.length ? ` (the first ${matches.length} are listed)` : ""}: ask your user which, then call route_money_out again with its invoice_id.`,

@@ -10,7 +10,7 @@ import { changeBehind } from "../signedChange.js";
 import { agentOf, feedLine, invoiceSpend, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
 import { bankSaid } from "../billState.js";
-import { ON_ITS_WAY, paidTwice, standsOf, type Standing } from "../portalHome.js";
+import { ON_ITS_WAY, paidByBankToo, paidTwice, standsOf, type Standing } from "../portalHome.js";
 import { report } from "../read.js";
 import { RECONCILIATION_WORDS } from "../../../src/money/registerShape.js";
 import type { TenantDb } from "../tenant.js";
@@ -98,11 +98,11 @@ export function standWords(s: Standing): string {
 /** Of one a person closed as paid another way, while a payment by Purser may be out too (../stands.ts paidTwice). */
 export const PAID_TWICE = "Paid another way, a person said; a payment by Purser may be out as well: look at the bank whether it was paid twice";
 /** What the company's own bank paid keeps the status of its file, and is paid all the same (../billState.ts bankSaid). */
-export const PAID_BY_BANK = "Paid: the company's own bank paid it";
+export const PAID_BY_BANK = "Paid: the company's own bank paid it", PAID_BY_BANK_TOO = `${PAID_BY_BANK}; a payment by Purser may be out as well: look at the bank whether it was paid twice`;
 /** The same invoices, each whose payment is decided, or may be out, with where it stands instead of the list's own words. */
 export async function withStands<T extends { id: string; status?: string; proposal_id?: string | null }>(db: TenantDb, items: readonly T[]): Promise<(T & { payment?: string; status_words?: string })[]> {
-  const at = await standsOf(db, items), twice = await paidTwice(db, items);
-  return items.map((i) => { const s = at.get(i.id); return bankSaid(i) === "paid" ? { ...i, payment: "paid_by_own_bank", status_words: PAID_BY_BANK } : s ? { ...i, payment: s.stand, status_words: standWords(s) } : twice.has(i.id) ? { ...i, status_words: PAID_TWICE } : i; });
+  const at = await standsOf(db, items), twice = await paidTwice(db, items), too = await paidByBankToo(db, items);
+  return items.map((i) => { const s = at.get(i.id); return bankSaid(i) === "paid" ? { ...i, payment: "paid_by_own_bank", status_words: too.has(i.id) ? PAID_BY_BANK_TOO : PAID_BY_BANK } : s ? { ...i, payment: s.stand, status_words: standWords(s) } : twice.has(i.id) ? { ...i, status_words: PAID_TWICE } : i; });
 }
 
 /** What waits for the CFO now: invoices filed for the CFO's Face ID, and other proposals with no decision yet. Read only. */
