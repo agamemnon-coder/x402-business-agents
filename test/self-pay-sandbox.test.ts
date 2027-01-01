@@ -120,4 +120,13 @@ describe("a company that is no sandbox, with Purser Cloud's own defaults", () =>
     expect(await afterFiled({ ...env, sql }, w.t.id, [dark], "mail")).toEqual([{ outcome: "waits", why: "not_known" }]);
     expect(w.payouts()).toBe(paid);
   });
+
+  it("without any doubt it is paid, under the same defaults: no wait of ten minutes, as nobody signed it", async () => {
+    const { setStatus } = await import("../src/ap/store.js"), x = await selfPayWorld(c, "zeker", { first: false });
+    await x.mail({ bills: [bill("Y-1")] }); setStatus(x.db(), (await x.invoice("Y-1")).id, "paid", "system");
+    const was = x.payouts();
+    await x.mail({ bills: [bill("Y-2", { total: "187.55" })] });
+    expect(await x.row("Y-2")).toMatchObject({ outcome: "paid", why: null });
+    expect(x.payouts()).toBe(was + 1);
+  });
 });
