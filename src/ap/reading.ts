@@ -519,25 +519,10 @@ function totalLines(ls: string[]): Labelled[] {
   return ls.map(labelled).filter((x): x is Labelled => x?.kind === "total");
 }
 
-/**
- * "Total HT" on a French bill that says no other total: what is to be paid, where the bill says that no VAT applies ("TVA non applicable, art. 293 B du CGI"), the lines above it come to
- * it, and no line below it names any amount (a deposit, a discount, postage, VAT, another sum that is asked): else a person looks.
- */
-const NO_TVA = /(?<!\p{L})(?:tva\s+non\s+applicable|293\s*b(?!\p{L})|franchise\s+(?:en\s+base\s+)?de\s+tva|exon[ée]r\p{L}*\s+de\s+(?:la\s+)?tva|autoliquidation)/iu;
-const anyAmount = (l: string): boolean => amountsOn(l).length > 0 || bareOn(l).some((b) => b.marked || b.last);
-function netAlone(ls: string[]): Labelled | null {
-  const at = ls.findIndex((l) => /^(?:total|montant)\s+(?:ht|h\.t\.|hors\s+taxes?)(?!\p{L})/iu.test(l)), net = at < 0 ? null : labelled(ls[at]!);
-  if (net?.kind !== "subtotal" || net.amounts.length !== 1 || !ls.some((l) => NO_TVA.test(l)) || ls.slice(at + 1).some(anyAmount)) return null;
-  const above = ls.slice(0, at).filter((l) => amountsOn(l).length > 0), first = ls.findIndex((l) => amountsOn(l).length > 0);
-  // An amount without its cents among them is a line too that code cannot add.
-  if (ls.slice(0, at).some((l, i) => !amountsOn(l).length && bareOn(l).some((b) => b.marked || (b.last && i > first)))) return null;
-  return above.reduce((n, l) => n + lastCents(l), 0) === toCentsPlain(net.amount) ? { ...net, kind: "total", tier: TOTAL_TIERS.length + 2 } : null;
-}
-
 /** The amount to pay: the first line with the best-ranked total label ("Balance due" before a bare "Total"). */
 function chosenTotal(ls: string[]): Labelled | null {
   const all = totalLines(ls);
-  if (!all.length) return labelColonTotal(ls) ?? netAlone(ls);
+  if (!all.length) return labelColonTotal(ls);
   const best = Math.min(...all.map((x) => x.tier));
   return all.find((x) => x.tier === best) ?? null;
 }
@@ -756,9 +741,15 @@ function allOfItAddsUp(ls: string[], due: string, total: number): boolean {
   }
   return (items === 0 ? net !== null : net === null || net === items) && (net ?? items) + vat === total;
 }
-/** Whether a line below the total names another amount than it, as money. Not the 40 euros for paying late that the law has every French bill between companies print (Code de commerce, D. 441-5). */
-const namesAnotherSum = (ls: string[], due: string, total: number): boolean => ls.slice(ls.lastIndexOf(due) + 1).some((l) => !/indemnit[ée].{0,60}recouvrement\D{0,20}40(?:[.,]00)?(?!\d)/iu.test(l)
-  && (amountsOn(l).some((f) => !readingsOf(f).map(toCentsPlain).includes(total)) || bareOn(l).some((b) => b.marked && !b.cents.includes(total))));
+/** The 40 euros for paying late that the law has every French bill between companies print (Code de commerce, D. 441-5): these words and that sum, and nothing else of their line. */
+const LATE_40 = /indemnit[ée][^\d;,]{0,60}recouvrement[^\d;,]{0,20}40(?:[.,]00)?(?![\d.,]*\d)\s*(?:€|eur(?:os?)?(?!\p{L}))?|indemnit[ée][^\d;,]{0,40}40(?:[.,]00)?(?![\d.,]*\d)\s*(?:€|eur(?:os?)?(?!\p{L}))?[^\d;,]{0,30}recouvrement/giu;
+/** The line without them. */
+export const withoutLate40 = (l: string): string => (/recouvrement/i.test(l) ? l.replace(LATE_40, " ") : l);
+/** French words for what is still to be paid: a number that ends their line is a sum, also without its cents. */
+const STILL_ASKED = /(?<!\p{L})(?:r[ée]gler|payer|verser|virer|d[ûu]e?|reste|solde)(?!\p{L})/iu;
+/** Whether a line below the total names another amount than it. */
+const namesAnotherSum = (ls: string[], due: string, total: number): boolean => ls.slice(ls.lastIndexOf(due) + 1).map(withoutLate40).some((l) => amountsOn(l).some((f) => !readingsOf(f).map(toCentsPlain).includes(total))
+  || bareOn(l).some((b) => (b.marked || (b.last && STILL_ASKED.test(l))) && !b.cents.includes(total)));
 /** "Total TTC 1 890,38 EUR", "Net à payer : 11 218,74 €": the French label, one amount grouped by blanks with its cents behind a comma, the currency, and no more. */
 const FRENCH_TOTAL = /^(?:total\s+ttc|montant\s+(?:total\s+)?(?:ttc|d[ûu]|[àa]\s+payer)|(?:net|total|reste)\s+[àa]\s+payer|total\s+ht)\s*:?\s*(?:€\s*|EUR\s+)?[1-9]\d{0,2}(?:[\s\u00a0\u202f\u2009]\d{3})+,\d{2}\s*(?:€|EUR|euros?)?\.?$/iu;
 

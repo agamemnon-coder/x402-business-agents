@@ -377,8 +377,7 @@ The same lines again for almost the same sum (`possible_duplicate`) are looked f
 comes at one distance, with a number that goes on, is a series and no copy from the third bill on: rent, a telephone, a
 subscription. A second one inside the same period waits all the same.
 
-"Already paid in advance: EUR 500.00, rest due EUR 1,210.00" holds no bill only where that rest is exactly the total that was read and no word says that all of it was paid.
-"Total HT" alone is read as the sum to pay only where the bill says that no VAT applies, its lines come to it and no amount stands below it.
+A bill that says that a part was paid and asks a rest goes to a person, also where the sums are right. So does a French bill that prints only "Total HT": code reads no sum to pay from it.
 
 **The way out** is section 8's: "Do not pay this", or an owner's "I checked it, carry on" with their passkey. The payment
 then takes the approver's signature, and a supplier not on file still needs its own step. Carrying on with a credited
