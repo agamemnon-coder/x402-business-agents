@@ -126,7 +126,7 @@ export interface PayAgents {
    */
   neverAlone?: boolean;
   /**
-   * A person pressed Pay, in the console (src/engine/host.ts, where the cloud's route says so) or on the runner's page
+   * A person pressed Pay, in the console or the demo (src/engine/host.ts, where the cloud's route says so and the button sent the word) or on the runner's page
    * (src/servers/payables.ts): said by those two and by nobody else. Without it, as for the runner that nobody watches (./autopilot.ts) or
    * a caller that forgets it, code approves a payment alone only where its own rules read the same as what is filed (./ownReading.ts): what
    * only a model says never pays. An agent's task token is no person's press.
