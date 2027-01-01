@@ -3,6 +3,7 @@
 // stop, the treasury agent stopped by its velocity limit or paused by the CFO, the approved account no longer the one on
 // file or in another currency, the invoice paid meanwhile by another proposal, and a quote that expired, is unknown or
 // was used by another conversion. Each says why; nothing is converted or paid. All against the in-memory stand-in.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
