@@ -1,16 +1,16 @@
-// The recorded sandbox checks the console's three-way line is fed from (master list 134). No live call is made here:
+// The recorded sandbox checks of Purser's books against T0 and Moneybird (master list 134). No live call is made here:
 // live syncing is the owner's budget decision. Two records, each on its own test books:
 //
 // - T0, 10 November 2026 (docs/runs/2026-11-10-t0-journal-sandbox.md, "Read-back and second push"): the main run's
 //   books, per T0 account, ours next to T0's, in USD. The rows below are that table; test/reconcile3.test.ts holds them
-//   to the page, so a changed record fails the test rather than the screen.
+//   to the page, so a changed record fails the test.
 // - Moneybird, 12 November 2026 (docs/runs/2026-11-12-moneybird-sandbox.json, its `reconciliation`): a fictional test
 //   company's purchase invoices, per document, Purser's side next to Moneybird's, in EUR.
 //
-// The two checks are on different test books, so the line says which is which; it never claims one check covered both.
+// The two checks are on different test books: each names its own, and none covers both.
 
 import moneybirdRecord from "../../docs/runs/2026-11-12-moneybird-sandbox.json" with { type: "json" };
-import { differenceLines, reconcile3, type Amounts, type ThreeWay } from "./reconcile3.js";
+import { reconcile3, type Amounts, type ThreeWay } from "./reconcile3.js";
 
 export const T0_RECORD = "docs/runs/2026-11-10-t0-journal-sandbox.md";
 export const MONEYBIRD_RECORD = "docs/runs/2026-11-12-moneybird-sandbox.json";
@@ -75,30 +75,3 @@ export function moneybirdCheck(rec: { reconciliation: { read_at: string; rows: M
 }
 
 export const recordedChecks = (): RecordedCheck[] => [t0Check(), moneybirdCheck()];
-
-const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-export const dayText = (iso: string) => DAY.format(new Date(`${iso}T00:00:00Z`));
-
-export interface ThreeWayLine {
-  /** The tick shows only when every check compared something and found 0 differences. */
-  tick: boolean;
-  text: string;
-  /** The stand-in label, shown right next to the line. */
-  label: string;
-  differences: string[];
-  checks: RecordedCheck[];
-}
-
-/** The console's one line: the tick and "Purser = T0 = Moneybird, 0 differences" only when all checks agree. */
-export function threeWayLine(checks: RecordedCheck[] = recordedChecks()): ThreeWayLine {
-  const differences = checks.flatMap((c) => differenceLines(c.result).map((d) => `${c.system}: ${d}`));
-  const both = (["T0", "Moneybird"] as const).every((s) => checks.some((c) => c.system === s));
-  const tick = both && checks.every((c) => c.result.agree);
-  const dates = [...new Set(checks.map((c) => c.date))].sort().map(dayText);
-  const n = differences.length;
-  const text = tick
-    ? `Purser = T0 = Moneybird, 0 differences, checked ${dates.join(" and ")}`
-    : `${n} difference${n === 1 ? "" : "s"} between Purser, T0 and Moneybird`;
-  const label = `Recorded sandbox check of ${checks.map((c) => `${dayText(c.date)} (${c.system}: ${c.books})`).join(" and ")}`;
-  return { tick, text, label, differences, checks };
-}

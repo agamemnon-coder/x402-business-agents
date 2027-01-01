@@ -1,7 +1,7 @@
 // The redesigned Home and Watch show only what the recorded run holds: every number on them is in the run's record
 // (or is a sum or ratio this test counts again from the record itself), every agent's words are its own, every
 // proof link is the record's, and the run is named by its own name. Breaks if a page shows a number the record lacks.
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { AGENT_RUN_1_FILE, agentRun, disputeStory, faceIdDecisions, fxOf, loadRecord, metalDetail, payments, split, stopFigure, stopStory, stopSub, stops, stopsLine, tapLimitLine, tapRun, timings, type RunRecord } from "../src/redesign/run.js";
 import { deckHtml, type DeckShots } from "../src/submission/deck.js";
@@ -11,7 +11,7 @@ import { AWARDS } from "../src/redesign/awards.js";
 import { invoiceRun } from "../src/redesign/oneInvoice.js";
 import { watchPage } from "../src/redesign/watch.js";
 import { proofPage } from "../src/redesign/proof.js";
-import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PRICE_LINE, PROMO_LINK, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
+import { CHAIN_TEST, DEFENSE_IN_DEPTH, HOME_BADGE, KIT_LINE, PROMO_LINK, SECOND_APPROVER, VISA_CLAIM, VISA_TAP_STATUS, VISA_VIC_BUILT_ON } from "../src/config/brand.js";
 import { buildPages } from "../src/relay/assets.js";
 import { hostileClaimText } from "../src/redesign/partners.js";
 import { claudeEvidence } from "../src/redesign/claudeEvidence.js";
@@ -73,26 +73,21 @@ function recount(r: RunRecord): string[] {
 const WALL_NUMBERS = (JSON.stringify(JSON.parse(readFileSync("docs/evidence/evidence-wall.json", "utf8"))).match(/\d[\d,]*(?:\.\d+)?/g) ?? []).map((n) => n.replace(/,/g, ""));
 const ALLOWED = new Set([...RECORD_NUMBERS, ...recount(JSON.parse(RAW) as RunRecord), String(apiTrail().calls), ...WALL_NUMBERS]);
 
-/** The words a person reads on a page as served (scripts, styles and markup left out), without the fixed names that carry digits. */
+/**
+ * The words a person reads on a page as served (scripts, styles and markup left out), without the fixed names that carry digits.
+ * Each passage left out names the test that holds its figures to another record. 1 Jan 2027: 24 that matched no page any
+ * more are gone, three of them because their test was gone too; so a figure in such words is looked up in the run's record again.
+ */
 const visibleText = (html: string) => html
   // /airwallex (jury panel, 12 Nov): a block that names its own record (data-rec: a product tile, the platform run's fold,
   // the line on SWIFT) is dated with that record; its figures are checked against it in test/airwallex-products.test.ts.
   .replace(/<(article|details|p|li|figure)\b[^>]*\sdata-rec="[^"]+"[\s\S]*?<\/\1>/g, " ")
-  // The partner pages' "Built on" strip (owner, 12 Nov): one proof number per partner, each from its own record (the
-  // Airwallex tiles, the Airi run, the T:0 posting); test/t0-page.test.ts holds each to its record.
-  .replace(/<p class="builton">[\s\S]*?<\/p>/g, " ")
   // 29 Nov (owner): /proof links the Purser Cloud 1.5 film; its version and length are the film's title, not a figure.
   .replace(new RegExp(PROMO_LINK.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), " ")
   .replace(/<script\b[^>]*>[\s\S]*?<\/script\b[^>]*>/gi, " ").replace(/<style\b[^>]*>[\s\S]*?<\/style\b[^>]*>/gi, " ").replace(/<[^>]+>/g, " ")
-  .replace(/&#39;|&quot;/g, "'").replace(/&amp;/g, "&").replace(KIT_LINE, " ").replace(/\bx402\b/g, " ").replace(/Kit 11/g, " ").replace(VISA_CLAIM, " ").replace(/agent run 1/g, " ").replace(HOME_BADGE, " ").replace(/\b404\b/g, " ").replace(/\breq_[A-Za-z0-9]+/g, " ")
-  // Other named records /proof cites, each with its own name and date: the variation test, the red team, the archive.
-  .replace(/Variation test[\s\S]*?Red team[\s\S]*?\)\./, " ").replace(/\d+ of \d+ attacks failed \([^)]*\)[^.]*\. Against the agent loop: \d+ of \d+ held \([^)]*\)\./, " ")
-  .replace(/Autonomous dry run dry-\d+[^<]*?(, \d{4}-\d{2}-\d{2})?/g, " ")
+  .replace(/&#39;|&quot;/g, "'").replace(/&amp;/g, "&").replace(/\bx402\b/g, " ").replace(VISA_CLAIM, " ").replace(/\b404\b/g, " ").replace(/\breq_[A-Za-z0-9]+/g, " ")
   // A commit is a name, not a figure (Proof's reliability note names the fix's; test/proof-first.test.ts reads it from its records).
   .replace(/\(commit [0-9a-f]{7,40}\)/g, " ")
-  // /metal's separate runs, each dated with its own run record; their figures are checked against those records in
-  // test/metal-story.test.ts.
-  .replace(/Beyond the kit: separate runs, each dated \(not the main run\)[\s\S]*?(?=The Alta features we use)/, " ")
   // The invoice token (prototype) on /metal, shown only when its run record exists (docs/runs/<date>-tokenize.json): a
   // separate run, dated with its own record; its figures are checked against that record in test/tokenize-record.test.ts.
   .replace(/Invoice token \(prototype\)[\s\S]*?run record/, " ")
@@ -106,67 +101,23 @@ const visibleText = (html: string) => html
   // in test/vic2-run-page.test.ts.
   // (Its heading since 12 Nov: a control test, not a Visa run.)
   .replace(/Control test of Purser's own checks, not a Visa run[\s\S]{0,4000}?run log/g, " ")
-  // /visa since 12 Nov (jury panel): purchase B in three columns (docs/demo/airi-run.json and Airwallex's own record),
-  // the one summary of the paid run and the attempts that failed first, each from the Airi run's record; their figures
-  // are checked against the records in test/vic-facts.test.ts and test/visa-overview.test.ts.
+  // /visa since 12 Nov (jury panel): purchase B in three columns (docs/demo/airi-run.json and Airwallex's own record);
+  // its figures are checked against the records in test/vic-facts.test.ts and test/visa-overview.test.ts.
   .replace(/Purchase B: signed, sent, charged[\s\S]*?Airwallex's own record, read \d{1,2} \w{3}\./g, " ")
-  .replace(/The paid run VIC via Airi[\s\S]*?cardholder confirmed each purchase in Airi/g, " ")
-  .replace(/The \d+ attempts that failed first[\s\S]*?Each cause in full: run log/g, " ")
-  .replace(/It passed on the \w+ attempt that day\./g, " ")
-  // What the Airwallex sandbox reports for the Airi run's two payments (12 Nov, folded on /visa), dated with its own
-  // record; its values are checked against docs/runs/airwallex-vic-payment-intents-<date>.json in test/vic-network.test.ts.
   // The latest live run (vic-4 since 13 Nov) on top of /visa: its figures are checked against docs/runs/2026-11-13-vic-4.json
   // in test/vic3-visa.test.ts.
   .replace(/Latest live run[\s\S]*?docs\/runs\/2026-11-1\d-vic-\d\.json/g, " ")
   // /visa's hero since 13 Nov (the flow, every purchase's outcome, the signed hash read back): its amounts, steps and
   // hashes are checked against docs/runs/2026-11-13-vic-4.json in test/visa-hero.test.ts.
   .replace(/The agent asks to buy[\s\S]*?read-backs equal to the signed hash \(SHA-256 [0-9a-f]{64}\)\./g, " ")
-  .replace(/As reported by the Airwallex sandbox[\s\S]*?airwallex-vic-payment-intents-[\d-]+\.json/g, " ")
-  // /visa's card-rail scene (partner review, 14 Nov): its amounts, ids and codes are read from docs/runs/2026-11-14-vic-5.json
-  // and checked against it in test/partner-controls.test.ts.
-  .replace(/Agent pays with an Airi credential \(test card[\s\S]*?its tests/g, " ")
   // /visa's card scene (the owner, 21 Nov: "visuals, animations, architecture"): the card's last four, the amounts, the
   // CFO's limit and hard cap, the codes, read from docs/runs/2026-11-14-vic-5.json and held to it in test/visa-card-hero.test.ts.
   .replace(/An agent(?:'|&#39;)s card, over the CFO(?:'|&#39;)s limit[\s\S]*?held the limits\./g, " ")
-  // The CFO's policy next to Visa's published VIC rules (12 Nov, folded on /visa): Purser's figures from the two Airi
-  // records and the code's constants, Visa's from its own quoted words; all checked in test/vic-rules.test.ts.
-  .replace(/The CFO's policy next to Visa's VIC rules[\s\S]*?developer\.visa\.com, read \d{1,2} \w{3} \d{4}\./g, " ")
-  // How the Airi rail handles card data (12 Nov, folded on /visa): two figures, the code's own constants (the folder's
-  // mode, the digit run cut from kept text), not the run's; held to src/airi/cardData.ts in test/airi-card-data.test.ts.
-  .replace(/Card data: not a network-tokenised checkout[\s\S]*?held by\s+test\/airi-card-data\.test\.ts/g, " ")
-  // The intended price (a hypothesis, not a figure of the run): one sentence, its numbers checked against
-  // src/business/unitEconomics.ts's inputs in test/unit-economics-hypothesis.test.ts.
-  .replace(PRICE_LINE, " ")
   // Watch's playback speeds (Max, 10 Nov) are a control, not a figure of the run.
   .replace(/\b(?:0\.5|1|2)×/g, " ")
-  // Home's hero, its one provenance line and its three proof rows (home-story, 12 Nov): the Airwallex-only run's
-  // invoice, dated with its own record, the hero's receipt and the rows' ids; every figure is checked against
-  // docs/demo/airwallex-run.json, the published receipt (docs/runs/2026-11-07-awx-1/receipt-P-0002.json) and
-  // docs/demo/main-run.json in test/hero-demo.test.ts and test/home-story.test.ts. The same run's and the receipt's own
-  // notes in Home's "What's real?" fold likewise.
-  // Judge scan, 15 Nov: the hero's VAT line names the account Purser's engine books a German supplier's 19% to now
-  // (src/ap/books.ts AP_ACCOUNTS.foreignVat, a constant of the chart, not a figure of the run); test/home-story.test.ts
-  // holds it to the engine's own accrual of that invoice.
-  .replace(/\b1515 Foreign VAT\b/g, " ")
-  // Home's explainer of the money flow (the owner, 20 Nov) names its records (data-rec, above); its line in "What's
-  // real?" repeats the amount signed and the amount one cent higher, read from /try's two proof files
-  // (docs/proof/try-paid.json, try-refused.json) and held to them in test/home-cloud.test.ts.
-  .replace(/The explainer's amount and fingerprints:[\s\S]*?A test company, test money\./g, " ")
-  // 21 Nov: the same two files behind the first tile of Home's proof row (the changed cent), its line in "What's real?"
-  // held to them in test/home-story.test.ts.
-  .replace(/The changed cent: \/try's two proof files[\s\S]*?A test company, test money\./g, " ")
   // Judge panel, 15 Nov: /visa's three facts of the vic-5 run (amounts, ids, the step), read from
   // docs/runs/2026-11-14-vic-5.json and checked against it in test/proof-first-facts.test.ts.
   .replace(/Paid after Face ID: [A-Z]{3} [\s\S]*?vic-\d+, step [A-Z]\d?/g, " ")
-  .replace(/\b1\s+Ask\s+2\s+Face ID[\s\S]*?See the proof/g, " ")
-  .replace(/The hero's steps 1 to 3 and the two Airwallex rows:[\s\S]*?The terms are exactly as signed\./g, " ")
-  // Home's "About Purser" fold (the owner, 12 Nov): how many runs /runs lists, and the payout and fee of the run of 10
-  // November, dated in that run's own record; each figure is read from liveRuns() and checked against
-  // docs/runs/2026-11-10-platform-e2e.md in test/home-about.test.ts.
-  .replace(/About Purser\s+The problem:[\s\S]*?No customers, pilots or revenue yet\./g, " ")
-  // 12 Nov (jury panel): /claude's hostile-model eval line, from its own record (docs/evals/ap-hostile.json), which
-  // test/ap-agent-evals.test.ts holds to a fresh run of the eval.
-  .replace(HOSTILE_CLAIM || "\u0000", " ")
   // 15 Nov: the one-cent-over card test on /airwallex and /proof (the card's last four, the limit and one cent over,
   // Airwallex's ids and times), every figure read from docs/runs/airwallex-card-cent-<date>.json and held to it in
   // test/card-cent.test.ts.
@@ -174,6 +125,13 @@ const visibleText = (html: string) => html
 
 /** Numbers on the page that are not in the record. */
 export const unknownNumbers = (html: string) => (visibleText(html).match(NUM) ?? []).map(norm).filter((n) => !ALLOWED.has(n));
+
+it("every passage left out of the count names a test that is there", () => {
+  const source = readFileSync("test/redesign-numbers.test.ts", "utf8"), rules = source.slice(source.indexOf("const visibleText"), source.indexOf("export const unknownNumbers"));
+  const named = [...new Set(rules.match(/\btest\/[\w.-]+\.test\.ts/g))];
+  expect(named.length).toBeGreaterThan(8);
+  expect(named.filter((f) => !existsSync(f))).toEqual([]);
+});
 
 describe("honest wording on the four tabs (review, 2 Nov)", () => {
   const run = agentRun();
