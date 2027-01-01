@@ -154,6 +154,7 @@ import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered,
 import { pushBillsToXero, XERO_AFTER_ALL_MAX } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
+import { mailboxState } from "./mailboxState.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { mailsLeft, mailSummary, SETTLED_AS, settleMail } from "./mailLeft.js";
 import { withOwn } from "./ownInvoice.js";
@@ -2460,6 +2461,18 @@ export const ROUTES: Route[] = [
     return engine ? json(200, await engine.notaryTakenBack()) : err(404, "the engine is not switched on for this cloud");
   } },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
+  // 1 Jan 2027 (./mailboxState.ts): the card "Connect your mailbox", which turns by itself when the first mail comes in.
+  { method: "GET", path: "/v1/mail/mailbox", summary: "Whether the company's own mailbox hands its invoices on yet: the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown, and, where a Microsoft mailbox handed it on, what Microsoft had written of the sender (told, never gone by). No sender, no subject.", need: "admin", run: async (c) => {
+    const t = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ? AND closed_at IS NULL", [c.caller!.tenantId]);
+    if (!t || !c.env.mailDomain || isDemoTenant(c.caller!.tenantId)) return err(404, "this company has no invoice address");
+    return json(200, await mailboxState(c.env.sql, c.env.blobs, c.caller!.tenantId, `${t.slug}@${c.env.mailDomain}`, c.now));
+  } },
+  { method: "GET", path: "/v1/mail/mailbox/{id}", summary: "The e-mail that the card \"Connect your mailbox\" shows, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user) return err(403, "only a signed-in owner saves an e-mail");
+    await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
+    const m = await db(c).one<{ blob_key: string }>("inbound_mail", { id: c.params[0]! }), bytes = m && await c.env.blobs.get(m.blob_key);
+    return bytes ? new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "message/rfc822", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": 'attachment; filename="mail-as-it-came-in.eml"' } }) : notFound("mail");
+  } },
   // 24 Dec 2026 (./mailLeft.ts): e-mails that became no invoice, for the people who handle invoices; never for a key or an agent.
   { method: "GET", path: "/v1/mail/no-invoice", summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here.", need: "ap", run: async (c) => {
     await mailPerson(c);

@@ -17,6 +17,7 @@ import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
 import type { Blobs, Sql } from "../store.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
+import type { ProposeVia } from "../../../src/engine/requestedBy.js";
 import { SAMPLES } from "./samples.gen.js";
 import { afterProposal, type EngineTold } from "./events.js";
 import { readModel, type ReadModel } from "./readModel.js";
@@ -48,6 +49,7 @@ import { bothLogs, companyApprovalLog } from "../approvallog/setup.js";
 import { reapplyKeptRevocations, revocationMirroring } from "../keylog/revocations.js";
 import { frozenForRows, reapplyKeptFreezes } from "./freezesKept.js";
 import { reapplyKeptPayouts } from "./payoutsKept.js";
+import { keptSelfPay } from "./selfPayKept.js";
 import { reapplyKeptStops, stopMirroring, type StopsKnown } from "./stopsKept.js";
 import { endMirroring, reapplyKeptEnds, type EndedKnown } from "./approvalsKept.js";
 import type { OwnerNoticeEnv } from "../ownerNotice.js";
@@ -157,7 +159,9 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   // Above what the gateway lets through without a signature the CFO signs, whatever the limit to pay alone.
   useGatewayAloneCap(db, () => awx.routed.current === "airwallex");
   const pilotFive = await pilotFiveEngineOptions(env.sql, tenantId, TRIAL_DEFAULTS);
+  const rule = keptSelfPay({ sql: env.sql, tenantId, otherLedger });
   const host = new EngineHost({
+    keepSelfPay: rule.keep,
     ...(sandbox ? { sandbox } : {}),
     bankNow: () => awx.routed.current, supplierBank: () => supplierBank(guard),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
@@ -186,6 +190,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
   const keptStops = await reapplyKeptStops({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   const keptEnds = await reapplyKeptEnds({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
   await reapplyKeptFreezes({ db, sql: env.sql, tenantId, otherLedger, ...(env.now ? { now: env.now } : {}) });
+  await rule.reapply(db, env.now ? env.now() : new Date());
   await host.seed();
   env.onLedger?.(tenantId, db);
   return { db, host, books, acts: airwallexActions({ host, db, rail: awx.routed, guard, store, caps: () => guard.caps() }), fxNote: (terms) => (fx ? fx.noteFor(terms) : null), payoutNotes: new Map(), keyLog, revocations: keptRevocations.known, held: keptRevocations.held, stops: keptStops.known, ended: keptEnds.known, otherLedger, trial: "maxDocuments" in pilotFive,
@@ -228,6 +233,16 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
     const host = async (): Promise<EngineHost> => (await engineOf(tenantId)).host;
     const told = async <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.told ? afterProposal(out, tenantId, async () => (await host()).sync()) : out);
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
+    const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true) => {
+      // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
+      // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
+      const out = await told(await (await acts()).propose(invoiceId, via, from, personFirst, self));
+      const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
+      return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
+        company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
+        keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
+      }));
+    };
     const api: EngineApi = {
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
@@ -243,16 +258,10 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       statementText: async (text, paid, refused, unsure) => (await host()).statementText(text, paid, refused, unsure),
       invoice: async (id) => { const h = await host(); await h.askSupplierBank(); return h.invoice(id); },
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId, via, from, personFirst) => {
-        // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
-        // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await told(await (await acts()).propose(invoiceId, via, from, personFirst));
-        const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
-        return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
-          company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
-          keep: { get: (pid) => payoutNotes.get(pid) ?? null, set: (pid, n) => { payoutNotes.set(pid, n); } },
-        }));
-      },
+      propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
+      // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
+      selfPay: async (invoiceId) => (await host()).selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
+      selfPayState: async (of) => (await host()).selfPayState(of),
       proposal: async (id) => (await host()).proposal(id),
       passkeyStart: async (rp, add, by) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
       passkeyFinish: async (a) => { const out = await (await host()).passkeyFinish(a); if (out.ok && env.awxGateway) await tellKeys((await engines.get(tenantId)!).db, tenantId, env.awxGateway, false); return out; },

@@ -205,6 +205,8 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Open such a bill again (the CFO then signs its payment whatever its amount; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere/reopen` | yes | yes | no | no | no | yes | none (session only) |
 | Accept a credit note that was checked with its supplier (it is booked; nothing is paid and no payment changes; 30 Dec) | `POST /v1/engine/invoices/{id}/accept-credit` | yes | yes | no | no | no | yes | none (session only) |
 | See which mails brought no invoice (24 Dec) | `GET /v1/mail/no-invoice` | yes | yes | no | no | no | yes | none (session only) |
+| See whether the company's mailbox is connected (1 Jan) | `GET /v1/mail/mailbox` | yes | yes | no | no | no | no | admin |
+| Save the mail the card shows, as it came in (1 Jan) | `GET /v1/mail/mailbox/{id}` | yes | yes | no | no | no | no | none (session only) |
 | Read one of those mails: sender, subject, files and links (24 Dec) | `GET /v1/mail/{id}/summary` | yes | yes | no | no | no | yes | none (session only) |
 | Say what such a mail was (24 Dec) | `POST /v1/mail/{id}/settle` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |

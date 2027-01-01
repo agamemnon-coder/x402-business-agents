@@ -124,6 +124,11 @@ export interface PayAgents {
    * every line of a batch (./batchPay.ts).
    */
   neverAlone?: boolean;
+  /**
+   * Nobody pressed Pay (src/engine/selfPay.ts): written in the very transaction in which code approves the payment, so a stop
+   * or an error after it never leaves an approved payment of which nobody knows who started it. It decides nothing.
+   */
+  startedItself?: (proposalId: string) => void;
   /** The bank the filed terms are planned at, asked for the practice limit only (src/policy/practiceAlone.ts); absent: it covers nothing. */
   practiceBank?: (termsJson: string) => string | null;
 }
@@ -473,7 +478,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank, agents.personFirst);
+    const decide = () => payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank, agents.personFirst);
+    const decided = own || agents.neverAlone ? null : agents.startedItself ? db.transaction(() => { const d = decide(); if (isPaidAlone(d)) agents.startedItself!(out.proposal.proposal_id); return d; }).immediate() : decide();
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);

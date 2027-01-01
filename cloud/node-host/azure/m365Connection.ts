@@ -30,6 +30,8 @@ export const PARTS = {
   mail: "https://graph.microsoft.com/Mail.Read",
   onedrive: "https://graph.microsoft.com/Files.ReadWrite.AppFolder",
   sharepoint: "https://graph.microsoft.com/Sites.Selected",
+  // For the label on the mail and nothing else (./m365Labels.ts). Asked for apart; the right to send mail never is.
+  labels: "https://graph.microsoft.com/Mail.ReadWrite",
 } as const;
 export type Part = keyof typeof PARTS;
 export const isPart = (s: string): s is Part => Object.hasOwn(PARTS, s);
@@ -162,6 +164,18 @@ export class Connections {
     logEvent(reason === "owner" ? "info" : "warn", "m365_disconnected", { tenant: tenantId, reason }, this.d.now());
     if (reason !== "owner") await this.d.ended?.(tenantId, reason);
     return true;
+  }
+
+  /**
+   * One thing less: the token with the right goes at once, and the next is asked of Microsoft without it. What the person once
+   * allowed there stays in their list at Microsoft until they take it away; Purser holds no token with it. A refresh
+   * that is under way began with the version before, so it brings nothing back.
+   */
+  async drop(tenantId: string, part: Part): Promise<void> {
+    const r = await this.row(tenantId), had = r ? partsOf(r.parts) : [], left = had.filter((p) => p !== part);
+    if (r?.status !== "connected" || left.length === had.length || !left.length) return;
+    await this.d.sql.run("UPDATE m365_connections SET parts = ?, access_sealed = ?, access_expires_at = 0, version = ? WHERE tenant_id = ? AND status = 'connected' AND version = ?", [left.join(" "), await this.seal(tenantId, "access", "none"), randomToken(12), tenantId, r.version]);
+    if ((await this.row(tenantId))?.parts.split(" ").includes(part)) return this.drop(tenantId, part);
   }
 
   /** Whether it still stands: asked again between two things a run does, so a disconnected one stops in the middle of it. */
