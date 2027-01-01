@@ -57,7 +57,8 @@ booked on account 2110. Their VAT goes to 1520 and not to box 5b: it is claimed 
 VAT that was claimed is paid back at the latest one year after the last day to pay, and may be claimed again once the bill is paid. That page
 names no box of the return. It belongs in the return over the period in which that year ended; one that was sent already has to be corrected, and Purser does not do that. That it makes 5b less is how Purser reads it: ask your accountant.
 
-Both were read on 1 January 2027. An accountant has not checked these rules in Purser yet.
+How they were read, on 1 January 2027: the tax office's page by a tool that gave its contents, and the article's words from a web search, because
+the government's law site did not open for it. No accountant has checked these rules in Purser yet.
 
 ## The Controller
 

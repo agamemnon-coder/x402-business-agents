@@ -5,9 +5,9 @@
 // may look at what remains; what it says is a reason to look and never an amount. Nothing is posted without a person's press
 // (./monthEndPosts.ts), no VAT return is filed, and no month is closed here.
 //
-// The rules it follows, with their sources (read 1 January 2027):
+// The rules it follows, with their sources (docs/month-end.md says how they were read):
 //   - VAT claimed on a bill is paid back when the bill is still unpaid a year after its last day to pay, and may be claimed again once it
-//     is paid (Belastingdienst, "Btw aftrekken bij niet-betaalde facturen"; the Dutch VAT Act, article 29).
+//     is paid (Belastingdienst, "Btw aftrekken bij niet-betaalde facturen").
 //   - An obligation from before the end of the financial year belongs in that year, if it is known before the accounts are drawn up
 //     (Dutch Civil Code, book 2, article 384, paragraph 2). So a bill that waits for its supplier may be booked as owed on 31 December,
 //     by a person who says that it was delivered, and without its VAT.
