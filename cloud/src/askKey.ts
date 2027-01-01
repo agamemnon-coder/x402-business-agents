@@ -211,14 +211,14 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
     return r ? settled(c.env.sql, r, c.now) : kit.json(404, GONE);
   };
   return [
-    { method: "GET", path: "/v1/its-me", need: "read", summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; anything else gets 404.",
+    { method: "GET", path: "/v1/its-me", need: "read", summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; no key may call it.",
       run: async (c) => {
         const p = person(c); if (!p) return kit.json(404, GONE);
         const open = (who: "asked_by" | "asked_of") => c.env.sql.first<Row>(`SELECT * FROM key_checks WHERE tenant_id = ? AND ${who} = ? AND state = 'open' AND ends_at > ? ORDER BY asked_at DESC LIMIT 1`, [p.tenantId, p.user, c.now.toISOString()]);
         const own = await unseen(c.env.sql, p.tenantId, p.user) ?? await open("asked_by"), of = await open("asked_of");
         return kit.json(200, { people: (await people(c.env.sql, p.tenantId)).filter((x) => x.id !== p.user).map(({ same, since, ...x }) => (same ? { ...x, same, since } : x)), amount: !bare(c), asks: own && await asked(c.env.sql, own, c.now, bare(c)), asked: of && { by: await nameOf(c.env.sql, p.tenantId, of.asked_by), left_ms: left(of, c.now), page: `/key/a/${of.answer_id}` } });
       } },
-    { method: "POST", path: "/v1/its-me", need: "read", summary: `Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; ${ASKS_BY_ONE} an hour from the same asker, ${ASKS_OF_ONE} from everybody, and ${ASKS_IN_ALL} by one asker in all. It approves and pays nothing. A signed-in person of any role; anything else gets 404.`,
+    { method: "POST", path: "/v1/its-me", need: "read", summary: `Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; ${ASKS_BY_ONE} an hour from the same asker, ${ASKS_OF_ONE} from everybody, and ${ASKS_IN_ALL} by one asker in all. It approves and pays nothing. A signed-in person of any role; no key may call it.`,
       run: async (c) => {
         const p = person(c); if (!p) return kit.json(404, GONE);
         const b = await kit.body(c, Ask, 1_000), { sql } = c.env, to = (await people(sql, p.tenantId)).find((x) => x.id === b.person);
