@@ -18,6 +18,8 @@ export const PORTAL_BUDGET = {
     // their last one; and Purser at work (liveView, ../consoleLive.ts) is one, fetched before somebody presses.
     // 29 December 2026: it shows the invoice's own PDF now, drawn in the PDF frame, with each value marked where it stands (practiceDoc; was 13,000).
     // The same day: its list ticks what was done anywhere in the pilot (24 bytes over 15,100).
+    // 1 January 2027: the rule by which invoices are paid by themselves, with its form (../selfPayView.ts; was 12,000, as any screen).
+    securitySettingsView: 12_250,
     sandboxView: 15_150, liveView: 14_600, airwallexView: 13_500,
     // 29 December 2026: an invoice for who has none at hand, made in the page as a small PDF with today's date (../consoleOwn.ts
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).

@@ -236,6 +236,28 @@ describe("taken back, cut off, put back", () => {
     expect(sent(w)).toBe(was);
   });
 
+  it("approved by code and cut off before it began: a restart's resume takes up the one a person pressed Pay for, and not this one", async () => {
+    const w = await selfPayWorld(c, "begon");
+    await w.mail({ bills: [bill("V-1")] });
+    await w.set(KEY, ""); await w.mail({ bills: [bill("V-2")] });
+    const pressed = await w.invoice("V-2"), r = await c.req("POST", `/v1/engine/invoices/${pressed.id}/pay`, { key: w.t.session, body: {} });
+    expect(r.json.alone, JSON.stringify(r.json)).toBeTruthy();
+    const ids = await Promise.all(["V-1", "V-2"].map(async (n) => (await w.invoice(n)).proposal!.id));
+    // Both as a stop leaves them: approved, nothing at the bank.
+    const { default: Database } = await import("better-sqlite3"), db = new Database(c.copy(w.t.id));
+    db.pragma("foreign_keys = OFF");
+    for (const id of ids) {
+      db.prepare("DELETE FROM transfers WHERE request_id = (SELECT json_extract(terms_json, '$.transfer_request_id') FROM proposals WHERE proposal_id = ?)").run(id);
+      db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id); db.prepare("UPDATE ap_invoices SET status = 'waiting_cfo' WHERE proposal_id = ?").run(id);
+    }
+    const { EngineHost, parserOnly } = await import("../src/engine/host.js"), { standInBank } = await import("../src/engine/standInBank.js"), { useDocStore } = await import("../src/ap/docStore.js");
+    useDocStore(db as never, { put: (sha) => sha, get: () => Buffer.alloc(0) });
+    const bank = standInBank({ load: () => null, save: () => undefined });
+    const host = new EngineHost({ db: db as never, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "cloud.test", origin: "https://cloud.test" }, company: { name: "x", lang: "en" }, vault: null, feed: null });
+    expect(host.resumable()).toEqual({ stuck: [ids[1]], waiting: [] });
+    db.close();
+  });
+
   it("an engine put back from a backup does not bring back a rule that was taken back or made stricter since, nor yesterday's count of today", async () => {
     const w = await selfPayWorld(c, "kopie", { rule: writeSelfPay("250.00", 1, "1000.00") }), loose = c.copy(w.t.id);
     await w.mail({ bills: [bill("O-1")] }); expect((await w.row("O-1"))!.outcome).toBe("paid");
