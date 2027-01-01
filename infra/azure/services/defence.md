@@ -46,7 +46,7 @@ The last four **begin by only saying** what breaks them. They refuse it once Azu
 
 A job, `purser-defence-look`, asks the three at 06:00 UTC and writes one small record. The server reads it and has no right of its own on Azure's management: what stands open is the last thing that a thief in the server should be able to ask for.
 
-- **On the platform's page** (*Platform*, under Purser's own alarms): *Microsoft sees 0 open findings, looked at 06:00*, and the list behind it: each in Microsoft's own words, how bad, what kind of thing, since when. Never which thing: the portal says that. For a platform admin alone (`GET /v1/admin/azure-findings`).
+- **On the platform's page** (*Platform*, under Purser's own alarms): *Microsoft sees 0 open findings, looked at 06:00*, and the list behind it: each in the words of who found it, how bad, what kind of thing in plain words with its own name behind it, and since when. In Dutch for a Dutch reader, but for the names that Defender gives: those are Microsoft's, and only English here. Never which thing: the portal says that. For a platform admin alone (`GET /v1/admin/azure-findings`).
 - **On the public page** [`/v1/azure`](about.md): the number and the time, and nothing about what it is.
 - **By mail**: an alert and an incident at once, through `sentinel`. What is only not set well waits for the morning. And `needs-a-look` of [`monitor`](monitor.md) when nobody looked for a day.
 

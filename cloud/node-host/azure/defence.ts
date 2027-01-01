@@ -28,7 +28,7 @@ export const LOOK_LATE_MS = 26 * HOUR;
 /** What was read longer ago says nothing of the looks since. */
 const READ_MS = 3 * HOUR;
 
-/** What is known at a moment: the newest look, or null when there was none; `unread` when that could not be read for hours. */
+/** What is known at a moment: the newest look, or null when there was none; `unread` when that could not be read for hours, or not once. */
 export interface Watched { look: LookRecord | null; late: boolean; unread: boolean }
 
 export interface DefenceOptions { settings: DefenceSettings; token: TokenSource; now?: () => number; fetch?: Fetch; everyMs?: number; againMs?: number }
@@ -38,11 +38,13 @@ export function startDefence(o: DefenceOptions): Defence {
   if (ROUTES.some((r) => r.path === FINDINGS_PATH)) throw new Error("the look at Microsoft's findings is there already");
   const now = o.now ?? Date.now, since = now(), stopping = new AbortController();
   const store = backupStore({ url: o.settings.records, token: o.token, signal: stopping.signal, ...(o.fetch ? { fetch: o.fetch } : {}), ...(o.againMs === undefined ? {} : { againMs: o.againMs }) });
-  let look: LookRecord | null = null, readAt: number | null = null, under: Promise<void> | null = null;
+  let look: LookRecord | null = null, readAt: number | null = null, failed = false, under: Promise<void> | null = null;
 
-  const watched = (): Watched => ({ look, late: now() - (look ? Date.parse(look.at) : since) > LOOK_LATE_MS, unread: now() - (readAt ?? since) > READ_MS });
+  const watched = (): Watched => ({ look, late: now() - (look ? Date.parse(look.at) : since) > LOOK_LATE_MS, unread: readAt === null ? failed : now() - readAt > READ_MS });
   const read = async (): Promise<void> => {
     try { look = await newestLook(store); readAt = now(); } catch (e) {
+      // Before one was ever read this is not "no look yet": there may be one, and it is not known.
+      failed = true;
       if (!stopping.signal.aborted) logEvent("error", "defence_unread", { error: e });
       return;
     }

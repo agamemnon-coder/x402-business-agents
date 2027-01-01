@@ -18,7 +18,7 @@ import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
 import { shaOf } from "./backupSet.js";
 import { backupStore } from "./backupStore.js";
-import { counted, LookRecord, lookName, MOST_NAMED, plain, RULES, SOURCES, type Finding, type Source } from "./defenceRecord.js";
+import { counted, LookRecord, lookName, isRule, MOST_NAMED, plain, RULES, SOURCES, type Finding, type Source } from "./defenceRecord.js";
 import { readLookSettings, type LookSettings } from "./defenceSettings.js";
 import type { Fetch } from "./fraudLabRecord.js";
 
@@ -92,7 +92,7 @@ export async function askThree(o: LookOptions): Promise<Record<Source, Told | nu
     if (!seen) throw new Error("it has looked at nothing here yet, or this identity may not read what it found");
     if (!open) return { open: 0, findings: [] };
     const rows = Rows.parse(await graph(from + QUERIES.named[source])).data;
-    return { open, findings: rows.slice(0, Math.min(open, MOST_NAMED)).map((r) => ({ source, name: (source === "policy" && RULES[String(r.name)]) || plain(r.name) || "without a name", severity: severityOf(r.severity), about: aboutOf(r.about), since: when(r.since) })) };
+    return { open, findings: rows.slice(0, Math.min(open, MOST_NAMED)).map((r) => ({ source, ...(source === "policy" && isRule(r.name) ? { rule: r.name, name: RULES[r.name].en } : { name: plain(r.name) || "without a name" }), severity: severityOf(r.severity), about: aboutOf(r.about), since: when(r.since) })) };
   };
   const incidents = async (): Promise<Told> => {
     const at = `${ARM}${group}/providers/Microsoft.OperationalInsights/workspaces/${logs}/providers/Microsoft.SecurityInsights/incidents`, findings: Finding[] = [];

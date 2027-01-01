@@ -7,14 +7,16 @@ import type { BackupStore } from "./backupStore.js";
 /** Who finds: Defender for Cloud what is not set as it should be, Azure Policy what breaks the sandbox's own rules, Microsoft Sentinel what happened. */
 export const SOURCES = ["defender", "policy", "sentinel"] as const;
 export type Source = (typeof SOURCES)[number];
-/** The sandbox's own rules, by their key in infra/azure/defence/rules.json, in the words that file has for them. */
-export const RULES: Readonly<Record<string, string>> = {
-  stays: "what cannot be made again stays (wat niet opnieuw te maken is, blijft)",
-  rights: "no right that is not on the list (geen recht dat niet op de lijst staat)",
-  noKeys: "no key that opens a service (geen sleutel die een dienst opent)",
-  shut: "the doors stay shut (de deuren blijven dicht)",
-  inEurope: "everything stays in the EU (alles blijft in de EU)",
-};
+/** The sandbox's own rules, by their key in infra/azure/defence/rules.json, in the words that file has for them: each language by itself, since a page shows one. */
+export const RULES = {
+  stays: { en: "what cannot be made again stays", nl: "wat niet opnieuw te maken is, blijft" },
+  rights: { en: "no right that is not on the list", nl: "geen recht dat niet op de lijst staat" },
+  noKeys: { en: "no key that opens a service", nl: "geen sleutel die een dienst opent" },
+  shut: { en: "the doors stay shut", nl: "de deuren blijven dicht" },
+  inEurope: { en: "everything stays in the EU", nl: "alles blijft in de EU" },
+} as const;
+export type Rule = keyof typeof RULES;
+export const isRule = (k: unknown): k is Rule => typeof k === "string" && Object.hasOwn(RULES, k);
 /** So many findings are kept by name; the count is of all of them. */
 export const MOST_NAMED = 200;
 
@@ -26,6 +28,8 @@ const Finding = z.object({
   /** Such as Microsoft.Storage/storageAccounts; null: Microsoft did not say. */
   about: z.string().regex(/^Microsoft\.[A-Za-z]{2,40}(?:\/[A-Za-z]{2,60}){1,4}$/).nullable(),
   since: z.string().datetime().nullable(),
+  /** One of our own rules, by its key: the page has words for it in both languages. `name` has the English ones. */
+  rule: z.string().refine(isRule, "a rule of ours").optional(),
 }).strict();
 export type Finding = z.infer<typeof Finding>;
 
