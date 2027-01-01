@@ -22,7 +22,7 @@ import { DOCUMENT_AUDIENCE, DOCUMENT_READER, DocumentIntelligenceReader } from "
 import { AZURE_SCAN_EVALUATED, AZURE_TEXT_EVALUATED } from "./evaluated.js";
 import type { TokenSource } from "./http.js";
 import { AzureOpenAiReader, OPENAI_AUDIENCE, tooDear } from "./openai.js";
-import { azureModelId, azureSettings, type AzureSettings } from "./settings.js";
+import { azureModelId, azureSettings, scanTurns, type AzureSettings } from "./settings.js";
 
 /** A source of tokens for each of the two audiences. */
 export interface AzureTokens { openai: TokenSource; documents: TokenSource }
@@ -30,25 +30,35 @@ export interface AzureTokens { openai: TokenSource; documents: TokenSource }
 export type TokensFor = (audience: string) => TokenSource;
 export const tokensOf = (of: TokensFor): AzureTokens => ({ openai: of(OPENAI_AUDIENCE), documents: of(DOCUMENT_AUDIENCE) });
 
-/** The names in the settings that read a text, and those that read a scan: what has to be evaluated, each for its own. */
+/** The names in the settings that read a text: what has to be evaluated, each by itself. */
 export const textReaders = (s: AzureSettings): string[] => [...new Set([azureModelId(s.openai.read), azureModelId(s.openai.review)])];
-export const scanReaders = (s: AzureSettings): string[] => [azureModelId(s.openai.read), DOCUMENT_READER];
-export const readerNames = (s: AzureSettings): string[] => [...new Set([...textReaders(s), ...scanReaders(s)])];
-/** What the invoice says of a scan while no pair of readers has passed on scans. */
+/**
+ * How these settings read a scan, as one name: who reads it, who reads it again, the second reader beside them, who looks at the
+ * lines cut out of it, and the number of the way itself. Measured as a whole, so another order is another name.
+ */
+export function scanPlan(s: AzureSettings): string {
+  const t = scanTurns(s.openai);
+  return `scan 2: ${[t.first, t.again].map(azureModelId).join(", then ")}, with ${DOCUMENT_READER}, close up by ${azureModelId(t.close)}`;
+}
+export const readerNames = (s: AzureSettings): string[] => [...textReaders(s), DOCUMENT_READER];
+/** What the invoice says of a scan while no such plan has passed. */
 export const NO_SCANS = "no AI here has read enough scans right to read one without you, so read this one yourself";
 
+/** `evaluated`: the models for a text, and the plans for a scan. */
 export function azureAsker(db: DB, s: AzureSettings, tokens: AzureTokens, deps: Omit<AzureDeps, "tokens">): Asker {
-  const first = new AzureOpenAiReader(db, s.openai, { ...deps, tokens: tokens.openai });
-  const second = new DocumentIntelligenceReader(db, s.document_intelligence, { ...deps, tokens: tokens.documents });
+  // Inside, the scan's list is the names of the one plan that passed, or nobody.
+  const scans = deps.evaluated.scan.includes(scanPlan(s)), inner = { ...deps, evaluated: { text: deps.evaluated.text, scan: scans ? readerNames(s) : [] } };
+  const first = new AzureOpenAiReader(db, s.openai, { ...inner, tokens: tokens.openai });
+  const second = new DocumentIntelligenceReader(db, s.document_intelligence, { ...inner, tokens: tokens.documents });
   const ask: Asker["ask"] = (a, fallback) => first.ask(a, fallback);
-  // Both or neither: one reader of a picture is never enough, and a pair was measured as a pair.
-  if (!scanReaders(s).every((n) => deps.evaluated.scan.includes(n))) return { name: aiName("azure"), ask, noScans: NO_SCANS };
+  if (!scans) return { name: aiName("azure"), ask, noScans: NO_SCANS };
   return {
     name: aiName("azure"),
     ask,
     askPdf: (a, fallback) => ((a.schema as unknown) === SecondReadingSchema
       ? second.second(a, fallback as () => SecondReading) as Promise<Read<never>>
       : first.askPdf(a, fallback)),
+    closeUp: (a) => first.closeUp(a),
   };
 }
 
@@ -61,7 +71,7 @@ export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFo
   if (!(o.recorded ?? fallbackRecorded("microsoft-azure"))) return { on: false, why: "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" };
   const evaluated = o.evaluated ?? { text: AZURE_TEXT_EVALUATED, scan: AZURE_SCAN_EVALUATED }, not = textReaders(s).filter((n) => !evaluated.text.includes(n));
   if (not.length) return { on: false, why: `not evaluated (npm run eval:azure-readers): ${not.join(", ")}` };
-  const scans = scanReaders(s).every((n) => evaluated.scan.includes(n)), dear = tooDear(s, o.actionMicros, scans);
+  const scans = evaluated.scan.includes(scanPlan(s)), dear = tooDear(s, o.actionMicros, scans);
   if (dear) throw new Error(`AZURE_READERS cannot be used: ${dear}`);
   const tokens = tokensOf(tokensFor);
   return { on: true, scans, reader: (db, budget, on) => azureAsker(db, s, tokens, { budget, evaluated, ...on, ...(o.fetcher ? { fetcher: o.fetcher } : {}) }) };

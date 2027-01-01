@@ -16,7 +16,8 @@ import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { HIDDEN_MAX_CHARS, HIDDEN_MAX_RUNS, HIDDEN_SCAN_SOURCE, HIDDEN_WHYS } from "./pdfHidden.js";
-import { PDF_MAX_PICTURE, PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfReader } from "./pdfText.js";
+import { CROP_MAX_SIDE, CROP_SOURCE, CUTS_MAX } from "./pdfCrop.js";
+import { PDF_MAX_PICTURE, PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfCropper, type PdfReader } from "./pdfText.js";
 
 /** The most bytes of answer taken from the reading process (a text layer longer than this is refused, not cut). */
 const MAX_ANSWER = 8 * 1024 * 1024;
@@ -24,6 +25,7 @@ const MAX_ANSWER = 8 * 1024 * 1024;
 // The reading process's code, plain JavaScript: the PDF from stdin, one JSON line out.
 const CHILD = `(async () => {
   ${HIDDEN_SCAN_SOURCE}
+  ${CROP_SOURCE}
   const chunks = []; for await (const c of process.stdin) chunks.push(c);
   const bytes = new Uint8Array(Buffer.concat(chunks));
   const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
@@ -31,6 +33,11 @@ const CHILD = `(async () => {
     const lib = await import(process.argv[1]);
     const maxPages = Number(process.argv[2]);
     const pdf = await lib.getDocumentProxy(bytes, { maxImageSize: ${PDF_MAX_PICTURE} });
+    if (process.argv[3] === "crop") {
+      const { deflateSync } = await import("node:zlib");
+      out({ ok: true, crops: await cropPages(lib, pdf, JSON.parse(process.argv[4]), (b) => deflateSync(b)) });
+      return;
+    }
     if (pdf.numPages > maxPages) throw new Error("the PDF has " + pdf.numPages + " pages, more than the " + maxPages + " read");
     const { text, totalPages, hidden, layered, scanned, whole } = await scanPdfText(lib, pdf);
     out({ ok: true, text: String(text).split("\\u0000").join("").trim(), pages: totalPages, hidden, layered, unchecked: !scanned, ...(whole ? { whole: whole.split("\\u0000").join("").trim() } : {}), ...(process.argv[3] === "beside" ? { beside: await besidePdfText(lib, pdf) } : {}) });
@@ -48,11 +55,14 @@ export function readerArgs(unpdf = UNPDF(), heapMb = PDF_WORKER_HEAP_MB): string
   return ["--permission", `--allow-fs-read=${pkg}`, `--max-old-space-size=${heapMb}`, "--disallow-code-generation-from-strings", "-e", CHILD, pathToFileURL(unpdf).href];
 }
 
-/** A PdfReader that reads each PDF in its own locked-down process (usePdfReader(processPdfReader())). */
-export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?: string } = {}): PdfReader {
+const Crops = z.union([z.strictObject({ ok: z.literal(true), crops: z.array(z.strictObject({ png: z.string().max(MAX_ANSWER).regex(/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/), width: z.number().int().min(1).max(CROP_MAX_SIDE), height: z.number().int().min(1).max(CROP_MAX_SIDE) }).nullable()).max(CUTS_MAX) }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
+
+export interface ProcessOptions { timeoutMs?: number; heapMb?: number; node?: string; /** unpdf's index.mjs, where it does not lie beside this code (the Node server's one folder). */ unpdf?: string }
+/** One PDF in its own locked-down process, and its one line of answer. */
+function inProcess<T>(o: ProcessOptions, answer: z.ZodType<T>, bytes: Uint8Array, maxPages: number, more: readonly string[]): Promise<T> {
   const timeoutMs = o.timeoutMs ?? PDF_MAX_MS;
-  return (bytes, maxPages, beside) => new Promise((resolve, reject) => {
-    const child = spawn(o.node ?? process.execPath, [...readerArgs(UNPDF(), o.heapMb), String(maxPages), ...(beside ? ["beside"] : [])], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+  return new Promise((resolve, reject) => {
+    const child = spawn(o.node ?? process.execPath, [...readerArgs(o.unpdf ?? UNPDF(), o.heapMb), String(maxPages), ...more], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "", done = false, size = 0;
     const finish = (f: () => void) => { if (!done) { done = true; clearTimeout(timer); f(); } };
     const timer = setTimeout(() => finish(() => { child.kill("SIGKILL"); reject(new Error(`reading the PDF took longer than ${timeoutMs / 1000} s; it was stopped`)); }), timeoutMs);
@@ -65,12 +75,28 @@ export function processPdfReader(o: { timeoutMs?: number; heapMb?: number; node?
     child.on("error", (e) => finish(() => reject(new Error(`the PDF reader could not start: ${e.message.slice(0, 120)}`))));
     child.on("close", (code, signal) => finish(() => {
       const line = out.split("\n").find((l) => l.trim() !== "");
-      const a = line ? Answer.safeParse((() => { try { return JSON.parse(line) as unknown; } catch { return null; } })()) : null;
+      const a = line ? answer.safeParse((() => { try { return JSON.parse(line) as unknown; } catch { return null; } })()) : null;
       if (!a?.success) { reject(new Error(signal || code !== 0 ? `the PDF reader stopped (${signal ?? `exit ${code}`}); a PDF that needs more than ${o.heapMb ?? PDF_WORKER_HEAP_MB} MB is refused` : "the PDF reader's answer did not parse")); return; }
-      if (!a.data.ok) { reject(new Error(a.data.error)); return; }
-      resolve({ text: a.data.text, pages: a.data.pages, ...(a.data.hidden?.length ? { hidden: a.data.hidden } : {}), ...(a.data.layered ? { layered: true as const } : {}), ...(a.data.unchecked ? { unchecked: true as const } : {}), ...(a.data.whole ? { whole: a.data.whole } : {}), ...(a.data.beside ? { beside: a.data.beside } : {}) });
+      resolve(a.data);
     }));
     child.stdin.on("error", () => undefined);
     child.stdin.end(Buffer.from(bytes));
   });
+}
+
+/** A PdfReader that reads each PDF in its own locked-down process (usePdfReader(processPdfReader())). */
+export function processPdfReader(o: ProcessOptions = {}): PdfReader {
+  return async (bytes, maxPages, beside) => {
+    const a = await inProcess(o, Answer, bytes, maxPages, beside ? ["beside"] : []);
+    if (!a.ok) throw new Error(a.error);
+    return { text: a.text, pages: a.pages, ...(a.hidden?.length ? { hidden: a.hidden } : {}), ...(a.layered ? { layered: true as const } : {}), ...(a.unchecked ? { unchecked: true as const } : {}), ...(a.whole ? { whole: a.whole } : {}), ...(a.beside ? { beside: a.beside } : {}) };
+  };
+}
+/** The same for a line cut out of a scan: the picture is opened in that process too. */
+export function processPdfCropper(o: ProcessOptions = {}): PdfCropper {
+  return async (bytes, cuts) => {
+    const a = await inProcess(o, Crops, bytes, 1, ["crop", JSON.stringify(cuts)]);
+    if (!a.ok) throw new Error(a.error);
+    return a.crops;
+  };
 }

@@ -29,7 +29,7 @@ export interface AzureDeps {
 const TIMEOUT_MS = 60_000;
 
 export type Answered<T> = { micros: number; request_id: string | null; usage?: { input: number; output: number } | { pages: number }; deleted?: boolean; /** The model, word for word as the service named it. */ served?: string }
-  & ({ value: T; unclear?: Read<unknown>["unclear"] } | { unused: string; held: "refused" | "malformed" });
+  & (({ value: T } & Pick<Read<unknown>, "unclear" | "sure" | "places">) | { unused: string; held: "refused" | "malformed" });
 
 /** `worst`: the most this question can cost, in micro-USD. `model`: the one name of the reader asked. */
 export async function askOnce<T>(db: DB, d: AzureDeps, a: { task: string; actor: Actor; role: string; model: string; form: Form; inputSha: string; worst: number }, send: (c: CallOptions) => Promise<Answered<T>>, fallback: () => T): Promise<Read<T>> {
@@ -57,8 +57,8 @@ export async function askOnce<T>(db: DB, d: AzureDeps, a: { task: string; actor:
     return none(f.kind === "stopped" ? f.message : `call failed: ${f.message}`, f.kind === "stopped" ? undefined : f.kind, { ...f.facts, latency_ms: now() - started, ...(f.billable ? { cost_usd_micros: a.worst, cost_is_worst_case: true } : {}) });
   }
   d.budget.spend(got.micros - a.worst);
-  const facts = { request_id: got.request_id, ...(got.served ? { served: got.served.slice(0, 80) } : {}), ...(got.usage ? { usage: got.usage } : {}), ...(got.deleted === undefined ? {} : { deleted_at_service: got.deleted }), latency_ms: now() - started, cost_usd_micros: got.micros };
+  const facts = { request_id: got.request_id, ...("value" in got && got.sure ? { sure: got.sure } : {}), ...(got.served ? { served: got.served.slice(0, 80) } : {}), ...(got.usage ? { usage: got.usage } : {}), ...(got.deleted === undefined ? {} : { deleted_at_service: got.deleted }), latency_ms: now() - started, cost_usd_micros: got.micros };
   if ("unused" in got) return none(got.unused, got.held, facts);
   audit(db, a.actor, "azure.read", a.task, { model: a.model, input_sha256: a.inputSha, output: got.value as never, ...facts } as never);
-  return { value: got.value, source: "azure", model: a.model, ...(got.unclear ? { unclear: got.unclear } : {}) };
+  return { value: got.value, source: "azure", model: a.model, ...(got.unclear ? { unclear: got.unclear } : {}), ...(got.sure ? { sure: got.sure } : {}), ...(got.places ? { places: got.places } : {}) };
 }

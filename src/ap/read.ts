@@ -13,6 +13,7 @@ import { createHash } from "node:crypto";
 import { READER_SYSTEM } from "../claude/invoiceReading.js";
 import { aiProvenanceHook } from "../provenance/aiHook.js";
 import type { Finding } from "./checkerCore.js";
+import type { ClosePicture, CloseUp } from "./closeUp.js";
 
 /** What the inbox needs of a reader: ClaudeReader, or a stand-in in tests. */
 export interface Asker {
@@ -21,7 +22,9 @@ export interface Asker {
   name?: string;
   /** Reading a scan (a PDF with no text layer) as pages; a reader without it leaves scans to a person. */
   askPdf?: ClaudeReader["askPdf"];
-  /** Why a reader without it reads no scans, in the words the invoice carries. */
+  /** The third look at a scan, on cut-out lines (./closeUp.ts). A reader that has it holds every scan it could not look at so. */
+  closeUp?: (a: { task: string; pictures: readonly ClosePicture[] }) => Promise<Read<CloseUp | null>>;
+  /** Why a reader without askPdf reads no scans, in the words the invoice carries. */
   noScans?: string;
 }
 

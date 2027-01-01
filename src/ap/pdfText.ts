@@ -12,6 +12,7 @@ import { Worker } from "node:worker_threads";
 import { constants, inflateRawSync, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
+import { CUTS_MAX, type Crop, type Cut } from "./pdfCrop.js";
 import { cutLines } from "./eInvoiceText.js";
 import { pastBounds } from "./textBounds.js";
 import { fewMarks } from "../lib/marks.js";
@@ -425,11 +426,14 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** `beside`: what the file holds beside its pages' text, only when asked for (src/ap/pdfHidden.ts besidePdfText); a reader that cannot say leaves it out. */
 export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; whole?: string; past?: string; beside?: PdfBeside }
 export type PdfReader = (bytes: Uint8Array, maxPages: number, beside?: boolean) => Promise<PdfRead>;
+/** Cuts parts out of a scan's pages (./pdfCrop.ts); null for a part that cannot be cut. */
+export type PdfCropper = (bytes: Uint8Array, cuts: readonly Cut[]) => Promise<(Crop | null)[]>;
 /** The host's reader did not get to this PDF (no place in time, or with `timedOut` its time ran out): nothing is known against the file, so it may be read again. */
 export class PdfNotRead extends Error {
   constructor(message: string, readonly timedOut: boolean) { super(message); }
 }
 
+let cropper: PdfCropper | null = null, kept = false;
 let reader: PdfReader | null = null;
 let readerMs = PDF_MAX_MS;
 /**
@@ -437,8 +441,25 @@ let readerMs = PDF_MAX_MS;
  * (src/ap/pdfTextInline.ts); null puts the worker thread back. The decode budget is checked first either way. A read
  * is waited for at most `maxMs`, and keeps its place among PDF_READS_AT_ONCE no longer; what bounds its CPU time and
  * memory is that runtime's own limit on a request, not PDF_WORKER_HEAP_MB.
+ * `keep` (1 January 2027): this one stays, whoever asks for another later. The Node server runs the engines of Purser Cloud,
+ * and each of those sets the reader of a Worker when it opens, which would bring every stranger's file back beside the keys
+ * (cloud/node-host/main.ts). `crop`: what cuts a line out of a scan there. Only null, which no host gives, ends it: for a test.
  */
-export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS): void { reader = r; readerMs = maxMs; places.clear(); }
+export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS, o: { keep?: true; crop?: PdfCropper } = {}): void {
+  if (kept && r && !o.keep) return;
+  kept = o.keep === true; cropper = o.crop ?? null; reader = r; readerMs = maxMs; places.clear();
+}
+/** Whether a scan's lines can be cut out here at all. */
+export const cropsPdfs = (): boolean => cropper !== null;
+/** Parts of a scan's pages, each as a picture of its own; null for each that could not be cut, and for all where nothing here can. */
+export async function pdfCrops(bytes: Uint8Array, cuts: readonly Cut[], opts: PdfTextOptions = {}): Promise<(Crop | null)[]> {
+  const crop = cropper, none = cuts.map(() => null);
+  if (!crop || !cuts.length || cuts.length > CUTS_MAX || !cuts.every((c) => [c.page, c.x, c.y, c.w, c.h].every(Number.isFinite))) return none;
+  try {
+    const mine = await place(checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES));
+    try { const got = await crop(bytes, cuts); return got.length === cuts.length ? got : none; } finally { places.delete(mine); }
+  } catch { return none; }
+}
 
 /**
  * Purser OS (P06-022, docs/security/purser-os-hardening.md 1): an invoice's PDF is read only in the DisposableVM, never
