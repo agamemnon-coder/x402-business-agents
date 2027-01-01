@@ -6,7 +6,7 @@
 import { plain } from "../../src/alertWords.js";
 import { approvalsWait, companyHasCfo, raisesTo } from "../../src/auth.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../../src/consoleToday.js";
-import { hasBankLine } from "../../src/billState.js";
+import { bankSaid } from "../../src/billState.js";
 import { localDay } from "../../src/localDay.js";
 import { paidTwice, paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
 import type { Sql } from "../../src/store.js";
@@ -76,17 +76,12 @@ function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "stat
   }
 }
 
-/**
- * What the company's own bank said of a file it got, or a line on its statement that looks like a payment of the bill (../../../src/payouts/ownBank.ts,
- * unmatchedLines.ts). booked and confirmed: that bank paid it. Flagged, still on another line, or a line nobody matched: it may have been paid, and
- * nobody knows. Null: it says nothing that changes where the payment stands.
- */
-function bankSaid(i: Inv, b: Body, may: boolean, owner: boolean): Pick<Payment, "state" | "label" | "why" | "mine"> | null {
-  if (i.status === "paid" || i.status === "paid_elsewhere" || i.status === "rejected") return null;
-  const said = b.own_bank?.state;
-  if (said === "booked" || said === "confirmed") return { state: "paid", label: "paid", why: { own: "was_paid_own" }, mine: false };
-  if (said === "check" || said === "unpaid" || hasBankLine(b)) return unsure(may || owner);
-  return said === "returned" ? { state: "stopped", label: "stopped", why: { own: "came_back" }, mine: owner } : null;
+/** Where a payment stands by what the company's own bank said (../../src/billState.ts bankSaid); null: nothing that changes it. */
+function byBank(i: Inv, b: Body, may: boolean, owner: boolean): Pick<Payment, "state" | "label" | "why" | "mine"> | null {
+  const said = bankSaid({ ...b, status: i.status });
+  if (said === "paid") return { state: "paid", label: "paid", why: { own: "was_paid_own" }, mine: false };
+  if (said === "unsure") return unsure(may || owner);
+  return said === "came_back" ? { state: "stopped", label: "stopped", why: { own: "came_back" }, mine: owner } : null;
 }
 
 /** One company's payments as this person sees them: those that are open, those paid in the last days, and those of `also` whatever they are; `only`: those of `also` alone. */
@@ -97,7 +92,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   const rest = also.filter((id) => !rows.has(id));
   for (let i = 0; i < rest.length; i += 60) for (const r of await db.select<Inv>("invoices", { id: { in: rest.slice(i, i + 60) } })) rows.set(r.id, r);
   // What the own bank paid keeps the status of its file: after the same days it goes from the list as any other that was paid.
-  const old = (i: Inv, b: Body): boolean => bankSaid(i, b, false, false)?.state === "paid" && !also.includes(i.id) && (typeof b.own_bank?.on === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.own_bank.on) ? b.own_bank.on.slice(0, 10) < since.slice(0, 10) : i.updated_at < since);
+  const old = (i: Inv, b: Body): boolean => byBank(i, b, false, false)?.state === "paid" && !also.includes(i.id) && (typeof b.own_bank?.on === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.own_bank.on) ? b.own_bank.on.slice(0, 10) < since.slice(0, 10) : i.updated_at < since);
   const all = [...rows.values()].filter((r) => INVOICE_ID.test(r.id)).map((i) => ({ i, b: bodyOf(i.body_json) })).filter(({ i, b }) => !old(i, b)), owner = p.role === "owner";
   // `half`: those one of two people signed. Nobody decided on them yet, and they wait for the other.
   const half = new Set<string>(), waiting = all.filter(({ i }) => i.status === "waiting_cfo"), others = all.filter(({ i }) => i.status !== "waiting_cfo");
@@ -109,7 +104,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   for (let i = 0; i < done.length; i += 60) for (const r of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: done.slice(i, i + 60) } })) bank.set(r.invoice_id, [...(bank.get(r.invoice_id) ?? []), r.status.toLowerCase()]);
 
   const items = all.map(({ i, b }): Payment => {
-    const s = stands.get(i.id), own = bankSaid(i, b, may, owner), at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
+    const s = stands.get(i.id), own = byBank(i, b, may, owner), at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
       if (i.status === "paid") {
         const said = bank.get(i.id) ?? [];
         // A payout that is out and not at its end is not paid yet, whatever the invoice says (../../src/portalHome.ts `settled`).
