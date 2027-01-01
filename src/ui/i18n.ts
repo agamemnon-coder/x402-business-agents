@@ -6061,10 +6061,10 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     `$1 is nog geen bekende leverancier: iemand controleert de bankgegevens bij de leverancier, daarna keurt de CFO hem goed met Face ID${nl}`]),
   "finding.amount_not_expected": ORDER_NL,
   "finding.order_closed": [
-    ["^It names order (\\S+), which is closed\\.$", "Er staat order $1 op, en die is gesloten."],
-    ["^order (\\S+) is closed; (\\S+ \\S+) of this bill never came in$", "order $1 is gesloten; voor $2 van deze factuur is nooit iets binnengekomen"],
-    ["^order (\\S+) is closed; a person looks whether this bill is still right$", "order $1 is gesloten; iemand kijkt of deze factuur nog klopt"],
-    ["^order (\\S+) is closed, and nobody said which order this bill is for$", "order $1 is gesloten, en niemand zei bij welke order deze factuur hoort"],
+    ["^It names order (.+?), which is closed\\.$", "Er staat order $1 op, en die is gesloten."],
+    ["^order (.+?) is closed; (\\S+ \\S+) of this bill never came in$", "order $1 is gesloten; voor $2 van deze factuur is nooit iets binnengekomen"],
+    ["^order (.+?) is closed; a person looks whether this bill is still right$", "order $1 is gesloten; iemand kijkt of deze factuur nog klopt"],
+    ["^order (.+?) is closed, and nobody said which order this bill is for$", "order $1 is gesloten, en niemand zei bij welke order deze factuur hoort"],
   ],
   // 25 Dec 2026: what the e-mail a bill came in says (src/ap/mailWords.ts), and a bill asked in another way than its total (src/ap/askedOtherwise.ts).
   "finding.bank_change_language": [
