@@ -30,6 +30,16 @@ const PAID_IN = new RegExp(String.raw`\b(?:settlement|payment|remittance)\s+curr
 const INSTEAD = /\b(?:instead\s+of|in\s+plaats\s+van|i\.?p\.?v\.?|statt|anstatt|anstelle\s+von|au\s+lieu\s+de|en\s+lugar\s+de|invece\s+di)\b/iu;
 const FIGURE = /\d{1,3}(?:[.,' ]\d{3})*[.,]\d{2}(?!\d)/g;
 
+/**
+ * The words that ask for a sum, in the languages bills come in: a line of no more than these, a few words that go with them and one amount. A bill with such a sum beside its
+ * total asks for one of the two, so a person looks (1 January 2027, a review: "Total TTC 1000,00", then "À régler 600,00"). Most of them are total labels too, which
+ * reading.ts ranks; these are the ones its lists do not know.
+ */
+const ASKS = new RegExp(String.raw`^\P{L}{0,3}(?:(?:somme|montant|net|reste|solde|restant)?\s*(?:[àa]\s+(?:r[ée]gler|verser|virer|payer)|d[ûu]e?)|veuillez\s+(?:payer|r[ée]gler|verser|virer)|(?:nog\s+|gelieve\s+|resterend\s+)?(?:over\s+te\s+maken|te\s+(?:voldoen|betalen))|(?:nog\s+)?openstaand|resterend`
+  + String.raw`|(?:bitte\s+|noch\s+)?(?:zu\s+)?(?:[üu]berweisen|begleichen|zahlen)|offener\s+betrag|(?:noch\s+)?offen|please\s+(?:pay|transfer|remit)|outstanding|(?:sum|amount|balance)\s+to\s+(?:be\s+)?(?:transfer|pay|paid|remit)|to\s+be\s+paid|remaining`
+  + String.raw`|(?:importe\s+|saldo\s+)?pendiente|a\s+(?:pagar|abonar|liquidar)|(?:saldo|importo)\s+(?:dovuto|residuo|da\s+\p{L}+are)|da\s+(?:pagare|versare|saldare)|(?:valor\s+)?em\s+d[ií]vida|(?:pozosta[łl]o\s+)?do\s+zap[łl]aty|(?:zb[ýy]v[áa]\s+)?uhradit|k\s+[úu]hrad[ěe]|(?:kvar\s+)?att\s+betala|[åa]t?\s+betale|til\s+betaling|maksettavaa?|fizetend[őo]|(?:rest\s+)?de\s+plat[ăa]|[öo]denecek|к\s+оплате|до\s+сплати)`
+  + String.raw`(?!\p{L})(?:\s+(?!(?:before|within|by|binnen|v[óo]{2}r|bis|innerhalb|avant|sous|until|after|work|hours?)(?!\p{L}))\p{L}+){0,2}\s*[:=]?\s*(?:eur|€)?\s*(\d{1,3}(?:[.,' ]?\d{3})*[.,]\d{2})\s*(?:eur|euros?|€)?\s*\.?$`, "iu");
+
 const shown = (line: string) => cleanText(line, 100);
 const centsOf = (s: string) => Number(s.replace(/\D/g, ""));
 
@@ -54,6 +64,8 @@ export function askedOtherwise(text: string, total: string, currency: string): s
     if ((others.some((c) => COIN.test(c)) || (others.length && !INFORMATION.test(line) && (asksToPay(line) || SETTLE.test(line) || (DUE.test(line) && !line.includes(currency))))) || (COIN.test(line) && line.match(FIGURE) !== null)) {
       return `the line "${shown(line)}" asks for money in ${others[0] ?? "crypto-currency"}, and the total is ${currency} ${total}; a person checks what is owed, and in which currency`;
     }
+    const asked = line.length <= 120 ? ASKS.exec(line.replace(/\s+/g, " ").trim())?.[1] : undefined;
+    if (asked && centsOf(asked) !== centsOf(total)) return `the line "${shown(line)}" asks for another amount than the total, ${currency} ${total}; a person checks what is owed`;
     if (INSTEAD.test(line) && asksToPay(line)) {
       const amounts = (line.match(FIGURE) ?? []).map(centsOf);
       if (amounts.length > 1 && amounts.some((a) => a !== centsOf(total))) return `the line "${shown(line)}" asks for another amount than the total, ${currency} ${total}; a person checks what is owed`;

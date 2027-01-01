@@ -65,6 +65,9 @@ describe("the labels above their values", () => {
   });
   it("the sum to pay among the fields is no line of the bill, and another sum there still is one", () => {
     const bill = (sum: string): string => ["Bergtex Textil GmbH", "Zahlbar bis Rechnungsbetrag", `2. Januar 2027 ${sum} EUR`, "Leinenstoff 10 4.320,10", "Summe netto 4.320,10 EUR", "USt. 0 % 0,00 EUR", "Rechnungsbetrag 4.320,10 EUR"].join("\n");
+    // Left out only where the lines then add up: lines of 200.00 under a total of 500.00 that stands in the row too are held.
+    for (const row of ["Zahlbar bis Rechnungsbetrag\n2. Januar 2027 500,00 EUR", "Rechnungsbetrag\n500,00 EUR"]) for (const lines of ["Leinenstoff 1 200,00", "Leinenstoff 1 100,00\nWolle 1 100,00", "Montage vor Ort\nLeinenstoff 1 200,00", "Artikel Betrag\nLeinenstoff 200,00 EUR", "Leinenstoff natur\n200,00 EUR"]) { const t = `Bergtex Textil GmbH\n${row}\n${lines}\nRechnungsbetrag 500,00 EUR`; expect([t, lineTotals(t, "500.00", "EUR")?.agree]).toEqual([t, false]); }
+    expect(lineTotals("Bergtex Textil GmbH\nZahlbar bis Rechnungsbetrag\n2. Januar 2027 500,00 EUR\nArbeiten nach Absprache\nRechnungsbetrag 500,00 EUR", "500.00", "EUR")?.agree ?? null).toBeNull();
     expect(lineTotals(bill("4.320,10"), "4320.10", "EUR")).toMatchObject({ agree: true }); expect(lineTotals(bill("9.320,10"), "4320.10", "EUR")).toMatchObject({ agree: false }); expect(parseApFallback(bill("4.320,10")).due_date).toBe("2027-01-02");
   });
   it("and each by itself above its value", () => {
@@ -88,6 +91,17 @@ describe("a French bill", () => {
     for (const ls of [["Total 1 450.00 EUR"], ["Total 1 450,00 EUR"], ["Total TTC 1 450.00 EUR"], ["Total TTC 3 1 450,00 EUR"], ["Prestation 1 450,00 EUR", "Acompte 1 000,00 EUR", "Net à payer 1 450,00 EUR"], ["Total TTC 1 450,00 EUR", "Acompte versé 1 000,00 EUR"]]) expect([ls, why(...ls) === null]).toEqual([ls, false]);
   });
   it("says one sum where its label is the one for what is paid with tax", () => { for (const l of ["Total TTC 1 890,38 EUR", "Net à payer : 11 218,74 €", "Montant dû 1\u202f890,38 €", "TOTAL À PAYER 1 890,38"]) { const item = `Conseil ${/[\d\s]+,\d\d/.exec(l)![0].trim()}`; expect([l, why(item, l), total(item, l)]).toEqual([l, null, l.includes("11") ? "11218.74" : "1890.38"]); } });
+  it("with only Total HT is read where it says that no VAT applies and nothing else stands below it; any other sum asks a person", () => {
+    const HT = ["Conseil 1000,00 EUR", "Total HT 1000,00 EUR"], NONE = "TVA non applicable, art. 293 B du CGI";
+    for (const l of ["À régler 600,00 EUR", "Montant à verser 600,00 EUR", "Somme due 600,00 EUR", "Veuillez payer 600,00 EUR", "Acompte -400,00 EUR", "Acompte 400 EUR", "Frais de port 50,00 EUR", "T.V.A. 20 % 200,00 EUR", "Port 50", "Pénalité 40,00 €"]) for (const at of [[...HT, l, NONE], [...HT, NONE, l], [HT[0]!, l, HT[1]!, NONE], ...(l === "Port 50" ? [] : [[l, ...HT, NONE]])]) expect([at, total(...at)]).toEqual([at, ""]);
+    expect(total(...HT, "Remise -100,00 EUR", "Net commercial 900,00 EUR", NONE)).toBe(""); expect(total(...HT)).toBe(""); expect(total(...HT, "Somme due : 600,00 EUR", NONE)).toBe("600.00"); expect(total(...HT, "TVA 20 % en sus")).toBe("");
+    for (const none of [NONE, "Exonération de TVA, article 262 ter I du CGI", "Autoliquidation de la TVA", "Franchise en base de TVA"]) expect([none, total(...HT, none, "Échéance 01/12/2026", "IBAN FR76 3000 6000 0112 3456 7890 189")]).toEqual([none, "1000.00"]);
+  });
+  it("whose sum is asked again as another one stays unclear, and the sum for late payment that the law prints does not count", () => {
+    const own = ["Conseil 1 890,38 EUR", "Total TTC 1 890,38 EUR"];
+    for (const l of ["Somme à régler 890,38 EUR", "À virer 600,00 EUR", "Déjà versé 1 000,00 EUR", "Reste 890,38"]) expect([l, why(...own, l) === null]).toEqual([l, false]);
+    for (const l of ["Indemnité forfaitaire pour frais de recouvrement : 40 €", "Indemnité forfaitaire pour frais de recouvrement : 40,00 EUR", "À régler 1 890,38 EUR"]) expect([l, why(...own, l)]).toEqual([l, null]);
+  });
   it("that prints only Total HT and no VAT asks for that; with a VAT amount, or two such sums, nothing is read", () => {
     expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA non applicable, art. 293 B du CGI")).toBe("500.00"); expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA 20 % 100,00 €")).toBe(""); expect(total("Total HT 500,00 €", "Total HT 700,00 €")).toBe("");
   });

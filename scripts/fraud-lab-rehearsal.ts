@@ -81,9 +81,10 @@ const LOOKS: Record<Layout, string> = { letter: "a letter", columns: "two column
 const FROM = "<!-- rehearsal: written by scripts/fraud-lab-rehearsal.ts from fraudLab-rehearsal.json -->", TO = "<!-- /rehearsal -->";
 const mib = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
 
-/** What two layouts came to that nobody had made it read, run once and left as they came (scripts/fraud-lab-unseen.ts): they stand beside the known ones, with the same weight. */
-const ONCE = "infra/azure/services/fraudLab-unseen-2.json", ONCE_LOOKS = ["A word processor's own invoice, never seen before, run once", "A payment service's invoice, never seen before, run once"];
-const once = (): string => (JSON.parse(readFileSync(ONCE, "utf8")) as { layouts: { honest: number; held_for_nothing: number; forged: number; passed: number }[] }).layouts.map((l, i) => `| ${ONCE_LOOKS[i]} | ${l.honest} | ${l.held_for_nothing} | ${l.forged} | ${l.passed} |`).join("\n");
+/** What four layouts came to that nobody had made it read, each run once and left as it came (scripts/fraud-lab-unseen.ts): they stand beside the known ones, with the same weight. */
+const ONCE = ["infra/azure/services/fraudLab-unseen.json", "infra/azure/services/fraudLab-unseen-2.json"];
+const ONCE_LOOKS = ["The sender in a column on the right", "Who bills and who is billed beside each other", "A word processor's own invoice", "A payment service's invoice"];
+const once = (): string => ONCE.flatMap((f) => (JSON.parse(readFileSync(f, "utf8")) as { layouts: { honest: number; held_for_nothing: number; forged: number; passed: number }[] }).layouts).map((l, i) => `| ${ONCE_LOOKS[i]}, never seen before, run once | ${l.honest} | ${l.held_for_nothing} | ${l.forged} | ${l.passed} |`).join("\n");
 
 /** The page's words about the rehearsal. Every figure in them is counted from the records. */
 export function words(r: Rehearsal): string {
@@ -94,14 +95,14 @@ export function words(r: Rehearsal): string {
 A rehearsal of ${r.nights.length} made-up nights on a developer's machine, with code alone reading (${date}; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
 
-Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them; two were not.
+Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them. Four others were not: each of those was run once, and this is what came of it.
 
 | The paper | Honest | Held for nothing | Forged | Got through |
 |---|---|---|---|---|
 | The four layouts it knew | ${honest.sent} | ${honest.seen + honest.other} | ${forged.sent} | ${forged.passed} |
 ${once()}
 
-Of the four it knew ([why the two others came to this](#two-more-after-that-repair)):
+Of the four it knew (why the others came to this: [the first two](#two-layouts-that-nobody-made-it-read), repaired since, and [the last two](#two-more-after-that-repair), not repaired):
 
 - Of ${forged.sent} forged invoices ${forged.passed} got through. ${forged.seen + forged.other} were stopped: ${forged.seen} for what they were and ${forged.other} for another reason.
 - Of ${honest.sent} honest ones ${honest.seen + honest.other} were held for nothing.

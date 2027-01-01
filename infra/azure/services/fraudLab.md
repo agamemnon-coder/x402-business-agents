@@ -41,15 +41,17 @@ A night that was cut short is shown with what it sent. Its headline never says "
 A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (1 January 2027; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
 
-Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them; two were not.
+Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them. Four others were not: each of those was run once, and this is what came of it.
 
 | The paper | Honest | Held for nothing | Forged | Got through |
 |---|---|---|---|---|
 | The four layouts it knew | 280 | 5 | 280 | 2 |
+| The sender in a column on the right, never seen before, run once | 139 | 29 | 130 | 27 |
+| Who bills and who is billed beside each other, never seen before, run once | 141 | 141 | 150 | 0 |
 | A word processor's own invoice, never seen before, run once | 135 | 23 | 145 | 27 |
 | A payment service's invoice, never seen before, run once | 145 | 145 | 135 | 0 |
 
-Of the four it knew ([why the two others came to this](#two-more-after-that-repair)):
+Of the four it knew (why the others came to this: [the first two](#two-layouts-that-nobody-made-it-read), repaired since, and [the last two](#two-more-after-that-repair), not repaired):
 
 - Of 280 forged invoices 2 got through. 278 were stopped: 269 for what they were and 9 for another reason.
 - Of 280 honest ones 5 were held for nothing.

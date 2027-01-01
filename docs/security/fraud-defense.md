@@ -369,11 +369,15 @@ They only hold (`review`): none approves, pays or changes an amount.
 | An account another supplier denied (`account_denied_before`) | a call-back about this account ended as "denied" for another supplier. Not once the account is on file for this supplier. Found also while the PDF does not open | the first denied call-back |
 | A very old bill (`old_invoice`) | dated more than 180 days before the day it came in; never measured from today | the first bill |
 | VAT that was not expected (`vat_not_expected`, `src/ap/vatExpected.ts`) | the bill charges VAT and this supplier charged none on its earlier bills: held. A first bill with VAT from a supplier with a VAT number of another EU country: not held, but never paid without a signature, since a supplier can have delivered here. That second half is for Dutch companies: only where the company's identity check says NL (`cloud/src/engine/openable.ts`). Elsewhere, or where its country is not known, a first bill gets no note. Not for a hotel, a meal, a fair or what else is taxed where it happens | the first bill |
-| Far above all before (`far_above_usual`, `src/ap/patternChecks.ts`) | at least five earlier bills that were taken, and the total is more than five times the usual and twice the largest; or one line is more than three times the largest it ever was, in sum and in number (1.75 times after twenty earlier lines) | the sixth bill |
+| Far above all before (`far_above_usual`, `src/ap/patternChecks.ts`) | at least five earlier bills that were taken, and the total is more than five times the usual and twice the largest; or one line is more than three times the largest it ever was, in sum and in number (1.75 times after twenty earlier lines). Where five or more were paid, those alone are the measure: one that only came in may be forged | the sixth bill |
+| Another sum than the total (`ambiguous_total`, `src/ap/askedOtherwise.ts`) | a line of its own that asks for a sum ("À régler 600,00", "Openstaand bedrag", "Offener Betrag") other than the total, in the languages bills come in | the first bill |
 
 The same lines again for almost the same sum (`possible_duplicate`) are looked for 120 days back. A fixed amount that
 comes at one distance, with a number that goes on, is a series and no copy from the third bill on: rent, a telephone, a
 subscription. A second one inside the same period waits all the same.
+
+"Already paid in advance: EUR 500.00, rest due EUR 1,210.00" holds no bill only where that rest is exactly the total that was read and no word says that all of it was paid.
+"Total HT" alone is read as the sum to pay only where the bill says that no VAT applies, its lines come to it and no amount stands below it.
 
 **The way out** is section 8's: "Do not pay this", or an owner's "I checked it, carry on" with their passkey. The payment
 then takes the approver's signature, and a supplier not on file still needs its own step. Carrying on with a credited
