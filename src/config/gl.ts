@@ -41,7 +41,7 @@ export const AP_CHART: Record<string, string> = {
   "1515": "Foreign VAT to reclaim (EU refund)",
   // VAT of a bill that may not be claimed now: one left unpaid for a year after its last day, or one of a supplier nobody accepted yet
   // (src/accounting/monthEnd.ts). It carries no VAT code, so it is in no box of the return.
-  "1520": "VAT not to be claimed yet (unpaid for a year, or supplier not accepted)",
+  "1520": "VAT to claim later, Dutch or foreign (bill unpaid for a year, or supplier not accepted)",
   "2100": "Accounts payable (supplier invoices)",
   // What is owed for a month without a bill in the books: one that did not come, or one whose supplier nobody accepted yet.
   "2110": "Bills still to come or to accept",

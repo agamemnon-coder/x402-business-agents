@@ -9,6 +9,7 @@ import type { Sql } from "../store.js";
 import { aiTeller } from "../aiOutage.js";
 import { claudeAccess, readerModels, type OtherReader } from "./claudeAccess.js";
 import { allowanceFor, companyClaudeOff, isKeyCompany, isPilot, keySwitches, pilotSwitches, withPilotAllowance, type ReadAllowance } from "../pilotReads.js";
+import { madeUpThere } from "../pilotAgreement.js";
 import { isPilotFive, PILOT_FIVE_READS, PILOT_FIVE_READS_USED, trialSwitches } from "../try/pilotFiveCompany.js";
 
 import { anthropicBaseUrl } from "../../../src/lib/anthropicBase.js";
@@ -36,14 +37,19 @@ export function tryClaudeAccess(env: TryClaudeEnv, sql: Sql, tenantId: string): 
   // A trial: its own pool and caps (TRIAL_CLAUDE_CAPS), never the pilot programme's.
   // A row that cannot be read throws here, and the reservation is refused (fail closed): the parser reads.
   const allowance = async (): Promise<ReadAllowance | null> => (await isPilotFive(sql, tenantId)) ? { limit: PILOT_FIVE_READS, usedWords: PILOT_FIVE_READS_USED } : allowanceFor(sql, tenantId);
+  // 1 Jan 2027: another company's AI in Claude's place (the sandbox on Azure) reads for a made-up company that the host's owner
+  // named, and for nobody else: for every other company there it is as switched off, a practice invoice of Purser's included.
+  // What cannot be read counts as not named.
+  const notForIt = async (): Promise<boolean> => !!env.OTHER_READER && !(await madeUpThere(sql, tenantId).catch(() => false));
   const access = claudeAccess({ other: env.OTHER_READER,
     engineClaude: env.ENGINE_CLAUDE, key: env.KIT11_ANTHROPIC_API_KEY, baseUrl: anthropicBaseUrl(env), chain: env, sql, tenantId,
     models: () => readerModels(known),
     // Refused because of the key or the bill: one row for the owner's health answer and alarm (../aiOutage.ts).
     told: aiTeller(sql),
     // The company's own "read without AI" (../pilotReads.ts), before every call; one that cannot be read counts as off.
-    stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : null),
+    stop: async () => ((await companyClaudeOff(sql, tenantId)) ? "company_off" : (await notForIt()) ? "not_made_up" : null),
     switches: async (s) => {
+      if (await notForIt()) return {};
       let sw: Record<string, unknown>;
       try { sw = await readSwitches(s); } catch { return {}; }
       if (await five()) { known = true; return trialSwitches(sw); }

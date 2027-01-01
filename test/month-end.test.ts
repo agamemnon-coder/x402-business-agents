@@ -4,7 +4,9 @@
 import { readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { monthEnd, pressMonthEnd, readyFrom, yearLater, type MonthEndView } from "../src/accounting/monthEnd.js";
+import { monthEnd, pressMonthEnd, readyFrom, type MonthEndView } from "../src/accounting/monthEnd.js";
+import { controllerProposals } from "../src/agents/controllerAgent.js";
+import { yearLater } from "../src/accounting/monthEndPosts.js";
 import { bookable } from "../src/ap/books.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { LEDGER_BOOKS, LEDGER_SCHEMA } from "../src/db/ledgerSchema.js";
@@ -139,6 +141,26 @@ describe("what a press posts", () => {
     const v = monthEnd(w.db, MONTH, []); press(w.db, v, "vat_back", "book"); w.sync(); press(w.db, v, "vat_back", "open"); w.sync();
     expect(on(w.db, "1520")).toBe(0); expect(line(monthEnd(w.db, MONTH, []), "vat_back").state).toBe("open");
     press(w.db, v, "odd", "leave"); expect(line(monthEnd(w.db, MONTH, []), "odd").state).toBe("left");
+  });
+});
+
+describe("two bills that are alike", () => {
+  const KW = { vendor: "Kwartier Bouw B.V.", vat_id: "NL123456782B01" };
+  const two = async (a: [no: string, net: number, issued: string], b: [no: string, net: number, issued: string]) => { const w = await emptyWorld(), of = ([no, net, issued]: typeof a) => w.file({ ...KW, no, net, vat: net * 0.21, issued }); await of(a); await of(b); w.sync(); return monthEnd(w.db, MONTH, []).lines.filter((l) => l.facts.what === "twice"); };
+  it("KW-31-1 of 121.00 and KW-311 of 1,210.00 a year before are not: another amount, another year, and numbers that only look the same without their dashes", async () => {
+    expect(await two(["KW-311", 100_000, "2025-11-15"], ["KW-31-1", 10_000, "2026-12-02"])).toEqual([]);
+  });
+  it("are listed with what is alike: the amount within days, the number as it is written, or the amount and a number that looks the same", async () => {
+    expect(await two(["A-1", 10_000, "2026-12-02"], ["B-7", 10_000, "2026-12-05"])).toMatchObject([{ facts: { alike: "amount" } }]);
+    expect(await two(["KW-311", 100_000, "2025-11-15"], ["KW-311", 10_000, "2026-12-02"])).toMatchObject([{ facts: { alike: "number" } }]);
+    expect(await two(["KW-311", 10_000, "2025-11-15"], ["KW-31-1", 10_000, "2026-12-02"])).toMatchObject([{ facts: { alike: "both" } }]);
+    expect(await two(["A-1", 10_000, "2026-10-02"], ["B-7", 10_000, "2026-12-05"])).toEqual([]);
+  });
+  it("one that an earlier review stored for its look-alike number alone is not listed either", async () => {
+    const w = await emptyWorld(), a = await w.file({ ...KW, no: "KW-311", net: 100_000, vat: 21_000, issued: "2025-11-15" }), b = await w.file({ ...KW, no: "KW-31-1", net: 10_000, vat: 2_100, issued: "2026-12-02" }); w.sync(); controllerProposals(w.db);
+    const entry = (id: string) => (w.db.prepare("SELECT entry_id AS n FROM ledger_entries WHERE source_key = ?").get(`ap-accrual|${id}`) as { n: number }).n;
+    w.db.prepare("INSERT INTO controller_proposals (id, month, entry_id, kind, reason, correction_json, proposed_by, created_at) VALUES ('CP-0001', ?, ?, 'duplicate', 'x', ?, 'code', '2027-01-01T00:00:00Z')").run(MONTH, entry(b), JSON.stringify({ action: "reverse_entry", entry_id: entry(b), duplicate_of: entry(a), amount_cents: 12_100, currency: "EUR" }));
+    expect(monthEnd(w.db, MONTH, []).lines.filter((l) => l.facts.what === "twice")).toEqual([]);
   });
 });
 

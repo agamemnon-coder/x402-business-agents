@@ -76,15 +76,29 @@ export function median(xs: number[]): number {
   return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2);
 }
 
-/** Every other invoice (earlier, or earlier in the month) this one may duplicate: same supplier, and the same reference or the same total within the window. */
+/**
+ * What makes two bills of one supplier alike: the number as it is written ("number"), the same total within the window ("amount"), or the same
+ * total and a number that is the same once its dashes and spaces are gone ("both"). That last likeness alone is none: KW-31-1 and KW-311 are two bills.
+ */
+export type Alike = "number" | "amount" | "both";
+type Likened = Pick<LedgerInvoice, "doc_ref" | "date" | "total_cents">;
+export function alike(a: Likened, b: Likened, windowDays = DUPLICATE_WINDOW_DAYS): Alike | null {
+  const written = (r: string): string => r.trim().replace(/\s+/g, " ").toUpperCase();
+  if (written(a.doc_ref) !== "" && written(a.doc_ref) === written(b.doc_ref)) return "number";
+  if (a.total_cents !== b.total_cents) return null;
+  if (days(a.date, b.date) <= windowDays) return "amount";
+  return ref(a.doc_ref) !== "" && ref(a.doc_ref) === ref(b.doc_ref) ? "both" : null;
+}
+
+/** Every other invoice (earlier, or earlier in the month) this one may duplicate: the same supplier, and alike. */
 export function duplicateMatches(c: ControllerCase, inv: LedgerInvoice, windowDays = DUPLICATE_WINDOW_DAYS): { entry_id: number; why: string }[] {
   const all = [...c.history, ...c.invoices].filter((o) => o.entry_id < inv.entry_id && sameParty(o, inv) && o.currency === inv.currency);
-  const out: { entry_id: number; why: string }[] = [];
-  for (const o of all) {
-    if (ref(o.doc_ref) !== "" && ref(o.doc_ref) === ref(inv.doc_ref)) out.push({ entry_id: o.entry_id, why: `same supplier and the same invoice number ${o.doc_ref} (entry ${o.entry_id}, ${o.date}, ${fromCents(o.total_cents)} ${o.currency})` });
-    else if (o.total_cents === inv.total_cents && days(o.date, inv.date) <= windowDays) out.push({ entry_id: o.entry_id, why: `same supplier and the same total ${fromCents(o.total_cents)} ${o.currency} ${days(o.date, inv.date)} days apart (entry ${o.entry_id}, invoice ${o.doc_ref}, ${o.date})` });
-  }
-  return out;
+  return all.flatMap((o) => {
+    const how = alike(o, inv, windowDays), total = `${fromCents(o.total_cents)} ${o.currency}`; if (!how) return [];
+    return [{ entry_id: o.entry_id, why: how === "number" ? `same supplier and the same invoice number ${o.doc_ref} (entry ${o.entry_id}, ${o.date}, ${total})`
+      : how === "amount" ? `same supplier and the same total ${total} ${days(o.date, inv.date)} days apart (entry ${o.entry_id}, ${o.doc_ref})`
+        : `same supplier, the same total ${total} and a number that looks the same, ${o.doc_ref} (entry ${o.entry_id}, ${o.date})` }];
+  });
 }
 
 /** Code's recomputation of the input VAT; null when there is nothing to check (no or mixed code, a reverse-charge code). */

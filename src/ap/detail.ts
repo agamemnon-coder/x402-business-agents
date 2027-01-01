@@ -3,6 +3,7 @@
 // audit log; the supplier's own total line from the stored document; and which actions the page may offer, with the
 // reason when one is closed. The reading's account is masked as on the list (publicInvoice).
 
+import { boxesIn } from "./scanName.js";
 import { batchesOf } from "../policy/batchLines.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
@@ -74,7 +75,7 @@ export interface ScanView { agreed: boolean; differ: string[]; readings: number;
 export function scanView(db: DB, id: string): ScanView | null {
   const r = db.prepare("SELECT agreed, differ_json, boxes_json, readings, model FROM ap_scan_readings WHERE invoice_id = ?").get(id) as
     { agreed: number; differ_json: string; boxes_json: string; readings: number; model: string } | undefined;
-  return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: JSON.parse(r.boxes_json) as Box[] } : null;
+  return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: boxesIn(r.boxes_json) } : null;
 }
 
 /** The words of a scan's pages as they were read, or null (none kept, or no scan). Throws where they are kept encrypted and do not open. */

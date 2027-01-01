@@ -116,7 +116,7 @@ Generated from the [third-party register](../third-parties.json) and the [record
 | **Exact Online** | optional | Art. 30(2) | none: a developer app | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Odoo** | optional | Art. 30(2) | none | Yes (R3): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Microsoft (Entra ID, Graph, Business Central, Teams)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R7, R13, R16, R21): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
-| **Microsoft (Azure)** | optional | Art. 30(2) | none recorded | No | none (not critical or important) |
+| **Microsoft (Azure)** | optional | Art. 30(2) | none negotiated: Azure's standard terms on the owner's subscription | No | none (not critical or important) |
 | **Google (Sign-In, Gmail, Drive, Sheets)** | optional | Art. 30(2) | none: developer apps | Yes (R1, R3, R21): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Apple (Sign in with Apple)** | optional | Art. 30(2) | none: a developer account | Yes (R1, R21): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |
 | **Mozilla (push messages to Firefox)** | optional | Art. 30(2) | none: the browser's own push service, used without an account | Yes (R21): a [DPA](dpa.md) and, outside the EU, a [transfer mechanism](../transfers.md) | none (not critical or important) |

@@ -18,6 +18,7 @@ import type { DB } from "../db/open.js";
 import type { Asker } from "./read.js";
 import { legalTokens } from "../policy/fraudCore.js";
 import { cleanText, type ApReading } from "./reading.js";
+import type { Places } from "./closeUp.js";
 
 /** The role the second reader asks for: another model than the scan's own reading (role act) on the runner. */
 export const SECOND_READER_ROLE: Role = "review";
@@ -41,6 +42,13 @@ export const COMPARED = ["supplier", "account", "amount", "currency", "due_date"
 export type Compared = (typeof COMPARED)[number];
 /** Every entry the second reader adds to a scan's `differ` starts with this, so a person sees which check said it. */
 export const SECOND_PREFIX = "second_reader_";
+/** And this, where it read the same but is not sure of it. */
+export const UNSURE_PREFIX = "second_unsure_";
+/**
+ * How sure a reader that says so has to be of each word of the name and the account (Document Intelligence gives a figure for
+ * each word it reads). Chosen on 1 January 2027, before it was measured; the record keeps the figure of every scan.
+ */
+export const MIN_SURE = 0.8;
 
 /** The second reader's prompt: not the scan's (src/ap/scan.ts instruction), shorter, and worded apart on purpose. */
 export const SECOND_INSTRUCTION = [
@@ -65,6 +73,8 @@ export interface SecondVerdict {
   why: string | null;
   /** What each reader read where they differ, for the person who checks it: cleaned, an account by its last four characters. Never in the audit row. */
   values?: ReadTwice[];
+  /** Where the fields stand on the page, where it says so (./closeUp.ts). */
+  places?: Places;
 }
 /** One field as the first and the second reader read it. */
 export interface ReadTwice { field: string; first: string; second: string }
@@ -148,8 +158,15 @@ export function compareSecond(first: FirstReading, firstModel: string | null, se
       || (k === "due_date" && (a[k] !== "" || b[k] !== "") && (!DATE.test(a[k]) || !DATE.test(b[k])));
     if (missing || malformed || (k === "supplier" ? !sameName(first.vendor, s.supplier) : a[k] !== b[k])) off.push(k);
   }
-  if (!off.length) return { agreed: true, differ: [], model, why: null };
-  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s, second.unclear) };
+  const places = second.places ? { places: second.places } : {};
+  if (!off.length) {
+    // The same, but by its own word it is not sure of a letter where one decides who is paid.
+    // One that says so of a field as a rule, and not of this one, is not sure of it either.
+    const unsure = second.sure ? (["supplier", "account"] as const).filter((k) => !(second.sure![k]! >= MIN_SURE)) : [];
+    if (unsure.length) return { agreed: false, differ: unsure.map((k) => `${UNSURE_PREFIX}${k}`), model, why: `the second reader (${model}) is not sure of the letters of the ${unsure.join(" and the ")}`, ...places };
+    return { agreed: true, differ: [], model, why: null, ...places };
+  }
+  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s, second.unclear), ...places };
 }
 
 /** The reading (null when the call threw), or that it took longer than `ms` (the call itself is left to its own timeout). */

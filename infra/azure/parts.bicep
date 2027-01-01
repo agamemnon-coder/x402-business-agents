@@ -107,6 +107,7 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
     read: values.?readers.?read ?? {}
     review: values.?readers.?review ?? {}
     usdPer1000Pages: values.?readers.?usdPer1000Pages ?? 1
+    scan: values.?readers.?scan ?? 'review review'
     deploymentType: values.?readers.?deploymentType ?? 'DataZoneStandard'
     appsSubnetId: network::apps.id
     from: values.?readers.?from ?? []

@@ -808,7 +808,10 @@ function examine(c: InvoiceCase): Examined {
     fraud = assessAgainst(comparedWith(c, bank.details), { vendor: r.vendor, iban: key, bic: "" }, read, THIS_ACCOUNT);
     const blocking = fraud.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
     if (fraud.suspicious) {
-      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${blocking.map((s) => s.detail).join("; ")}. Nothing is paid until a person checks with the supplier on a number already on file`,
+      // 1 Jan 2027: on a scan only models read the name, and two of them read one with a letter changed as the name it copies. Then it
+      // looks like a known supplier with a new account, and is another company altogether: said, so that a person looks at the letters.
+      const seen = c.invoice.scan && fraud.allowlisted && !blocking.some((s) => s.code === "lookalike_vendor") ? `; the name was read from a picture: compare it letter by letter with ${fraud.allowlisted.name}, as it is on file` : "";
+      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${blocking.map((s) => s.detail).join("; ")}${seen}. Nothing is paid until a person checks with the supplier on a number already on file`,
         signals: blocking.map((s) => ({ code: s.code, detail: s.detail, ...(s.asked !== undefined ? { asked: s.asked, on_file: s.on_file } : {}) })) });
     } else if (fraud.signals.some((s) => s.code === "unknown_vendor")) {
       const pending = c.supplierRequest;

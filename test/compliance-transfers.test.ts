@@ -10,8 +10,9 @@ import { transferClass } from "../src/compliance/templates.js";
 import { transferGaps } from "../src/compliance/transferRecord.js";
 import { ADEQUATE, chapterV, EEA, loadRegister, registerMarkdown, type Provider } from "../src/compliance/thirdParties.js";
 
-/** The providers whose own terms a person read (22 Dec 2026), and the one whose terms software read on the owner's instruction (30 Dec 2026). */
-const BY_A_PERSON = ["anthropic", "cloudflare", "resend", "twilio"], BY_SOFTWARE = ["azure-content-safety"], RECORDED = [...BY_A_PERSON, ...BY_SOFTWARE];
+/** The providers whose own terms a person read (22 Dec 2026), and the two whose terms software read on the owner's instruction, each on its own day. */
+const DAY: Record<string, string> = { "microsoft-azure": "2027-01-01", "azure-content-safety": "2026-12-30" };
+const BY_A_PERSON = ["anthropic", "cloudflare", "resend", "twilio"], BY_SOFTWARE = ["azure-content-safety", "microsoft-azure"], RECORDED = [...BY_A_PERSON, ...BY_SOFTWARE];
 const base = loadRegister().providers.find((p) => p.id === "anthropic")!;
 const with_ = (t: Partial<NonNullable<Provider["transfer"]>>): Provider => ({ ...base, transfer: { ...base.transfer!, ...t } });
 
@@ -19,7 +20,7 @@ describe("who read a recorded row", () => {
   const rows = loadRegister().providers, of = (id: string) => rows.find((p) => p.id === id)!.transfer!;
   it("each says it, a person or software; a row that says neither, or only half of it, is not recorded", () => {
     expect(rows.filter((p) => p.transfer?.read_by === "a person").map((p) => p.id).sort()).toEqual(BY_A_PERSON);
-    expect(rows.filter((p) => p.transfer?.read_by && p.transfer.read_by !== "a person").map((p) => [p.id, p.transfer!.read_by])).toEqual(BY_SOFTWARE.map((id) => [id, "software, on the owner's instruction, who accepted the open points on 2026-12-30"]));
+    expect(rows.filter((p) => p.transfer?.read_by && p.transfer.read_by !== "a person").map((p) => [p.id, p.transfer!.read_by])).toEqual(BY_SOFTWARE.map((id) => [id, `software, on the owner's instruction, who accepted the open points on ${DAY[id]}`]));
     for (const id of RECORDED) {
       const { read_by: _, ...none } = of(id);
       expect(transferGaps(none), id).toEqual(["who read it"]);

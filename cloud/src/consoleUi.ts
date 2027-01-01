@@ -356,6 +356,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   ${/* A credit note is no bill to pay or to hold: one question of its own (./consoleCredit.ts), in place of the ways out of a hold. */""}
   const credit=mine?creditCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread}):null;
   const ways=mine&&!credit?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread,${/* The question to its supplier was asked or closed: whose turn it is moved, in the column beside it and in the menu. */""}asked:()=>{tellSaid();navCountSoon()}}):null;
+  ${/* What was worked out of it before anybody opened it (./consoleCase.ts): on top, and the card of the ways out behind it. */""}
+  const solved=casePart(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread},ways);
   const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
   ${/* Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard). */""}
   const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
@@ -391,7 +393,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
+  view().replaceChildren(...[back,kept,top,solved,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}

@@ -10,7 +10,7 @@
 import { CLOCK_AHEAD_MS } from "./support/clockAt.js";
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,10 +29,11 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ALL } from "./fakes/azure.js";
+import { paperOf } from "../src/evals/scanPaper.js";
+import { ALL, PLAN } from "./fakes/azure.js";
 import { ASKS } from "./fakes/azureAsk.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
-import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { IDENTITY } from "./fakes/azureVault.js";
 import { AzureWorld, CHANNEL, SERVICES, SLY, type Service } from "./support/azureWorld.js";
 import { boundProof, ORIGIN, RP, signIn, signInAssertion, stepUpHeaders, type TestCloud } from "./support/cloud.js";
@@ -49,14 +50,14 @@ import { outsideScripts } from "./support/outsideScripts.js";
 
 const list = listOfToday();
 
-// The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
-// whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
-// has the server as it is today, which asks none.
+// Only measured models are asked, no voice goes out before the owner said yes to that, and the translator's row is not whole
+// (src/azure/evaluated.ts, src/compliance/recordedServices.ts). In this build alone all of it is said to be so, for made-up models;
+// test/azure-row-opens.test.ts and test/node-host-azure-parts.test.ts have the server as it is today.
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
-    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify([PLAN])}; export const AZURE_AGENTS_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(azure-translator|azure-speech)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 5) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });
@@ -214,12 +215,21 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   it("a scan comes by the mail drop: Azure OpenAI reads it, Document Intelligence reads it once more, and it is held", async () => {
     const text = bill("BTX-2026-302", 30_000);
     w.scan = { reading: parseApFallback(text), text };
-    await byDrop(await scanPdf(210));
+    await byDrop(Buffer.from((await paperOf(text, "clean", 1)).pdf));
     const [scan] = await until("the scan", async () => { const all = await invoices("BTX-2026-302"); return all.length ? all : null; }) as [Row];
     expect(scan.status).toBe("needs_review");
     expect(w.asked.documents).toBeGreaterThanOrEqual(3);
     expect(await codes(scan.id)).toEqual(expect.arrayContaining(["sender_unverified", "read_from_scan"]));
     expect(await codes(scan.id)).not.toContain("ai_unavailable");
+    // Each look agreed, also the one at the lines this server cut out of the page in a process of its own.
+    expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "read_from_scan", level: "warn" })]));
+    // And its name as it stands on the page, for the person who looks: to the one who is signed in, and never readable on this server's disk.
+    // The document follows its invoice into the company's files a moment later; before that there is nothing to open, and no piece of it.
+    await until("its document", async () => (await at.ask(`/v1/invoices/${scan.id}/document`, { key: session })).status === 200);
+    const name = await at.ask(`/v1/scan-name/invoices/${scan.id}`, { key: session }), png = name.json.png as string;
+    expect([name.status, name.json.read, name.json.on_file, png.startsWith("iVBORw0KGgo")]).toEqual([200, "Bergtex Textil GmbH", "Bergtex Textil GmbH", true]);
+    expect((await at.ask(`/v1/scan-name/invoices/${scan.id}`)).status).toBe(401);
+    for (const f of readdirSync(data, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) expect([f.name, readFileSync(join(f.parentPath, f.name)).includes(png.slice(0, 200))]).toEqual([f.name, false]);
     await until("an empty drop", () => w.az.blobs.size === 0);
   });
 

@@ -22,7 +22,7 @@ import { sealerFrom } from "../../cloud/node-host/azure/vaultSecrets.js";
 import { MADE_UP, SECRETS } from "../../cloud/node-host/settings.js";
 import { receiver } from "../../infra/azure/functions/events/receive.js";
 import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
-import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
+import { accepted, analysed, FIELDS, gone, said, SETTINGS_TEXT, spelt } from "../fakes/azure.js";
 import { ASK_SETTINGS } from "../fakes/azureAsk.js";
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
@@ -232,14 +232,16 @@ export class AzureWorld {
   private reads(q: { model: string; input: unknown; text: { format: { schema: { properties: object } } } }): Response {
     const has = (k: string) => Object.hasOwn(q.text.format.schema.properties, k), paper = /<document>\n([\s\S]*?)\n<\/document>/.exec((q.input as { content: { text?: string }[] }[])[0]!.content[0]!.text ?? "")?.[1] ?? "";
     if (has("transcription")) return this.scan ? said({ ...this.scan.reading, reference: this.scan.reading.invoice_no, doc_kind: "invoice", boxes: [], transcription: this.scan.text }, { model: q.model }) : new Response("{}", { status: 500 });
+    // The lines cut out of it, letter by letter.
+    if (has("pictures")) { const r = this.scan!.reading; return spelt(r.vendor, r.invoice_no, r.iban); }
     if (has("total")) return said(parseApFallback(paper), { model: q.model });
     return has("kind") ? said({ kind: "invoice" }, { model: q.model }) : new Response("{}", { status: 500 });
   }
   private fields(): Record<string, unknown> {
-    const r = this.scan!.reading, f = (content: string, more: object = {}) => ({ type: "string", content, confidence: 0.9, ...more });
+    const r = this.scan!.reading, f = (content: string, more: object = {}) => ({ type: "string", content, confidence: 0.9, ...more }), at = (x: object) => ({ boundingRegions: (x as { boundingRegions: unknown }).boundingRegions });
     return {
-      VendorName: f(r.vendor, { valueString: r.vendor }), InvoiceTotal: f(`EUR ${r.total}`, { type: "currency", valueCurrency: { amount: Number(r.total), currencyCode: "EUR", currencySymbol: "€" } }),
-      DueDate: f(r.due_date, { type: "date", valueDate: r.due_date }), PaymentDetails: { type: "array", valueArray: [{ type: "object", valueObject: { IBAN: f(r.iban, { valueString: r.iban }) } }] },
+      VendorName: f(r.vendor, { valueString: r.vendor, ...at(FIELDS.VendorName) }), InvoiceId: f(r.invoice_no, at(FIELDS.InvoiceId)), InvoiceTotal: f(`EUR ${r.total}`, { type: "currency", valueCurrency: { amount: Number(r.total), currencyCode: "EUR", currencySymbol: "€" } }),
+      DueDate: f(r.due_date, { type: "date", valueDate: r.due_date }), PaymentDetails: { type: "array", valueArray: [{ type: "object", valueObject: { IBAN: f(r.iban, { valueString: r.iban, ...at(FIELDS.PaymentDetails.valueArray[0]!.valueObject.IBAN) }) } }] },
     };
   }
 }

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b5bc5d8c-ef91-5a92-bee9-578325eeac26",
+  "serialNumber": "urn:uuid:28b117e9-ebc0-5947-bff2-b3b76202177d",
   "version": 1,
   "metadata": {
     "component": {
@@ -814,6 +814,12 @@
           },
           {
             "location": "cloud/src/approveView.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
+          },
+          {
+            "location": "cloud/src/askKeyPage.ts"
           },
           {
             "location": "cloud/src/blobSweep.ts"
@@ -1816,6 +1822,9 @@
           },
           {
             "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
           },
           {
             "location": "cloud/src/engine/fileKey.ts"
@@ -4550,6 +4559,9 @@
           },
           {
             "location": "cloud/src/ask/page.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
           },
           {
             "location": "cloud/src/awxPlatform.ts"

@@ -94,6 +94,26 @@ export async function unsubscribe(db: TenantDb, caller: Caller | null, id: strin
   return { id, subscribed: false };
 }
 
+/**
+ * One person's own devices hear that a colleague asks whether it is them (../askKey.ts). `body` is a sentence of Purser's, without a name or an
+ * amount; `url` a page here. Answers on how many it arrived. Nobody else's device, and none of somebody who has no access.
+ */
+export async function pushTo(env: PushEnv, tenantId: string, userId: string, m: { title: string; body: string; url: string; ttl: number }, now: Date): Promise<number> {
+  if (!env.vapid || !env.outbound) return 0;
+  const db = new TenantDb(env.sql, tenantId);
+  let sent = 0;
+  for (const s of await db.select<SubRow>("headless_push_subs", { removed_at: null, user_id: userId }, { limit: 10 })) try { if (await pushOne({ ...env, vapid: env.vapid, outbound: env.outbound }, db, s, JSON.stringify({ title: m.title, body: m.body, url: m.url }), m.ttl, now) === "sent") sent++; } catch { /* one device's failure never stops the rest */ }
+  return sent;
+}
+async function pushOne(env: PushEnv & Required<Pick<PushEnv, "vapid" | "outbound">>, db: TenantDb, s: SubRow, payload: string, ttl: number, now: Date): Promise<"sent" | "removed" | null> {
+  const opened = await openFieldOrNull("headless_push_subs", db.tenantId, s.id, s.auth, env.sql);
+  if (!opened) return null;
+  const d = JSON.parse(opened) as { endpoint: string; p256dh: string; auth: string }, body = await encryptPush(payload, d.p256dh, d.auth);
+  const r = await env.outbound(d.endpoint, { method: "POST", headers: { authorization: await vapidAuth(d.endpoint, env.vapid, now), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: String(ttl), urgency: "high" }, body: body as BodyInit });
+  if (r.status === 404 || r.status === 410) { await db.change(db.update("headless_push_subs", { id: s.id }, { removed_at: now.toISOString() })); return "removed"; }
+  return r.ok ? "sent" : null;
+}
+
 export interface PushEnv { sql: Sql; outbound?: Outbound; vapid?: { publicKey: string; privateKey: string; subject: string } }
 
 /**
@@ -112,12 +132,8 @@ export async function pushWaiting(env: PushEnv, tenantId: string, waiting: numbe
   let sent = 0, removed = 0;
   for (const s of subs) {
     try {
-      const opened = await openFieldOrNull("headless_push_subs", tenantId, s.id, s.auth, env.sql);
-      if (!opened) continue;
-      const d = JSON.parse(opened) as { endpoint: string; p256dh: string; auth: string };
-      const body = await encryptPush(pushPayload(waiting), d.p256dh, d.auth);
-      const r = await env.outbound(d.endpoint, { method: "POST", headers: { authorization: await vapidAuth(d.endpoint, env.vapid, now), "content-encoding": "aes128gcm", "content-type": "application/octet-stream", ttl: "3600", urgency: "high" }, body: body as BodyInit });
-      if (r.status === 404 || r.status === 410) { await db.change(db.update("headless_push_subs", { id: s.id }, { removed_at: now.toISOString() })); removed++; } else if (r.ok) sent++;
+      const r = await pushOne({ ...env, vapid: env.vapid, outbound: env.outbound }, db, s, pushPayload(waiting), 3600, now);
+      if (r === "removed") removed++; else if (r === "sent") sent++;
     } catch { /* one device's failure never stops the rest */ }
   }
   return { sent, removed };

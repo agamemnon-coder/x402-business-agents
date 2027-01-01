@@ -164,7 +164,8 @@ describe("who can start it", () => {
     expect(with_(/\bselfPay\s*[(:]/)).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts", "cloud/src/selfPayRun.ts", "src/engine/host.ts"]);
     expect(with_(/\.selfPay\(/)).toEqual(["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts", "cloud/src/selfPayRun.ts"]);
     expect(with_(/["'`]selfPay["'`]/)).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/object.ts"]);
-    expect(with_(/\bafterFiled\(/)).toEqual(["cloud/src/edge/inbox.ts", "cloud/src/selfPayRun.ts"]);
+    // The mail's own way in, and the company that runs in public on the Azure sandbox, which hands in its own made-up papers (docs/see-it.md).
+    expect(with_(/\bafterFiled\(/)).toEqual(["cloud/node-host/azure/parts.ts", "cloud/src/edge/inbox.ts", "cloud/src/selfPayRun.ts"]);
     // The mark that says nobody pressed Pay is handed on by these alone.
     expect(with_(/undefined, undefined, undefined, true\)/)).toEqual(["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]);
   });

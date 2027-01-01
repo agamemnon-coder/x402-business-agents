@@ -344,6 +344,8 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // Speed (13 Nov, the owner's yes): the Payer proposes while the invoice is filed; Pay reads that answer when it is
     // finished and the plan is the same case. Its calls count against the same caps, and it runs only with room to spare.
     earlyPayer: true,
+    // 1 Jan 2027: and held invoices are worked out beside everything else (src/engine/casework.ts), on the same terms.
+    casework: true,
     notaryGenesis: notaryGenesisFor(env.PURSER_NOTARY_GENESIS_BY_TENANT, tenantId),
     // The pilot in 5 minutes (../try/pilotFiveCompany.ts), last so it wins: its document cap, no seeded history, the
     // visitor's own limit, and a real company's "require Face ID and a post-quantum key".
@@ -391,6 +393,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     invoices: async (o) => { await host.askSupplierBank(); return host.invoices(o); },
     peers: async () => host.peers(),
     finder: async (paid, refused) => host.finder(paid, refused),
+    scanName: async (id) => host.scanName(id),
     monthEnd: async (m) => host.monthEnd(m),
     monthEndPress: async (p) => host.monthEndPress(p),
     monthEndLook: async (m) => host.monthEndLook(m),

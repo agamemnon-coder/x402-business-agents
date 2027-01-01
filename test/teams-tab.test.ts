@@ -143,13 +143,14 @@ describe("the token of the tab", () => {
 
 describe("the tie", () => {
   const start = (session: string, headers = {}) => c.req("POST", "/v1/teams/tie", { key: session, headers, body: {} });
-  it("only an owner or the CFO makes one, with a fresh passkey: no key, no other role, no other sign-in", async () => {
+  it("only an owner or the CFO makes one that reads, with a fresh passkey: no key, no other sign-in; another role gets one that only asks for a key", async () => {
     expect((await start(A.session)).json).toMatchObject({ code: "step_up_required" });
     expect((await start(A.key, await stepUpHeaders(c, A.session, A.ownerPasskey))).status).toBe(403);
     for (const role of ["accountant", "viewer", "clerk"] as const) {
       const p = await addPerson(c, "company-a", A.session, role);
-      expect((await start(p.session, await stepUpHeaders(c, p.session, p.passkey))).status, role).toBe(403);
-      expect((await c.req("GET", "/v1/teams", { key: p.session })).status, role).toBe(403);
+      expect((await start(p.session, await stepUpHeaders(c, p.session, p.passkey))).status, role).toBe(200);
+      // What such a tie opens, and that it is nothing of this page's: test/teams-call.test.ts.
+      expect((await c.req("GET", "/v1/teams", { key: p.session })).json, role).toEqual({ asks_only: true, me: null }); expect((await start(p.session)).json, role).toMatchObject({ code: "step_up_required" });
     }
     const route = t.routes.find((r) => r.method === "POST" && r.path === "/v1/teams/tie")!, caller = { tenantId: A.id, kind: "session", principal: "u", user: "u", role: "owner", scopes: new Set(["read", "admin"]) };
     for (const as of [{ via: "oidc" }, { user: null }, { kind: "key" }, { tenantId: "t_demo_company" }]) {

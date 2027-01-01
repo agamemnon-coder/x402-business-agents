@@ -1,6 +1,7 @@
 // The bills that wait for their supplier (1 January 2027; docs/month-end.md): right as they are, but nobody accepted the supplier yet, so they
 // are not in the books (src/ap/books.ts bookable). Wherever it is said what is owed they are said too, as their own line: the payables,
 // the month's pack and the close of a month. What waited when a month closed is kept with its lock, so its pack never changes.
+import { owedAtYearEnd } from "./monthEndPosts.js";
 import { waitsForSupplier } from "../ap/books.js";
 import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import type { DB } from "../db/open.js";
@@ -20,14 +21,18 @@ export const sumsOf = (ps: readonly MonthEndPaper[]): Record<string, number> => 
 };
 
 /** The bills that wait for their supplier and are not in the books, up to a day: said beside what is owed (the payables, the month's pack, the close). */
-export const waitingBills = (bills: readonly ApInvoiceRow[], to: string): MonthEndPaper[] => bills.filter((i) => waitsForSupplier(i) && billDay(i) <= to).map(paperOf);
+export function waitingBills(db: DB, bills: readonly ApInvoiceRow[], to: string): MonthEndPaper[] {
+  // One a person booked as owed on the year's last day is in the books from that day on (2110), so it is not said to be missing from them.
+  const owed = owedAtYearEnd(db, bills);
+  return bills.filter((i) => waitsForSupplier(i) && billDay(i) <= to && (owed.get(i.id) ?? "9999") > to).map(paperOf);
+}
 
 const table = (db: DB, name: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name);
 
 /** With a month's lock: which bills waited then. Written once. */
 export function keepWaiting(db: DB, month: string, to: string): MonthEndPaper[] {
   if (!table(db, "ap_invoices")) return [];
-  const wait = waitingBills(apInvoices(db), to), put = db.prepare("INSERT OR IGNORE INTO month_end_waiting (month, invoice_id, vendor, invoice_no, currency, total_cents) VALUES (?, ?, ?, ?, ?, ?)");
+  const wait = waitingBills(db, apInvoices(db), to), put = db.prepare("INSERT OR IGNORE INTO month_end_waiting (month, invoice_id, vendor, invoice_no, currency, total_cents) VALUES (?, ?, ?, ?, ?, ?)");
   for (const w of wait) put.run(month, w.id, w.vendor, w.no, w.currency, w.cents ?? 0);
   return wait;
 }
@@ -36,6 +41,6 @@ export function keepWaiting(db: DB, month: string, to: string): MonthEndPaper[] 
 export function waitingAt(db: DB, month: string, to: string, closed: boolean): { n: number; sums: Record<string, number>; papers: MonthEndPaper[] } {
   const papers = closed
     ? (table(db, "month_end_waiting") ? db.prepare("SELECT invoice_id AS id, vendor, invoice_no AS no, '' AS date, currency, total_cents AS cents FROM month_end_waiting WHERE month = ? ORDER BY invoice_id").all(month) as MonthEndPaper[] : [])
-    : table(db, "ap_invoices") ? waitingBills(apInvoices(db), to) : [];
+    : table(db, "ap_invoices") ? waitingBills(db, apInvoices(db), to) : [];
   return { n: papers.length, sums: sumsOf(papers), papers };
 }
