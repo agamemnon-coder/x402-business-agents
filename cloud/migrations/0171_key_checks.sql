@@ -25,4 +25,4 @@ CREATE TABLE IF NOT EXISTS key_checks (
   CHECK ((state = 'open') = (ended_at IS NULL))
 );
 CREATE UNIQUE INDEX IF NOT EXISTS key_checks_open ON key_checks (tenant_id, asked_of) WHERE state = 'open';
-CREATE INDEX IF NOT EXISTS key_checks_ends ON key_checks (state, ends_at);
+CREATE INDEX IF NOT EXISTS key_checks_ends ON key_checks (tenant_id, state, ends_at);

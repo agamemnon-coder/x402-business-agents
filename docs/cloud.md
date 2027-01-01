@@ -365,9 +365,9 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `GET /v1/its-me` | read | "Ask for the key": who can be asked, one's own open question, and who asks this person now. A signed-in person of any role; anything else 404 ([ask-for-the-key.md](ask-for-the-key.md)) |
 | `POST /v1/its-me` | read | Ask a colleague for their key: `{ person, amount?, currency? }`. Answers two digits for the call. Three an hour from one asker, six from everybody, one at a time. It approves and pays nothing |
 | `GET /v1/its-me/{id}` | read | One's own question and how it ended: `here`, `not_me` or `none` (which proves nothing) |
-| `GET /v1/its-me/stage/{id}` | none | What everybody in the meeting may see of it, by its own random address: a first name, the digits while it is open, how it ended |
-| `GET /v1/its-me/answer/{id}` | none | What the person asked sees, by the address only they were sent. Never the digits |
-| `POST /v1/its-me/answer/{id}` | none | The answer, over their own passkey and the tag `purser/its-me/v1`; `not_me` tells every owner. It signs nobody in, and approves and pays nothing |
+| `GET /v1/its-me/stage/{id}` | anyone | What everybody in the meeting may see of it, by its own random address: a first name, the digits while it is open, how it ended |
+| `GET /v1/its-me/answer/{id}` | anyone | What the person asked sees, by the address only they were sent. Never the digits |
+| `POST /v1/its-me/answer/{id}` | anyone | The answer, over their own passkey and the tag `purser/its-me/v1`; `not_me` tells every owner. It signs nobody in, and approves and pays nothing |
 | `GET /v1/payday` | read | What the company can pay now, what can wait, what needs a person first and what its supplier has to answer, how many wait for a signature, the payment day an owner chose and a total per currency ([payday.md](payday.md)). It files, approves and pays nothing. |
 | `POST /v1/payday` | admin | A signed-in owner sets the payment day (session only: a key is refused, 403): `{ weekday, hour, brief }` (1 Monday to 5 Friday, or null for none; 7 to 18, Amsterdam; a short message on other working days). It only says when the company is told. |
 | `GET /v1/invoices/{id}/who-said` | read | What the reader, Purser's checks, each agent and a person said of one invoice, from the company's own log, what did not count and who overruled it, and who has to do something now. People by their role, never by name; `?lang=` en or nl. It only reads ([who-said-what.md](who-said-what.md)). |

@@ -22,7 +22,7 @@ import { plain } from "./alertWords.js";
 import type { AlertProviders } from "./alerts.js";
 import { bankSaid } from "./billState.js";
 import { AuthError, withinRate, type Caller, type Role } from "./auth.js";
-import { randomToken } from "./crypto.js";
+import { fromB64, randomToken, toB64u } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
 import { pushTo, type PushEnv } from "./headless/push.js";
 import { logEvent } from "./log.js";
@@ -49,7 +49,20 @@ interface Person { id: string; name: string; role: Role }
 export type KeyChannel = (a: { tenantId: string; person: string; asks: string; url: string; ends: string; now: Date }) => Promise<boolean>;
 export const KEY_CHANNELS: Record<string, KeyChannel> = {};
 
-const ID = /^[A-Za-z0-9_-]{16,64}$/;
+const ID = /^[A-Za-z0-9_-]{16,300}$/;
+/**
+ * The two addresses that need no sign-in. Each says which company's question it is, sealed with this cloud's own secret, so that every look binds the
+ * company, and whoever has the address learns no company from it. What makes it one question's and nobody else's is its random part, as the row has it.
+ */
+const sealKey = async (secret: string): Promise<CryptoKey> => crypto.subtle.importKey("raw", await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`purser/key-address/v1\0${secret}`)), "AES-GCM", false, ["encrypt", "decrypt"]);
+async function addressOf(secret: string, tenantId: string): Promise<string> {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), shut = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await sealKey(secret), new TextEncoder().encode(tenantId))), out = new Uint8Array(iv.length + shut.length);
+  out.set(iv); out.set(shut, iv.length);
+  return toB64u(out) + randomToken(18);
+}
+async function companyIn(secret: string, address: string): Promise<string | null> {
+  try { const b = fromB64(address.slice(0, -24)); return new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: b.slice(0, 12) }, await sealKey(secret), b.slice(12))); } catch { return null; }
+}
 const Ask = z.object({ person: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/), amount: z.string().regex(/^\d{1,9}(?:\.\d{1,2})?$/).optional(), currency: z.string().regex(/^[A-Z]{3}$/).default("EUR") }).strict();
 const Answer = z.object({ answer: z.enum(["here", "not_me"]), code: z.string().regex(/^(?:\d{2})?$/), credential_id: z.string().min(1).max(400),
   assertion: z.object({ authenticatorData: z.string().max(4_000), clientDataJSON: z.string().max(8_000), signature: z.string().max(400) }).strict() }).strict();
@@ -59,7 +72,7 @@ export const KEY_CHECK_BODIES: Record<string, z.ZodType> = { "POST /v1/its-me": 
 export const keyStatement = (s: { company: string; check: string; asked_by: string; asked_of: string; asked_at: string; ends_at: string; answer: string; code: string }): string =>
   JSON.stringify({ purpose: "purser/its-me", says: "I am here. This approves and pays nothing.", company: s.company, check: s.check, asked_by: s.asked_by, asked_of: s.asked_of, asked_at: s.asked_at, ends_at: s.ends_at, answer: s.answer, code: s.code });
 
-export interface KeyCtx { db: TenantDb | null; now: Date; req: Request; params: string[]; caller: Caller | null; audit: { tenant?: string; actor?: string; detail?: Record<string, string> }; env: { sql: Sql; origin: string; rpId: string; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined; headless?: { vapid?: PushEnv["vapid"] } | undefined } }
+export interface KeyCtx { db: TenantDb | null; now: Date; req: Request; params: string[]; caller: Caller | null; audit: { tenant?: string; actor?: string; detail?: Record<string, string> }; env: { sql: Sql; origin: string; rpId: string; sessionSecret: string; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined; headless?: { vapid?: PushEnv["vapid"] } | undefined } }
 /** The one answer for what is not there, and for what is another person's or another company's. */
 const GONE = { error: "there is no such question" };
 
@@ -91,8 +104,12 @@ async function settled(sql: Sql, r: Row, now: Date): Promise<Row> {
 }
 /** The guard's look (./worker.ts): what nobody looked at any more ends too, and what is old goes. */
 export async function keyCheckClock(sql: Sql, now: Date): Promise<void> {
-  for (const r of await sql.all<Row>("SELECT * FROM key_checks WHERE state = 'open' AND ends_at <= ? ORDER BY ends_at LIMIT 200", [now.toISOString()])) await settled(sql, r, now);
-  await sql.run("DELETE FROM key_checks WHERE state <> 'open' AND ends_at < ?", [new Date(now.getTime() - KEPT_MS).toISOString()]);
+  const all = (await sql.all<{ id: string }>("SELECT id FROM tenants ORDER BY id")).map((t) => t.id), old = new Date(now.getTime() - KEPT_MS).toISOString();
+  for (let i = 0; i < all.length; i += 90) {
+    const some = all.slice(i, i + 90), q = some.map(() => "?").join(", ");
+    for (const r of await sql.all<Row>(`SELECT * FROM key_checks WHERE tenant_id IN (${q}) AND state = 'open' AND ends_at <= ? ORDER BY ends_at LIMIT 200`, [...some, now.toISOString()])) await settled(sql, r, now);
+    await sql.run(`DELETE FROM key_checks WHERE tenant_id IN (${q}) AND state <> 'open' AND ends_at < ?`, [...some, old]);
+  }
 }
 
 /** What the records say of a payment of this amount: nothing of whoever asks is taken for true. Only read, and never a reason to pay. */
@@ -147,7 +164,8 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
   const by = async (c: C, col: "answer_id" | "stage_id"): Promise<Row | Response> => {
     const id = c.params[0]!;
     if (!(await withinRate(c.env.sql, `its-me-ip:${edgeKey(c.req.headers.get("cf-connecting-ip") ?? "unknown")}`, c.now, { windowSec: 60, max: 240 }))) return kit.json(429, { error: "too many requests; wait a minute" });
-    const r = ID.test(id) ? await c.env.sql.first<Row>(`SELECT k.* FROM key_checks k JOIN tenants t ON t.id = k.tenant_id AND t.closed_at IS NULL WHERE k.${col} = ?`, [id]) : null;
+    const company = ID.test(id) ? await companyIn(c.env.sessionSecret, id) : null;
+    const r = company ? await c.env.sql.first<Row>(`SELECT k.* FROM key_checks k JOIN tenants t ON t.id = k.tenant_id AND t.closed_at IS NULL WHERE k.tenant_id = ? AND k.${col} = ?`, [company, id]) : null;
     return r ? settled(c.env.sql, r, c.now) : kit.json(404, GONE);
   };
   return [
@@ -168,7 +186,7 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
         if (was && (await settled(sql, was, c.now)).state === "open") return kit.json(409, { error: "this person is being asked now: wait until that ends", code: "busy" });
         if (!(await withinRate(sql, `its-me:${p.tenantId}:${p.user}:${to.id}`, c.now, { windowSec: 3_600, max: ASKS_BY_ONE })) || !(await withinRate(sql, `its-me-of:${p.tenantId}:${to.id}`, c.now, { windowSec: 3_600, max: ASKS_OF_ONE }))) return kit.json(429, { error: "this person was asked often enough this hour: call a number you already had", code: "often" });
         const db = new TenantDb(sql, p.tenantId), id = randomToken(16), [d] = crypto.getRandomValues(new Uint32Array(1));
-        const row = { id, answer_id: randomToken(24), stage_id: randomToken(24), asked_by: p.user, asked_of: to.id, code: String(10 + d! % 90), amount: b.amount ?? null, currency: b.amount ? b.currency : null, asked_at: c.now.toISOString(), ends_at: new Date(c.now.getTime() + KEY_CHECK_MS).toISOString(), tries: 0, state: "open", ended_at: null, told: "" };
+        const row = { id, answer_id: await addressOf(c.env.sessionSecret, p.tenantId), stage_id: await addressOf(c.env.sessionSecret, p.tenantId), asked_by: p.user, asked_of: to.id, code: String(10 + d! % 90), amount: b.amount ?? null, currency: b.amount ? b.currency : null, asked_at: c.now.toISOString(), ends_at: new Date(c.now.getTime() + KEY_CHECK_MS).toISOString(), tries: 0, state: "open", ended_at: null, told: "" };
         try { await db.apply([db.insert("key_checks", row), db.insert("security_events", { ...await noticeEvent(sql, p.tenantId, { kind: "key_check.asked", actor: p.user, detail: { person: to.id, check: id } }, c.now) })]); } catch (e) {
           // Two at the same moment: the table takes one.
           if (e instanceof WriteConflict || /UNIQUE/i.test(e instanceof Error ? e.message : "")) return kit.json(409, { error: "this person is being asked now: wait until that ends", code: "busy" });

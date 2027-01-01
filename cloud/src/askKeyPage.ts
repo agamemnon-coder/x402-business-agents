@@ -11,7 +11,7 @@
 import { ITS_ME_TAG } from "../../src/lib/challengeDomain.js";
 import { KEY_CSS, KEY_VIEW_JS } from "./askKeyView.js";
 
-const PATH = /^\/key(?:\/(a|s)\/([A-Za-z0-9_-]{16,64}))?\/?$/;
+const PATH = /^\/key(?:\/(a|s)\/([A-Za-z0-9_-]{16,300}))?\/?$/;
 /** Which of the three, or null for another address. */
 export function keyPageOf(pathname: string): { kind: "ask" | "answer" | "stage"; id: string } | null {
   const m = PATH.exec(pathname);

@@ -34,7 +34,7 @@ With an amount, it also says what the records say: "No payment of EUR 48,000 wai
 - **No file that decides a payment knows of it.** A test looks through every file of the engine, the policy, the payouts and the ledger.
 - **Only the person who is asked answers.** Not the asker, not an owner, not an API key or an agent, not another company. Each of those gets "there is no such question".
 - **Nobody is worn down.** One question at a time for one person, three an hour from the same asker, six an hour from everybody.
-- **The page for the meeting** holds a first name, the digits and how it ended. No company, no amount, no other name.
+- **The page for the meeting** holds a first name, the digits and how it ended. No company, no amount, no other name. Its address is random and sealed: it names no company to whoever gets it.
 - **Every end is in the security log.** What was signed is kept 30 days beside the question.
 - It works while the platform is frozen: no money moves by it, and that is when it is needed most.
 

@@ -24,7 +24,7 @@ import type { Asker } from "./teamsTies.js";
 type Route = (typeof ROUTES)[number];
 /** A question that is open is looked at every second and a half. */
 const LOOKS: Share = { of: "teams-call", address: 600, person: 60 };
-const STAGE_ID = /^[A-Za-z0-9_-]{16,64}$/;
+const STAGE_ID = /^[A-Za-z0-9_-]{16,300}$/;
 
 /** What both pages do first: whether it is Teams that shows them, and in which colours. Without Teams they still work, as a page in a browser. */
 const BEFORE = String.raw`

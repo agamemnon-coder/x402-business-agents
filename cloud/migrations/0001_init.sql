@@ -971,4 +971,4 @@ CREATE TABLE IF NOT EXISTS told_messages (tenant_id TEXT NOT NULL, key TEXT NOT 
 -- stand in the call (1 Jan 2027, 0171_key_checks.sql; cloud/src/askKey.ts). It approves, signs and pays nothing.
 CREATE TABLE IF NOT EXISTS key_checks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, answer_id TEXT NOT NULL UNIQUE, stage_id TEXT NOT NULL UNIQUE, asked_by TEXT NOT NULL, asked_of TEXT NOT NULL, code TEXT NOT NULL, amount TEXT, currency TEXT, asked_at TEXT NOT NULL, ends_at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'here', 'not_me', 'none')), ended_at TEXT, told TEXT NOT NULL DEFAULT '', statement TEXT, credential_id TEXT, signature TEXT, PRIMARY KEY (tenant_id, id), CHECK ((state = 'open') = (ended_at IS NULL)));
 CREATE UNIQUE INDEX IF NOT EXISTS key_checks_open ON key_checks (tenant_id, asked_of) WHERE state = 'open';
-CREATE INDEX IF NOT EXISTS key_checks_ends ON key_checks (state, ends_at);
+CREATE INDEX IF NOT EXISTS key_checks_ends ON key_checks (tenant_id, state, ends_at);

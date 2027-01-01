@@ -79,7 +79,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { welcome: "pilot", fool: "pilot", own: "sandbox", report: "pilot", archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", closing: "overview", incident: "security", finder: "overview", payday: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { welcome: "pilot", fool: "pilot", own: "sandbox", report: "pilot", archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", closing: "overview", incident: "security", finder: "overview", payday: "overview", key: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {

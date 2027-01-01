@@ -134,6 +134,12 @@ describe("who sees what", () => {
     const r = await ask({ amount: "48000" }), stage = async () => (await c.req("GET", `/v1/its-me/stage/${r.json.stage.split("/").at(-1)!}`)).json as unknown as Record<string, unknown>;
     expect(await stage()).toEqual({ state: "open", name: "Anna", code: r.json.code, left_ms: KEY_CHECK_MS, ended_at: null }); await answer((await row()).answer_id); expect(await stage()).toMatchObject({ state: "here", name: "Anna", code: null });
   });
+  it("an address is of one question alone: another company's, one that was changed, and the two swapped open nothing", async () => {
+    const other = await addPerson(c, "company-b", B.session, "cfo", "Bea Boer"); await ask(); const a = await row(); later(1); await ask({ person: other.id }, B.session); const b = await row(), look = async (k: "answer" | "stage", id: string) => (await c.req("GET", `/v1/its-me/${k}/${id}`)).status;
+    expect([await look("answer", a.answer_id), await look("stage", b.stage_id)]).toEqual([200, 200]);
+    for (const [k, id] of [["answer", a.stage_id], ["stage", a.answer_id], ["answer", b.answer_id.slice(0, -24) + a.answer_id.slice(-24)], ["answer", `${a.answer_id.slice(0, -1)}${a.answer_id.endsWith("A") ? "B" : "A"}`], ["stage", `A${a.stage_id.slice(1)}`]] as const) expect(await look(k, id), `${k} ${id}`).toBe(404);
+    for (const id of [a.answer_id, a.stage_id]) expect(Buffer.from(id, "base64url").toString("latin1")).not.toContain(A.id);
+  });
   it("somebody else's question is not there, for a colleague and another company alike", async () => { const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await own(id, k)).status).toBe(404); });
   it("whoever is asked finds it in Purser too, and nobody else does", async () => {
     await ask(); const list = async (key: string) => (await c.req("GET", "/v1/its-me", { key })).json as unknown as { people: { id: string }[]; asks: Check | null; asked: { by: string; page: string } | null };
