@@ -45,7 +45,7 @@ export interface TestCloud {
    * it, with only the starter key (as `key`) and no passkey. Its signed agreement is recorded (./pilotAgreement.ts), as a
    * company that sends its own invoices has it; { agreement: false }: not yet, so none of its own is taken in.
    */
-  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean; agreement?: boolean }): Promise<TestTenant>;
+  tenant(slug: string, opts?: { bare?: boolean; sandbox?: boolean; pilot?: boolean; agreement?: boolean; /** Where its identity check says it is established: NL without it. */ country?: string }): Promise<TestTenant>;
   close(): void;
 }
 
@@ -162,7 +162,7 @@ export function testCloud(opts: { rate?: CloudEnv["rate"]; engine?: boolean; try
     async tenant(slug, opts = {}) {
       // A pilot's KYB check screens the company and signatory again against the list the cloud holds: the committed one.
       if (opts.pilot) await seedCommittedSanctionsList(sql);
-      const body = { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now) } : {}) };
+      const body = { slug, name: `${slug} test company`, owner: { display_name: "Owner" }, ...(opts.sandbox ? { sandbox: true } : {}), ...(opts.pilot ? { pilot: true, kyb: testKyb(`${slug} test company`, clock.now, opts.country ? { country: opts.country } : {}) } : {}) };
       let r = await req("POST", "/v1/admin/tenants", { key: ADMIN_TOKEN, body });
       // The shared token ends once a named admin has a passkey: then a named admin of this helper's own, for this one call.
       if (r.status === 401) {

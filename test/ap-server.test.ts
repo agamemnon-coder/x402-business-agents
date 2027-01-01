@@ -11,7 +11,7 @@ import { seedTreasury } from "../src/agents/euroBill.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { payablesApp } from "../src/servers/payables.js";
-import { EN_HOME as EN, NL } from "./fakes/apInvoices.js";
+import { EN, NL } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 

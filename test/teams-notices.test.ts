@@ -88,6 +88,8 @@ describe("one message for each payment", () => {
       expect(say(l, items)).toContain(one); expect(say(l, items)).toContain(stop);
       expect(say(l, items.slice(0, 1))).toContain(one); expect(say(l, items.slice(0, 1))).not.toContain(stop);
     }
+    // What the own bank sent back is neither: known to have come back, and looked at there first.
+    const back: Payment = { ...items[1]!, state: "sent_back", label: "back", why: { back: "2026-11-06" } }; for (const [l, one] of [["en", "Your bank sent the money of one back. Look there before you pay it again."], ["nl", "Van één stuurde je bank het geld terug. Kijk daar voordat je hem opnieuw betaalt."]] as const) { expect(say(l, [back])).toContain(one); expect(say(l, [back])).not.toMatch(/stopped|tegengehouden|may have|kan al/i); }
     // Paid all the same, as the bank says later: the message says so.
     await invoice(c, A.id, "AP-2", { status: "paid", paid: "PAID" }); await round();
     expect(heads()).toEqual(["Betaald"]);

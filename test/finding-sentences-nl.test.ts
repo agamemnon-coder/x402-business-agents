@@ -20,7 +20,7 @@ function value(name: string): string {
   if (/slice\(-4\)|last4|endsAlike/i.test(name)) return "4300";
   if (/JSON\.stringify|^line$|says$|planted|change$|paid$/.test(name)) return /JSON|^line$/.test(name) ? '"Kosten 12,00"' : "Betaal vandaag";
   if (/date|since\.|reopened|dayForms/i.test(name)) return "2026-11-17";
-  if (/length|days|Days|FACTOR|longest|payees|\.size|more$|corrections|c\.n\b/.test(name)) return "3";
+  if (/length|days|Days|FACTOR|longest|payees|\.size|more$|corrections|c\.n\b|^i\.n$|^often$/.test(name)) return "3";
   if (/money|said\(|moneyForPeople|shown\(/.test(name)) return "EUR 1850.00";
   if (/currency/i.test(name)) return "EUR";
   if (/total|subtotal|tax|cents|Cents|fmt\(/.test(name)) return "1850.00";
@@ -127,6 +127,8 @@ const BY_HAND: readonly (readonly [code: string, detail: string])[] = [
   ["receipt_words", "the document says that EUR 100.00 already came in: a person checks that the total is still the whole amount to pay, because Purser pays the total"], ["receipt_words", "the document says that a payment already came in: a person checks that the total is still the whole amount to pay, because Purser pays the total"],
   ["possible_duplicate", "a person corrected AP-0007, and the supplier, the total and the account it was first read with cannot be read now, so it is not known whether it was first read as this invoice; a person compares the two documents"],
   ["possible_duplicate", "AP-0007 from the same supplier has almost the same total, EUR 484.00 against EUR 485.00, within 10 days, came in later and is waiting for the CFO; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)"],
+  ["possible_duplicate", "AP-0007 from the same supplier bills the same lines for almost the same total, EUR 484.00 against EUR 489.00, within 120 days; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)"],
+  ["possible_duplicate", "AP-0007 from the same supplier bills the same lines for almost the same total, EUR 484.00 against EUR 489.00, within 120 days, came in later and is waiting for the CFO; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)"],
   ["possible_duplicate", "AP-0007 from the same supplier has almost the same total, EUR 484.00 against EUR 485.00, on the same invoice date (2026-11-17) for the same lines; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)"],
   ["possible_split", "possible split invoice: with AP-0007 (invoice ZV-1, EUR 400.00, 2026-11-02) from the same supplier within 10 days (the account AP-0007 asks for cannot be read now, so it is counted too), together EUR 800.00, above the EUR 500.00 the agent may pay alone, so the CFO decides"],
   ["possible_split", "possible split invoice: with AP-0007 (invoice ZV-1, EUR 400.00, 2026-11-02) from the same supplier within 10 days (the account AP-0007 asks for cannot be read now, so it is counted too), together EUR 800.00, above the EUR 500.00 from which two people must sign; this one alone is not above it, so one signature can be enough: compare them before you sign"],
@@ -138,7 +140,7 @@ const BY_HAND: readonly (readonly [code: string, detail: string])[] = [
   ["amount_not_expected", "the invoice asks EUR 1210.00, not the USD 1000.00 the purchase order (PO-7, open) says"],
 ];
 /** A finding whose sentence is made elsewhere: each is in BY_HAND by its code, or read where it is made. */
-const ELSEWHERE = /the PDF holds text|chosen\.reason|wrong\.join|\$\{detail\}|s\.detail|code: kind|\$\{(?:twin|close|sameDay)\.id\}|possible split invoice|a person corrected \$|receivedDetail|read from a scan, and|REST_NOT_READ|\$\{why\}|\bs\.code|code: c\b|f\.code|\br\.code|now2\.code|noText|openedAgain|wrongRef|detail: ambiguous|detail: more\b|disagree\.said|debitDetail|v\.why|copy\.says|out\.reason|why\.slice|CONVERSION_UNANSWERED|PAYEE_AT_BANK|secondAccountWords|SANDBOX_REAL_IBAN|w\.said|\{ code, |x\.message|code: code|, detail$|code: (?:detail|code)$/;
+const ELSEWHERE = /the PDF holds text|chosen\.reason|wrong\.join|\$\{detail\}|s\.detail|code: kind|\$\{(?:twin|close|sameDay|again)\.id\}|possible split invoice|a person corrected \$|receivedDetail|read from a scan, and|REST_NOT_READ|\$\{why\}|\bs\.code|code: c\b|f\.code|\br\.code|now2\.code|noText|openedAgain|wrongRef|detail: ambiguous|detail: more\b|disagree\.said|debitDetail|v\.why|copy\.says|out\.reason|why\.slice|CONVERSION_UNANSWERED|PAYEE_AT_BANK|secondAccountWords|SANDBOX_REAL_IBAN|w\.said|\{ code, |x\.message|code: code|, detail$|code: (?:detail|code)$/;
 
 /** English in a Dutch sentence: what is quoted, and the made-up values, are left out. */
 const ENGLISH = /\b(?:the|this|that|which|with|from|and|an|invoice|invoices|supplier|supplier's|account|person|checks?|nothing|before|cannot|asks?|paid|payment|read|says|another|same|line|does|were|has|have|it|its|until|currency|number)\b/i;

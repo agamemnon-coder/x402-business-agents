@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { SESSION_WRITE_ROUTES } from "../cloud/src/stepUp.js";
 import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { CASE_MADE } from "../src/ap/caseLedger.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, boundProof, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { selfPayCloud, selfPayWorld } from "./support/selfPayWorld.js";

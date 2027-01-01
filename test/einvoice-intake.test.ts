@@ -112,11 +112,10 @@ describe("the payables inbox takes structured invoices in without the model", ()
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
   const add = (xml: string, filename: string) => ingestDocument(db, deps, { bytes: Buffer.from(xml, "utf8"), filename, source: "api" });
 
-  it("files a KSeF FA(2) invoice read from its XML: fields from the XML, read and classified by code, the model never asked what it says", async () => {
+  it("files a KSeF FA(2) invoice read from its XML: fields from the XML, read and classified by code, the model never called", async () => {
     const out = await add(KSEF, "fa2.xml");
     expect(out).toMatchObject({ kind: "invoice", invoice: { vendor: "Tatra Outdoor Sp. z o.o.", invoice_no: "FV/2026/11/042", total: "738.00", currency: "EUR", read_by: "ksef-fa2", classified_by: "ksef-fa2", doc_kind: "invoice", iban_last4: "2874" } });
-    // Only the note beside a bill that something is said of: Polish VAT on a first bill (1 Jan 2027, src/ap/vatExpected.ts).
-    expect(tasks).toEqual(["ap.review:AP-0001"]);
+    expect(tasks).toEqual([]);
     const doc = db.prepare("SELECT mime, meta_json, path FROM ap_documents").get() as { mime: string; meta_json: string; path: string };
     expect(doc.mime).toBe("application/xml");
     expect(JSON.parse(doc.meta_json)).toMatchObject({ format: "ksef-fa2" });

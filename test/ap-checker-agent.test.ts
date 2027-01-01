@@ -18,7 +18,7 @@ import { audit } from "../src/audit/log.js";
 import { agentStats } from "../src/dashboard/agentStats.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { originsCheck } from "../src/provenance/check.js";
-import { DE, EN_HOME as EN } from "./fakes/apInvoices.js";
+import { DE, EN } from "./fakes/apInvoices.js";
 import { apInvoice } from "../src/ap/store.js";
 import { pdfOf } from "./fakes/pdf.js";
 

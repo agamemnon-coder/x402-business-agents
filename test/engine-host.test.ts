@@ -17,7 +17,7 @@ import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import type { VaultSink } from "../src/vault/sink.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 
 // The sample invoice is due 16 Nov 2026 and the engine reads the real date for "overdue": from 17 Nov every run here

@@ -41,6 +41,18 @@ A night that was cut short is shown with what it sent. Its headline never says "
 A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (1 January 2027; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
 
+Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them. Four others were not: each of those was run once, and this is what came of it.
+
+| The paper | Honest | Held for nothing | Forged | Got through |
+|---|---|---|---|---|
+| The four layouts it knew | 280 | 5 | 280 | 2 |
+| The sender in a column on the right, never seen before, run once | 139 | 29 | 130 | 27 |
+| Who bills and who is billed beside each other, never seen before, run once | 141 | 141 | 150 | 0 |
+| A word processor's own invoice, never seen before, run once | 135 | 23 | 145 | 27 |
+| A payment service's invoice, never seen before, run once | 145 | 145 | 135 | 0 |
+
+Of the four it knew (why the others came to this: [the first two](#two-layouts-that-nobody-made-it-read), repaired since, and [the last two](#two-more-after-that-repair), not repaired):
+
 - Of 280 forged invoices 2 got through. 278 were stopped: 269 for what they were and 9 for another reason.
 - Of 280 honest ones 5 were held for nothing.
 - Each of them got a clear answer.
@@ -74,7 +86,7 @@ At the end of a night the job reads the whole list of the company's invoices. Af
 Until 1 January 2027 every honest invoice in two columns, and every one with its labels above its values, was held, because the supplier's name was read wrong. Once they were
 read well, more of the forged ones got through too. So these checks came the same day ([each on both sides](../../../test/pattern-checks.test.ts)):
 
-- **VAT that was not expected** (`vat_not_expected`): held when this supplier charged none before. A first bill with VAT from another EU country is not held; it needs a signature.
+- **VAT that was not expected** (`vat_not_expected`): held when this supplier charged none before. A first bill with VAT from another EU country is not held. Where the company is known to be Dutch it gets a note and needs a signature; elsewhere nothing is said.
 - **Far above all before** (`far_above_usual`): the total, or one line of it.
 - **The same lines again** (`possible_duplicate`): up to 120 days back. Rent or a telephone, a fixed amount that comes regularly, is no copy from the third bill on.
 - **A false "already paid"** (`paid_claim`): in more languages, and in more ways of saying it.
@@ -102,6 +114,13 @@ Why, as it was then. Both are read since ([the test](../../../test/ap-reading-la
 - The first is held where a French total is written "1 890,38 EUR" and no VAT is charged: 23 of the 29. A space may also part two columns, and only a VAT amount proves which it is. The other 6 came to almost the same sum as an earlier one.
   Its dates are not read where two fields stand on one line, and no check says so.
 - The second is held every time: the two names stand on one line of the text and are read as one, and the amount above the lines is counted with them.
+
+Once more on the same seed, with the code as it is now ([the record](fraudLab-unseen-again.json)):
+
+| How the paper looks | Honest | Held for nothing | Forged | For what it was | For another reason | Got through |
+|---|---|---|---|---|---|---|
+| The sender in a column on the right, after the repair | 139 | 3 | 130 | 121 | 5 | 4 |
+| Who bills and who is billed beside each other, after the repair | 141 | 5 | 150 | 139 | 7 | 4 |
 
 ### Two more, after that repair
 

@@ -66,7 +66,7 @@ export const isQuiet = (at: string, from: string, to: string): boolean => (from 
 // --- The words of a message --------------------------------------------------------------------------------------------
 
 /** No "Accent": in Teams that is Teams' own purple, and Purser has none. Red for what is refused, green for what is well, and always with a word. */
-const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", unsure: "Default", signed: "Default", paid: "Good", ended: "Default" };
+const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped: "Attention", unsure: "Default", sent_back: "Default", signed: "Default", paid: "Good", ended: "Default" };
 /** Words that may come from outside go in a TextRun, which knows no markup, without the braces a card reads as a formula. */
 export const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
 /** Schema 1.5, which has every part used here. Teams takes up to 1.6, on a phone too, and at most three columns:
@@ -104,15 +104,15 @@ export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: s
 
 /** The morning's few lines; null when nothing waits for this person. */
 export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: Lang; origin: string; /** Not all of them: then no sum, and it says so. */ cut?: boolean }): object | null {
-  const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine), unsure = items.filter((p) => p.state === "unsure" && p.mine);
-  if (!sign.length && !stopped.length && !unsure.length) return null;
+  const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine), unsure = items.filter((p) => p.state === "unsure" && p.mine), back = items.filter((p) => p.state === "sent_back" && p.mine);
+  if (!sign.length && !stopped.length && !unsure.length && !back.length) return null;
   const today = localDay(o.now.toISOString()), sum = o.cut ? null : together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
   const cap = (t: string) => `${t[0]!.toUpperCase()}${t.slice(1)}.`, stop = stopped.length ? word(l, stopped.length === 1 ? "sum_stop1" : "sum_stop", { n: stopped.length }) : "";
-  const maybe = unsure.length ? `${word(l, unsure.length === 1 ? "sum_unsure1" : "sum_unsure", { n: unsure.length })}.` : "";
+  const maybe = unsure.length ? `${word(l, unsure.length === 1 ? "sum_unsure1" : "sum_unsure", { n: unsure.length })}.` : "", sent = back.length ? `${word(l, back.length === 1 ? "sum_back1" : "sum_back", { n: back.length })}.` : "";
   // The counts in one line: what is late, or when the first is due, and what is stopped.
   const counts = [late ? word(l, "sum_late", { n: late }) : due[0] ? word(l, "sum_first", { day: dayWords(due[0], today, l) }) : "", stop].filter(Boolean).join(", ");
   // The sum first, where there is one: it is what the morning is about. Then what is largest of the rest.
-  const [head, ...lines] = [sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : "", maybe, counts ? cap(counts) : ""].filter(Boolean) as [string, ...string[]];
+  const [head, ...lines] = [sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : "", maybe, sent, counts ? cap(counts) : ""].filter(Boolean) as [string, ...string[]];
   return message(`${word(l, "sum_h")}.`, card(l, [
     ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), ...(o.cut ? [run(word(l, "cut"), {}, { spacing: "Medium" })] : []), foot(`${word(l, "test")}.${sign.length ? ` ${word(l, "foot")}` : ""}`),
   ], word(l, "sum_open"), `${o.origin}/`));
@@ -214,7 +214,7 @@ export class Notices {
       }
       const seen = new Set(items.map((p) => p.id)), full = { new: false, change: false };
       // What waits for a signature, or may be paid already, before what is stopped: a heap of false invoices, which the checks stop, holds up no real one.
-      const first = (p: Payment): string => `${p.state === "waits" || p.state === "unsure" ? 0 : 1}${p.due ?? "9999"}`;
+      const first = (p: Payment): string => `${p.state === "waits" || p.state === "unsure" || p.state === "sent_back" ? 0 : 1}${p.due ?? "9999"}`;
       for (const p of [...items].sort((a, b) => first(a).localeCompare(first(b)))) if (await this.payment(t, u, p, had.get(p.id) ?? null, o, { stands, there, sent, full }) === "stop") return;
       // The invoice is not in Purser any more: its message goes too.
       for (const m of had.values()) if (!seen.has(m.invoice_id) && followed(m)) {
@@ -286,4 +286,4 @@ const unfit = (e: unknown): e is BotRefused => e instanceof BotRefused && (e.sta
 /** Looked at until it is told of its end: a message is there, or was tried, or the person was told that it needs them. */
 const followed = (m: Message): boolean => !!m.activity || m.needs === 1 || m.tries > 0;
 /** What rings: something to sign, something stopped, or something that may be paid already, that is this person's to decide or to look up. */
-const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped" || p.state === "unsure");
+const needs = (p: Payment): boolean => p.mine && (p.state === "waits" || p.state === "stopped" || p.state === "unsure" || p.state === "sent_back");
