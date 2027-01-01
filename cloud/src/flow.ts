@@ -145,10 +145,12 @@ const FOUND_THERE = ["transfer.row_conflict", "transfer.found_after_close", "ban
 /** What makes a payment one that may have been paid: sending it stopped, a check found another payment of the invoice (./billState.ts), or it was sent before this ledger was put back. */
 const LOST = ["proposal.failed", BLOCKED_EVENT, SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE];
 /** What says that nothing of it is out after all: how the bank ended it, or that it never had it. */
-const KNOWN = ["transfer.status", "transfer.never_sent", "transfer.closed_unsent", "transfer.refused", "transfer.closed_with_batch", "payment.rationale", "bank_file.given_back", "bank_statement.check_cleared", LOOKUP_CLEAR_EVENT];
+const KNOWN = ["transfer.status", "transfer.never_sent", "transfer.closed_unsent", "transfer.refused", "transfer.closed_with_batch", "transfer.unknown_batch_over", "payment.rationale", "bank_file.given_back", "bank_statement.check_cleared", LOOKUP_CLEAR_EVENT];
 /** Which of the two a row says, if any. */
 function says(r: LogRow): "lost" | "known" | null {
   const p = obj(r.payload_json);
+  // What the bank turned out to have: with its status there, and one that ended is no payment that may be out.
+  if (FOUND_THERE.includes(r.event) && (p.status === "FAILED" || p.status === "CANCELLED")) return "known";
   if (FOUND_THERE.includes(r.event) || r.event === "proposal.failed" || r.event === SENT_BEFORE_RESTORE || r.event === OUT_BEFORE_RESTORE) return "lost";
   if (r.event === BLOCKED_EVENT) return (ANOTHER_PAYMENT as readonly unknown[]).includes(p.check) ? "lost" : null;
   if (r.event === "transfer.status") return p.status === "FAILED" || p.status === "CANCELLED" ? "known" : null;
@@ -209,7 +211,7 @@ async function lostAndKnown(db: TenantDb, rows: readonly Inv[], asked: ReadonlyM
     const b = obj(r.payload_json).batch, batch = b && typeof b === "object" ? (b as { id?: unknown }).id : null; if (typeof batch === "string") { batches.add(batch); for (const id of [...of.get(r.subject!)!]) add(batch, id); }
   }
   const paid = await ofMany(rows.map((i) => i.id), (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));
-  for (const p of paid) for (const s of [p.id, word(p.body_json, "transfer_id")]) if (s) add(s, p.invoice_id);
+  for (const p of paid) for (const s of [p.id, word(p.body_json, "transfer_id"), word(p.body_json, "found_as")]) if (s) add(s, p.invoice_id);
   const seen = await ofMany([...of.keys()], (subject) => db.select<LogRow>("audit_rows", { event: { in: [...LOST, ...KNOWN, ...FOUND_THERE] }, subject }));
   // What the bank held under a payout stands under the bank's own number of it, which no row here has: read whole, and only where a payout says so.
   const odd = new Map(paid.filter((p) => p.status === "conflict").map((p) => [p.id, p.invoice_id]));

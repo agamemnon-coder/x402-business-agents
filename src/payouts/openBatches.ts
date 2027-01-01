@@ -48,6 +48,20 @@ export async function linesInUnknownBatches(db: DB, batches: BatchTransferRail, 
 export const lineInUnknownBatch = async (db: DB, batches: BatchTransferRail, requestIds: readonly string[], own?: string): Promise<HeldInBatch | null> =>
   (await linesInUnknownBatches(db, batches, requestIds, own))[0] ?? null;
 
+export const IN_UNKNOWN_BATCH = "transfer.in_unknown_batch", UNKNOWN_BATCH_OVER = "transfer.unknown_batch_over";
+/** Of this line or payment: which of its bill's request ids another batch holds. Once while it stays the same. Read only by what tells where a payout stands (./goesUpAs.ts). */
+export function noteInUnknownBatch(db: DB, proposalId: string, requestId: string, held: HeldInBatch, now?: Date): void {
+  const last = db.prepare(`SELECT event, json_extract(payload_json, '$.proposal_id') AS p, json_extract(payload_json, '$.awx_batch_id') AS b, json_extract(payload_json, '$.status') AS s FROM audit_log
+    WHERE event IN ('${IN_UNKNOWN_BATCH}', '${UNKNOWN_BATCH_OVER}') AND json_extract(payload_json, '$.request_id') = ? ORDER BY seq DESC LIMIT 1`).get(held.requestId) as { event: string; p: string; b: string; s: string } | undefined;
+  if (last?.event === IN_UNKNOWN_BATCH && last.p === proposalId && last.b === held.batchId && last.s === held.status) return;
+  audit(db, "awx-executor", IN_UNKNOWN_BATCH, requestId, { proposal_id: proposalId, request_id: held.requestId, awx_batch_id: held.batchId, status: held.status }, now);
+}
+/** All batches were read in full, and none that this ledger does not know holds these any more: said of each that one was found to hold. */
+export function noteUnknownBatchesOver(db: DB, requestIds: readonly string[], now?: Date): void {
+  const last = db.prepare(`SELECT event FROM audit_log WHERE event IN ('${IN_UNKNOWN_BATCH}', '${UNKNOWN_BATCH_OVER}') AND json_extract(payload_json, '$.request_id') = ? ORDER BY seq DESC LIMIT 1`);
+  for (const id of new Set(requestIds)) if ((last.get(id) as { event: string } | undefined)?.event === IN_UNKNOWN_BATCH) audit(db, "awx-executor", UNKNOWN_BATCH_OVER, id, { request_id: id }, now);
+}
+
 /** A bill's request ids: the payment's own, the bill's next attempts, and its payouts this ledger closed with no transfer id. */
 export const billRequestIds = (db: DB, bill: PayoutBill, requestId: string): string[] => [requestId, ...laterAttemptIds(requestId), ...closedUnsent(db, bill).map((r) => r.request_id)];
 
@@ -64,13 +78,14 @@ export async function refuseIfInUnknownBatch(db: DB, batches: BatchTransferRail 
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as PayoutBill & { transfer_request_id?: string };
   const id = t.transfer_request_id;
   if (!id || (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(id) && !unansweredPutBack(db, id))) return;
+  const ids = billRequestIds(db, t, id);
   let held: HeldInBatch | null;
-  try { held = await lineInUnknownBatch(db, batches, billRequestIds(db, t, id)); } catch (cause) {
+  try { held = await lineInUnknownBatch(db, batches, ids); } catch (cause) {
     recordBlocked(db, proposalId, BATCHES_UNREAD, new Date(), "payment_unchecked");
     throw new Error(BATCHES_UNREAD, { cause });
   }
-  if (!held) { recordLookupClear(db, proposalId, [{ check: "paid_before_restore", reason: IN_BATCH_WORDS }]); return; }
-  audit(db, "awx-executor", "transfer.in_unknown_batch", id, { proposal_id: proposalId, request_id: held.requestId, awx_batch_id: held.batchId, status: held.status });
+  if (!held) { noteUnknownBatchesOver(db, ids); recordLookupClear(db, proposalId, [{ check: "paid_before_restore", reason: IN_BATCH_WORDS }]); return; }
+  noteInUnknownBatch(db, proposalId, id, held);
   recordBlocked(db, proposalId, IN_BATCH_WORDS, new Date(), "paid_before_restore");
   throw new Error(IN_BATCH_WORDS);
 }

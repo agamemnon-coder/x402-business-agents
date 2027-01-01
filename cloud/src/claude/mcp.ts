@@ -341,12 +341,13 @@ export const READ_TOOLS: Tool[] = [
     args: z.object({}).strict(),
     readOnly: true,
     run: async (c) => {
-      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; blocked_by_reason: Record<string, number>; may_be_paid?: { count: number; cents: Record<string, number>; say: string } };
+      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; blocked_by_reason: Record<string, number>; may_be_paid?: { count: number; cents: Record<string, number>; say: string }; maybe_paid_twice?: { count: number; cents: Record<string, number>; say: string } };
       const blocked = Object.values(n.blocked_by_reason ?? {}).reduce((k, x) => k + x, 0);
       const lines = [
         `Open ${centsMap(n.open_cents)} · due within 7 days ${centsMap(n.due_7_days_cents)} · within 30 days ${centsMap(n.due_30_days_cents)} · overdue ${centsMap(n.overdue_cents)}.`,
         `Waiting: ${n.waiting.for_cfo} for the CFO's Face ID, ${n.waiting.for_supplier_check} for a new supplier's check, ${n.waiting.for_a_person} for a person. Blocked: ${blocked}.`,
         ...(n.may_be_paid ? [`May have been paid already: ${plural(n.may_be_paid.count, "invoice")}, ${centsMap(n.may_be_paid.cents)}. ${n.may_be_paid.say}`] : []),
+        ...(n.maybe_paid_twice ? [`Maybe paid twice: ${plural(n.maybe_paid_twice.count, "invoice")}, ${centsMap(n.maybe_paid_twice.cents)}. ${n.maybe_paid_twice.say}`] : []),
       ];
       return answer(`As of ${dayWords(n.as_of)}: ${plural(n.waiting.for_cfo, "invoice")} waiting for the CFO's Face ID, ${Object.keys(n.overdue_cents ?? {}).length ? "some overdue" : "nothing overdue"}.`, n as unknown as Json, lines);
     },

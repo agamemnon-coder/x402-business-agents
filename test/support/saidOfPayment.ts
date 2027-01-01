@@ -72,6 +72,8 @@ export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date):
   say("the monthly report and the accountant's page", `${kept!.how}${kept!.stand ? `, ${kept!.stand}` : ""}`, ["unsure", "way", "bank"].includes(kept!.how) || counted);
   const did = (await shadowDecisions(db, sql) as { items: { invoice_id: string; did: string; did_words: string }[] }).items.find((x) => x.invoice_id === id)!;
   say("shadow mode", did.did_words, !["waiting_cfo", "held", "open", "other"].includes(did.did) || way);
+  // A figure of the whole company: asked only where this bill is one of them.
+  if (/paid twice/.test(stood!.status_words ?? "")) { const f = (await insights(db, now) as { maybe_paid_twice?: { count: number; say: string } }).maybe_paid_twice; say("the API's figures", f ? `${f.count}: ${f.say}` : "nothing", !!f); }
   if (may && !counted) { say("the API's figures", JSON.stringify((await insights(db, now) as { may_be_paid?: unknown }).may_be_paid ?? null), ((await insights(db, now)) as { may_be_paid?: { count: number } }).may_be_paid !== undefined); say("a supplier's statement", "asked about", (await saidOutside(db)).unsure.includes(id)); }
   const home = await homeFigures(db, now) as { stands: object; terms: object; half: string[] }, unsettled = (await unsettledOf(db, [item])).get(id)!;
   const txs = (await db.select<{ body_json: string }>("transactions", {})).map((x) => JSON.parse(x.body_json) as object);

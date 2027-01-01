@@ -173,7 +173,7 @@ import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
 import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
-import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
+import { foundOpen, openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
@@ -3509,7 +3509,7 @@ export class EngineHost {
     return this.act(async () => {
       const closed_batches = drafts ? await finishDrafts(this.deps.db, drafts, this.now()) : [];
       const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
-      const moved = closed_batches.length > 0 || out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
+      const moved = closed_batches.length > 0 || out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || !!out.found_read?.length || out.adopted.some((a) => a.outcome === "adopted");
       return { ...out, closed_batches, settled: moved ? await this.settle(null) : null };
     });
   }
@@ -3547,6 +3547,10 @@ export class EngineHost {
   /** How many payouts the reconciliation would read now, and batches whose draft it has to delete (read only): the Durable Object arms its hourly alarm only for some. */
   reconcilable(include: PayoutFilter): number {
     return openPayouts(this.deps.db, this.now(), include).length + draftsLeft(this.deps.db).length;
+  }
+  /** And the transfers found at the bank that no payout here is for: read each hour too, and no payment of this ledger under way. */
+  toRead(include: PayoutFilter): number {
+    return this.reconcilable(include) + foundOpen(this.deps.db, this.now(), include).length;
   }
 
   /**

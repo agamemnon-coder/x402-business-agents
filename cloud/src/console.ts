@@ -1469,8 +1469,8 @@ ${/* The approval passkey of the signed-in person, made on this device for the e
    The algorithms in order of preference: ML-DSA-87, -65, -44 (post-quantum, RFC 9964; the highest level first) first, then ES256 and RS256; a
    device skips any it does not support, so today's pick ES256 (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS). */""}
 async function approvalPasskey(add){
-  ${/* Looking around with the pilot key: the one passkey is made first, and it signs payments too (./firstKey.ts). Then no second one is asked of this device, which would refuse it. */""}
-  if(S.via==='starter'){await stepUp();if(!add&&(await engineStatus()||{}).my_passkey)return {}}
+  ${/* Looking around with the pilot key: the one passkey is made first, and it signs payments too (./firstKey.ts). Then no second one is asked of this device, which would refuse it, and what is said under the card is that key's own. */""}
+  if(S.via==='starter'){await stepUp();const k=!add&&(await engineStatus()||{}).my_passkey;if(k)return {cooling_until:k.cooling_until,cooling_note:k.cooling_note}}
   const s=await engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'});
   ${/* SPC (cloud/src/consoleSpc.ts): where the browser can confirm payments itself, a passkey it can use for that; with the
      PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg. */""}

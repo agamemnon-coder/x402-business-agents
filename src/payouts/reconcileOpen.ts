@@ -13,6 +13,8 @@
 //               locked for good; a transfer that shows up under a closed one in the week after is flagged, for a person.
 //   under way   (a transfer id, not final: PROCESSING, SENT, ...) counted, whatever its proposal says, so the hourly alarm
 //               stays on; the engine then follows its payments (src/payouts/follow.ts), which reads how each one ended.
+//   found       a transfer under a closed payout, or another one than the row's (./rowConflict.ts): read until it ended at the bank, and its
+//               status written down, so that nobody is told for ever that the bill may have been paid. Nothing else comes of it.
 //   PAID        compared with Airwallex's status, amount, currency and payee (src/finance/reconcileTransfers.ts compareTransfers); one that
 //               Airwallex has as FAILED or CANCELLED gets the transfer.recheck_requested row (askRecheck), once, so the
 //               follow-up records the return. A difference is recorded once while it stays the same.
@@ -27,6 +29,7 @@ import { closeAnswered, recordExceptions, SAME_STANDING_MS } from "../finance/ex
 import { askRecheck, compareTransfers, SIGNED_PAYEE, type Difference, type PayoutRow } from "../finance/reconcileTransfers.js";
 import { adoptionRefused } from "./adoptable.js";
 import { closeIfNeverSent, closedLately } from "./neverSent.js";
+import { foundTransfers } from "./rowConflict.js";
 import { recordFoundAfterClose } from "./requestId.js";
 import { changedAtBank, flagged } from "./atBank.js";
 import { adoptByRequestId, type AdoptRail, type Adoption } from "./webhookAdopt.js";
@@ -50,6 +53,8 @@ export interface OpenReconciliation {
   /** The payouts closed now as never sent, and the closed ones under which the bank turned out to hold a transfer. */
   closed: string[];
   found_after_close: string[];
+  /** The transfers found before whose status at the bank is another one now. */
+  found_read?: string[];
   /** Why nothing was read, when Airwallex may not be used now. */
   skipped?: string;
 }
@@ -66,8 +71,22 @@ export function openPayouts(db: DB, now: Date, include: PayoutFilter): PayoutRow
     && !(r.transfer_id !== null && r.status !== "PAID" && flagged(db, r.transfer_id) && !changedAtBank(db, r.transfer_id)));
 }
 
+/** The transfers found at the bank that no payout here is for (./rowConflict.ts foundTransfers), which are read until they ended there. */
+export const foundOpen = (db: DB, now: Date, include: PayoutFilter) => foundTransfers(db, new Date(now.getTime() - RECONCILE_PAID_DAYS * 24 * 3600_000).toISOString()).filter((f) => include(f));
+
+/** Each is read, and its status written down when it is another one. Only that: the alarm stands, and the bill stays with a person. */
+async function readFound(db: DB, rail: AdoptRail, now: Date, include: PayoutFilter): Promise<string[]> {
+  const moved: string[] = [];
+  for (const f of foundOpen(db, now, include)) {
+    const tr = await rail.getTransfer(f.transfer_id).catch(() => undefined); // no answer says nothing: asked again in an hour
+    if (tr && tr.id === f.transfer_id && tr.requestId === f.request_id && tr.status !== f.status) { audit(db, "awx-executor", "transfer.status", tr.id, { status: tr.status, request_id: f.request_id, read: "read again at Airwallex: no payout of this ledger is for it" }, now); moved.push(tr.id); }
+  }
+  return moved;
+}
+
 export async function reconcileOpenPayouts(db: DB, rail: AdoptRail, now: Date, include: PayoutFilter): Promise<OpenReconciliation> {
   const closed: string[] = [], found_after_close: string[] = [];
+  const found_read = await readFound(db, rail, now, include);
   // The lines of a refused batch were at Airwallex or nowhere. They are looked up when this runs, and are no open payout for which it has to run
   // (openPayouts): a company's sandbox is not kept from a new start by them.
   for (const r of [...closedLately(db, now).filter(include), ...closedLately(db, now, "READ_BACK_DIFFERS")]) {
@@ -93,7 +112,7 @@ export async function reconcileOpenPayouts(db: DB, rail: AdoptRail, now: Date, i
   ];
   const paid = rows.filter((x) => x.status === "PAID");
   const following = rows.filter((x) => x.transfer_id !== null && x.status !== "PAID").length;
-  if (!paid.length && !flagged.length) { if (found.length) recordExceptions(db, found, now, { standingMs: SAME_STANDING_MS }); return { checked, adopted, following, asked: [], differences: [], closed, found_after_close }; }
+  if (!paid.length && !flagged.length) { if (found.length) recordExceptions(db, found, now, { standingMs: SAME_STANDING_MS }); return { checked, adopted, following, asked: [], differences: [], closed, found_after_close, ...(found_read.length ? { found_read } : {}) }; }
   const cmp = await compareTransfers({
     transfer: async (id) => { const t = await rail.getTransfer(id); return { status: t.status, amountCents: t.amountCents, currency: t.currency, beneficiaryId: t.beneficiaryId ?? null }; },
     transferByRequestId: async (id) => { const t = await rail.findTransferByRequestIdStrict(id); return t && { id: t.id, status: t.status, amountCents: t.amountCents, currency: t.currency }; },
@@ -108,7 +127,7 @@ export async function reconcileOpenPayouts(db: DB, rail: AdoptRail, now: Date, i
     for (const d of cmp.differences) if (!sameAsLast(db, d)) audit(db, "system", "reconcile.difference", d.ref, { ...d, by: "engine" }, now);
     asked = askRecheck(db, cmp.returned, now);
   }).immediate();
-  return { checked, adopted, following, asked, differences: cmp.differences, closed, found_after_close };
+  return { checked, adopted, following, asked, differences: cmp.differences, closed, found_after_close, ...(found_read.length ? { found_read } : {}) };
 }
 
 

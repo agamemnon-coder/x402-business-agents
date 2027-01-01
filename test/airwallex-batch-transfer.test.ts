@@ -5,6 +5,7 @@
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
 import { followPayouts } from "../src/payouts/follow.js";
+import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { batchTransferOn, FakeBatchTransfers, toBatch, toItem, itemBody } from "../src/airwallex/batchTransfers.js";
 import { AirwallexError } from "../src/airwallex/client.js";
+import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { batchRequestId, compareReadBack, executeAsOneAirwallexBatch, followAirwallexBatch, lineShapeRefusal } from "../src/executors/airwallexBatch.js";
@@ -588,6 +590,36 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE status = 'PENDING_APPROVAL'").get()).toEqual({ n: 0 });
     // The cloud is told what the earlier batch holds, not that these payouts ended with nothing out.
     const c = testCloud(); try { const up = await push(c, db); expect(transfers().map((t) => up.payouts.get(t.request_id))).toEqual(["conflict", "conflict"]); for (const id of ready) expect(await up.of(id)).toMatchObject({ status: "ready", stand: "unfinished" }); } finally { c.close(); }
+  });
+
+  // A probe of an outside reader (1 Jan 2027). `how`: the older batch holds the line under its own id, or its bill's next one; and how this ledger's own batch ends.
+  it.each([["its own id", "CANCELLED"], ["a later id", "CANCELLED"], ["a later id", "APPROVAL_REJECTED"]])("its own draft stands there too, and an older batch holds a line under %s: adopted and then %s, its bills may still have been paid by the older one", async (under, end) => {
+    const { again, sent } = await restoredAfter(), list = batches.listBatches.bind(batches), submit = batches.submitBatch.bind(batches), here = db;
+    if (under === "a later id") for (const i of sent.items) i.requestId = replacementRequestId(i.requestId);
+    // The life that was forgotten left the draft of this very batch there.
+    db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); Object.assign(batches, { listBatches: async () => [], submitBatch: async () => { throw new Error("socket hang up"); } });
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/hang up/);
+    db = here; Object.assign(batches, { listBatches: list, submitBatch: submit });
+    const draft = [...batches.batches.values()].find((x) => x !== sent)!; expect(draft.batch.status).toBe("DRAFTING");
+    for (let i = 0; i < 2; i++) await expect(flow(again.proposal_id)).rejects.toThrow(new RegExp(`${draft.batch.id}.*DRAFTING.*delete`));
+    const rids = lines(again.proposal_id).map((l) => l.terms.transfer_request_id!), noted = db.prepare("SELECT subject, payload_json AS p FROM audit_log WHERE event = 'transfer.in_unknown_batch' ORDER BY seq").all() as { subject: string; p: string }[];
+    expect(noted.map((n) => [n.subject, (JSON.parse(n.p) as { request_id: string }).request_id]), "each line, once").toEqual(rids.map((id) => [id, under === "a later id" ? replacementRequestId(id) : id]));
+    await batches.submitBatch(draft.batch.id);
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).toMatchObject({ outcome: "SUBMITTED" });
+    draft.batch.status = end as never; await followAirwallexBatch(db, batches, again.proposal_id);
+    expect([transfers().map((t) => t.status), sent.batch.status]).toEqual([[end, end], "IN_APPROVAL"]);
+    // A look-up of something else that was clear says nothing of that batch.
+    for (const l of lines(again.proposal_id)) audit(db, "system", "execution.lookup_clear", l.proposal_id, { ends: ["filed_at_own_bank"] }, now);
+    const c = testCloud(), bills = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id IS NOT NULL ORDER BY id").all() as { id: string }[]).map((x) => x.id);
+    try { const up = await push(c, db); expect(rids.map((id) => up.payouts.get(id))).toEqual(["conflict", "conflict"]); expect(bills).toHaveLength(2); for (const id of bills) expect(await up.of(id)).toMatchObject({ open: ["sent"], stand: "unfinished" }); } finally { c.close(); }
+  });
+
+  it("the older batch ends unpaid at Airwallex: the next look-up says so of what it held", async () => {
+    const { again, sent } = await restoredAfter(), line = lines(again.proposal_id)[0]!, rid = line.terms.transfer_request_id!, over = () => db.prepare("SELECT subject FROM audit_log WHERE event = 'transfer.unknown_batch_over'").all();
+    await expect(flow(line.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
+    await expect(flow(line.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/); expect(over()).toEqual([]);
+    sent.batch.status = "CANCELLED"; await flow(line.proposal_id).catch(() => undefined); await flow(line.proposal_id).catch(() => undefined);
+    expect(over()).toEqual([{ subject: rid }]);
   });
 
   // The bills' first payouts are closed here as never sent, while that unknown batch holds them under those very ids.

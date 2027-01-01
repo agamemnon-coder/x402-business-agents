@@ -83,8 +83,8 @@ const BESIDE = ["fx.rate_checked", "fx.converted", "fx.adopted", "airwallex.quot
   "transfer.payee_unconfirmed", "transfer.follow_failed", "transfer.left_to_follow_up", "transfer.maybe_paid_twice", "bank_file.account_set", "bank_statement.unknown_end_to_end_id", "bank_statement.imported", "bank_statement.refused", "batch.line_removed",
   // Asked for, or read again: the row that follows says what was found. And a replacement that was not sent.
   "transfer.adopt_requested", "transfer.recheck_requested", "transfer.rechecked", "transfer.replace_stopped",
-  // Of a batch at Airwallex: no answer about a draft (asked again), a line of somebody else's in it, one that is left there (an execution.blocked goes with it), and one that is paid line by line.
-  "awx_batch.draft_unsure", "awx_batch.item_not_signed", "awx_batch.left_at_airwallex", "awx_batch.line_by_line"];
+  // Of a batch at Airwallex: no answer about a draft (asked again), a line of somebody else's in it, and one that is paid line by line.
+  "awx_batch.draft_unsure", "awx_batch.item_not_signed", "awx_batch.line_by_line"];
 it("the made lives hold every kind of row the engine writes about a payment", () => {
   const of = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8"), made = of("./support/madeLife.ts").replace(/"(amount_mismatch|currency_mismatch|iban_mismatch|duplicate_booking|booked_before_file|conflicting_restatement|pending|booked|returned|return_reversed)"/g, '"bank_statement.$1"');
   const listed = [...of("../src/engine/events.ts").matchAll(/^ {2}"((?:proposal|transfer|bank_file|bank_statement|batch|payment|execution|airwallex|fx)\.[a-z_]+)"/gm)].map((m) => m[1]!), alarms = [...of("../src/payouts/rowConflict.ts").matchAll(/'((?:transfer|bank_statement)\.[a-z_]+)'/g)].map((m) => m[1]!);

@@ -9,6 +9,7 @@
 //   2. no word of the bank at all, and how it was closed says that it was never sent, or never can be (NEVER_THERE).
 import type { DB } from "../db/open.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
+import { refusedThere } from "./atBank.js";
 
 export interface PayoutRow { request_id: string; transfer_id: string | null; status: string; method: string | null; failure_type: string | null; failure_reason: string | null }
 
@@ -17,7 +18,7 @@ const ENDED = new Set(["FAILED", "CANCELLED"]), over = (s: unknown): boolean => 
 /** How a payout without a transfer was closed, where that itself says the bank never had it or never books it: held or refused before it was sent, not found twice, its draft deleted, its item refused, its file never uploaded. */
 const NEVER_THERE = new Set(["held_by_purser", "closed_unsent", "READ_BACK_DIFFERS", "BOOKING_FAILED", "VALIDATION_FAILED", "file_thrown_away", FILE_GIVEN_BACK]);
 
-interface Word { seq: number; live: boolean; /** Of a transfer that the row does not have: also a payout that is not closed goes up as "conflict". */ odd: boolean; subject: string | null; ts: string }
+interface Word { seq: number; /** Said of a batch at the bank, which holds no transfer until it is approved there: nothing found under the id takes that back. */ batch: boolean; live: boolean; /** Of a transfer that the row does not have: also a payout that is not closed goes up as "conflict". */ odd: boolean; subject: string | null; /** The subject is the bank's own id of it. */ transfer: boolean; ts: string }
 type Payload = Record<string, unknown>;
 const text = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 /** The rows of the log that name a payout by its request id, with what the bank was found to have under it. null: it has something, and the row does not say in which state. */
@@ -37,26 +38,28 @@ const NOTHING_THERE = "('transfer.never_sent', 'transfer.closed_unsent', 'transf
 /** A payout of a bill that the bank was found to have and this ledger has no row for (./requestId.ts recordLedgerBehind). */
 export interface UnknownPayout { request_id: string; approval_sha256: string; status: "CONFLICT" | "FAILED"; at_bank: string; at: string }
 
-export interface GoesUp { /** The status this payout goes up with. */ as(row: PayoutRow): string; unknown: UnknownPayout[] }
+export interface GoesUp { /** The status this payout goes up with. */ as(row: PayoutRow): string; /** The bank's own id of a transfer found under it that its row does not have. */ found(requestId: string): string | null; unknown: UnknownPayout[] }
 
 /** Read once for a whole push. */
 export function goesUpAs(db: DB): GoesUp {
   const has = (table: string) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table);
   const words = new Map<string, Word>(), behind = new Map<string, string>(), found = new Map<string, { sha: string; status: string }>();
   // A look-up that was answered since ends what another batch was found to hold (src/payouts/openBatches.ts).
-  const cleared = db.prepare("SELECT 1 FROM audit_log WHERE event = 'execution.lookup_clear' AND subject = ? AND seq > ? LIMIT 1");
+  const cleared = db.prepare("SELECT 1 FROM audit_log WHERE (event = 'execution.lookup_clear' AND subject = ? AND payload_json LIKE '%paid_before_restore%' OR event = 'transfer.unknown_batch_over' AND subject = ?) AND seq > ? LIMIT 1");
   for (const r of db.prepare(`SELECT seq, ts, event, subject, payload_json FROM audit_log WHERE event IN (${Object.keys(NAMES).map(() => "?").join(", ")}) ORDER BY seq`).all(...Object.keys(NAMES)) as { seq: number; ts: string; event: string; subject: string | null; payload_json: string }[]) {
     const p = JSON.parse(r.payload_json) as Payload, said = NAMES[r.event]!(p), id = said && text(said[0]);
-    if (!said || !id || r.event === "transfer.in_unknown_batch" && cleared.get(String(p.proposal_id), r.seq)) continue;
-    words.set(id, { seq: r.seq, live: !over(said[1]), odd: said[2] === true, subject: r.subject, ts: r.ts });
+    if (!said || !id || r.event === "transfer.in_unknown_batch" && cleared.get(String(p.proposal_id), id, r.seq)) continue;
+    words.set(id, { seq: r.seq, batch: r.event === "transfer.in_unknown_batch", live: !over(said[1]), odd: said[2] === true, transfer: ["transfer.row_conflict", "transfer.found_after_close"].includes(r.event), subject: r.subject, ts: r.ts });
     if (r.event === "transfer.ledger_behind") { found.set(id, { sha: String(p.approval_sha256), status: String(said[1]) }); const on = text(p.request_id); if (on && on !== id) behind.set(on, id); }
+    // Held there under a later id of the bill: the row is the payment's own, so its payout is as certain as that one.
+    if (r.event === "transfer.in_unknown_batch" && r.subject && r.subject !== id) behind.set(r.subject, id);
   }
   const rowOf = db.prepare("SELECT request_id, transfer_id, status, method, failure_type, failure_reason FROM transfers WHERE request_id = ?");
   const nothing = db.prepare(`SELECT MAX(seq) AS seq FROM audit_log WHERE event IN ${NOTHING_THERE} AND subject = ?`), read = db.prepare("SELECT seq, payload_json FROM audit_log WHERE event IN ('transfer.status', 'transfer.returned_after_paid') AND subject = ? ORDER BY seq DESC LIMIT 1");
   /** The newest word on it says that the bank has something live. A later answer that it has nothing, or that this transfer ended, takes that back. */
   const live = (id: string, transfer: string | null): boolean => {
     const w = words.get(id); if (!w?.live) return false;
-    if ((nothing.get(id) as { seq: number | null }).seq! > w.seq) return false;
+    if (!w.batch && (nothing.get(id) as { seq: number | null }).seq! > w.seq) return false;
     for (const t of new Set([transfer, w.subject])) { const r = t && read.get(t) as { seq: number; payload_json: string } | undefined; if (r && r.seq > w.seq && over((JSON.parse(r.payload_json) as Payload).status)) return false; }
     return true;
   };
@@ -67,6 +70,8 @@ export function goesUpAs(db: DB): GoesUp {
     || r.method === "BANK_FILE" && r.status === "FAILED" // no file was made of it (./bankFile.ts)
     || !!deadBatch?.get(r.request_id);
   const as = (r: PayoutRow, seen: ReadonlySet<string> = new Set()): string => {
+    // Rejected in Airwallex's own approval workflow reads as not paid: not while another batch there holds the line too.
+    if (refusedThere(r.status)) for (const id of [r.request_id, behind.get(r.request_id)]) if (id && words.get(id)?.batch && live(id, null)) return "CONFLICT";
     if (!over(r.status)) return r.status !== "PAID" && words.get(r.request_id)?.odd && live(r.request_id, r.transfer_id) ? "CONFLICT" : r.status;
     if (live(r.request_id, r.transfer_id) || !words.has(r.request_id) && !neverThere(r)) return "CONFLICT";
     // Named as the attempt after which the bank holds a later one: that one is this bill's payment, so it is as certain as that.
@@ -75,5 +80,5 @@ export function goesUpAs(db: DB): GoesUp {
     return over(row ? as(row, new Set([...seen, r.request_id])) : live(next, null) ? "CONFLICT" : "FAILED") ? r.status : "CONFLICT";
   };
   const unknown = [...found].flatMap(([id, f]): UnknownPayout[] => (rowOf.get(id) ? [] : [{ request_id: id, approval_sha256: f.sha, status: live(id, null) ? "CONFLICT" : "FAILED", at_bank: f.status, at: words.get(id)!.ts }]));
-  return { as: (r) => as(r), unknown };
+  return { as: (r) => as(r), found: (id) => { const w = words.get(id); return w?.transfer ? w.subject : null; }, unknown };
 }

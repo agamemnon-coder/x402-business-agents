@@ -76,7 +76,8 @@ export class MadeLife {
     for (const [pid, q] of Object.entries(this.r.requests)) {
       const rows = this.r.payouts.filter((p) => p.pid === pid), stands = this.r.pid === pid;
       if (q.blocked.some((c) => ANOTHER.includes(c)) || q.status === "EXECUTING") return false;
-      if ((this.marked(pid, "transfer.sent_before_restore") || this.marked(pid, "payment.sent_before_restore")) && !rows.length) return false;
+      // Sent to Airwallex before: the payout of a later request under the same id says how that ended. Of a file for the own bank nothing does.
+      if (this.marked(pid, "transfer.sent_before_restore") && !this.row(q.rid) || this.marked(pid, "payment.sent_before_restore") && !rows.length) return false;
       if (stands && !rows.length && this.r.log.some((l) => l.event === "proposal.executing" && (l.subject === pid || l.subject === q.batch))) return false; // it began, and is not given back yet: nothing says how far it came
     }
     return true;
@@ -108,14 +109,24 @@ export class MadeLife {
       const id = x % 2 ? NEXT(q!.rid) : q!.rid; if (this.row(id)) return; Object.assign(this.at(id), { money: true, asked: true }); this.said(id, true);
       this.log("transfer.in_unknown_batch", q!.rid, { proposal_id: pid, request_id: id, awx_batch_id: "awx-other", status: "IN_APPROVAL" }, "awx-executor"); this.log("execution.blocked", pid, { check: "paid_before_restore", reason: "in a batch" }); q!.blocked.push("paid_before_restore");
     });
-    const elsewhere = r.log.findLast((l) => l.event === "transfer.in_unknown_batch" && l.payload.proposal_id === r.pid)?.payload.request_id as string | undefined;
-    can("that batch ends, and is looked up", q?.status === "APPROVED" && elsewhere && this.at(elsewhere).money && this.r.word[elsewhere] === "live" && !this.row(elsewhere), () => { Object.assign(this.at(elsewhere!), { money: false, asked: false }); this.said(elsewhere!, false); this.log("execution.lookup_clear", pid, { ends: ["paid_before_restore"] }); q!.blocked = q!.blocked.filter((c) => c !== "paid_before_restore"); }, 2);
+    // The same of a line of a batch whose own draft stands at Airwallex too, left there by the life that was forgotten: nothing of it is begun. A person submits that draft.
+    can("its batch's draft stands there, and another batch has it", q?.status === "APPROVED" && q.batch && !mine && !q.blocked.includes("paid_before_restore") && !this.at(q.rid).asked && !r.batches.some((b) => b.pid === pid), (x) => {
+      const id = x % 2 ? NEXT(q!.rid) : q!.rid; if (this.row(id)) return; Object.assign(this.at(id), { money: true, asked: true }); this.said(id, true);
+      this.log("awx_batch.left_at_airwallex", `awx-${q!.batch}`, { batch_id: q!.batch, status: "DRAFTING" }, "awx-executor"); this.log("transfer.in_unknown_batch", q!.rid, { proposal_id: pid, request_id: id, awx_batch_id: "awx-other", status: "IN_APPROVAL" }, "awx-executor"); this.log("execution.blocked", q!.batch!, { check: "paid_before_restore", reason: "in a batch" }); q!.blocked.push("paid_before_restore");
+    }, 2);
+    can("that draft was submitted there, and is adopted", q?.status === "APPROVED" && q.batch && !mine && r.log.some((l) => l.event === "awx_batch.left_at_airwallex" && l.payload.batch_id === q.batch) && !r.batches.some((b) => b.pid === pid), () => {
+      r.batches.push({ id: q!.batch!, pid, status: "IN_APPROVAL", awxId: `awx-${q!.batch}` }); this.log("proposal.executing", q!.batch!); this.log("proposal.executing", pid); q!.status = "EXECUTING"; q!.blocked = [];
+      r.payouts.push({ rid: q!.rid, pid, status: "IN_APPROVAL", transfer_id: null, closed: null, replaces: null }); this.log("awx_batch.adopted", `awx-${q!.batch}`, { batch_id: q!.batch }, "awx-executor"); this.end("executed", { status: "IN_APPROVAL" });
+    }, 6);
+    // Asked again before anything of the bill is sent, whichever request it is for.
+    const elsewhere = r.log.filter((l) => l.event === "transfer.in_unknown_batch").map((l) => l.payload.request_id as string).find((id) => this.at(id).money && r.word[id] === "live" && (!this.row(id) || !this.row(id)!.transfer_id && this.row(id)!.status === "CANCELLED"));
+    can("that batch ends, and is looked up", q?.status === "APPROVED" && !mine && q.kind === "invoice_payment" && elsewhere, () => { Object.assign(this.at(elsewhere!), { money: false, asked: false }); this.said(elsewhere!, false); this.log("transfer.unknown_batch_over", elsewhere!, { request_id: elsewhere }, "awx-executor"); if (q!.blocked.includes("paid_before_restore")) this.log("execution.lookup_clear", pid, { ends: ["paid_before_restore"] }); q!.blocked = q!.blocked.filter((c) => c !== "paid_before_restore" || r.log.some((l) => l.event === "execution.blocked" && l.subject === q!.batch)); }, 2);
     const begin = () => { if (q!.batch) this.log("proposal.executing", q!.batch); this.log("proposal.executing", pid); q!.status = "EXECUTING"; q!.blocked = q!.batch ? q!.blocked : []; };
     const made = (how: string | null = null): Payout => { const p: Payout = { rid: q!.rid, pid, status: "SUBMITTING", transfer_id: null, closed: how, replaces: null }; r.payouts.push(p); return p; };
     can("a stop before it began", q?.batch && q.status === "APPROVED" && !mine, () => { this.log("proposal.executing", q!.batch!); this.log("proposal.failed", q!.batch!); this.log("batch.partly_paid", q!.batch!, { paid: 0, of: 2 }); });
 
     // On its own, or line by line.
-    const awx = r.batches.find((b) => b.pid === pid && b.status !== "REFUSED"), runs = q && ["APPROVED", "EXECUTING", "FAILED"].includes(q.status) && r.status === "waiting_cfo" && q.kind === "invoice_payment" && !(elsewhere && !mine && this.at(elsewhere).money);
+    const awx = r.batches.find((b) => b.pid === pid && b.status !== "REFUSED"), runs = q && ["APPROVED", "EXECUTING", "FAILED"].includes(q.status) && r.status === "waiting_cfo" && q.kind === "invoice_payment" && !(elsewhere && !mine);
     can("run", runs && !awx && (!mine || mine.status === "SUBMITTING"), (x) => {
       const b = this.at(q!.rid);
       // The bank has a later attempt of the bill: asked before the first send (src/payouts/requestId.ts refuseIfLedgerBehind), and nothing is written of this one.
@@ -230,6 +241,8 @@ export class MadeLife {
     });
     const other = r.payouts.find((p) => p.status === "CANCELLED" && !p.transfer_id && r.requests[p.pid]!.kind === "invoice_payment" && !this.at(p.rid).money && !r.log.some((l) => l.event === "transfer.row_conflict"));
     can("a late answer about a closed one", other, () => { Object.assign(this.at(other!.rid), { money: true, asked: true }); this.said(other!.rid, true); this.log("transfer.row_conflict", `tr-other-${other!.rid}`, { request_id: other!.rid, row_status: "CANCELLED", status: "PROCESSING" }, "awx-executor"); if (r.status === "ready") this.to("needs_review", {}, "awx-executor"); });
+    const late = r.log.findLast((l) => ["transfer.found_after_close", "transfer.row_conflict"].includes(l.event) && r.word[l.payload.request_id as string] === "live" && this.at(l.payload.request_id as string).money && this.row(l.payload.request_id as string)?.status === "CANCELLED");
+    can("what was found there fails, and is read again", late, (x) => { const rid = late!.payload.request_id as string; this.at(rid).money = false; this.said(rid, false); this.log("transfer.status", late!.subject, { status: x % 2 ? "FAILED" : "CANCELLED", request_id: rid, read: "read again" }, "awx-executor"); }, 3);
     const strange = [...this.bank].find(([rid, b]) => b.money && !this.row(rid) && this.r.word[rid] === "live" && r.log.some((l) => l.event === "transfer.ledger_behind" && l.payload.later === rid));
     can("the bank fails one this ledger does not know, and says so", strange, () => { const [rid, b] = strange!; b.money = false; this.said(rid, false); const was = r.log.findLast((l) => l.event === "transfer.ledger_behind" && l.payload.later === rid)!; this.log("transfer.ledger_behind", was.subject, { ...was.payload, status: "FAILED" }, "awx-executor"); }, 6);
 

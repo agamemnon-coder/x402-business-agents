@@ -214,6 +214,25 @@ describe("what Purser says in words, here and to another AI, over a payment that
     expect(await at([...signed, sent], row("processing"))).toEqual([["P out"], "signed", SHA]);
     expect((await at([...signed, sent, ["proposal.failed", "P"]], row("cancelled"))).slice(0, 2)).toEqual([[], "nothing_out"]);
   });
+  it("sent to Airwallex before the ledger was put back, and the request ended since: the payout of a later request under the same id answers it, and of a file for the own bank nothing does", async () => {
+    const at = async (event: string, where: string | undefined, end: string, status: string, as = "r1") => (await bill({ status: "waiting_cfo", proposal: "Q" }, [...filed("P"), [event, "P", { request_id: `${as}-${n + 1}`, ...(where ? { where } : {}) }], [end, "P"], back,
+      ...filed("Q"), ["proposal.approved", "Q"], ["proposal.executing", "Q"], ["proposal.failed", "Q"]], [{ id: "r1", status, proposal: "Q" }])).why;
+    for (const [event, where] of [["transfer.sent_before_restore", undefined], ["payment.sent_before_restore", "airwallex"]] as const) for (const end of ["proposal.expired", "proposal.rejected"]) {
+      expect(await at(event, where, end, "failed")).toEqual([]);
+      expect(await at(event, where, end, "conflict"), "the bank may still have it").toEqual(["Q sent", "P sent"]);
+      expect(await at(event, where, end, "failed", "r9"), "another request id").toEqual(["P sent"]);
+    }
+    // That it ended is no proof by itself; and a file that was made may have been uploaded, whatever became of a transfer.
+    expect((await bill({ status: "rejected", proposal: "P" }, [...filed("P"), ["transfer.sent_before_restore", "P", { request_id: "r1" }], ["proposal.rejected", "P"]])).why).toEqual(["P sent"]);
+    expect(await at("payment.sent_before_restore", "own_bank_file", "proposal.expired", "failed")).toEqual(["P sent"]);
+  });
+  it("a batch that is an invoice's own request as well: what stops it stops its line on another invoice too, asked together or alone", async () => {
+    const id = `B-${n + 2}`, line = await bill({ status: "ready", proposal: null }, [...filed("P"), ["proposal.approved", "P", { batch: { id } }], back]);
+    const whole = await bill({ status: "waiting_cfo", proposal: "B" }, [...filed("B"), ["proposal.approved", "B"], ["execution.blocked", "B", { check: "already_paid", reason: "r" }], ["proposal.cancelled", "B"]]);
+    const db = new TenantDb(c.env.sql, A.id), one = { id: line.id, status: "ready", proposal_id: null }, two = { id: whole.id, status: "waiting_cfo", proposal_id: id };
+    expect((await here.unsettledOf(db, [one])).get(line.id)!.map((x) => x.why)).toEqual(["another"]);
+    const both = await here.unsettledOf(db, [one, two]); expect([both.get(line.id)!.map((x) => x.why), both.get(whole.id)!.map((x) => x.why)]).toEqual([["another"], ["another"]]);
+  });
   it("a hold of the guard does not hide an answer that was lost", async () => {
     const lost: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], out = [{ id: "r1", status: "submitting", proposal: "P" }];
     for (const more of [["guard.hold_set", "P"], ["payment.held_unconfirmed", "P"], block("eur_floor")] as Ev[]) {
