@@ -18,7 +18,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 
 const now = new Date("2026-11-13T10:00:00Z"), CODE = "not_read_in_full", ID = "AP-0001";
 const XML = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8");

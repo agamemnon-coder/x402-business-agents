@@ -20,7 +20,7 @@ import { openDb, type DB } from "../src/db/open.js";
 import { fromCents } from "../src/lib/money.js";
 import { counterpartyAllowed } from "../src/policy/rules.js";
 import { setSetting } from "../src/world/settings.js";
-import { EN, NL } from "./fakes/apInvoices.js";
+import { EN_HOME as EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const now = new Date("2026-11-08T10:00:00Z");
@@ -56,7 +56,7 @@ describe("the case the checks run on, built from the ledger", () => {
     const c = invoiceCase(db, parseApFallback(EN), EN, ctx);
     expect(c.invoice).toEqual({ id: null, reading: parseApFallback(EN), text: EN, receivedAt: null, accountSha256: ibanSha(BERGTEX_IBAN) });
     expect(c.today).toBe("2026-11-08");
-    expect(c.company).toEqual({ name: process.env.KIT11_COMPANY ?? COMPANY });
+    expect(c.company).toEqual({ name: process.env.KIT11_COMPANY ?? COMPANY, country: "NL" });
     // The ledger keeps a supplier's account as a hash and its last four characters, never the account itself.
     expect(c.suppliers).toEqual([{ id: "ben_bergtex", name: "Bergtex Textil GmbH", accountSha256: ibanSha(BERGTEX_IBAN), last4: "3000", bic: "COBADEFFXXX", currency: "EUR" }]);
     expect(JSON.stringify(c.suppliers)).not.toContain(BERGTEX_IBAN.slice(4, 18));
@@ -100,6 +100,8 @@ describe("the case the checks run on, built from the ledger", () => {
     expect(c.history).toEqual([{
       id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", ownIssueDate: "2026-11-02", receivedAt: first.received_at,
       state: "ready", accountKey: BERGTEX_IBAN, blockedAsDuplicate: false, rejectedWhy: null,
+      // 1 Jan 2027: whether it charged VAT (src/ap/vatExpected.ts).
+      vat: "charged",
       // 19 Nov: the months it printed that it bills for (src/ap/period.ts); this one prints none.
       period: null,
       // 19 Nov, third round: the lines it printed that it bills (src/ap/period.ts itemLines); this one prints none.

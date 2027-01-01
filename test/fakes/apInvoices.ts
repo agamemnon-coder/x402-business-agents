@@ -11,6 +11,8 @@ Total due EUR 1,850.00
 IBAN: DE89 3704 0044 0532 0130 00
 BIC: COBADEFFXXX
 Payment reference: BTX-2026-21`;
+/** The same bill with a Dutch VAT number, where a test needs one that nothing is said of: a first bill with VAT and a German number gets a note and a signature (1 Jan 2027, src/ap/vatExpected.ts). */
+export const EN_HOME = EN.replace("DE123456789", "NL123456789B01");
 
 export const NL = `Zeeland Verpakkingen B.V.
 BTW-nummer: NL123456789B01

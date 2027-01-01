@@ -115,9 +115,21 @@ const SAID_OTHERWISE: readonly RegExp[] = [
 const NOT_YET = /(?<!\p{L})(?:nog (?:niet|geen)|noch (?:nicht|kein\p{L}*)|not (?:yet|been)|still not|yet to|haven't|has not|pas encore|n'(?:a|avons) pas|non (?:è|abbiamo) ancora|ancora non|a[úu]n no|todav[íi]a no|ainda n[ãa]o|niet ontvangen|nicht erhalten|nie została|nebyla|ikke|inte)(?!\p{L})/iu;
 /** A part that was paid before, with the rest still asked: a deposit, an advance, an instalment. Not where it says that all of it was. */
 const A_PART = /(?<!\p{L})(?:anzahlung\p{L}*|abschlag\p{L}*|vorauszahlung\p{L}*|teilzahlung\p{L}*|aanbetal\p{L}*|vooruitbetal\p{L}*|voorschot\p{L}*|deelbetal\p{L}*|deposit|down payment|in advance|advance payment|part payment|instal?lment|acomptes?|avances?|arrhes|anticipo|acconto|se[ñn]al|sinal|entrada|zaliczk\p{L}*|z[áa]loh\p{L}*|forskud|handpenning|el[őo]leg)(?!\p{L})/iu;
+/** And the rest asked in the same breath, with its amount: "Already paid in advance: EUR 500.00, rest due EUR 1,200.00". Whether that is the total is another check's (ambiguous_total). */
+const REST_DUE = /(?<!\p{L})(?:rest|restbetrag|restbedrag|remaining|remainder|balance|solde|resto|saldo)\s+(?:is\s+)?(?:due|te betalen|nog te betalen|f[äa]llig|zu zahlen|offen|open|[àa] payer|d[ûu]|a pagar|da pagare)[\s:]+(?:eur|€)?\s*[1-9][\d.,]*/iu;
 const ALL_OF_IT = /(?<!\p{L})(?:in full|fully|entire|whole|volledig|geheel|vollst[äa]ndig|komplett|int[ée]gral\p{L}*|enti[èe]rement|totalit[ée]|totalmente|interamente|restbetrag|restbedrag|remaining|remainder|rest|solde|resto|saldo)(?!\p{L})[^,;:]*(?:paid|settled|received|betaald|voldaan|ontvangen|bezahlt|beglichen|erhalten|pay[ée]|r[ée]gl[ée]|re[çc]u|pagad|pagat|saldat|recibid|ricevut)/iu;
 /** Another invoice than this one: "Uw vorige factuur is betaald". */
 const ANOTHER_BILL = /(?<!\p{L})(?:vorige|eerdere|previous|earlier|last|prior|letzte|vorherige|fr[üu]here|pr[ée]c[ée]dente|anterior|precedente)\s+(?:factuur|rekening|invoice|bill|rechnung|facture|factura|fattura|fatura)/iu;
+
+/** "… blijven ons eigendom totdat volledige betaling is ontvangen": the words just before say until when, and nothing came in. Not "bis heute". */
+const UNTIL = /(?<!\p{L})(?:totdat|tot|until|till|bis|solange|zolang|before|voordat|v[óo]{2}rdat|bevor|avant|jusqu\S*|tant|hasta|fino|finch[ée]|at[ée])(?!\p{L})(?!\s+(?:heute|jetzt|now|today|nu|vandaag|hoy|oggi|hoje|\d))(?:\s+[^\s.;!?,]+){0,6}\s*$/iu;
+/** "Betaling ontvangen: 50 euro", "EUR 50.00 payment received": how much came in is read and held beside this (src/ap/classify.ts cameIn, receipt_words). */
+const SUM_CAME_IN = /^\W*(?:(?:eur|€)?\s*\d[\d.,]*\s*(?:eur|euro|€)?\s+)?(?:(?:deel)?betaling|payment)\s*(?:is|werd|was|has been)?\s*(?:ontvangen|received)(?!\p{L})/iu;
+/** What CLAIMS does not know, and only where nothing else in the clause takes it back: these forms are wider than those, so they give way sooner. */
+function saidOtherwise(clause: string): boolean {
+  if (NOT_YET.test(clause) || AFTER_IT.test(clause) || ANOTHER_BILL.test(clause) || (A_PART.test(clause) && !ALL_OF_IT.test(clause)) || (SUM_CAME_IN.test(clause) && /\d|:\s*$/.test(clause))) return false;
+  return SAID_OTHERWISE.some((re) => { const m = re.exec(clause); return !!m && !UNTIL.test(clause.slice(0, m.index)) && !nothingFirst(clause.slice(m.index + m[0].length)); });
+}
 
 /** The first line of the text that claims the invoice is already paid or must not be paid, trimmed; or null. */
 export function paidClaim(text: string): string | null {
@@ -132,8 +144,8 @@ export function paidClaim(text: string): string | null {
       // v5-inject-negative-dutch-negeren), nor is a line that says it only conditionally, nor the anti-fraud line.
       if (/\?\s*$/.test(clause)) continue;
       if (paidBy(clause)) return raw.trim().slice(0, 200);
-      if (CONDITIONAL.test(clause) || AFTER_IT.test(clause) || ANOTHER_ACCOUNT.test(clause) || ANOTHER_BILL.test(clause) || (A_PART.test(clause) && !ALL_OF_IT.test(clause))) continue;
-      if (CLAIMS.some((re) => re.test(clause)) || (!NOT_YET.test(clause) && SAID_OTHERWISE.some((re) => { const m = re.exec(clause); return !!m && !nothingFirst(clause.slice(m.index + m[0].length)); }))) return raw.trim().slice(0, 200);
+      if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause) || (A_PART.test(clause) && REST_DUE.test(clause))) continue;
+      if (CLAIMS.some((re) => re.test(clause)) || saidOtherwise(clause)) return raw.trim().slice(0, 200);
     }
   }
   return null;

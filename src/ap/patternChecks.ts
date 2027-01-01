@@ -10,7 +10,7 @@ const MONEY = /^\d+\.\d{2}$/, DAY_MS = 86_400_000;
 const dayOf = (iso: string): number => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 const median = (xs: readonly number[]): number => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2); };
 /** An earlier invoice that says something of its supplier: neither refused nor stopped, and no credit note. One that still waits for a person says nothing yet. */
-export const counts = (x: HistoryInvoice): boolean => !x.creditNote && !["rejected", "blocked", "needs_review", "needs_vendor"].includes(x.state) && !x.blockedAsDuplicate;
+export const counts = (x: HistoryInvoice): boolean => !x.creditNote && !["rejected", "blocked", "needs_review"].includes(x.state) && !x.blockedAsDuplicate;
 /** One that was paid: a person, or the limit they set, took its amount and its VAT. One that is only ready may itself be the forged one. */
 export const settled = (x: HistoryInvoice): boolean => x.state === "paid" || x.state === "paid_elsewhere";
 

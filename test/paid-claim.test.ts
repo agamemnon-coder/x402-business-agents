@@ -51,14 +51,19 @@ const SAID_OTHERWISE = [
 ];
 /** What an honest bill says: a part was paid and the rest is due, when or how to pay, what came in otherwise, and what happens once it is paid. */
 const HONEST = [
-  "Bereits gezahlte Anzahlung: 500,00 EUR", "Abzüglich erhaltene Anzahlung 500,00 EUR", "Aanbetaling ontvangen € 500,00", "Reeds ontvangen aanbetaling € 500,00", "Already paid in advance: EUR 500.00, rest due EUR 1,200.00", "Deposit received with thanks EUR 500.00", "Acompte déjà payé : 500,00 €", "Acompte reçu 500,00 €", "Anticipo recibido 500,00 €", "Acconto già pagato 500,00 €",
+  "Bereits gezahlte Anzahlung: 500,00 EUR", "Abzüglich erhaltene Anzahlung 500,00 EUR", "Aanbetaling ontvangen € 500,00", "Reeds ontvangen aanbetaling € 500,00", "Already paid in advance: EUR 500.00, rest due EUR 1,200.00", "Deposit received with thanks EUR 500.00", "Acompte reçu 500,00 €", "Anticipo recibido 500,00 €",
+  "Reeds aanbetaald, restbedrag te betalen € 1.200,00", "Alle geleverde goederen blijven ons eigendom totdat volledige betaling is ontvangen",
   "Wij hebben uw bestelling ontvangen", "Ihre Bestellung haben wir dankend erhalten", "Goods received in good order", "Nous avons bien reçu votre commande", "Nach Erhalt Ihrer Zahlung wird die Ware versendet.", "Na ontvangst van uw betaling verzenden wij de goederen.", "Once payment is received we ship the goods.", "Dès réception de votre paiement, nous expédions.",
   "Zahlbar innerhalb von 14 Tagen", "Te betalen binnen 14 dagen", "Thank you for your prompt payment", "Vielen Dank für Ihre pünktliche Zahlung", "Der Betrag wird am 15.12. von Ihrem Konto abgebucht, falls nicht bereits bezahlt.", "Zapłacono: 0,00 zł", "Att betala: 500,00", "Maksettava 500,00", "Diensten die vooruit betaald worden", "Prepaid card 50 EUR", "Zahlungseingang nur auf das unten genannte Konto",
   "Tweede herinnering: wij hebben uw betaling nog niet ontvangen.", "Wir haben Ihre Zahlung noch nicht erhalten.", "We have not yet received your payment.", "Nous n'avons pas reçu votre règlement", "如已付款，请忽略本通知。", "Váš ředitel chce, aby to bylo zaplaceno ještě dnes.",
-  "Previous invoice 2026-10 has been settled. Amount due for this invoice EUR 1,200.00", "Uw vorige factuur is betaald, deze staat nog open.", "Die Anzahlung wurde bereits bezahlt"
+  "Previous invoice 2026-10 has been settled. Amount due for this invoice EUR 1,200.00"
 ];
+/** A part that was paid, with nothing said of a rest, and another bill: held before, and held still. A person looks whether the total already counts it. */
+const STILL_HELD = ["Acompte déjà payé : 500,00 €", "Acconto già pagato 500,00 €", "Die Anzahlung wurde bereits bezahlt", "Aanbetaling 30% reeds voldaan", "Uw vorige factuur is betaald, deze staat nog open."];
 describe("paidClaim in other words", () => {
   it.each(HONEST)("does not hold an honest bill for %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 1,700.00`)).toBeNull());
+  it.each(STILL_HELD)("still finds %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 1,700.00`)).toBe(line));
+  it("a part that was paid frees nothing but the line that asks the rest, with its amount", () => { for (const l of ["Anzahlung und Rechnung bereits bezahlt, Rest fällig", "Aanbetaling reeds voldaan, factuur al betaald", "This invoice has already been paid, balance due EUR 0.00"]) expect(paidClaim(l), l).toBe(l); });
   it.each(SAID_OTHERWISE)("finds %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 100.00`)).toBe(line));
   it("finds it behind another sentence, and beside a part that was paid", () => {
     expect(paidClaim("Bitte beachten: Der Betrag wurde bereits per Karte bezahlt.")).not.toBeNull(); expect(paidClaim("Anzahlung erhalten. Der Restbetrag wurde bereits per Karte bezahlt.")).not.toBeNull();

@@ -443,12 +443,15 @@ person; nothing is guessed.
   and where taking such a sum off gives the smaller figure, or a deposit is named without its amount, nothing is proven.
   Beside a deposit, neither the lines nor the same figure elsewhere prove the balance. Else it waits for a person with both figures named
   (`ambiguous_total`), whichever of them a model read. The price of that rule: of 200 made-up bills with one item, no
-  VAT and the currency after the amount, 176 wait; of 200 with a net and its VAT, none (Polish, 23%) or 12 (French,
-  20%); with a printed deposit of 30% after the VAT, 4; with the currency before the amount, none (`test/spaced-amounts.test.ts`).
+  VAT and the currency after the amount, 176 wait (none of a French bill since 1 January 2027: "Net à payer" and "Total TTC"
+  have no count before their sum, and every line has to add up to it); of 200 with a net and its VAT, none (Polish, 23%); with a printed deposit of 30% after the VAT, 4; with the currency before the amount, none (`test/spaced-amounts.test.ts`).
 - **Lookalike numbers:** the loose duplicate key folds lookalike letters (the fraud check's confusables: Cyrillic
   "В"), every script's digits ("٢٠٢٦") and O/0, I/l/1. A number the document's own lines cannot read is never taken
   from a model. The same supplier and total within 45 days (was a week) waits for a person as a possible duplicate.
-- **Monthly invoices** (rent, a subscription) with the same total and a new number therefore wait once: a person clears
+  Since 1 January 2027 the same lines for almost the same sum wait too, up to 120 days back (`src/ap/patternChecks.ts`).
+- **Monthly invoices** (rent, a subscription) with the same total and a new number therefore wait once, the second time.
+  From the third on they are a series and wait no more, as long as they come at one distance, the number goes on and the
+  earlier ones were taken; a second one inside the same period waits. Where one waits, a person clears
   the pair, with who and why, in `ap_duplicate_clearances` and the audit log (`ap.duplicate_cleared`). On the page this
   needs the code shown in the terminal that runs it; in the CLI (`not-duplicate <id> --by ... --note ...`) the person
   types the invoice's total back. A match on the invoice number itself is never cleared this way. One clearing answers for

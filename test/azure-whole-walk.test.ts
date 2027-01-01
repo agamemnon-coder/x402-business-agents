@@ -413,12 +413,12 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
       const r = await at.ask(url.slice(APP.length), { method: init.method!, headers: init.headers as Record<string, string>, ...(init.body ? { body: init.body as string } : {}) });
       return new Response(r.text, { status: r.status });
     };
-    // A night in which something gets through and something honest is held, whatever the day: the rehearsal knows which paper and
-    // which trick do that (infra/azure/services/fraudLab.md).
+    // A night in which something gets through and something honest is held, whatever the day (infra/azure/services/fraudLab.md): ten times the quantity, where
+    // a new company has no earlier bills to compare it with, and two honest bills of one supplier for almost the same sum.
     const now = new Date(w.now()), night = now.toISOString().slice(0, 10), onFile = suppliersOnFile((await at.ask("/v1/engine/payees", { key: labKey })).json.items as { name: string; iban_last4: string }[]);
-    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 500 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
+    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 20_000 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
     // And one whose labels stand above their values: the AI's reading of that is not used here, so code reads it.
-    const seed = seedOf(night, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter") && l.some((i) => !i.trick && i.layout === "columns") && l.some((i) => i.layout === "boxes"));
+    const seed = seedOf(night, (l) => l.some((i) => i.way === "ten times the quantity" && i.total > 1_000_000) && l.some((i, n) => !i.trick && l.some((x, m) => m > n && !x.trick && x.supplier === i.supplier && x.total !== i.total && Math.abs(x.total - i.total) <= 100)) && l.some((i) => i.layout === "boxes"));
     const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500" };
     // The readers are on in this server and cost money: with no cost allowed the lab sends nothing.
     const texts = w.texts.length, was = new Date(now.getTime() - 86_400_000);
