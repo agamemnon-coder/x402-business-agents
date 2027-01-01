@@ -20,7 +20,7 @@ import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js
 import { itsMeChallengeOf } from "../../src/lib/challengeDomain.js";
 import { plain } from "./alertWords.js";
 import type { AlertProviders } from "./alerts.js";
-import { hasBankLine } from "./billState.js";
+import { bankSaid } from "./billState.js";
 import { AuthError, withinRate, type Caller, type Role } from "./auth.js";
 import { randomToken } from "./crypto.js";
 import { isDemoTenant } from "./guest/guest.js";
@@ -101,14 +101,13 @@ export async function recordsOf(db: TenantDb, amount: string, currency: string):
   const [w, c = ""] = amount.split("."), total = `${Number(w)}.${c.padEnd(2, "0")}`;
   const rows = await db.select<{ id: string; status: string; body_json: string }>("invoices", { total, currency }, { order: ["id"], limit: 50 }), open = rows.filter((r) => r.status !== "rejected");
   if (!open.length) return { says: "nothing", n: 0 };
-  const of = (raw: string): { proposal_id?: unknown; own_bank?: { state?: unknown } | null; unmatched_lines?: unknown } => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? v : {}; } catch { return {}; } }, bodies = new Map(open.map((r) => [r.id, of(r.body_json)]));
-  const stands = await standsOf(db, open.map((r) => { const p = bodies.get(r.id)!.proposal_id; return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null }; }));
+  const of = (raw: string): { proposal_id?: unknown; own_bank?: unknown; unmatched_lines?: unknown } => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? v : {}; } catch { return {}; } }, bodies = new Map(open.map((r) => [r.id, of(r.body_json)]));
+  const stands = await standsOf(db, open.map((r) => { const { proposal_id: p, own_bank, unmatched_lines } = bodies.get(r.id)!; return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null, own_bank, unmatched_lines }; }));
   const said = open.map((r): Records => {
-    const s = stands.get(r.id)?.stand, b = bodies.get(r.id)!, bank = b.own_bank?.state;
-    if (r.status === "paid" || r.status === "paid_elsewhere" || bank === "booked" || bank === "confirmed") return "paid";
-    if (bank === "check" || bank === "unpaid" || hasBankLine(b)) return "unsure";
+    const s = stands.get(r.id)?.stand;
+    if (r.status === "paid" || r.status === "paid_elsewhere" || bankSaid({ ...bodies.get(r.id)!, status: r.status }) === "paid") return "paid";
     if (s) return ON_ITS_WAY.has(s) ? "on_its_way" : s === "unfinished" ? "unsure" : "stopped";
-    return r.status === "bank_file" ? bank === "returned" ? "stopped" : "on_its_way" : r.status === "waiting_cfo" || r.status === "ready" ? "waits" : "stopped";
+    return r.status === "bank_file" ? "on_its_way" : r.status === "waiting_cfo" || r.status === "ready" ? "waits" : "stopped";
   });
   const order: Records[] = ["unsure", "on_its_way", "waits", "stopped", "paid"], says = order.find((k) => said.includes(k))!;
   return { says, n: said.filter((x) => x === says).length };
