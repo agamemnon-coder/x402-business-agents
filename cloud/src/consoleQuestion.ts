@@ -49,7 +49,7 @@ const askDay=(iso)=>nb(day(iso));
 const ASK_2=` + json(TWO_WORDS) + String.raw`;
 ${/** That this one (id) may be the same bill as another one of its supplier: the sentence, the way to that one, and the answer. d: the list's own `double`; done: the page is read again. */""}
 function askTwo(id,d,may,done){if(!d)return null;const [see,...no]=ASK_2[NL?'nl':'en'],a=el('a','',see.replace('{id}',d.id)),bad=el('div','');a.href='#/invoices/'+encodeURIComponent(d.id);bad.setAttribute('role','status');
-  const bs=may&&!d.answered?no.map((w,k)=>{const b=btn(w,''),act=k?'no_other':'not_same';b.dataset.act=act;b.onclick=async()=>{for(const x of bs)x.disabled=true;bad.replaceChildren();
+  const bs=may&&!d.answered?no.slice(0,d.none_coming?1:2).map((w,k)=>{const b=btn(w,''),act=k?'no_other':'not_same';b.dataset.act=act;b.onclick=async()=>{for(const x of bs)x.disabled=true;bad.replaceChildren();
     try{await api(askAt(d.asked),{method:'POST',body:k?{act}:{act,other:d.asked===id?d.id:id}});await done()}catch(e){if(e instanceof Expired)return;for(const x of bs)x.disabled=false;bad.replaceChildren(note(e.message,'bad'))}};return b}):[];
   const box=el('div','two-bills',[note(d.says[NL?'nl':'en'],d.answered?'info':'warn'),a,bs.length?el('div','acts',bs):null,bad]);box.id='two-bills';return box}
 ${/** What was asked, a line for each, and whether it is right on this invoice: the worst that was found, and "not checked" where nobody could (fits: null). */""}

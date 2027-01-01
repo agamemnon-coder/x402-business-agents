@@ -79,7 +79,13 @@ try {
   await to("#/payday", ".pday-paper"); ok(await row(third.id).locator("input").isChecked(), "another bill has its tick back"); await row(third.id).locator("input").uncheck({ force: true }); await row(third.id).locator("a").first().click(); await page.waitForSelector("#view .dhead"); await quiet(); await page.goBack(); await page.waitForSelector(".pday-paper"); await quiet();
   ok(!(await row(third.id).locator("input").isChecked()) && await row(fine.id).locator("input").isChecked(), "taken off, looked at and back: still off, and the other one still on");
 
-  // 6. All four on one press; how much and how many are the request's own, and each line where the CFO signs says what it is.
+  // 6. "No other one is coming", and then one comes after all: a calm sentence with both and who said so, no question, no button, and its tick.
+  await to(`#/invoices/${right.id}`, "#two-bills [data-act=no_other]"); await page.click("#two-bills [data-act=no_other]"); await page.waitForSelector("#two-bills [data-act=no_other]", { state: "detached", timeout: 15_000 }); await quiet();
+  const late = await upload("NK-99", "77.00", "77.00"); await to(`#/invoices/${late.id}`, "#two-bills"); const told = await words("#two-bills"); ok(told.includes(late.id) && told.includes(old.id) && /Betaal er dan maar één|betaal er dan maar één|pay only one/.test(told) && !/\?|iemand|somebody/.test(told) && await page.locator("#two-bills button").count() === 0, told); await fits("one that came after all"); await shot("5-after-all", "#pay");
+  await to("#/payday", ".pday-paper"); ok(await row(late.id).locator("input").isChecked(), "one that came after all keeps its tick");
+  await row(late.id).locator("input").uncheck({ force: true });
+
+  // 7. All four on one press; how much and how many are the request's own, and each line where the CFO signs says what it is.
   for (const i of [old, right, third]) await row(i.id).locator("input").check({ force: true }); await page.click(".pday-go"); await page.waitForSelector(".pday-ink"); ok(/1[.,]583[.,]00/.test(await words(".pday-ring")) && (await words(".pday-ring")).includes("4"), `filed: ${await words(".pday-ring")}`); await shot("6-filed");
   await page.click(".pday-sign"); await page.waitForSelector(".bt-line"); await quiet(); await page.waitForTimeout(900); const lines = await all(".bt-line"); ok(lines.length === 4 && lines.filter((l) => /zit ook in deze batch|is in this batch too/.test(l)).length === 4, `where the CFO signs: ${lines.join(" || ")}`);
   ok(lines.filter((l) => /Haal er dan één uit|take one of the two out/.test(l)).length === 2, "two of them ask to take one out"); ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the page to sign: no wider than the screen"); await shot("6-approve"); await shot("6-lines", ".bt-lines");

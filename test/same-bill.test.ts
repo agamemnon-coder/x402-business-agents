@@ -10,6 +10,7 @@ const put = (x: Company, no: string, total: string, date?: string, vendor?: stri
 const double = async (x: Company, id: string): Promise<Double | undefined> => (await x.list()).find((i) => i.id === id)!.double;
 const row = async (x: Company, id: string): Promise<Row> => { const pd = await x.payday(); return [...pd.now, ...pd.later].find((r) => r.id === id)!; };
 const notSame = (x: Company, id: string, other: string) => x.c.req("POST", `/v1/invoices/${id}/question`, { key: x.keys["owner"]!, body: { act: "not_same", other } });
+const pay = async (x: Company, id: string) => { const f = await x.batch([id]); expect(f.status, JSON.stringify(f.json)).toBe(201); expect((await x.sign((f.json.proposal as { id: string }).id)).json.status).toBe("approved"); await settle(x); expect(await status(x, id)).toBe("paid"); };
 interface Proposal { id: string; status: string; warnings: string[]; other_language?: { warnings: string[] }; batch_card?: { lines: { warnings: string[] }[] } }
 
 describe("an invoice that came in before the one that was asked about", { timeout: 60_000 }, () => {
@@ -122,9 +123,36 @@ describe("no other one is coming", { timeout: 60_000 }, () => {
     expect([(await double(x, a))?.answered, (await double(x, b))?.answered, (await row(x, a)).note]).toEqual(["no_other", "no_other", null]); x.w.later(9); const next = await put(x, "NK-95", "119.00"); expect(await double(x, next)).toBeUndefined();
     const p = (await x.batch([a, b])).json.proposal as Proposal; for (const l of p.batch_card!.lines) expect(l.warnings.join(" ")).toMatch(/no other one is coming|geen andere meer komt/);
   });
+  // Pressed first, and then the corrected one comes after all: whichever of the two is signed last, who signs reads of the other one. No question, and the tick stays.
+  const wentOn = { "held until later": async () => undefined, "ready": (x: Company, old: string) => x.carryOn(old), "paid": async (x: Company, old: string) => { await x.carryOn(old); await pay(x, old); } } as const;
+  for (const how of Object.keys(wentOn) as (keyof typeof wentOn)[]) it(`pressed first, and then the corrected one comes, the old one ${how}: one calm sentence with both invoices and who said so`, async () => {
+    const x = await company(START), due = (t: string) => t.replace("15 January 2027", "18 December 2026"), old = await x.bill("", "", "", { text: due(WRONG) }); x.w.later(9); await x.ask(old); x.w.later(9); expect((await none(x, old)).status).toBe(200); await wentOn[how](x, old);
+    x.w.later(9); const late = await x.bill("", "", "", { text: due(lined("NK-77-B", "595.00", "595.00")) });
+    const reads = async (id: string, other: string) => { const d = await double(x, id); expect(d, `${how} ${id}`).toMatchObject({ id: other, asked: old, answered: "no_other" });
+      for (const [l, who, same] of [["en", "Owner said", "pay only one"], ["nl", "Owner zei", "maar één"]] as const) { for (const w of [late, old, who, same]) expect(d!.says[l]).toContain(w); expect(d!.says[l]).not.toMatch(/\?|[–—]/); }
+      expect(await row(x, id)).toMatchObject({ tick: true, note: null }); return d!; };
+    if (how === "held until later") {
+      // While it is held nobody can pay it; the corrected one is paid, and then the old one is let go.
+      expect(await double(x, late)).toBeUndefined(); await pay(x, late); await x.carryOn(old); expect((await reads(old, late)).state).toBe("paid");
+    } else expect((await reads(late, old)).state).toBe(how);
+    if (how === "ready") expect((await reads(old, late)).state).toBe("ready");
+    // Where it is signed, alone and as a line of a batch.
+    const last = how === "held until later" ? old : late, ids = how === "ready" ? [late, old] : [last, await x.bill("OT-1", "210.00", "2027-01-20", { vendor: "Zuiderhout Techniek B.V." })];
+    const p = (await x.batch(ids)).json.proposal as Proposal, lines = p.batch_card!.lines.filter((l) => JSON.stringify(l.warnings).includes("Owner")); expect(lines).toHaveLength(how === "ready" ? 2 : 1); for (const l of lines) expect(l.warnings.join(" ")).toMatch(/pay only one|maar één/);
+  });
+  it("what comes more than 30 days after the press is the next bill, and of it nothing is said", async () => {
+    const x = await company(START, ["owner", "clerk"]), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old); await none(x, old, x.keys["clerk"]!); await x.carryOn(old);
+    const on = async (days: number, no: string, total: string) => { const t = Date.parse(START) + days * 86_400_000, day = (d: number) => new Date(t + d * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }); await x.at(new Date(t).toISOString()); return x.bill("", "", "", { text: lined(no, total, total, undefined, `Date: ${day(-1)}`).replace("15 January 2027", day(25)) }); };
+    const soon = await on(29, "NK-78-B", "560.00"), later = await on(31, "NK-96", "231.00"); expect([(await double(x, soon))?.answered, await double(x, later)]).toEqual(["no_other", undefined]);
+    // A name is one line of text, and of a person who was erased none is said.
+    const [{ no_other_by: by }] = await x.c.env.sql.all<{ no_other_by: string }>("SELECT no_other_by FROM supplier_questions WHERE tenant_id = ? AND invoice_id = ?", [x.A.id, old]) as [{ no_other_by: string }];
+    const says = async (set: string, v: string) => { await x.c.env.sql.run(`UPDATE users SET ${set} = ? WHERE tenant_id = ? AND id = ?`, [v, x.A.id, by]); return (await double(x, soon))!.says.en; };
+    expect(await says("display_name", `Ann\nMade${"-Up".repeat(40)}`)).toMatch(/ came after Ann Made[-Up]{1,54} said that no corrected AP-\d+ is coming\. /);
+    expect(await says("erased_at", "2027-01-14T00:00:00.000Z")).toMatch(/ came after somebody said /);
+  });
   it("the wrong one itself, let go, is still named beside what was there, without a tick", async () => {
     const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old); x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); x.w.later(9); await none(x, old); await x.carryOn(old);
-    for (const [id, other] of [[a, old], [old, a]] as const) { expect(await double(x, id)).toMatchObject({ id: other, answered: null }); expect((await row(x, id)).tick).toBe(false); }
+    for (const [id, other] of [[a, old], [old, a]] as const) { expect(await double(x, id)).toMatchObject({ id: other, answered: null, none_coming: true }); expect((await row(x, id)).tick).toBe(false); }
   });
 });
 

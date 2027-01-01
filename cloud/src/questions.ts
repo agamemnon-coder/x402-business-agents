@@ -16,7 +16,7 @@ import { businessDay } from "../../src/lib/businessDay.js";
 import { fromCents } from "../../src/lib/money.js";
 import { correctionViews } from "./a2aCorrections.js";
 import { randomToken } from "./crypto.js";
-import { namedFor, notSame, sameSupplier, withKin, type QuestionRow as Row } from "./sameBill.js";
+import { namedFor, namesOf, notSame, sameSupplier, withKin, type QuestionRow as Row } from "./sameBill.js";
 import type { Sql } from "./store.js";
 import { paidTwice, unsure } from "./stands.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
@@ -45,13 +45,6 @@ const codesOf = (r: Row): string[] => { try { const p = z.array(z.string()).safe
 const engineOf = (c: QuestionCtx) => c.env.engine?.(c.caller!.tenantId) ?? null;
 const rowsOf = (db: TenantDb, id: string) => db.select<Row>("supplier_questions", { invoice_id: id }, { order: ["n"] });
 const openRows = async (db: TenantDb) => (await db.upTo<Row>("supplier_questions", { closed_at: null }, { order: ["invoice_id", "n"], max: OPEN_MAX })).rows;
-/** Whose name stands beside a question; null for a person who is no longer here. */
-async function namesOf(db: TenantDb, ids: readonly string[]): Promise<(id: string) => string | null> {
-  const names = new Map<string, string | null>();
-  for (const id of new Set(ids)) { const p = await db.one<{ display_name: string; erased_at: string | null }>("users", { id }); names.set(id, p && !p.erased_at ? p.display_name : null); }
-  return (id) => names.get(id) ?? null;
-}
-
 /** The engine's view with the supplier's own open correction beside it (./a2aCorrections.ts), which is decided on its own card. The list is read only where there is one. */
 async function withCorrections(db: TenantDb, items: readonly AskView[]): Promise<AskView[]> {
   if (!(await db.count("a2a_corrections", { ended_at: null }))) return [...items];
@@ -218,12 +211,12 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
           }
           return kit.json(200, await answer(c));
         }
-        // No other one is coming: the asking ends, and an open question with it. No hold and no check reads this; the wrong one stays named where it can be paid or was.
+        // No other one is coming: the asking ends, and an open question with it. No hold and no check reads this; the wrong one stays named where it can be paid or was, and for 30 days beside one that comes after all.
         if (b.act === "no_other") {
           const first = s?.rows[0]; if (!s || !first) return no("not_open");
           const ended = overBecause(s.v.status);
           if (!first.no_other_at) try {
-            await db.apply([db.callerGuard(c.caller!, at), db.sameAnswersGuard(id, first.n, first.not_same, at, true), db.update("supplier_questions", { invoice_id: id, n: first.n }, { no_other_at: at }),
+            await db.apply([db.callerGuard(c.caller!, at), db.sameAnswersGuard(id, first.n, first.not_same, at, true), db.update("supplier_questions", { invoice_id: id, n: first.n }, { no_other_at: at, no_other_by: by }),
               db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: at, closed_by: by, closed_why: ended ?? "by_person", answer_invoice_id: ended ? (await namedFor(db, [id])).get(id)?.by ?? null : null }),
               db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind: "question.no_other", actor: by, detail_json: JSON.stringify({ invoice: id }) })]);
           } catch (e) {

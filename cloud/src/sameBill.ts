@@ -12,14 +12,20 @@ import { namedInstead } from "../../src/lib/replacedBy.js";
 import { paidTwice, unsure } from "./stands.js";
 import type { TenantDb } from "./tenant.js";
 
-export interface QuestionRow { invoice_id: string; n: 1 | 2; codes: string; lang: "nl" | "en"; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: "released" | "not_paid" | "paid" | "by_person" | null; answer_invoice_id: string | null; not_same: string | null; no_other_at: string | null }
+export interface QuestionRow { invoice_id: string; n: 1 | 2; codes: string; lang: "nl" | "en"; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: "released" | "not_paid" | "paid" | "by_person" | null; answer_invoice_id: string | null; not_same: string | null; no_other_at: string | null; no_other_by: string | null }
 /** The invoices a person said are not the corrected one of this one; a value that cannot be read says nothing, so they are asked again. */
 export const notSame = (rows: readonly Pick<QuestionRow, "not_same">[]): Set<string> => new Set(rows.flatMap((r) => { try { const v = JSON.parse(r.not_same ?? "[]") as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } }));
 
 /** Rows that are read for one company at most, and how long after a question was closed the corrected one is still looked for. While it is open there is no end. */
 export const ROWS_MAX = 5000, ASKED_DAYS = 180;
-/** How long after a person named the corrected one another that comes in may be a second version of it, and not simply the next bill. */
+/** How long after a person named the corrected one, or said that no other one is coming, another that comes in may be a version of it after all, and not simply the next bill. */
 export const NAMED_DAYS = 30;
+/** Whose name stands beside a question; null for a person who is no longer here. */
+export async function namesOf(db: TenantDb, ids: readonly string[]): Promise<(id: string) => string | null> {
+  const names = new Map<string, string | null>();
+  for (const id of new Set(ids)) { const p = await db.one<{ display_name: string; erased_at: string | null }>("users", { id }); names.set(id, p && !p.erased_at ? p.display_name : null); }
+  return (id) => names.get(id) ?? null;
+}
 /** What is asked of a company's engine: the short row of every invoice, and the whole of a few. */
 export type BillEngine = Pick<EngineApi, "invoices" | "peers">;
 
@@ -78,8 +84,8 @@ export async function withKin(db: TenantDb, ids: readonly string[], engine?: Bil
 type State = "here" | "ready" | "waiting_cfo" | "bank_file" | "paid" | "paid_elsewhere" | "twice" | "maybe";
 /** What a person answered: these are two bills, or no other corrected one is coming. Then nothing is asked any more; who signs still reads it. */
 export type Answered = "other_bill" | "no_other";
-/** `id`: the other one. `asked`: the one of which a corrected one was asked for: its question is where a person answers. */
-export interface Double { id: string; asked: string; state: State; answered: Answered | null; says: { en: string; nl: string } }
+/** `id`: the other one. `asked`: the one of which a corrected one was asked for: its question is where a person answers. `none_coming`: somebody said there already that no other one is coming, so that is not offered again. */
+export interface Double { id: string; asked: string; state: State; answered: Answered | null; none_coming?: true; says: { en: string; nl: string } }
 const IS: Record<"en" | "nl", Record<State, string>> = {
   en: { here: "is in this batch too", ready: "is ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "is in a file for your bank", paid: "is paid", paid_elsewhere: "was paid another way", twice: "was paid another way, and may have been paid by Purser as well: look at your bank", maybe: "may have been paid already" },
   nl: { here: "zit ook in deze batch", ready: "staat klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "zit in een bestand voor je bank", paid: "is betaald", paid_elsewhere: "is op een andere manier betaald", twice: "is op een andere manier betaald, en misschien ook door Purser: kijk bij je bank", maybe: "kan al betaald zijn" },
@@ -103,6 +109,17 @@ function saying(other: string, asked: string, state: State, side: Side, answered
     nl: `Je vroeg om een verbeterde versie van deze factuur. ${id} is van dezelfde leverancier, en die ${IS.nl[state]}. ${answered ? "Iemand zei dat het een andere factuur is." : `Is dat de verbeterde? ${open?.nl ?? "Betaal deze dan niet."}`}` };
 }
 
+/**
+ * Of one that came after a person had said that no other one is coming, while the one that was asked about can be paid or was: what happened,
+ * and no question. The same words at either of the two, as either can be the last to be signed. `who`: a name as the company wrote it, in one line.
+ */
+function cameAfterAll(late: string, asked: string, other: string, state: State, who: string | null): { en: string; nl: string } {
+  const plain = (x: string) => (/^[A-Za-z0-9_.:-]{1,64}$/.test(x) ? x : "?"), name = (who ?? "").replace(/[\p{C}\s]+/gu, " ").trim().slice(0, 60);
+  return {
+    en: `${plain(late)} came after ${name || "somebody"} said that no corrected ${plain(asked)} is coming. ${plain(other)} ${IS.en[state]}. If they are the same bill, pay only one.`,
+    nl: `${plain(late)} kwam binnen nadat ${name || "iemand"} zei dat er geen verbeterde ${plain(asked)} meer komt. ${plain(other)} ${IS.nl[state]}. Als het dezelfde factuur is, betaal er dan maar één.` };
+}
+
 /** Which invoices to look at: these, or all that are ready to pay. `engine`: before a signature they are read as the engine has them now, as the company's copy may be a moment behind. `batch`: they are the lines of one batch. */
 interface Look { ids?: readonly string[]; engine?: BillEngine; batch?: boolean }
 const NOT_SIGNED: ReadonlySet<string> = new Set(["ready", "waiting_cfo"]);
@@ -123,13 +140,15 @@ export async function doublesOf(db: TenantDb, now: Date, o: Look = {}): Promise<
   const all = await peersOf(db, o.engine), ids = o.ids && new Set(o.ids), pays = (v: Peer): boolean => goesOn(v) && !v.credit_note, mine = new Set(all.filter((v) => (ids ? ids.has(v.id) && NOT_SIGNED.has(v.status) : v.status === "ready") && pays(v)).map((v) => v.id)); if (!mine.size) return out;
   const at = (v: Peer): number => Date.parse(v.received_at ?? "") || 0, newest = (a: Peer, b: Peer): number => at(b) - at(a) || b.id.localeCompare(a.id);
   // What is not answered yet goes first, then "is this it?" of the one that was asked about, as that is the plainest to answer.
-  interface Said { other: Peer; asked: string; side: Side; no: Answered | null }
+  interface Said { other: Peer; asked: string; side: Side; no: Answered | null; /** The one of the two that came after all, and who had said that none would. */ late?: { id: string; by: string | null } }
   const best = new Map<string, Said>(), rank = (s: Said): number => (s.no ? 3 : 0) + ["new", "old", "both"].indexOf(s.side), say = (id: string, s: Said): void => { if (!mine.has(id)) return; const had = best.get(id); if (!had || rank(s) < rank(had) || rank(s) === rank(had) && newest(s.other, had.other) < 0) best.set(id, s); };
   const first = all.filter((v) => of.has(v.id)), by = new Map(first.map((v) => [v.id, v])), instead = await namedFor(db, first.filter((v) => v.status === "rejected").map((v) => v.id));
   for (const [id, kin] of await correctedOf(first, all)) {
-    // Once a person said that no other one is coming, what came in after that is the next bill.
-    const v = by.get(id)!, rows = of.get(id)!, none = rows[0]!.no_other_at, no = notSame(rows), may = kin.filter((x) => pays(x) && (!none || at(x) <= Date.parse(none))).sort(newest), open = may.filter((x) => !no.has(x.id)), bill = (x: Peer): Answered | null => (no.has(x.id) ? "other_bill" : null);
+    // Once a person said that no other one is coming, nothing that came in after that is asked about.
+    const v = by.get(id)!, rows = of.get(id)!, none = rows[0]!.no_other_at, no = notSame(rows), after = (x: Peer): number => (none ? at(x) - Date.parse(none) : 0), going = kin.filter(pays), may = going.filter((x) => after(x) <= 0).sort(newest), open = may.filter((x) => !no.has(x.id)), bill = (x: Peer): Answered | null => (no.has(x.id) ? "other_bill" : null);
     if (pays(v)) for (const x of may) { say(x.id, { other: v, asked: id, side: "new", no: bill(x) }); say(id, { other: x, asked: id, side: "old", no: bill(x) }); }
+    // It can be the corrected one after all: for a month that is told to who signs, and asked of nobody. Then it is the next bill.
+    if (pays(v)) for (const x of going) if (after(x) > 0 && after(x) <= NAMED_DAYS * 86_400_000) { const no = bill(x) ?? "no_other", late = { id: x.id, by: rows[0]!.no_other_by }; say(x.id, { other: v, asked: id, side: "new", no, late }); say(id, { other: x, asked: id, side: "old", no, late }); }
     // Of two that were both said to be another bill there is nothing left to say.
     if (!open.length) continue;
     // A person named the corrected one: what is left to ask is whether another is a second version of it, and of that only what came soon after.
@@ -140,8 +159,8 @@ export async function doublesOf(db: TenantDb, now: Date, o: Look = {}): Promise<
     }
   }
   // Where the other one is in doubt that goes before its state: nobody reads "is ready" of one that may have been paid (./stands.ts).
-  const others = await billsOf(db, [...new Set([...best.values()].map((s) => s.other).filter((v) => v.status !== "paid"))]), doubt = await unsure(db, others), twice = await paidTwice(db, others);
-  for (const [id, s] of best) { const state = (doubt.has(s.other.id) ? "maybe" : twice.has(s.other.id) ? "twice" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(id, { id: s.other.id, asked: s.asked, state, answered: s.no, says: saying(s.other.id, s.asked, state, s.side, s.no) }); }
+  const others = await billsOf(db, [...new Set([...best.values()].map((s) => s.other).filter((v) => v.status !== "paid"))]), doubt = await unsure(db, others), twice = await paidTwice(db, others), name = await namesOf(db, [...best.values()].flatMap((s) => s.late?.by ?? []));
+  for (const [id, s] of best) { const state = (doubt.has(s.other.id) ? "maybe" : twice.has(s.other.id) ? "twice" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(id, { id: s.other.id, asked: s.asked, state, answered: s.no, ...(of.get(s.asked)?.[0]?.no_other_at ? { none_coming: true as const } : {}), says: s.late && s.no === "no_other" ? cameAfterAll(s.late.id, s.asked, s.other.id, state, s.late.by === null ? null : name(s.late.by)) : saying(s.other.id, s.asked, state, s.side, s.no) }); }
   return out;
 }
 /** Which invoice a person named in the place of each refused one, and when: their own reason in the company's log. */

@@ -4,6 +4,7 @@
 -- or by itself, when its invoice is no longer held (then closed_by is empty). answer_invoice_id: the invoice a person took for the answer.
 -- not_same (on the first row): a JSON list of the later invoices of this supplier a person said are not the corrected one.
 -- no_other_at (on the first row): when a person said that no other one is coming, so nothing that comes in later is asked about.
+-- no_other_by: who said so (an id), named where somebody signs for one that came after all.
 CREATE TABLE IF NOT EXISTS supplier_questions (
   tenant_id TEXT NOT NULL,
   invoice_id TEXT NOT NULL,
@@ -19,6 +20,7 @@ CREATE TABLE IF NOT EXISTS supplier_questions (
   answer_invoice_id TEXT,
   not_same TEXT,
   no_other_at TEXT,
+  no_other_by TEXT,
   PRIMARY KEY (tenant_id, invoice_id, n),
   CHECK ((closed_at IS NULL) = (closed_why IS NULL))
 );

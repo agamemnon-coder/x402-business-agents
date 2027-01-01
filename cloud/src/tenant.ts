@@ -62,7 +62,7 @@ const COLUMNS = {
   book_export_codes: ["kind", "key", "name", "code", "updated_at", "updated_by"],
   book_exports: ["n", "at", "by_user", "format", "what", "scope", "from_day", "to_day", "bills", "credits", "entries", "sha256", "items_json", "left_json"],
   // That a supplier was asked for a better invoice, the payment day, and what the company was told (31 Dec; ./questions.ts, ./payday.ts).
-  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same", "no_other_at"],
+  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same", "no_other_at", "no_other_by"],
   payday_settings: ["weekday", "hour", "brief", "set_by", "set_at"],
   told_messages: ["key", "at"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
