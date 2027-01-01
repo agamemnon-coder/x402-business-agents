@@ -75,12 +75,40 @@ export const isAccount = (r: Run): boolean => SHAPE[r.flat.slice(0, 2)]!.test(r.
 export const accountsAt = (s: string, lines: boolean | "wide" = false): Run[] => runsIn(s, lines).filter(isAccount);
 /** Whether a run stands on its own: no letter or figure right before it or behind it, and its country in one piece. */
 export const standsAlone = (s: string, r: Run): boolean => /^[a-z]{2}/i.test(s.slice(r.start, r.end)) && !WORD.test((s[r.start - 1] ?? "") + (s[r.end] ?? ""));
+/** A word for an account, a bank or a payment, in the languages suppliers write in. */
+export const PAID_INTO = "(?<!\\p{L})(?:IBAN|BIC|SWIFT|\\p{L}*BANK\\p{L}*|BANC[AO]\\p{L}*|BANQUES?|SPARKASSE|KONTO(?!R)\\p{L}*|KONTA|REKENING\\p{L}*|ACCOUNTS?|ACCT|A/C|COMPTE|CUENTA|CONTO|CONTA|RACHUN\\p{L}*|[\u00daU]\u010cE?T\\p{L}*|SZ[\u00c1A]ML\\p{L}*|TILI(?:NUMERO|LLE)?"
+  + "|\\p{L}*\u0411\u0410\u041d\u041a\\p{L}*|\u0421\u0427[\u0415\u0401]\u0422\\p{L}*|\u03a4\u03a1\u0391\u03a0\u0395\u0396\\p{L}*|PAY(?:MENTS?|ABLE)?|BETAA?L\\p{L}*|BETAL(?:ES|AS|T)|OVER(?:MAKE|BOEK|SCHR)\\p{L}*|ZAHL\\p{L}*|(?:\u00dc|UE)BERWEIS\\p{L}*|VIREMENT|VERSER|PAIEMENT|PAG[AO]\\p{L}*|TRANSFER\\p{L}*|REMIT\\p{L}*|SETTLE)(?!\\p{L})";
+const INTO = new RegExp(PAID_INTO, "iu");
+/** Right before a run: the word IBAN, or such a word. Between the two only signs, and behind IBAN also "no.", "number" or a word in brackets. */
+const IBAN_IS = /(?<!\p{L})IBAN[^\p{L}\d]*(?:N(?:UMMER|UMBER|UM|R|O)?(?!\p{L})[^\p{L}\d]*|\([^()]{1,20}\)[^\p{L}\d]*)?$/iu, INTO_THIS = new RegExp(`${PAID_INTO}[\\s:=]*$`, "iu");
+/** Up to where a line's first such word runs; kept for the line asked last, as a line can hold many accounts. */
+let asked = { s: "", at: -1, to: Infinity };
+function intoBefore(s: string, at: number, start: number): boolean {
+  if (asked.at !== at || asked.s !== s) { const end = s.indexOf("\n", at), m = INTO.exec(s.slice(at, end < 0 ? undefined : end)); asked = { s, at, to: m ? at + m.index + m[0].length : Infinity }; }
+  return asked.to <= start;
+}
+/** Countries whose letters are no word before a number in any of those languages ("no.", "de", "at" are). */
+const NO_WORD = /^(?:AE|CH|CY|CZ|DK|EG|FR|GR|GT|HU|KZ|LB|LT|MK|PL|RS|SK|UA|XK)/;
 /**
  * Whether a run is written as an account is, and not as a short word with numbers behind it ("no. 4567260574 - 26-03-2026", "de 12-3188-6261"): its country
- * begins a word, also right behind the word IBAN, and a figure follows it at once, unless all of it stands in ones or twos. With letters of a bank in their
- * place ("NL - 44 RABO ...") it is one in any form.
+ * begins a word, also right behind the word IBAN, and a figure follows it at once, or all of it stands in ones or twos. Where the country stands apart from its
+ * check figures and groups of four follow ("DE 44 5001 0517 ..."), a word for a bank or a payment stands before it, on its line or the line before (`above`);
+ * or its country is in capitals, its groups are parted in one way, no figure follows it, and its country is no word or stands first on the line or behind a sign.
+ * Right behind the word IBAN, or in capitals right behind another such word ("Bank: BE 68539007547034"), its groups are of any size.
+ * With letters of a bank in their place ("NL - 44 RABO ...") it is one in any form.
  */
-export const asWritten = (s: string, r: Run): boolean => { const t = s.slice(r.start, r.end); return /\[A-Z\]/.test(SHAPE[r.flat.slice(0, 2)]!.source) || ((/^[a-z]{2}\d/i.test(t) || t.split(GAPS).every((g) => g.length < 3)) && /(^|[^\p{L}\d]|IBAN)$/iu.test(s.slice(Math.max(0, r.start - 4), r.start))); };
+export function asWritten(s: string, r: Run, above = ""): boolean {
+  const t = s.slice(r.start, r.end);
+  if (/\[A-Z\]/.test(SHAPE[r.flat.slice(0, 2)]!.source)) return true;
+  if (!/(^|[^\p{L}\d]|IBAN)$/iu.test(s.slice(Math.max(0, r.start - 4), r.start))) return false;
+  const groups = t.split(GAPS);
+  if (/^[a-z]{2}\d/i.test(t) || groups.every((g) => g.length < 3)) return true;
+  const near = s.slice(Math.max(0, r.start - 40), r.start), capital = /^[A-Z]{2}/.test(t) && !t.startsWith("NO");
+  if (IBAN_IS.test(near) || (capital && INTO_THIS.test(near))) return true;
+  if (!groups.every((g, i) => g.length === (i < 2 ? 2 : 4) || (i === groups.length - 1 && g.length < 4))) return false;
+  const at = s.lastIndexOf("\n", r.start) + 1, prior = at ? s.slice(s.lastIndexOf("\n", at - 2) + 1, at - 1) : above, line = s.slice(Math.max(at, r.start - 40), r.start).trimEnd();
+  return intoBefore(s, at, r.start) || INTO.test(prior) || (capital && new Set(t.match(GAPS)).size === 1 && !/^[^\p{L}\d]*\d/u.test(s.slice(r.end, r.end + 6)) && (NO_WORD.test(t) || !WORD.test(line.at(-1) ?? "")));
+}
 
 /** A text in which what may be an account has one space where signs or more blanks stand ("NL91-ABNA-0417-1643-00"): the rules that read words know it so. */
 export function accountsSpaced(s: string): string {

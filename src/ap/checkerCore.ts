@@ -1286,12 +1286,12 @@ export function checkerPrompt(c: InvoiceCase): string {
   ].join("\n");
 }
 
-const NO_INPUT = z.strictObject({});
-const DecideInput = z.strictObject({
+const NO_INPUT = /* @__PURE__ */ z.strictObject({});
+const DecideInput = /* @__PURE__ */ (() => z.strictObject({
   action: z.enum(ACTIONS).describe("pay, ask_cfo, hold or reject"),
   reason: z.string().describe("One or two short, plain sentences for the CFO"),
   findings: z.array(z.enum(FINDING_CODES)).max(MAX_FINDINGS).describe("The codes of what you found; an empty list when nothing is wrong"),
-});
+}))();
 
 /** Each tool's input as zod checks it before the tool answers (the runner's loop takes these as its tools' `input`). */
 export const checkerInputs = {

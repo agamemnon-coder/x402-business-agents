@@ -66,7 +66,8 @@ export function licenceNumbersLine(f: Pick<TimingFacts, "amount" | "feeMax" | "q
 const DAY = 86_400_000;
 export const addDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 
-export const TIMING_SYSTEM = [
+// Marked pure, so a build that never asks the agent (/rob) leaves its words out.
+export const TIMING_SYSTEM = /* @__PURE__ */ [
   "You are the Treasury agent of Northwind Outdoor. Code has planned a euro invoice payment: the FX quote for the shortfall is locked and the floors are checked; it waits for the CFO's Face ID.",
   "Read the position with read_position and the quote with read_quote, then advise with submit_advice: pay_now, or wait_until a date, with one or two sentences for the CFO on why.",
   "You advise; you cannot change the payment, its amount or its quote. The CFO decides with Face ID.",

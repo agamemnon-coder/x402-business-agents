@@ -66,8 +66,10 @@ describe("another account beside the usual numbers of a bill's foot", () => {
   });
   it("the same numbers with the supplier's own account are no reason to hold it: a VAT number and what stands behind it is no account", () => {
     // Each of these VAT numbers has an account's length and check number together with the word or the figures behind it.
-    for (const foot of ["BTW NL100142542B01 - IBAN: #", "BTW BE0100.508.430 \u00b7 IBAN: #", "CVR-nr. DK12345678 - 70 10 20 30", "USt-IdNr. DE123456789 / 143/123/45678", "KvK 12345678 \u00b7 BTW NL001234567B01 \u00b7 Tel 010-1234567"]) expect([foot, decides(`${bill(UNDER, [])}\n${foot.replace("#", OWN)}`).need]).toEqual([foot, "pay"]);
-    let vat = 0; for (let i = 0; i < 3_000; i++) { const d = String(100_000_000 + (i * 7_919) % 899_999_999); if ([`BTW NL${d}B01 - IBAN: ${OWN}`, `BTW BE0${d.slice(0, 3)}.${d.slice(3, 6)}.${d[6]}${String(97 - Number(d.slice(0, 7)) % 97).padStart(2, "0")} - 0475 12 34 56`, `CVR DK${d.slice(1)} \u00b7 70 10 20 30`].some((l) => ibansIn(l).some((x) => x !== flat(OWN)))) vat++; } expect(vat).toBe(0);
+    for (const foot of ["BTW NL100142542B01 - IBAN: #", "BTW BE0100.508.430 \u00b7 IBAN: #", "CVR-nr. DK12346158 - 70 10 20 30", "USt-IdNr. DE123458089 / 143/123/45678", "KvK 12345678 \u00b7 BTW NL001234567B01 \u00b7 Tel 010-1234567"]) expect([foot, decides(`${bill(UNDER, [])}\n${foot.replace("#", OWN)}`).need]).toEqual([foot, "pay"]);
+    // A Danish number with its own check figure: weights 2, 7, 6, 5, 4, 3, 2 and 1, divisible by 11 (src/policy/vatNumber.ts).
+    const danish = (seven: string): string => { for (let n = Number(seven); ; n++) { const s = [...String(n)].reduce((t, c, k) => t + Number(c) * [2, 7, 6, 5, 4, 3, 2][k]!, 0), last = (11 - s % 11) % 11; if (last < 10) return `${n}${last}`; } };
+    let vat = 0; for (let i = 0; i < 3_000; i++) { const d = String(100_000_000 + (i * 7_919) % 899_999_999); if ([`BTW NL${d}B01 - IBAN: ${OWN}`, `BTW BE0${d.slice(0, 3)}.${d.slice(3, 6)}.${d[6]}${String(97 - Number(d.slice(0, 7)) % 97).padStart(2, "0")} - 0475 12 34 56`, `CVR DK${danish(d.slice(0, 7))} \u00b7 70 10 20 30`].some((l) => ibansIn(l).some((x) => x !== flat(OWN)))) vat++; } expect(vat).toBe(0);
   });
 });
 
