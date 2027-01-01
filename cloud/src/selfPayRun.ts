@@ -113,6 +113,13 @@ export async function selfPayRow(sql: Sql, tenantId: string, inv: { id: string; 
   return r && r.doc_sha256 === inv.doc_sha256 ? r : null;
 }
 
+/** Invoices as the engine's list gives them, each that was not paid by itself with why (`self_pay`). A list never fails for it: then it says nothing of it. */
+export async function withSelfPay<T extends { id: string; doc_sha256: string }>(sql: Sql, tenantId: string, items: readonly T[]): Promise<(T & { self_pay?: { outcome: "waits" | "started"; why: SelfPayWhy | null; at: string } })[]> {
+  const rows = await sql.all<Pick<SelfPayRow, "invoice_id" | "doc_sha256" | "at" | "why"> & { outcome: "waits" | "started" }>("SELECT invoice_id, doc_sha256, at, outcome, why FROM self_pay_runs WHERE tenant_id = ? AND outcome IN ('waits', 'started')", [tenantId]).catch(() => []);
+  const by = new Map(rows.map((r) => [`${r.invoice_id} ${r.doc_sha256}`, r]));
+  return items.map((i) => { const r = by.get(`${i.id} ${i.doc_sha256}`); return r ? { ...i, self_pay: { outcome: r.outcome, why: r.why, at: r.at } } : i; });
+}
+
 /** An engine that does not answer is not waited for without end. */
 async function inTime<T>(p: Promise<T>, ms = SELF_PAY_ANSWER_MS): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined;

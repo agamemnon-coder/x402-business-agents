@@ -1,7 +1,6 @@
 // A company whose CFO signed a rule for invoices that are paid by themselves (src/engine/selfPay.ts), with a supplier on
 // file that mails its invoices: the cloud's own routes, its own mail handler and its own engine, test money, no network.
 import Database from "better-sqlite3";
-import { expect } from "vitest";
 import { receiveEmail } from "../../cloud/src/mail.js";
 import { fileMail, type Filed } from "../../cloud/src/edge/inbox.js";
 import type { EngineApi, InvoiceView } from "../../cloud/src/engine/api.js";
@@ -57,6 +56,9 @@ export interface SelfPayWorld {
   rows(event: string): { subject: string; payload: Record<string, unknown> }[];
 }
 
+/** No test runner in here: a picture of the page is made on it too (test/browser/self-pay.check.ts). */
+function must(holds: boolean, what: unknown): void { if (!holds) throw new Error(JSON.stringify(what).slice(0, 600)); }
+
 export interface SelfPayCloud extends TestCloud {
   db(tenantId: string): DB;
   /** The ledger as it is now, to put back later. */
@@ -84,7 +86,7 @@ export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: 
   const t = await c.tenant(slug, o.tenant), phone = new FakeAuthenticator("platform");
   const s = await c.req("POST", "/v1/engine/passkey/start", { key: t.session });
   const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
-  expect(fin.status, JSON.stringify(fin.json)).toBe(200);
+  must(fin.status === 200, fin.json);
   let counter = 0;
   const engine = (): EngineApi => c.env.engine!(t.id), db = (): DB => c.db(t.id);
   const w: SelfPayWorld = {
@@ -100,9 +102,9 @@ export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: 
     async sign(p) { return c.req("POST", `/v1/engine/proposals/${p.id}/approve`, { key: t.session, body: { terms_sha256: p.terms_sha256, credential: phone.sign({ challenge: p.challenge, origin: ORIGIN, rpId: RP, counter: ++counter }) } }); },
     async set(key, to, signed = true) {
       const r = await c.req("POST", "/v1/engine/policy/security", { key: t.session, body: { changes: [{ key, to }] }, headers: await stepUpHeaders(c, t.session, t.ownerPasskey) });
-      expect(r.status, JSON.stringify(r.json)).toBe(200);
+      must(r.status === 200, r.json);
       const p = r.json.proposal as Proposal | null;
-      if (p && signed) { const a = await w.sign(p); expect(a.json, JSON.stringify(a.json)).toMatchObject({ status: "approved" }); }
+      if (p && signed) { const a = await w.sign(p); must(a.json.status === "approved", a.json); }
       return p;
     },
     async invoice(no) { const v = (await engine().invoices()).find((x) => x.invoice_no === no); if (!v) throw new Error(`no invoice ${no}`); return v; },
@@ -111,9 +113,9 @@ export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: 
     async firstPaid(no = "BTX-1", m = {}) {
       await w.mail({ bills: [{ no }], ...m });
       const inv = await w.invoice(no), r = await c.req("POST", `/v1/engine/invoices/${inv.id}/pay`, { key: t.session, body: {} });
-      expect(r.status, JSON.stringify(r.json)).toBe(200);
-      if (!r.json.alone) { const a = await w.sign(r.json.proposal as Proposal); expect(a.json).toMatchObject({ status: "approved" }); }
-      expect((await w.invoice(no)).status).toBe("paid");
+      must(r.status === 200, r.json);
+      if (!r.json.alone) { const a = await w.sign(r.json.proposal as Proposal); must(a.json.status === "approved", a.json); }
+      must((await w.invoice(no)).status === "paid", await w.invoice(no));
     },
     rows: (event) => (db().prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { subject: string; payload_json: string }[]).map((r) => ({ subject: r.subject, payload: JSON.parse(r.payload_json) as Record<string, unknown> })),
   };

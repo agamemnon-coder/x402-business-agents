@@ -13,6 +13,7 @@
 //              the PDF as received; the ledger entries it produced
 // Every figure on these pages is read from the API's answer; nothing is typed in here.
 import { NOT_A_MODEL } from "../../src/lib/readBy.js";
+import { SELF_PAID_CSS, SELF_PAID_JS } from "./selfPayView.js";
 import { WHO_SAID_CSS, WHO_SAID_JS } from "./consoleWhoSaid.js";
 
 export const UI_JS = String.raw`
@@ -301,7 +302,7 @@ function discountCard(v){const d=v&&v.printed_discount;if(!d)return null;
 ${/* On the copy itself: what it is, and the way back to the invoice it was made of. */""}
 function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
   return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a]),v.vendor?el('p','fine',t('cs.copy.who',{who:v.vendor})):null])}
-` + WHO_SAID_JS + String.raw`
+` + WHO_SAID_JS + SELF_PAID_JS + String.raw`
 ${/* The thread of its steps (./consoleTrace.ts) stands under the head: read beside the page, put in when the page stands. */""}
 async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const live=running();title(t('cs.invoice'));
@@ -385,7 +386,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
+  view().replaceChildren(...[back,kept,top,selfPaySaid(mine,i.status,who.scopes.includes('approve')),denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}

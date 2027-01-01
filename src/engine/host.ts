@@ -2061,8 +2061,8 @@ export class EngineHost {
   }
 
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
-  securitySettings(): Promise<SecurityArea> {
-    return this.act(async () => securityArea(this.deps.db, this.now()));
+  securitySettings(): Promise<SecurityArea & { self_pay?: SelfPayState }> {
+    return this.act(async () => ({ ...securityArea(this.deps.db, this.now()), self_pay: selfPayState(this.deps.db, this.now()) }));
   }
 
   /**

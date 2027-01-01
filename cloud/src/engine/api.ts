@@ -151,7 +151,7 @@ export interface EngineApi {
   /** `person`: the signed-in person, by the cloud's id; a key that is not theirs is refused (code not_your_key), and nothing is stored. */
   approve(a: { proposal_id: string; terms_sha256: string; credential: unknown; person: string; hold?: boolean; pq?: unknown }): Promise<{ status: string; message: string; settled: Settled | null; held?: true; /** The signature itself was not a right one of a right key: for the security log, never in the answer. */ signature_refused?: true; code?: "cooling_off" | "copy_held" | "supplier_collects" | "account_differs" | "not_your_key" | "pq_key_missing"; cooling_until?: string; cooldown_until?: string; confirmation?: ConfirmationMessage }>;
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, grouped, as they stand. */
-  securitySettings(): Promise<SecurityArea>;
+  securitySettings(): Promise<SecurityArea & { self_pay?: SelfPayState }>;
   /** The company's money SLIs over a window of days (X-PLAN-103; src/ops/moneySli.ts), from its own ledger. */
   moneySlo(days?: number): Promise<MoneySli>;
   /**
