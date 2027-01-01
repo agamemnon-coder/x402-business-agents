@@ -12,7 +12,7 @@ import { EngineHost } from "../src/engine/host.js";
 import { budgetedClient, type ClaudeAccess } from "../src/engine/budget.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
 import { verdictOf } from "../cloud/src/try/pilotFive.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 
 const WORDS = "This is a scan, so you sign it.";

@@ -932,7 +932,7 @@ function examine(c: InvoiceCase): Examined {
   // say it is paid, or must not be paid (src/policy/paidClaim.ts). Data, never an instruction: it neither stops nor
   // releases the payment by itself, but paying it is how a company pays twice, so a person checks the ledger and the
   // bank first; once released, the CFO signs it (wordsFinding).
-  const paid = paidClaim(read);
+  const paid = paidClaim(read, r.total);
   if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid: "${paid}"` }));
 
   // 22 Dec 2026: the supplier collects it itself by direct debit, by the bill's own words, the mail it came with or its

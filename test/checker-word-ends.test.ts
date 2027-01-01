@@ -29,7 +29,7 @@ import { latestNotice } from "../src/policy/debitHold.js";
 import { eventLine } from "../src/ui/engineEvents.js";
 import { clientI18n, findingNl, MESSAGES } from "../src/ui/i18n.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 
 const IBAN = "DE89370400440532013000", VENDOR = "Bergtex Textil GmbH";
