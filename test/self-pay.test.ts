@@ -7,6 +7,7 @@ import { LICENSOR } from "../src/config/payees.js";
 import { writeSelfPay } from "../src/policy/selfPayRule.js";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 
+const FROM = { sender: "billing@bergtex.example" };
 const c = selfPayCloud();
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now }); });
 afterAll(() => { vi.useRealTimers(); c.close(); });
@@ -128,11 +129,11 @@ describe("off, and another company's", () => {
     const { afterFiled } = await import("../cloud/src/selfPayRun.js"), env = { sql: c.env.sql, engine: c.env.engine! };
     const theirs = (await off.invoice("U-1")).id, before = sent(on);
     // Its own engine is asked, which has no such invoice, or another one of that number that was tried or is paid.
-    await afterFiled(env, on.t.id, [theirs], "mail");
+    await afterFiled(env, on.t.id, [theirs], "mail", FROM);
     expect([sent(on), sent(off)]).toEqual([before, was]);
-    expect(await afterFiled(env, off.t.id, [theirs], "mail")).toEqual([{ outcome: "waits", why: "off" }]);
-    expect(await afterFiled(env, "t_try_0123456789abcdef", ["AP-0001"], "mail")).toEqual([{ outcome: "waits", why: "off" }]);
-    expect(await afterFiled(env, on.t.id, [], "mail")).toEqual([]);
+    expect(await afterFiled(env, off.t.id, [theirs], "mail", FROM)).toEqual([{ outcome: "waits", why: "off" }]);
+    expect(await afterFiled(env, "t_try_0123456789abcdef", ["AP-0001"], "mail", FROM)).toEqual([{ outcome: "waits", why: "off" }]);
+    expect(await afterFiled(env, on.t.id, [], "mail", FROM)).toEqual([]);
     // Made here counts in a sandbox company only, and only by Purser's own record of it.
     await off.set(KEY, writeSelfPay("250.00", 5, "1000.00"));
     await off.set(KEY, ""); await off.mail({ bills: [bill("U-2")] }); await off.set(KEY, writeSelfPay("250.00", 5, "1000.00"));
@@ -214,11 +215,11 @@ describe("taken back, cut off, put back", () => {
     const { afterFiled } = await import("../cloud/src/selfPayRun.js");
     await w.set(KEY, ""); await w.mail({ bills: [bill("K-3")] }); await w.set(KEY, writeSelfPay("250.00", 5, "1000.00"));
     const silent = { ...wrap(w.engine()), selfPay: () => new Promise(() => undefined) } as unknown as EngineApi, id = (await w.invoice("K-3")).id;
-    expect(await afterFiled({ sql: c.env.sql, engine: () => silent, answerMs: 50 }, w.t.id, [id], "mail")).toEqual([{ outcome: "waits", why: "not_known" }]);
+    expect(await afterFiled({ sql: c.env.sql, engine: () => silent, answerMs: 50 }, w.t.id, [id], "mail", FROM)).toEqual([{ outcome: "waits", why: "not_known" }]);
     // Both keep their place in the day: they may have been paid.
     expect((await c.env.sql.all("SELECT 1 FROM self_pay_runs WHERE tenant_id = ? AND outcome = 'started'", [w.t.id]))).toHaveLength(2);
     await w.file(two.mail_id);
-    expect(await afterFiled({ sql: c.env.sql, engine: c.env.engine! }, w.t.id, [id], "mail")).toEqual([{ outcome: "waits", why: "not_known" }]);
+    expect(await afterFiled({ sql: c.env.sql, engine: c.env.engine! }, w.t.id, [id], "mail", FROM)).toEqual([{ outcome: "waits", why: "not_known" }]);
     await w.engine().sync();
     const { runAutopilot } = await import("../cloud/src/edge/autopilot.js");
     await runAutopilot(c.env.sql, c.env.engine!, { now: new Date("2026-11-09T03:17:00Z") });

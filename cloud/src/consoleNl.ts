@@ -448,6 +448,7 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The Security settings page (src/policy/securitySettings.ts planSecurityChange).
   ["^this company has no co-signers yet: with this on, nothing would be paid$", "Je bedrijf heeft nog geen medeondertekenaars. Met dit aan zou er niets betaald worden"],
   ["^no bank key is sealed to your co-signers yet: with this on, nothing would be paid$", "De banksleutel is nog niet over je medeondertekenaars verdeeld. Met dit aan zou er niets betaald worden"],
+  ["^The rule changed here and holds now, but Purser could not note it outside this company's engine yet\\. .+$", "De regel is hier veranderd en geldt nu, maar Purser kon dat nog niet buiten de administratie van je bedrijf vastleggen. Druk zo nog eens, dan geldt het ook na een herstel"],
   ["^this company's file storage is full \\((\\d+) files, (\\d+) MB at most\\); nothing was stored$", "De opslag van dit bedrijf is vol (hooguit $1 bestanden, $2 MB). Er is niets bewaard"],
   ["^Purser cannot store more files right now; nothing was stored\\. .+$", "Purser kan nu geen bestanden meer bewaren. Er is niets bewaard. Purser heeft hier een melding van. Probeer het later opnieuw."],
   ["^too many requests; wait a minute$", "Te veel aanvragen. Wacht een minuut"],

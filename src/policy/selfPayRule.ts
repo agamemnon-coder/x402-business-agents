@@ -11,7 +11,7 @@
 
 export const SELF_PAY_KEY = "ap.self_pay";
 /** How the rule is named in what the CFO signs. */
-export const SELF_PAY_LABEL = "Invoices that come by mail are paid by themselves, up to";
+export const SELF_PAY_LABEL = "Invoices that come by mail (in a sandbox also those that Purser makes itself) are paid by themselves, up to";
 
 /** At most EUR 10,000.00 for one, 50 a day and EUR 100,000.00 a day; never less than EUR 1.00. */
 export const SELF_PAY_MOST = { each_cents: 1_000_000, a_day: 50, day_cents: 10_000_000 } as const;
@@ -34,7 +34,7 @@ export function readSelfPay(value: string): SelfPayRule | null {
 export const writeSelfPay = (each: string, aDay: number, day: string): string => `EUR ${each} each, ${aDay} a day, EUR ${day} a day`;
 
 /** What the CFO reads before signing, in Dutch: the rule's name and its words. The signed words stay the English ones. */
-export const selfPayDutch = (line: string): string => line.split(SELF_PAY_LABEL).join("Facturen die per mail komen worden vanzelf betaald, tot").replace(/EUR (\S+) each, (\d+) a day, EUR (\S+) a day/g, "EUR $1 per factuur, $2 per dag, EUR $3 per dag").replace(/^off(?= →)|(?<=→ )off$/, "uit");
+export const selfPayDutch = (line: string): string => line.split(SELF_PAY_LABEL).join("Facturen die per mail komen (in een sandbox ook die Purser zelf maakt) worden vanzelf betaald, tot").replace(/EUR (\S+) each, (\d+) a day, EUR (\S+) a day/g, "EUR $1 per factuur, $2 per dag, EUR $3 per dag").replace(/^off(?= →)|(?<=→ )off$/, "uit");
 
 /** Why `v` cannot be the rule, or null. Empty is off. */
 export function selfPayProblem(v: string): string | null {

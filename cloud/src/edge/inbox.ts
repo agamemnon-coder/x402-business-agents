@@ -23,7 +23,7 @@ import type { Blobs, Sql } from "../store.js";
 import type { EngineApi } from "../engine/api.js";
 import { inboxRefusal } from "../engine/inboxRefusal.js";
 import { slugOf } from "../mail.js";
-import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { senderAddressOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
 import { NEW_SENDER_MAIL_NOTE, PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
 import { isGateRefusal, ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
@@ -111,7 +111,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
   if (!job || typeof job.tenant_id !== "string" || typeof job.mail_id !== "string" || !ID.test(job.tenant_id) || !ID.test(job.mail_id)) return { outcome: "skipped", note: "not a message of this queue" };
   if (job.tenant_id.startsWith("t_try_")) return { outcome: "skipped", note: "a hands-on company takes no mail" };
   const db = new TenantDb(env.sql, job.tenant_id);
-  const row = await db.one<{ status: string; blob_key: string; note: string | null }>("inbound_mail", { id: job.mail_id });
+  const row = await db.one<{ status: string; blob_key: string; note: string | null; received_at: string }>("inbound_mail", { id: job.mail_id });
   if (!row || row.status !== "queued") return { outcome: "skipped", note: row ? `already ${row.status}` : "no such e-mail" };
   const mark = async (status: "done" | "refused", note: string, more: { filed?: number; left_json?: string } = {}): Promise<void> => {
     await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { status, note: note.slice(0, 500), ...more }));
@@ -152,7 +152,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     try {
       if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
-      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
+      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth), arrived_at: row.received_at });
     } catch (x) {
       await intake().catch(() => undefined);
       await fresh?.filed(0).catch(() => undefined);
@@ -182,7 +182,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     await mark("done", note, out.mail ? { filed: out.mail.brought, ...(out.mail.left.length ? { left_json: JSON.stringify(out.mail.left) } : {}) } : {});
     // 1 Jan 2027: and where the CFO's own signed rule allows it, its invoice is paid now, with nobody pressing anything
     // (../selfPayRun.ts). After the row is done, so a mail handed over again never comes here twice; and it never throws: the mail is filed either way.
-    if (out.filed_ids?.length) await afterFiled(env, job.tenant_id, out.filed_ids, "mail", { more: !out.mail || out.mail.brought !== 1 || out.mail.left.length > 0 || !!out.mail.beside });
+    if (out.filed_ids?.length) await afterFiled(env, job.tenant_id, out.filed_ids, "mail", { more: !out.mail || out.mail.brought !== 1 || out.mail.left.length > 0 || !!out.mail.beside, sender: senderAddressOf(bytes) });
     return { outcome: "filed", note };
   } catch (e) {
     const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);

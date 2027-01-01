@@ -25,10 +25,10 @@ export function billText(b: Bill, now: Date): string {
   return [b.vendor ?? SUPPLIER.name, "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `${b.heading ?? "INVOICE"} ${b.no}`, `Invoice date: ${day(0)}`, `Due date: ${day(14)}`, `Subtotal ${c} ${m(net)}`, `VAT 21% ${c} ${m(cents - net)}`, `Total due ${c} ${m(cents)}`,
     `IBAN: ${(b.iban ?? SUPPLIER.iban).replace(/(.{4})/g, "$1 ").trim()}`, `BIC: ${b.bic ?? SUPPLIER.bic}`, `Payment reference: ${b.no}`, ...(b.more ?? [])].join("\n");
 }
-export interface Mail { from?: string; auth?: string | null; bills: Bill[]; files?: { name: string; type: string; bytes: Buffer }[]; body?: string; id?: string }
+export interface Mail { from?: string; auth?: string | null; bills: Bill[]; files?: { /** "": a part without a name. */ name: string; type: string; bytes: Buffer }[]; body?: string; id?: string }
 export async function mailOf(m: Mail, now: Date): Promise<Buffer> {
   const b = "=_purser_self_pay", parts: string[] = [];
-  const attach = (name: string, type: string, bytes: Buffer) => parts.push(`--${b}`, `Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`, "Content-Transfer-Encoding: base64", "", bytes.toString("base64").replace(/.{76}/g, "$&\r\n"));
+  const attach = (name: string, type: string, bytes: Buffer) => parts.push(`--${b}`, ...(name ? [`Content-Type: ${type}; name="${name}"`, `Content-Disposition: attachment; filename="${name}"`] : [`Content-Type: ${type}`]), "Content-Transfer-Encoding: base64", "", bytes.toString("base64").replace(/.{76}/g, "$&\r\n"));
   for (const x of m.bills) attach(`${x.no}.pdf`, "application/pdf", await pdfOf(billText(x, now)));
   for (const f of m.files ?? []) attach(f.name, f.type, f.bytes);
   return Buffer.from([...(m.auth === null ? [] : [`ARC-Authentication-Results: i=1; mx.cloudflare.net; ${m.auth ?? PASS}`]), `From: Bergtex <${m.from ?? "billing@bergtex.example"}>`, "To: payables@northwind.example", `Subject: Invoice ${m.bills.map((x) => x.no).join(", ")}`, `Message-ID: <${m.id ?? m.bills.map((x) => x.no).join("-")}@bergtex.example>`, `Date: ${now.toUTCString()}`, "MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="${b}"`, "",

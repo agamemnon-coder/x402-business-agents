@@ -32,16 +32,16 @@ export const SELF_PAID_WORDS: { en: Why; nl: Why } = {
   en: {
     no: "Not paid by itself.", paid_you: "Paid by itself, within the rule you signed on {at}.", paid_cfo: "Paid by itself, within the rule your CFO signed on {at}.",
     started: "Purser started this payment and did not hear how it ended. See what its status says before you pay it.",
-    source: "It did not come in by mail.", sender: "The mail server could not confirm who sent the mail.", sender_new: "From this address you have not paid an invoice of this supplier before.", supplier: "The supplier or its account is not on file like this, or still waits for a call.",
+    source: "It did not come straight from the supplier by mail.", sender: "The mail server could not confirm who sent the mail.", sender_new: "From this address you have not paid an invoice of this supplier before.", supplier: "The supplier or its account is not on file like this, or still waits for a call.",
     finding: "One of the checks asks a person to look first.", over_limit: "It is more than Purser may pay without a signature.", day_cap: "The most for that day was reached.", same_bill: "It may be the same bill as another one, or be paid already.", stopped: "Payments stood still at that moment.",
-    several_in_mail: "The mail brought more than this one invoice.", not_payable: "It was no ordinary invoice in euros that was ready to pay.", not_known: "Purser could not tell for sure, so it did not pay.", off: "The rule was off at that moment.", not_signed: "The rule had no valid signature at that moment.",
+    several_in_mail: "The mail brought more than this one invoice.", not_payable: "It was no ordinary invoice in euros that had just come in and was ready to pay.", not_known: "Purser could not tell for sure, so it did not pay.", off: "The rule was off at that moment.", not_signed: "The rule had no valid signature at that moment.",
   },
   nl: {
     no: "Niet vanzelf betaald.", paid_you: "Vanzelf betaald, binnen de regel die jij op {at} tekende.", paid_cfo: "Vanzelf betaald, binnen de regel die je CFO op {at} tekende.",
     started: "Purser begon deze betaling en hoorde niet hoe het afliep. Kijk wat de status zegt voor je betaalt.",
-    source: "Hij kwam niet per mail binnen.", sender: "De mailserver kon niet bevestigen wie de mail stuurde.", sender_new: "Vanaf dit adres betaalde je nog niet eerder een factuur van deze leverancier.", supplier: "De leverancier of zijn rekening staat niet zo bij je vast, of wacht nog op een telefoontje.",
+    source: "Hij kwam niet rechtstreeks van de leverancier per mail.", sender: "De mailserver kon niet bevestigen wie de mail stuurde.", sender_new: "Vanaf dit adres betaalde je nog niet eerder een factuur van deze leverancier.", supplier: "De leverancier of zijn rekening staat niet zo bij je vast, of wacht nog op een telefoontje.",
     finding: "Een van de controles vraagt dat er eerst iemand kijkt.", over_limit: "Het is meer dan Purser zonder handtekening mag betalen.", day_cap: "Het meeste voor die dag was bereikt.", same_bill: "Dit kan dezelfde factuur zijn als een andere, of al betaald zijn.", stopped: "Betalingen stonden op dat moment stil.",
-    several_in_mail: "In de mail zat meer dan deze ene factuur.", not_payable: "Het was geen gewone factuur in euro's die klaarstond.", not_known: "Purser wist het niet zeker, dus betaalde hij niet.", off: "De regel stond op dat moment uit.", not_signed: "De regel had op dat moment geen geldige handtekening.",
+    several_in_mail: "In de mail zat meer dan deze ene factuur.", not_payable: "Het was geen gewone factuur in euro's die net binnenkwam en klaarstond.", not_known: "Purser wist het niet zeker, dus betaalde hij niet.", off: "De regel stond op dat moment uit.", not_signed: "De regel had op dat moment geen geldige handtekening.",
   },
 };
 
@@ -61,7 +61,7 @@ function ssSelf(area,eng,V,may,m){const s=(area.groups.find((g)=>g.id==='self_pa
     try{const r=await api('/v1/engine/policy/security',{method:'POST',body:{changes:[{key:s.key,to}]}});box.hidden=true;
       if(r.proposal){const a=el('a','btn primary',ssw('sign_b'));a.href='/approve/'+encodeURIComponent(r.proposal.id);row.said(note(ssw('sign'),'warn'),m.scopes.includes('approve')||m.approves?el('div','row2',[a]):note(ssw('sign_cfo'),'info'))}
       else{now=V[s.key]=to;if(!to)S={};row.said(note(ssw('done'),'ok'))}}
-    catch(e){if(e instanceof Expired)throw e;row.said(note(e.message||String(e),'bad'))}finally{b.disabled=false;say()}};
+    catch(e){if(e instanceof Expired)throw e;const a=await api('/v1/engine/policy/security').catch(()=>null);if(a){S=a.self_pay||{};now=V[s.key]=S.on?a.groups.find((g)=>g.id==='self_pay').settings[0].value:''}row.said(note(e.message||String(e),'bad'))}finally{b.disabled=false;say()}};
   off.onclick=()=>send('',off);
   set.onclick=()=>{const r=parts()||['','250.00','5','1000.00'],f=[1,2,3].map((k)=>{const i=el('input','field');i.type='text';i.inputMode=k===2?'numeric':'decimal';i.autocomplete='off';i.maxLength=10;i.value=NL?r[k].replace('.',','):r[k];return i}),go=btn(w('go'),'primary'),no=btn(ssw('cancel'),'');go.type='submit';
     no.onclick=()=>{box.hidden=true;set.hidden=false;off.hidden=!parts();set.focus()};

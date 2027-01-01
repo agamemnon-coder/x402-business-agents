@@ -10,6 +10,7 @@ import { PRACTICE_MADE } from "../src/policy/practiceNow.js";
 import { writeSelfPay } from "../src/policy/selfPayRule.js";
 import { KEY, selfPayCloud, selfPayWorld, type SelfPayWorld } from "./support/selfPayWorld.js";
 
+const FROM = { sender: "billing@bergtex.example" };
 const c = selfPayCloud({ secureDefaults: true });
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now }); });
 afterAll(() => { vi.useRealTimers(); c.close(); });
@@ -84,7 +85,7 @@ describe("a company that is no sandbox, with Purser Cloud's own defaults", () =>
     const id = (await w.invoice("E-1")).id, i = await w.invoice("E-1");
     await w.set("ap.alone_eur", "900.00"); await w.set(KEY, writeSelfPay("250.00", 5, "1000.00"));
     audit(w.db(), "system", PRACTICE_MADE, id, { doc_sha256: i.doc_sha256, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency });
-    expect(await afterFiled(env, w.t.id, [id], "mail")).toEqual([{ outcome: "waits", why: "source" }]);
+    expect(await afterFiled(env, w.t.id, [id], "mail", FROM)).toEqual([{ outcome: "waits", why: "source" }]);
     expect(w.payouts()).toBe(was);
   });
 
@@ -102,22 +103,22 @@ describe("a company that is no sandbox, with Purser Cloud's own defaults", () =>
     expect(selfPayRefusal(ask, id)).toBeNull();
     // Each on an invoice of its own, as each is tried once.
     const fresh = async (no: string) => { await w.set(KEY, ""); await w.mail({ bills: [bill(no)] }); await w.set(KEY, writeSelfPay("250.00", 5, "1000.00")); return (await w.invoice(no)).id; };
-    await afterFiled(env, w.t.id, [id], "mail"); const now = new Date().toISOString(), paid = w.payouts();
+    await afterFiled(env, w.t.id, [id], "mail", FROM); const now = new Date().toISOString(), paid = w.payouts();
     const guarded = await fresh("E-4");
     await c.env.sql.run("INSERT INTO guard_actions (tenant_id, id, at, action, target, finding, why, origin, status) VALUES (?, 'ga-1', ?, 'require_step_up', 'company', 'f', 'a test', 'detector', 'active')", [w.t.id, now]);
-    expect(await afterFiled(env, w.t.id, [guarded], "mail")).toEqual([{ outcome: "waits", why: "stopped" }]);
+    expect(await afterFiled(env, w.t.id, [guarded], "mail", FROM)).toEqual([{ outcome: "waits", why: "stopped" }]);
     await c.env.sql.run("UPDATE guard_actions SET status = 'undone' WHERE tenant_id = ?", [w.t.id]);
     // Its own supplier says it is wrong: a correction is open.
     const wrong = await fresh("E-5");
     await c.env.sql.run("INSERT INTO a2a_corrections (tenant_id, id, counterparty, old_task_id, old_invoice_id, new_task_id, reason, created_at) VALUES (?, 'co-1', 'x', 't-1', ?, 't-2', 'wrong amount', ?)", [w.t.id, wrong, now]);
-    expect(await afterFiled(env, w.t.id, [wrong], "mail")).toEqual([{ outcome: "waits", why: "same_bill" }]);
+    expect(await afterFiled(env, w.t.id, [wrong], "mail", FROM)).toEqual([{ outcome: "waits", why: "same_bill" }]);
     // The supplier was asked for a corrected one: this may be it, and the old one may still be paid.
     const old = await fresh("E-6"), mayBe = await fresh("E-7");
     await c.env.sql.run("INSERT INTO supplier_questions (tenant_id, invoice_id, n, codes, lang, asked_by, asked_at, ask_again_on) VALUES (?, ?, 1, '[]', 'en', ?, ?, '2026-11-20')", [w.t.id, old, w.t.owner, now]);
-    expect(await afterFiled(env, w.t.id, [mayBe], "mail")).toEqual([{ outcome: "waits", why: "same_bill" }]);
+    expect(await afterFiled(env, w.t.id, [mayBe], "mail", FROM)).toEqual([{ outcome: "waits", why: "same_bill" }]);
     // And where the cloud's database does not say: no.
     const dark = await fresh("E-8"), sql = new Proxy(c.env.sql, { get: (t, k) => { const f = Reflect.get(t, k) as unknown; return typeof f !== "function" ? f : (q: string, p?: never) => (/FROM guard_actions/.test(String(q)) ? Promise.reject(new Error("D1 timed out")) : (f as (...a: unknown[]) => unknown).call(t, q, p)); } });
-    expect(await afterFiled({ ...env, sql }, w.t.id, [dark], "mail")).toEqual([{ outcome: "waits", why: "not_known" }]);
+    expect(await afterFiled({ ...env, sql }, w.t.id, [dark], "mail", FROM)).toEqual([{ outcome: "waits", why: "not_known" }]);
     expect(w.payouts()).toBe(paid);
   });
 

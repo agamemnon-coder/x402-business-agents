@@ -401,7 +401,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
     // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
     selfPay: async (invoiceId) => host.selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
-    selfPayState: async () => host.selfPayState(),
+    selfPayState: async (of) => host.selfPayState(of),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
     passkeyStart: async (rp, add, by) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),

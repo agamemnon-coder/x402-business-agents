@@ -96,7 +96,7 @@ export interface EngineApi {
   /** The treasury's test money, floors and payees on the stand-in bank; safe to repeat. */
   seed(): Promise<void>;
   /** A document through the inbox: filed, read and checked. What the inbox refuses is thrown, in its own words ("...; nothing was filed"). */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; /** Handed in by a flow (../flow.ts), or without a look at who sent it: held for a person. */ came_by?: "flow" | "unseen" }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; /** Handed in by a flow (../flow.ts), or without a look at who sent it: held for a person. */ came_by?: "flow" | "unseen"; /** When the mail came to the company's own address: said by ../edge/inbox.ts fileMail alone. */ arrived_at?: string }): Promise<{ kind: string; sha256: string; invoice: InvoiceView | null; filed?: number; mail?: { brought: number; left: { n: number; why: string }[] } }>;
   /** All of them, or a part, read from the ledger once: only these ids, only what came in from a moment on, or none in these states. */
   invoices(o?: InvoicesAsked): Promise<InvoiceView[]>;
   /** The short row of every invoice (src/engine/host.ts peers): reads only, and looks nothing up. */
@@ -367,11 +367,11 @@ export interface EngineApi {
   /**
    * An invoice that came in with the mail, paid without anybody pressing anything, when the CFO's own signed rule allows it
    * (src/engine/selfPay.ts). One try in the life of an invoice. ../selfPayRun.ts is the only caller: no route, key, agent,
-   * tool or chat reaches it (test/self-pay-one-caller.test.ts).
+   * tool or chat reaches it (test/self-pay-rule.test.ts).
    */
   selfPay(invoiceId: string): Promise<SelfPayAnswer>;
-  /** Where that rule stands, and how much of today is used. Reads only. */
-  selfPayState(): Promise<SelfPayState>;
+  /** Where that rule stands, and how much of today is used; `of`: with why this invoice would wait now (`refused`). Reads only. */
+  selfPayState(of?: string): Promise<SelfPayState>;
   practiceLimit(by: string, on?: boolean): Promise<{ ok: true; state: "on" | "off" | "own_limit" } | { ok: false; reason: string }>;
   /** 22 Dec: a practice copy of the company's own invoice, a sandbox company only (src/engine/host.ts practiceCopy): the original is not touched. */
   practiceCopy(id: string, by: string): Promise<{ ok: true; copy: InvoiceView; of: string; again: boolean } | { ok: false; code: string; reason: string }>;

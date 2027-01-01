@@ -974,7 +974,7 @@ async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: Struc
 export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[]; /** Filled with how many other files were attached. */ beside?: number } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
   // Files it brought that are no invoice here: what is never opened, and below each e-invoice that is not read as one.
-  opts.beside = mail.other.filter((n) => !mail.xml.some((x) => x.filename === n)).length;
+  opts.beside = mail.beside;
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.

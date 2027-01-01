@@ -30,7 +30,8 @@ export function switchSelfPayOff(db: DB, by: string, now: Date): void {
 
 export function keptSelfPay(a: { sql: Sql; tenantId: string; otherLedger: OtherLedger | null }): { keep(mark: string): Promise<void>; reapply(db: DB, now: Date): Promise<"same" | "off"> } {
   const keep = async (mark: string, now = new Date()): Promise<void> => {
-    if (await a.otherLedger?.()) return;
+    // Not this company's ledger, as far as anybody knows: nothing of it is written, and nobody is told that it was.
+    if (await a.otherLedger?.()) throw new Error("this engine's key is not accepted, so its rule is not kept");
     await a.sql.exec(SELF_PAY_KEPT_TABLE);
     await a.sql.run("INSERT INTO self_pay_kept (tenant_id, mark, at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET mark = excluded.mark, at = excluded.at", [a.tenantId, mark, now.toISOString()]);
   };
@@ -43,7 +44,8 @@ export function keptSelfPay(a: { sql: Sql; tenantId: string; otherLedger: OtherL
       const kept = (await a.sql.first<{ mark: string }>("SELECT mark FROM self_pay_kept WHERE tenant_id = ?", [a.tenantId]))?.mark ?? "", mark = selfPayMark(db);
       if (kept === mark) return "same";
       switchSelfPayOff(db, "Purser: this ledger's rule is not the one that was kept outside it, as after a restore", now);
-      if (kept !== "") await keep("", now);
+      // An engine whose key is not accepted leaves the row as it is: it stays another one, and the rule stays off.
+      if (kept !== "") await keep("", now).catch(async (e: unknown) => { if (!(await a.otherLedger?.())) throw e; });
       if (mark !== "") logEvent("warn", "self_pay_off_at_open", { tenant: a.tenantId });
       return "off";
     },

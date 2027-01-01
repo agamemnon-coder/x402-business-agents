@@ -71,9 +71,9 @@ import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { keptSender } from "../lib/mailAuth.js";
-import { selfPayDutch } from "../policy/selfPayRule.js";
+import { SELF_PAY_KEY, selfPayDutch } from "../policy/selfPayRule.js";
 import { selfPayMark } from "../policy/selfPayInForce.js";
-import { noteSelfPaid, noteSelfWaits, selfPaidBy, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
+import { noteSelfPaid, noteSelfWaits, mayStillPay, selfPaidBy, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -908,6 +908,9 @@ const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
 interface Beside { start: Promise<unknown>; open: number; end: () => void; ready: string[] }
 
 
+/** Said where a rule for paying by itself changed and could not be noted outside the engine. */
+export const NOT_KEPT = "The rule changed here and holds now, but Purser could not note it outside this company's engine yet. Press it again in a moment, so that it also holds after a restore";
+
 /** How long Pay waits for an early Payer under way: about one run of it (each turn some seconds); after that it asks itself. */
 const EARLY_PAYER_WAIT_MS = 15_000;
 /** One early Payer: the invoice's row as it began (of), whether Claude was asked, and its answer once it is done. */
@@ -973,12 +976,13 @@ export class EngineHost {
 
   private ruleKept: string | null = null;
   /** The rule as it stands now, kept outside the ledger once it changed. One that could not be kept is tried again after the next action; until then a restart leaves it off. */
-  private async keepRule(): Promise<void> {
-    if (!this.deps.keepSelfPay) return;
+  private async keepRule(): Promise<boolean> {
+    if (!this.deps.keepSelfPay) return true;
     try {
       const mark = selfPayMark(this.deps.db);
       if (mark !== this.ruleKept) { await this.deps.keepSelfPay(mark); this.ruleKept = mark; }
-    } catch { /* tried again after the next action */ }
+      return true;
+    } catch { return false; /* tried again after the next action */ }
   }
   /** What could not be checked again, and against which bills (src/ap/ownBills.ts). */
   private readonly ownTried = new Map<string, string>();
@@ -1330,10 +1334,12 @@ export class EngineHost {
    * anything but a pass holds its invoices for a person (src/ap/inbox.ts, finding sender_unverified).
    * `came_by`: "flow" for a file that a flow in another program handed in, "unseen" for one that was handed in without a look at who sent
    * it (one of a pile): each is held for a person too (came_by_flow, came_unseen).
+   * `arrived_at`: when the mail came to the company's own address, said by the mail's own way in alone (cloud/src/edge/inbox.ts
+   * fileMail). A mail somebody saved and handed in has none, whatever it says of itself.
    * One whose first filing was cut off after its file was kept and before its invoice was, is read now: it was answered as a copy
    * of nothing, and stood on no list (30 Dec 2026, found by npm run azure:exercise).
    */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen" }): Promise<UploadResult> {
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; arrived_at?: string }): Promise<UploadResult> {
     return this.act(() => this.ingest(doc, { resumeUnread: true }));
   }
 
@@ -1346,7 +1352,7 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; arrived_at?: string; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
@@ -1359,7 +1365,7 @@ export class EngineHost {
     const eml = isEml(doc);
     const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by ? { came_by: doc.came_by } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by ? { came_by: doc.came_by } : {}), ...(doc.arrived_at ? { arrived_at: doc.arrived_at } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1753,10 +1759,8 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(self ? { startedItself: (pid: string) => noteSelfPaid(db, invoiceId, pid, this.now()) } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
-        // Written down before the bank is called: who started this payment.
-        if (self && out.alone) noteSelfPaid(db, invoiceId, out.proposal.proposal_id, this.now());
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {
           const bank = this.planBankOf(out.proposal.terms_json);
@@ -1782,8 +1786,8 @@ export class EngineHost {
   private selfPayAsk(): SelfPayAsk {
     return { db: this.deps.db, now: this.now(), sandbox: !!this.deps.sandbox, mayPay: (inv) => this.mayPay(inv), maybeTwice: (inv) => { const v = this.view(inv); return !!v.same_invoice || !!v.unmatched_lines?.length; } };
   }
-  /** Where the CFO's rule for invoices that are paid by themselves stands, and how much of today is used. */
-  selfPayState(): Promise<SelfPayState> { return this.act(async () => selfPayState(this.deps.db, this.now())); }
+  /** Where the CFO's rule for invoices that are paid by themselves stands, and how much of today is used. `of`: with why this invoice would not be paid by it now (null: nothing speaks against it). Reads only. */
+  selfPayState(of?: string): Promise<SelfPayState> { return this.act(async () => ({ ...selfPayState(this.deps.db, this.now()), ...(of === undefined ? {} : { refused: selfPayRefusal(this.selfPayAsk(), of) }) })); }
 
   /**
    * An invoice that came in with the mail, paid without anybody pressing anything (./selfPay.ts): when the CFO's own signed
@@ -1796,15 +1800,14 @@ export class EngineHost {
     if (no) return { outcome: "waits", why: no };
     const out = await pay().catch((e: unknown) => ({ ok: false as const, reason: message(e) }));
     return this.act(async (): Promise<SelfPayAnswer> => {
-      const now = this.now(), id = selfPaidBy(db, invoiceId);
+      const now = this.now(), inv = apInvoice(db, invoiceId), id = selfPaidBy(db, invoiceId) ?? (inv?.proposal_id && mayStillPay(db, inv.proposal_id) ? inv.proposal_id : null);
       if (id) {
-        // Code approved it. Where it stands is the bank's to say, never this answer's: what did not leave is a person's now, and
-        // it keeps its place in the day all the same.
-        const inv = apInvoice(db, invoiceId);
+        // Code approved it, whatever went wrong since. Where it stands is the bank's to say, never this answer's: what did not
+        // leave is a person's now, and it keeps its place in the day all the same.
         if (inv?.status === "paid" && inv.proposal_id === id) return { outcome: "paid", proposal_id: id };
         return payoutUnderWay(db, id) ? { outcome: "sent", proposal_id: id } : { outcome: "waits", why: "stopped", proposal_id: id };
       }
-      const proposal = out.ok ? out.proposal.id : null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
+      const proposal = out.ok ? out.proposal.id : inv?.proposal_id ?? null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
       const why: SelfPayWhy = out.ok ? whyDeclined(out.alone_declined?.by) : again ?? "not_payable";
       noteSelfWaits(db, invoiceId, why, proposal, now);
       await this.tell();
@@ -2088,6 +2091,9 @@ export class EngineHost {
   changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
     return this.act(async () => {
       const out = changeSecuritySettings(this.deps.db, changes, { ...a, ...(await this.waitFor(a.by, a.byId)) }, this.now());
+      // Taken back or made stricter, and not written down outside this ledger: it holds here, and "done" would promise that it also
+      // holds after a restore. So that is said, also where it was asked for again and nothing is left to change.
+      if (changes.some((c) => c.key === SELF_PAY_KEY) && !(await this.keepRule())) return { ok: false as const, code: "not_kept", reason: NOT_KEPT };
       if (!out.ok) return out;
       return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
     });

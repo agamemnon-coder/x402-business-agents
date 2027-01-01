@@ -257,7 +257,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
       // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
       selfPay: async (invoiceId) => (await host()).selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
-      selfPayState: async () => (await host()).selfPayState(),
+      selfPayState: async (of) => (await host()).selfPayState(of),
       proposal: async (id) => (await host()).proposal(id),
       passkeyStart: async (rp, add, by) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),
       passkeyFinish: async (a) => { const out = await (await host()).passkeyFinish(a); if (out.ok && env.awxGateway) await tellKeys((await engines.get(tenantId)!).db, tenantId, env.awxGateway, false); return out; },
