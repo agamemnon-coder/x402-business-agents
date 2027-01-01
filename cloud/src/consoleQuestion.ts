@@ -34,7 +34,7 @@ export const ASK_WORDS = {
 export const ASK_LEAD_WORDS = { en: ["This looks like the answer to your question about {id}.", "Compare the two."], nl: ["Dit lijkt het antwoord op je vraag over {id}.", "Vergelijk ze."] } as const;
 
 /** On an invoice that can be paid, or waits for its signature, and may be the same bill as another one (./sameBill.ts, whose sentence it is). */
-export const TWO_WORDS = { en: ["See {id}", "Not the same"], nl: ["Bekijk {id}", "Niet dezelfde"] } as const;
+export const TWO_WORDS = { en: ["See {id}", "Not the same", "No other one is coming"], nl: ["Bekijk {id}", "Niet dezelfde", "Er komt geen andere meer"] } as const;
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
@@ -48,9 +48,10 @@ const askAt=(id)=>'/v1/invoices/'+encodeURIComponent(id)+'/question';
 const askDay=(iso)=>nb(day(iso));
 const ASK_2=` + json(TWO_WORDS) + String.raw`;
 ${/** That this one (id) may be the same bill as another one of its supplier: the sentence, the way to that one, and the answer. d: the list's own `double`; done: the page is read again. */""}
-function askTwo(id,d,may,done){if(!d)return null;const [see,no]=ASK_2[NL?'nl':'en'],a=el('a','btn',see.replace('{id}',d.id)),bad=el('div',''),b=may&&!d.other_bill?btn(no,''):null;a.href='#/invoices/'+encodeURIComponent(d.id);bad.setAttribute('role','status');
-  if(b){b.dataset.act='not_same';b.onclick=async()=>{b.disabled=true;bad.replaceChildren();try{await api(askAt(d.asked),{method:'POST',body:{act:'not_same',other:d.asked===id?d.id:id}});await done()}catch(e){if(e instanceof Expired)return;b.disabled=false;bad.replaceChildren(note(e.message,'bad'))}}}
-  const box=el('div','two-bills',[note(d.says[NL?'nl':'en'],d.other_bill?'info':'warn'),el('div','acts',[a,b]),bad]);box.id='two-bills';return box}
+function askTwo(id,d,may,done){if(!d)return null;const [see,...no]=ASK_2[NL?'nl':'en'],a=el('a','',see.replace('{id}',d.id)),bad=el('div','');a.href='#/invoices/'+encodeURIComponent(d.id);bad.setAttribute('role','status');
+  const bs=may&&!d.answered?no.map((w,k)=>{const b=btn(w,''),act=k?'no_other':'not_same';b.dataset.act=act;b.onclick=async()=>{for(const x of bs)x.disabled=true;bad.replaceChildren();
+    try{await api(askAt(d.asked),{method:'POST',body:k?{act}:{act,other:d.asked===id?d.id:id}});await done()}catch(e){if(e instanceof Expired)return;for(const x of bs)x.disabled=false;bad.replaceChildren(note(e.message,'bad'))}};return b}):[];
+  const box=el('div','two-bills',[note(d.says[NL?'nl':'en'],d.answered?'info':'warn'),a,bs.length?el('div','acts',bs):null,bad]);box.id='two-bills';return box}
 ${/** What was asked, a line for each, and whether it is right on this invoice: the worst that was found, and "not checked" where nobody could (fits: null). */""}
 const askPoints=(P)=>['amounts','missing'].flatMap((k)=>{const F=P.filter((p)=>(p.code==='missing_fields')===(k==='missing')).map((p)=>p.fits);if(!F.length)return [];const no=F.includes(false),ok=!no&&!F.includes(null);
   return [el('p',ok?'sq-ok':'sq-no',[ic(ok?'circle-check':no?'octagon-x':'info'),el('span','',[el('b','',askw(ok?'fits':no?'wrong':'unsure')),askw(k)])])]});
@@ -138,7 +139,7 @@ ${/* The question lies on the card's own ground, edge to edge, so that the paper
 .sq .acts { margin-top: 22px; } .sq-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 22px; } .sq-side { container-type: inline-size; padding: 14px 12px 16px; } .sq-n span { display: block; } .signed-in #view .sq-side .sq-amt { --w: 740; --z: min(34px, calc(100cqw / var(--n) / .58)); margin: 10px 0 6px; font-size: var(--z); line-height: 1.1; font-weight: var(--w); white-space: nowrap; } .sq-side:first-child .sq-amt { color: var(--muted); text-decoration: line-through 2px; }
 .signed-in #view .sq-side :is(.sq-ok, .sq-no) { display: flex; align-items: flex-start; gap: 7px; margin-top: 16px; font-size: 16px; line-height: 1.35; } .sq-ok .ic { color: var(--accent); } .sq-side .ic { flex: none; } .sq-side svg { display: block; width: 20px; height: 20px; } .sq-side b { display: block; font-size: 18px; line-height: 1.15; }
 .sq-g + .sq-g, .sq-g + .sq-head { margin-top: 26px; padding-top: 14px; border-top: 1px solid var(--border); } .sq-more { margin-top: 8px; } .sq-more > summary, .sq-q { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: var(--accent); font: 600 16px/1.3 var(--face); cursor: pointer; list-style: none; text-align: left; } .signed-in #view .sq .sq-more > summary { min-height: 44px; height: auto; } .sq-more > summary::-webkit-details-marker { display: none; } .sq-more > summary:hover, .sq-q:hover { text-decoration: underline; text-underline-offset: 4px; } .sq > .sq-q { margin-top: 8px; }
-.sq-more ul { list-style: none; margin: 0 0 14px; padding: 0; max-width: 34em; } .sq-more li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; border-top: 1px solid var(--border); } .sq-more li > [data-act] { flex-basis: 100%; text-align: start; } #two-bills { margin-bottom: 18px; }
+.sq-more ul { list-style: none; margin: 0 0 14px; padding: 0; max-width: 34em; } .sq-more li { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 16px; border-top: 1px solid var(--border); } .sq-more li > [data-act] { flex-basis: 100%; text-align: start; } #two-bills { margin-bottom: 18px; } #two-bills > a { display: inline-flex; align-items: center; min-height: 44px; } #two-bills .acts { gap: 8px; margin: 2px 0 0; } :root #two-bills .btn { padding: 0 12px; font-size: 15px; font-weight: 500; }
 @media (min-width: 981px) { .ways:not(.stack .ways) > .sq { grid-column: 1 / -1; order: 1; margin: 28px -30px -28px; padding: 34px 30px 32px; } .ways:not(.stack .ways) .sq-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 48px; } .ways:not(.stack .ways) :is(.sq-paper, .sq-two) { grid-area: 1 / 2 / 3 / 3; align-self: start; margin-top: 0; } .sq-paper { padding: 16px 28px 28px; } .sq-side { padding: 22px 22px 26px; } .sq-foot { grid-area: 2 / 1; } }
 @media (max-width: 760px) { .sq-foot .btn { width: 100%; } }
 `;

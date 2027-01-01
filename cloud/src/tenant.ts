@@ -62,7 +62,7 @@ const COLUMNS = {
   book_export_codes: ["kind", "key", "name", "code", "updated_at", "updated_by"],
   book_exports: ["n", "at", "by_user", "format", "what", "scope", "from_day", "to_day", "bills", "credits", "entries", "sha256", "items_json", "left_json"],
   // That a supplier was asked for a better invoice, the payment day, and what the company was told (31 Dec; ./questions.ts, ./payday.ts).
-  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same"],
+  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same", "no_other_at"],
   payday_settings: ["weekday", "hour", "brief", "set_by", "set_at"],
   told_messages: ["key", "at"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
@@ -614,11 +614,11 @@ export class TenantDb {
       this.update("enrolments", { ...mine, used_at: { op: ">=", v: new Date(Date.parse(at) - REDEEMING_MS).toISOString() } }, { cancelled_at: at })];
   }
 
-  /** An answer's guard (./questions.ts): the row still holds the answers this one was added to, when it commits. Another one came in between: WriteConflict, and it is read again. */
-  sameAnswersGuard(invoiceId: string, n: number, notSame: string | null, at: string): Stmt {
+  /** An answer's guard (./questions.ts): the row still holds the answers this one was added to, when it commits. Another one came in between: WriteConflict, and it is read again. `asking`: and nobody said yet that no other one is coming. */
+  sameAnswersGuard(invoiceId: string, n: number, notSame: string | null, at: string, asking = false): Stmt {
     const t = this.tenantId;
     return {
-      sql: "INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'same-answers' FROM supplier_questions WHERE tenant_id = ? AND invoice_id = ? AND n = ? AND not_same IS ?), ?)",
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'same-answers' FROM supplier_questions WHERE tenant_id = ? AND invoice_id = ? AND n = ? AND not_same IS ?${asking ? " AND no_other_at IS NULL" : ""}), ?)`,
       params: [t, `q_${at}_${crypto.randomUUID()}`, t, invoiceId, n, notSame, at],
     };
   }

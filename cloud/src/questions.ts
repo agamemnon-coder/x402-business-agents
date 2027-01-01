@@ -16,12 +16,12 @@ import { businessDay } from "../../src/lib/businessDay.js";
 import { fromCents } from "../../src/lib/money.js";
 import { correctionViews } from "./a2aCorrections.js";
 import { randomToken } from "./crypto.js";
-import { notSame, sameSupplier, withKin, type QuestionRow as Row } from "./sameBill.js";
+import { namedFor, notSame, sameSupplier, withKin, type QuestionRow as Row } from "./sameBill.js";
 import type { Sql } from "./store.js";
 import { paidTwice, unsure } from "./stands.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
-const Question = z.object({ act: z.enum(["asked", "close", "not_same"]), other: z.string().min(1).max(64).optional(), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict().refine((b) => (b.act === "not_same") === (b.other !== undefined), { message: "other goes with act not_same, and only with that", path: ["other"] });
+const Question = z.object({ act: z.enum(["asked", "close", "not_same", "no_other"]), other: z.string().min(1).max(64).optional(), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict().refine((b) => (b.act === "not_same") === (b.other !== undefined), { message: "other goes with act not_same, and only with that", path: ["other"] });
 export const QUESTION_BODIES: Record<string, z.ZodType> = { "POST /v1/invoices/{id}/question": Question };
 
 /** What a route here is handed. The engine is three reads and no more: another call does not compile. */
@@ -175,7 +175,7 @@ export async function closeEnded(sql: Sql, tenantId: string, invoices: readonly 
   let n = 0;
   for (const id of new Set((await openRows(db)).map((r) => r.invoice_id))) {
     const v = by.get(id), why = v ? overBecause(v.status) : null;
-    if (why) n += await db.change(db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: now.toISOString(), closed_why: why, answer_invoice_id: replacedBy(id, invoices) }));
+    if (why) n += await db.change(db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: now.toISOString(), closed_why: why, answer_invoice_id: replacedBy(id, invoices) ?? (why === "not_paid" ? (await namedFor(db, [id])).get(id)?.by ?? null : null) }));
   }
   return n;
 }
@@ -183,6 +183,7 @@ export async function closeEnded(sql: Sql, tenantId: string, invoices: readonly 
 const SAID = {
   not_askable: "there is nothing on this invoice that only its supplier can put right; nothing was recorded", already_asked: "this supplier was asked already and the day to ask again has not come; nothing was recorded",
   other_invoice: "there is another invoice of this supplier, which goes on to be paid or was paid: look at that one first; nothing was recorded",
+  changed: "somebody answered this at the same moment; nothing was recorded, press it once more",
   not_other: "that is no other invoice of this supplier that may be the corrected one; nothing was recorded",
   after_second: "this supplier was asked twice: call them; nothing was recorded", not_open: "no question about this invoice is open; nothing was recorded",
 } as const;
@@ -197,7 +198,7 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
       run: async (c) => kit.json(200, { items: await openOnes(c) }) },
     { method: "GET", path: "/v1/invoices/{id}/question", need: "read", summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other invoices that may be the corrected one, in every state but refused: those that came in later, and those that were here already whose own date is not earlier; the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing.",
       run: async (c) => ((await known(c)) ? kit.json(200, await answer(c)) : unknown()) },
-    { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, closes the question, or says that a later invoice of this supplier (other, its id) is another bill and not the corrected one, also once the question is over (a key is refused, 403): { act: asked, close or not_same, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
+    { method: "POST", path: "/v1/invoices/{id}/question", need: "ap", summary: "A signed-in person says that they asked the supplier, closes the question, says that an invoice of this supplier (other, its id) is another bill and not the corrected one, or that no other one is coming (no_other: nothing that comes in later is asked about), both also once the question is over (a key is refused, 403): { act: asked, close, not_same or no_other, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other, changed. It records what a person did: it writes to nobody and changes no invoice, check or payment.",
       run: async (c) => {
         const by = person(c.caller!), b = await kit.body(c, Question, 500), db = c.db!, at = c.now.toISOString(), id = c.params[0]!, today = businessDay(c.now);
         if (!(await known(c))) return unknown();
@@ -214,6 +215,21 @@ export function questionRoutes<C extends QuestionCtx>(kit: Kit<C>): QuestionRout
                 db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind: "question.not_same", actor: by, detail_json: JSON.stringify({ invoice: id, other: is.id }) })]);
               break;
             } catch (e) { if (!(e instanceof WriteConflict) || n >= 4) throw e; }
+          }
+          return kit.json(200, await answer(c));
+        }
+        // No other one is coming: the asking ends, and an open question with it. No hold and no check reads this; the wrong one stays named where it can be paid or was.
+        if (b.act === "no_other") {
+          const first = s?.rows[0]; if (!s || !first) return no("not_open");
+          const ended = overBecause(s.v.status);
+          if (!first.no_other_at) try {
+            await db.apply([db.callerGuard(c.caller!, at), db.sameAnswersGuard(id, first.n, first.not_same, at, true), db.update("supplier_questions", { invoice_id: id, n: first.n }, { no_other_at: at }),
+              db.update("supplier_questions", { invoice_id: id, closed_at: null }, { closed_at: at, closed_by: by, closed_why: ended ?? "by_person", answer_invoice_id: ended ? (await namedFor(db, [id])).get(id)?.by ?? null : null }),
+              db.insert("security_events", { id: `se_${randomToken(9).replace(/[^A-Za-z0-9]/g, "x")}`, at, kind: "question.no_other", actor: by, detail_json: JSON.stringify({ invoice: id }) })]);
+          } catch (e) {
+            // Two people at the same moment: the first one's answer stands. Another answer came in between: it is asked once more.
+            if (!(e instanceof WriteConflict)) throw e;
+            if (!(await rowsOf(db, id))[0]!.no_other_at) return kit.json(409, { error: SAID.changed, code: "changed" });
           }
           return kit.json(200, await answer(c));
         }

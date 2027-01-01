@@ -27,7 +27,7 @@ async function read(x: Company, a: string, b: string, what: string): Promise<Lis
   const open = [a, b].filter((id) => ["ready", "waiting_cfo"].includes(of(id).status));
   for (const id of open) {
     const other = id === a ? b : a, say = `${what}: ${id} ${of(id).status}, ${other} ${of(other).status}`;
-    expect(of(id).double, say).toMatchObject({ id: other, other_bill: false }); for (const l of ["en", "nl"] as const) expect(of(id).double!.says[l], say).toContain(id === a ? b : a);
+    expect(of(id).double, say).toMatchObject({ id: other, answered: null }); for (const l of ["en", "nl"] as const) expect(of(id).double!.says[l], say).toContain(id === a ? b : a);
     expect((await x.get<Listed>(`/v1/invoices/${id}`)).double, say).toEqual(of(id).double);
     if (of(id).status !== "ready") continue;
     const row = [...pd.now, ...pd.later].find((r) => r.id === id)!; expect(row, say).toMatchObject({ tick: false, note: of(id).double!.says });

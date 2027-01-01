@@ -60,7 +60,7 @@ function sentence(key: string, of = ""): { en: string; nl: string } {
 }
 const reason = (i: PaydayInvoice) => { const { key, of } = heldReason(i as unknown as HeldInvoice); return sentence(key, of); };
 /** Why a ready one is not ticked: another invoice may be the same bill, its supplier collects it, a twin of it, or what a check noted. */
-const note = (i: PaydayInvoice) => (i.double && !i.double.other_bill ? i.double.says : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : isNoted(i) ? reason(i) : null);
+const note = (i: PaydayInvoice) => (i.double && !i.double.answered ? i.double.says : i.debit_hold ? sentence("w_debit") : i.same_invoice?.held ? sentence("b_copy") : isNoted(i) ? reason(i) : null);
 
 /** Whether somebody hears a message now: a target past its first day, on a channel this cloud can send on. */
 async function heard(sql: Sql, tenantId: string, now: Date, p: AlertProviders | undefined): Promise<boolean> {

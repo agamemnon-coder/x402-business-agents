@@ -17,7 +17,7 @@ import { billText, paydayWorld } from "./paydayWorld.js";
 export interface Ball { who: string; role?: string; since?: string }
 export interface Asked { since: string; turn: "supplier" | "person"; next: string }
 /** Beside an invoice that may be the same bill as another one of its supplier, after a corrected one was asked for (cloud/src/questions.ts). */
-export interface Double { id: string; state: string; other_bill: boolean; says: { en: string; nl: string } }
+export interface Double { id: string; state: string; answered: string | null; says: { en: string; nl: string } }
 export interface Listed { id: string; status: string; asked?: Asked; double?: Double; findings: { code: string; level: string }[] }
 export interface Row { id: string; tick: boolean; note: { en: string; nl: string } | null }
 export interface Payday { next_payday: string | null; payday: string | null; now: Row[]; later: Row[]; first: { id: string; says: { en: string; nl: string } }[]; asked: { id: string; since: string }[]; requests: { id: string; status: string; expires_at: string }[]; waiting: number; quiet: boolean; totals: { currency: string; total: string }[] }

@@ -9,6 +9,7 @@
 // No database, no SDK and no Node modules, so the runner (src/agents/loop.ts runAgent) and a Worker (src/try/claude.ts
 // claudeAgentAsk) run the very same agent. The pattern is src/agents/timingCore.ts.
 
+import { namedInstead } from "../lib/replacedBy.js";
 import { untagged as untaggedOf } from "../lib/untagged.js";
 import { precedentBlock, type Precedent } from "../learning/precedent.js";
 import { z } from "zod";
@@ -684,7 +685,7 @@ function examine(c: InvoiceCase): Examined {
         .filter((x) => sameInvoiceNo(x.invoiceNo, r.invoice_no));
       const rejected = refused.find(sameParty) ?? refused.find(maybeParty);
       if (rejected) {
-        const why = rejected.rejectedWhy, by = /^rejected on the payables page: replaced by (AP-\d{1,12})$/.exec(why ?? "")?.[1];
+        const why = rejected.rejectedWhy, by = namedInstead(why) ?? undefined;
         f.push({ code: "rejected_before", level: "review", of: rejected.id, ...(by ? { replaced_by: by } : {}), detail: `${rejected.id}, invoice ${rejected.invoiceNo} from ${rejected.vendor}, was rejected by a person${why ? ` (${why})` : ""}${maybeParty(rejected) ? "; what was read of it cannot be opened now, so its account could not be compared with this one's" : ""}; a person decides whether this copy is any different` });
       }
     }

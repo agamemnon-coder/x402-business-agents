@@ -31,7 +31,7 @@ describe("two corrected ones of one wrong invoice", { timeout: 60_000 }, () => {
     if (how === "let go and paid") { await x.carryOn(old); const p = (await x.batch([old])).json.proposal as Proposal; await x.sign(p.id); await settle(x); expect(await status(x, old)).toBe("paid"); }
     for (const [id, other] of [[a, b], [b, a]] as const) {
       // While the wrong one can be paid or was, that is said first; else each of the two names the other.
-      const d = (await double(x, id))!; expect(d, `${id} ${how}`).toMatchObject({ id: how === "let go and paid" ? old : other, asked: old, other_bill: false }); expect(await row(x, id)).toMatchObject({ tick: false, note: d.says });
+      const d = (await double(x, id))!; expect(d, `${id} ${how}`).toMatchObject({ id: how === "let go and paid" ? old : other, asked: old, answered: null }); expect(await row(x, id)).toMatchObject({ tick: false, note: d.says });
       if (how !== "let go and paid") for (const w of Object.values(d.says)) { expect(w).toContain(old); expect(w).toContain(other); }
     }
     const f = await x.batch([a, b]), p = f.json.proposal as Proposal; expect(f.status).toBe(201); expect(p.batch_card!.lines.map((l) => /AP-\d+/.test(l.warnings.join(" ")))).toEqual([true, true]);
@@ -42,7 +42,7 @@ describe("two corrected ones of one wrong invoice", { timeout: 60_000 }, () => {
   it("one of them is another bill, a person says: no tick is taken, and who signs still reads it; both are: nothing is said", async () => {
     const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old);
     x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); x.w.later(9); const b = await put(x, "NK-78-B", "560.00"); await x.replace(old, a);
-    expect((await notSame(x, old, b)).status).toBe(200); expect([(await double(x, a))?.other_bill, (await double(x, b))?.other_bill]).toEqual([true, true]); expect((await row(x, a)).note).toBeNull();
+    expect((await notSame(x, old, b)).status).toBe(200); expect([(await double(x, a))?.answered, (await double(x, b))?.answered]).toEqual(["other_bill", "other_bill"]); expect((await row(x, a)).note).toBeNull();
     const p = (await x.batch([a, b])).json.proposal as Proposal; for (const l of p.batch_card!.lines) expect(l.warnings.join(" ")).toMatch(/another bill|andere factuur/);
     expect((await notSame(x, old, a)).status).toBe(200); expect([await double(x, a), await double(x, b)]).toEqual([undefined, undefined]);
   });
@@ -108,4 +108,30 @@ it("of the other one in doubt is said that it may have been paid, and of one clo
   const p = (await x.batch([a])).json.proposal as Proposal; expect(JSON.stringify(p)).toMatch(/may have been paid already/); expect(JSON.stringify(p)).not.toMatch(/is ready to pay/);
   await x.c.env.sql.run("UPDATE invoices SET status = 'paid_elsewhere' WHERE tenant_id = ? AND id = ?", [x.A.id, b]);
   expect(await double(x, a)).toMatchObject({ id: b, state: "twice", says: { en: expect.stringMatching(/was paid another way, and may have been paid by Purser as well: look at your bank/), nl: expect.stringMatching(/ook door Purser: kijk bij je bank/) } });
+});
+
+describe("no other one is coming", { timeout: 60_000 }, () => {
+  const none = (x: Company, id: string, key = x.keys["owner"]!) => x.c.req("POST", `/v1/invoices/${id}/question`, { key, body: { act: "no_other" } });
+  const logged = async (x: Company) => (await x.c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'question.no_other'", [x.A.id])).map((r) => JSON.parse(r.detail_json) as object);
+  it("refused for a key and where nothing was asked; then what comes in later is not asked about, two at once leave one row, and who signs still reads of the two that were there", async () => {
+    const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); expect(await none(x, old)).toMatchObject({ status: 409, json: { code: "not_open" } }); await x.ask(old);
+    x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); x.w.later(9); const b = await put(x, "NK-78-B", "560.00"); expect((await none(x, old, x.A.key)).status).toBe(403); expect(await logged(x)).toEqual([]);
+    x.w.later(9); expect((await Promise.all([none(x, old), none(x, old)])).map((r) => r.status)).toEqual([200, 200]); expect((await none(x, old)).status).toBe(200); expect(await logged(x)).toEqual([{ invoice: old }]);
+    // The question is over; its invoice stays held by the checks, and no hold moved.
+    expect((await x.card(old)).asked.at(-1)).toMatchObject({ closed_why: "by_person" }); expect(await status(x, old)).toBe("needs_review");
+    expect([(await double(x, a))?.answered, (await double(x, b))?.answered, (await row(x, a)).note]).toEqual(["no_other", "no_other", null]); x.w.later(9); const next = await put(x, "NK-95", "119.00"); expect(await double(x, next)).toBeUndefined();
+    const p = (await x.batch([a, b])).json.proposal as Proposal; for (const l of p.batch_card!.lines) expect(l.warnings.join(" ")).toMatch(/no other one is coming|geen andere meer komt/);
+  });
+  it("the wrong one itself, let go, is still named beside what was there, without a tick", async () => {
+    const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old); x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); x.w.later(9); await none(x, old); await x.carryOn(old);
+    for (const [id, other] of [[a, old], [old, a]] as const) { expect(await double(x, id)).toMatchObject({ id: other, answered: null }); expect((await row(x, id)).tick).toBe(false); }
+  });
+});
+
+it("once a person named the corrected one, another counts as a second version of it for 30 days, by when it came in", { timeout: 60_000 }, async () => {
+  const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); await x.ask(old); x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); expect((await x.replace(old, a)).status).toBe(200);
+  const on = async (days: number, no: string, total = "560.00") => { await x.at(new Date(Date.parse(START) + days * 86_400_000).toISOString()); return x.bill("", "", "", { text: lined(no, total, total, undefined, `Date: ${new Date(Date.parse(START) + (days - 1) * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}`).replace("15 January 2027", "28 February 2027") }); };
+  const soon = await on(29, "NK-78-B"); expect(await double(x, soon)).toMatchObject({ id: a, asked: old, answered: null }); const later = await on(31, "NK-96", "231.00"); expect(await status(x, later)).toBe("ready"); expect(await double(x, later)).toBeUndefined();
+  // What came within those days stays caught while it is not paid.
+  expect([(await double(x, soon))?.id, (await double(x, a))?.id]).toEqual([a, soon]);
 });

@@ -147,7 +147,7 @@ ${/** Waits only because its supplier is new: every check that says anything aga
 const newSup=(i)=>!!i&&i.status==='needs_vendor'&&!isCn(i)&&(i.findings||[]).filter(Boolean).every((f)=>f.code==='new_supplier'||['warn','info'].includes(f.level));
 const heldWhy=(i)=>{const h=heldOf(i);return td(h.key,{id:h.of})};
 ${/* Ready, and still something a check noted: that, never "every check passed". */""}
-const readyWhy=(i)=>i.double&&!i.double.other_bill?td('w_two',{id:i.double.id}):(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('n_ready');
+const readyWhy=(i)=>i.double&&!i.double.answered?td('w_two',{id:i.double.id}):(i.findings||[]).some((f)=>f&&f.level!=='info')?heldWhy(i):td('n_ready');
 ${/* What to do about it, in a few words; empty where the reason says it already. Once its supplier was asked, what comes next of that (i.asked, ./questions.ts). */""}
 const heldNext=(i)=>{const k=i.asked?'n_'+i.asked.next:TD_NEXT[heldKey(i)];return k?td(k):''};
 ${/** Words that stay on one line: a date is never broken in two. */""}

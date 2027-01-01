@@ -23,7 +23,7 @@ export interface PaydayInvoice {
   findings: readonly { level: string; code: string; /** An owner carried on over it, with the passkey. */ cleared?: unknown }[];
   credit_note?: unknown; own_bank?: unknown; practice_copy?: unknown; practice?: boolean; uncertain?: boolean; /** Since when its supplier has to answer (cloud/src/questions.ts). */ with_supplier?: string;
   /** Another invoice of this supplier that may be the same bill, after a corrected one was asked for (cloud/src/sameBill.ts). */
-  double?: { other_bill: boolean; says: { en: string; nl: string } };
+  double?: { answered: string | null; says: { en: string; nl: string } };
   same_invoice?: { held: boolean }; debit_hold?: unknown; unmatched_lines?: readonly unknown[];
   printed_discount?: { until: string; purser_pays_all: boolean };
 }
@@ -73,7 +73,7 @@ const realDay = (s: string): string | null => {
 /** Whether a check noted something about a ready invoice: a person decides on it, so it is not ticked. What an owner carried on over was decided. */
 export const isNoted = (i: PaydayInvoice): boolean => i.findings.some((f) => f.level !== "info" && !f.cleared && f.code !== CLEARED_FINDING) || !!i.same_invoice?.held || !!i.debit_hold;
 /** Whether another invoice of its supplier may be the same bill, and nobody said that it is not (cloud/src/sameBill.ts): a person reads that and ticks it, or not. */
-const mayBeTwo = (i: PaydayInvoice): boolean => !!i.double && !i.double.other_bill;
+const mayBeTwo = (i: PaydayInvoice): boolean => !!i.double && !i.double.answered;
 /** Whether a payment of it may be out already: one began and nobody knows how it ended, or a line of a bank statement looks like it. The route that makes a batch asks the same (cloud/src/billState.ts mayBeOut). */
 const outOrNot = (i: PaydayInvoice): boolean => !!i.uncertain || !!i.unmatched_lines?.length;
 /** A company's own bill, for its real account: Purser does not pay it, and it waits for nobody here (../ap/ownBills.ts). */

@@ -92,12 +92,16 @@ person reads that before either is signed.** One function finds them (`doublesOf
 from the question's row, open or closed: "You asked for a corrected AP-0001, which is paid. Is this it? Then do not pay it again."
 
 Two corrected ones of one wrong invoice, say of 595.00 and of 560.00, name each other in the same way, also when the wrong one was ended
-because one of them replaced it: one was asked for, and only one of the two is it.
+because one of them replaced it: one was asked for, and only one of the two is it. Once a person named the corrected one ("This one
+replaces the old one"), only what came in within 30 days after that is taken for a second version of it. What comes later is the next bill.
 
-- It stands on the invoice's own page above every button, with "Not the same" beside it, and in the list (`double`).
+- It stands on the invoice's own page above every button, with two small answers under it, and in the list (`double`).
+  "Not the same": these are two bills. "No other one is coming": the asking ends, and nothing that comes in later is asked about. Each is one
+  row of the company's log. Neither ends a hold or a check, and the wrong invoice, where it can still be paid or was paid, stays named
+  beside what was there.
 - On the [payment day](payday.md) it is the note of that line, and the line has no tick.
 - It is among the warnings of a payment that waits for its signature, in a batch at the line it is about. That is where the CFO signs.
-  Said to be another bill, it still stands there in one calm sentence: who signs may be another person than who said it. When it cannot
+  Once answered, it still stands there in one calm sentence: who signs may be another person than who said it. When it cannot
   be read whether there is another one, that is said there, above everything else.
 - Within the limit to pay alone, Purser does not pay it alone. It waits for a signature, and the answer says why (`alone_declined`).
 
@@ -106,6 +110,14 @@ account under any name. A question that is open counts however old it is, a clos
 it was closed. A supplier who changes both name and account is not recognised,
 and then the checks on new accounts hold. It holds, releases and pays
 nothing. The one thing it stops is a payment without a person.
+
+Too many of these teach people to skip the true one, so it is counted. A supplier with a bill every month, one of them wrong each quarter:
+
+| How the wrong one ends | Asked about, of twelve good bills |
+|---|---|
+| the corrected one takes its place | 4 |
+| refused, and nobody named | 11, or 4 with one press each ("No other one is coming") |
+| let go and paid, nothing corrected comes | 8 of the 8 that come, or 4 with one press each |
 
 ## Where it is
 
@@ -125,5 +137,6 @@ Tests: `test/supplier-question.test.ts`, `test/supplier-question-cloud.test.ts` 
 `npx tsx test/browser/supplier-question.check.ts [folder for pictures]`. The whole way, from the wrong invoice to one payment on
 the payment day, with every screen held against the others and eight ways it goes wrong: `test/question-to-payday.test.ts`, and in a
 browser on `npm run local`: `npx tsx test/browser/question-to-payday.check.ts [folder]`. Every order in which the two can come, be asked
-about, be let go and be paid: `test/question-orders.test.ts`, and with the corrected one first `test/question-orders-first.test.ts`. What counts as
+about, be let go and be paid: `test/question-orders.test.ts`, and with the corrected one first `test/question-orders-first.test.ts`. How often
+somebody is asked for nothing, as a number that cannot grow unseen: `test/asked-how-often.test.ts`. What counts as
 the other one, and what is refused: `test/same-bill.test.ts`.
