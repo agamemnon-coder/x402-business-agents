@@ -278,7 +278,7 @@ describe("the five rules of Azure Policy", () => {
   });
 
   it("a tag decides nothing: taken off, changed or put on another thing, each is refused as before; only the store of the events function is let be, by its name", () => {
-    for (const type of [S, V, "Microsoft.App/managedEnvironments", "Microsoft.OperationalInsights/workspaces", "Microsoft.DataProtection/backupVaults"]) for (const tags of [undefined, {}, { app: "another" }]) expect(meets(RULES_FILE.stays!.if, { type, ...(tags ? { tags } : {}) }), type).toBe(true);
+    for (const type of [S, V, "Microsoft.App/managedEnvironments", "Microsoft.OperationalInsights/workspaces", "Microsoft.DataProtection/backupVaults"]) for (const tags of [undefined, {}, { app: "another" }] as (Record<string, string> | undefined)[]) expect(meets(RULES_FILE.stays!.if, { type, ...(tags ? { tags } : {}) }), type).toBe(true);
     const open = { ...store, [`${S}/networkAcls.defaultAction`]: "Allow" };
     for (const name of ["purserblobstail", "purserfilestail", "pursermailtail", "xpurserfunctail"]) for (const part of ["events", "defence"]) expect(breaks({ ...open, name, tags: { part } }), name).toContain("shut");
     expect(breaks({ ...open, name: "purserfunctail", tags: {} })).not.toContain("shut");
