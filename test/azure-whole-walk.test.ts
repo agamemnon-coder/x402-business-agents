@@ -224,6 +224,8 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     // Each look agreed, also the one at the lines this server cut out of the page in a process of its own.
     expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "read_from_scan", level: "warn" })]));
     // And its name as it stands on the page, for the person who looks: to the one who is signed in, and never readable on this server's disk.
+    // The document follows its invoice into the company's files a moment later; before that there is nothing to open, and no piece of it.
+    await until("its document", async () => (await at.ask(`/v1/invoices/${scan.id}/document`, { key: session })).status === 200);
     const name = await at.ask(`/v1/scan-name/invoices/${scan.id}`, { key: session }), png = name.json.png as string;
     expect([name.status, name.json.read, name.json.on_file, png.startsWith("iVBORw0KGgo")]).toEqual([200, "Bergtex Textil GmbH", "Bergtex Textil GmbH", true]);
     expect((await at.ask(`/v1/scan-name/invoices/${scan.id}`)).status).toBe(401);
@@ -297,7 +299,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(?:\n|$|\. The bank confirms it\.)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {

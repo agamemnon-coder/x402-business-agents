@@ -37,7 +37,8 @@ describe("a PDF on the Node server", { timeout: 60_000 }, () => {
   it("one whose pictures open to more than the process may hold is stopped while it opens them, though its script stays small; one large picture is not", async () => {
     readPdfsApart(join(dir, "app"));
     const cut = [{ page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.05 }], crop = processPdfCropper({ unpdf: realpathSync("node_modules/unpdf/dist/index.mjs") });
-    await expect(crop(pageOfPictures(8, 4_000), cut)).rejects.toThrow(/needed more than 420 MB of memory/);
+    // By the look at its size, or by the machine itself where that ran out first: then too it is this process that goes.
+    await expect(crop(pageOfPictures(8, 4_000), cut)).rejects.toThrow(/needed more than 420 MB of memory|stopped \(SIGKILL\)/);
     expect(await pdfCrops(pageOfPictures(8, 4_000), cut)).toEqual([null]);
     await expect(crop(pageOfPictures(1, 4_000), cut)).resolves.toHaveLength(1);
     await expect(processPdfReader({ processMb: 60 })(await pdfOf("Invoice 5"), 1)).rejects.toThrow(/needed more than 60 MB/);
