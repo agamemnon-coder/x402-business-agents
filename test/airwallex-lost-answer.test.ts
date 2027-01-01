@@ -78,7 +78,8 @@ describe("the lost-answer check, in memory", () => {
     expect(lostAnswerPassed(rec)).toBe(true);
     // The calls the outage stopped never reached Airwallex: none of them is noted.
     // Since 10 Dec (P07-023) the first send is preceded by the look-ahead at the bill's next 3 attempts' request ids.
-    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "GET /transfers", "GET /transfers", "GET /transfers", "GET /beneficiaries/ben-1", "POST /transfers/create"]);
+    // Since 1 Jan 2027, where no host keeps a record of what was sent, by one of the payment's own id.
+    expect(body.calls.filter((c) => c.phase === "first attempt").map((c) => `${c.method} ${c.endpoint}`)).toEqual(["GET /balances/current", "GET /transfers", "GET /transfers", "GET /transfers", "GET /transfers", "GET /beneficiaries/ben-1", "POST /transfers/create"]);
   });
 
   it("a rail that would make a second transfer under the request id is not shown as paid once", async () => {

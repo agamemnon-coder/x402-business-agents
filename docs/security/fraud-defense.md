@@ -705,6 +705,8 @@ bank ([paidElsewhere.ts](../../src/ap/paidElsewhere.ts)). It reads `paid_elsewhe
 books and in the way of a later copy; and `outsideRefusal` ([paidOutside.ts](../../src/policy/paidOutside.ts)) refuses any
 payment of the same bill, whatever filed it, when code would approve it and again when a signed one would run. It cannot
 be closed this way once a payment of it is filed, signed, under way or made, nor while it looks like a copy of another bill.
+One exception since 1 January 2027 (`stoppedForGood`): a bill that stands stopped as one that may have been paid, once nothing of it runs and its
+signed time is over, or it was never signed. Its payout keeps its row and its request id, is still looked up, and is still told.
 Opening it again takes a reason, and from then on its payment needs the CFO's passkey whatever the amount (finding
 `opened_again`).
 

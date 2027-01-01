@@ -129,6 +129,7 @@ describe("what the payment's page says of an approved payment that did not go th
   const ends = (ms: number) => ({ pilot_ends_at: new Date(Date.now() + ms).toISOString() });
   it("the card says that a look-up gave no answer in its own words, with Try again", () => {
     for (const lang of ["en", "nl"] as const) {
+      const inBatch = JSON.stringify(cardOf({ blocked: { check: "paid_before_restore", in_batch: "btr_7" } }, false, {}, { NL: lang === "nl" })); expect(inBatch).toMatch(/batch btr_7 (at|bij) Airwallex/); expect(inBatch).not.toMatch(/cs\.eng\.blocked"|under way|loopt al/);
       const card = cardOf({ blocked: { check: "payment_unchecked" } }, false, {}, { NL: lang === "nl" });
       expect(card).toContain(UNCHECKED[lang]);
       expect(card).toContain("cs.eng.blocked_again");

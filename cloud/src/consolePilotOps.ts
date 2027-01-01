@@ -127,7 +127,7 @@ ${/** What to say, and what to offer, for an approved payment that did not go th
  *  this page does not know, or one that may be a tamper, says stop. bank: from the payment's own record; null: not known. over: the pilot's last day is over. Pure. */""}
 const OP_ANEW=['payee_changed','payee_no_match','quote','paused_since'],OP_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'];
 const opsOver=(eng)=>!!(eng&&eng.pilot_ends_at&&!(Date.parse(eng.pilot_ends_at)>Date.now()));
-const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
+const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_why',{why:typeof nx==='function'?nx(a.why):a.why}):null,by=a&&a.by?opw(a.by==='code'?'by_code':'by_person'):null;
   ${/* After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable. */""}
   if(over&&['not_started','stopped','expired'].includes(s))return {h:opw(s==='expired'?'exp_h':'again_h'),b:opw('over_b'),by:s==='expired'?null:by,why:null,tone:'warn',go:null,who:null};
   ${/* The look-up for another payment gave no answer: nothing was found, so the same signed payment may be tried again later, and nobody pays it another way. */""}

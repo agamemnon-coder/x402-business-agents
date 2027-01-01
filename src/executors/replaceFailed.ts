@@ -24,8 +24,9 @@ import { allRailsTermsRefusal } from "../policy/allRails.js";
 import { guardHoldRefusal } from "../policy/guardHold.js";
 import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
+import { heldUnderOwnId } from "../payouts/outside.js";
 import { closedButHeld, laterAttemptHeld, ledgerBehindWords, replacementRequestId } from "../payouts/requestId.js";
-import { billRequestIds, IN_BATCH_WORDS, lineInUnknownBatch } from "../payouts/openBatches.js";
+import { billRequestIds, heldInUnknownBatches, heldWords } from "../payouts/openBatches.js";
 import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -217,12 +218,14 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
 
   // Another payment of this bill at Airwallex: one the ledger closed as never sent, a later attempt than this replacement, or
   // an item of a batch this ledger does not know (src/payouts/openBatches.ts): a person's.
-  let earlier: string | null;
+  let earlier: string | null, there: Transfer | undefined;
   try {
     earlier = await closedButHeld(db, rail, t, now());
     const later = earlier ? null : await laterAttemptHeld(rail, newId);
     if (later) earlier = ledgerBehindWords(later);
-    if (!earlier && batches && await lineInUnknownBatch(db, batches, billRequestIds(db, t, newId))) earlier = IN_BATCH_WORDS;
+    const [held] = earlier ? [] : await heldInUnknownBatches(db, batches ?? null, [{ proposalId, requestId: original, all: billRequestIds(db, t, newId) }], { now: now() });
+    if (held) earlier = heldWords(held);
+    if (!earlier) there = await heldUnderOwnId(db, rail, newId);
   } catch (e) { return stop("read_failed", `whether Airwallex holds another payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }
   if (earlier) return stop("held", earlier);
 
@@ -251,6 +254,9 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     }).immediate();
   });
   if (written) return stop(written.startsWith("replaced already") ? "replaced_once" : "floor", written);
+
+  // At Airwallex already under its own id, and not known here: nothing is sent, and only exactly this replacement is adopted.
+  if (there) return isThis(there, t, newId) ? adopt(db, t, sha, original, there, sim, now, stop) : stop("replacement_unknown", `Airwallex holds transfer ${there.id} under the replacement's request id ${newId}, and it is not this payout; nothing is sent, a person checks it`);
 
   // Review of 26 Nov: the holds again right before the create, so one set during the floor's round-trip (the emergency
   // stop, a pause, a revocation) stops it. The written row is closed as never sent, and the replacement is spent.

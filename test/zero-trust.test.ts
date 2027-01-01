@@ -2305,6 +2305,8 @@ SCENARIOS["ledger-restored-from-backup"] = async () => {
   const ridOf = (db: DB, id: string) => (JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(id) as { terms_json: string }).terms_json) as { transfer_request_id: string }).transfer_request_id;
   expect(ridOf(restoredC, againC)).toBe(ridOf(c.db, idC));
   expect((await sign(restoredC, c.cfo, againC, c.now)).status).toBe("approved");
+  // Airwallex's list does not show the transfer yet, so the look-up before the first send finds nothing: what stops the repeat is Airwallex.
+  c.awx.transferLookupMisses = 1;
   const repeatC = await refusalOf(() => executeInvoicePayment(restoredC, c.awx, c.awx, againC));
   expect(repeatC).toMatch(/duplicate request_id/);
   await executeInvoicePayment(restoredC, c.awx, c.awx, againC);
@@ -2321,6 +2323,7 @@ SCENARIOS["ledger-restored-from-backup"] = async () => {
   const againD = await planSupplier({ ...d, db: restoredD });
   expect(ridOf(restoredD, againD)).toBe(ridOf(d.db, idD));
   expect((await sign(restoredD, d.cfo, againD, d.now)).status).toBe("approved");
+  d.awx.transferLookupMisses = 1;
   await executeSupplierPayment(restoredD, d.awx, d.awx, againD);
   expect(d.awx.transfers.map((t) => `${t.status} ${t.amountCents}`)).toEqual(["PAID 985000"]);
   expect(events(restoredD, "transfer.adopted")).toHaveLength(1);
@@ -2336,6 +2339,7 @@ SCENARIOS["ledger-restored-from-backup"] = async () => {
   const restoredA = new Database(backupA) as unknown as DB;
   expect(statusOf(restoredA, idA)).toBe("APPROVED");
   expect(count(restoredA, "SELECT COUNT(*) AS n FROM transfers")).toBe(0);
+  a.awx.transferLookupMisses = 1;
   const secondA = await refusalOf(() => executeInvoicePayment(restoredA, a.awx, a.awx, idA));
   expect(secondA).toMatch(/duplicate request_id/);
   // A third try finds the transfer Airwallex holds under the request id, and takes it as the payment: no new one.
@@ -2352,10 +2356,13 @@ SCENARIOS["ledger-restored-from-backup"] = async () => {
   await executeSupplierPayment(b.db, b.awx, b.awx, idB);
   const restoredB = new Database(backupB) as unknown as DB;
   expect(statusOf(restoredB, idB)).toBe("APPROVED");
+  // The list shows it: found under the payment's own request id before anything is sent.
+  const before = b.awx.calls.filter((x) => x === "createPayoutTransfer").length;
   await executeSupplierPayment(restoredB, b.awx, b.awx, idB);
+  expect(b.awx.calls.filter((x) => x === "createPayoutTransfer")).toHaveLength(before);
   expect(b.awx.transfers.map((t) => `${t.status} ${t.amountCents}`)).toEqual(["PAID 985000"]);
   expect(events(restoredB, "transfer.adopted")).toHaveLength(1);
-  said.push("a supplier payment run again on the restored ledger: duplicate request id, transfer.adopted, one transfer");
+  said.push("a supplier payment run again on the restored ledger: found at Airwallex under its request id before anything was sent, transfer.adopted, one transfer");
   moved += extra(b, 1);
   return { moved, control: "Airwallex keeps one transfer per request id", record: said.join("; ") };
 };

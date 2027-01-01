@@ -108,7 +108,7 @@ function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin})
   if(th.open&&paid==='unknown')return s==='paid_elsewhere'?pmw('outside_too'):tcw('p_unknown');
   ${/* What no second try gets past, or nobody knows yet, goes before why it stands still. */""}
   if(ag&&!ag.startsWith('unsent'))return pmw(ag);
-  if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
+  if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check,p.blocked.in_batch):''}).replace(/\.?$/,'.');
   if(s==='paid'&&paid!=='back')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(th.stand)return td('ls_'+th.stand)+'.';
   if(paid==='done')return pmw('left');if(paid==='back')return pmw(s==='rejected'?'back_no':'back');if(n===3)return paid==='bank'?pmw('sent'):paid==='failed'?pmw('failed'):tcw('p_unknown');

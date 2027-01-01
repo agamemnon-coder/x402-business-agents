@@ -84,6 +84,13 @@ export const AFTER_WORDS = {
   },
 } as const;
 
+/** The reasons of the engine that ask a person to do something at the bank (src/payouts/openBatches.ts listedWords, notedWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds them together. */
+const THEN = "Look up that batch there\\. Did it pay this bill\\? Close the bill as paid another way\\. Was it cancelled\\? Pay the bill again\\. Both once this payment is cancelled or over\\.", THEN_NL = "Zoek die batch daar op. Is deze factuur daar betaald? Sluit hem als anders betaald. Is de batch geannuleerd? Betaal de factuur opnieuw. Beide pas als deze betaling geannuleerd of voorbij is.";
+export const IN_BATCH_NL: readonly (readonly [string, string])[] = [
+  [`this bill is in batch (\\S+) at Airwallex, which is not in these records, and may be paid there\\. ${THEN}`, `deze factuur zit in batch $1 bij Airwallex, die hier niet bekend is, en kan daar betaald worden. ${THEN_NL}`],
+  [`this bill may have been paid in batch (\\S+) at Airwallex, which is not in these records\\. ${THEN}`, `deze factuur is misschien betaald in batch $1 bij Airwallex, die hier niet bekend is. ${THEN_NL}`],
+];
+
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** Needs of the page: LANG, MOVES_NOTHING (./batchCard.ts), avVisible (./approveView.ts). */
@@ -95,7 +102,9 @@ const AF_PAYS=['invoice_payment','supplier_payment','payment_batch'],AF_LIVE=['I
 ${/* What the refusing check found (src/policy/blocked.ts; the portal's own two lists: ./consolePilotOps.ts OP_OTHER, OP_ANEW). */""}
 const AF_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'],AF_ANEW=['payee_changed','payee_no_match','quote'];
 ${/* A reason from the engine or the bank: text only, hidden characters shown, never longer than a screen can hold. */""}
-const afterWhy=(s)=>{const x=typeof s==='string'?s.trim():'';return x?avVisible(x.length>280?x.slice(0,280)+'…':x):''};
+const AF_BATCH=` + json(IN_BATCH_NL) + String.raw`.map(([re,nl])=>[new RegExp(re,'g'),nl]);
+const afterWhy=(s)=>{const y=typeof s==='string'?s.trim():'',x=LANG==='nl'?AF_BATCH.reduce((v,[re,nl])=>v.replace(re,nl),y):y;${/* One that asks a person to do something is said whole. */""}
+  const most=AF_BATCH.some(([re])=>y.search(re)>=0)?400:280;return x?avVisible(x.length>most?x.slice(0,most)+'…':x):''};
 ${/* Where it stands: { key (the words), tone, why, later (a fault from after it) }. q: the proposal, read again (null when it */""}
 ${/* could not be read); s: the engine's settled (null when no answer came); kind: the signed terms' kind. Pure. */""}
 function afterState(q,s,kind){

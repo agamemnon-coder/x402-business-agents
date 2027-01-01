@@ -278,13 +278,15 @@ describe("vouching for a new key while device-bound approval keys are required",
 
   it("who looks around with the pilot key makes one passkey: where it signs payments too, this device is asked for no second one", async () => {
     const js = consolePage("n", { rpId: RP, rpName: "Purser", origin: ORIGIN } as never), from = js.indexOf("async function approvalPasskey(add){");
-    const code = js.slice(from, js.indexOf("// What the person is told once their new approval key is in", from)), ask = async (signs: boolean, add?: boolean): Promise<string[]> => {
+    const code = js.slice(from, js.indexOf("// What the person is told once their new approval key is in", from)), told: unknown[] = [], ask = async (signs: boolean, add?: boolean): Promise<string[]> => {
       const did: string[] = [], S = { via: "starter" as string | null };
-      const run = new Function("S", "stepUp", "engineStatus", "engineCall", `${code}; return approvalPasskey;`)(S, async () => { did.push("the one passkey"); S.via = null; }, async () => ({ my_passkey: signs ? { credential_id: "k" } : null }),
+      const run = new Function("S", "stepUp", "engineStatus", "engineCall", `${code}; return approvalPasskey;`)(S, async () => { did.push("the one passkey"); S.via = null; }, async () => ({ my_passkey: signs ? { credential_id: "k", cooling_until: "2026-11-09T10:00:00.000Z" } : null }),
         async (path: string) => { did.push(path); throw new Error("as far as this test goes"); }) as (add?: boolean) => Promise<unknown>;
-      await run(add).catch(() => undefined); return did;
+      await run(add).then((r) => told.push(r), () => undefined); return did;
     };
     expect(await ask(true)).toEqual(["the one passkey"]);
+    // And what is said under the card is that key's own: that it waits its cooling-off, where it does.
+    expect(told).toMatchObject([{ cooling_until: "2026-11-09T10:00:00.000Z" }]);
     // It only signs in (a real company's, ./firstKey.ts), or a second key is what was asked for: then that one is made.
     expect(await ask(false)).toEqual(["the one passkey", "/v1/engine/passkey/start"]);
     expect(await ask(true, true)).toEqual(["the one passkey", "/v1/engine/passkey/start"]);

@@ -15,7 +15,8 @@ import { releasedPayout } from "./releaseGate.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
-import { refuseIfLedgerBehind } from "../payouts/requestId.js";
+import { NOT_THIS_THERE, heldUnderOwnId } from "../payouts/outside.js";
+import { recordLedgerBehind, refuseIfLedgerBehind } from "../payouts/requestId.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { otherPayoutForBill } from "../agents/euroBill.js";
@@ -126,14 +127,23 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
     // forgot an attempt Airwallex never recorded) and nothing is converted, written or sent; no step is started.
     const putBack = sentBeforeExchange(db, terms);
     await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha, terms, putBack ? { again: true } : {});
-    if (terms.conversion) {
+    // And its own request id, where no host's record answers for it (src/payouts/outside.ts heldUnderOwnId): what is there is adopted or held in step 2, never sent again.
+    const there = await heldUnderOwnId(db, rail, terms.transfer_request_id);
+    // It left without this payment's own conversion, as after an older copy planned the bill anew: nothing is converted for money that is out. Not this payout, live: a person.
+    const unconverted = there && terms.conversion && !converted(db, terms.conversion.request_id) && !(await rail.findConversionByRequestId(terms.conversion.request_id)) ? terms.conversion.request_id : null;
+    if (there && unconverted && !isLive(there, terms)) {
+      recordLedgerBehind(db, terms.transfer_request_id, { requestId: terms.transfer_request_id, status: there.status }, sha);
+      throw new Error(NOT_THIS_THERE(there));
+    }
+    if (unconverted) release(db, unconverted);
+    if (terms.conversion && !unconverted) {
       const c = terms.conversion;
       const conv = await step(db, proposalId, 1, "conversion", c.request_id, async (retry) => {
         const done = converted(db, c.request_id);
         if (done) return { conversionId: done.conversion_id, buyAmountCents: toCents(done.buy_amount), sellAmountCents: toCents(done.sell_amount), status: done.status, adopted: false };
         db.prepare("UPDATE fx_quotes SET used_by_conversion = ? WHERE quote_id = ? AND (used_by_conversion IS NULL OR used_by_conversion = ?)").run(c.request_id, c.quote_id, c.request_id);
         return convertOnce(db, {
-          proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack, now,
+          proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack || !!there, now,
           find: () => rail.findConversionByRequestId(c.request_id),
           first: () => askedFirst(db, rail, "conversion", c.request_id, terms, now),
           before: async (again, kept) => {
@@ -167,7 +177,7 @@ async function runSupplierPayment(db: DB, rail: PayoutRail, sim: SandboxSim | nu
       conversionId = conv.conversionId;
     }
 
-    const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submit(db, rail, terms, sha, proposalId, now), now);
+    const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submit(db, rail, terms, sha, proposalId, now, there), now);
     // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
     // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
     if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);
@@ -256,13 +266,32 @@ export function isThis(found: Transfer, t: SupplierPaymentTerms): boolean {
     && (found.beneficiaryId == null || found.beneficiaryId === t.beneficiary_id);
 }
 
+/** The same, and not one that ended with nothing paid: what a first send adopts. */
+const isLive = (found: Transfer, t: SupplierPaymentTerms): boolean => isThis(found, t) && found.status !== "FAILED" && found.status !== "CANCELLED";
+
 /** Airwallex's answer that this request_id already made a transfer (the stand-in's code included). */
 const DUPLICATE = new Set(["duplicate_request_id", "request_id_duplicate", "duplicate_request"]);
 const codeOf = (e: unknown) => (e instanceof AirwallexError ? e.code : (e as { code?: string }).code) ?? "";
 /** A documented refusal at create (HTTP 400 at Airwallex; the stand-in throws the same codes without a status). */
 const refusedAtCreate = (e: unknown) => REFUSED_AT_CREATE.has(codeOf(e)) && (!(e instanceof AirwallexError) || e.status === 400);
 
-async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: string, proposalId: string, now: () => Date): Promise<Transfer> {
+/** The payout's row, before anything is sent; its hold goes in the same transaction. */
+function writeRow(db: DB, t: SupplierPaymentTerms, sha: string, proposalId: string): void {
+  const at = new Date().toISOString();
+  db.transaction(() => {
+    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTING', ?, ?, ?)")
+      .run(t.transfer_request_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_reserve, sha, at, originJson());
+    // Purser's fee stays spoken for from here until it is settled (red team 6), in the write that ends the hold.
+    const fee = (t as PlatformFields).platform_fee;
+    if (fee) {
+      db.prepare(`INSERT OR IGNORE INTO platform_fees (request_id, proposal_id, payout_request_id, amount, currency, destination, fee_transfer_id, status, approval_sha256, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, 'DUE', ?, ?)`).run(fee.request_id, proposalId, t.transfer_request_id, fee.amount, fee.currency, fee.to_account, sha, at);
+    }
+    release(db, t.transfer_request_id);
+  }).immediate();
+}
+
+async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: string, proposalId: string, now: () => Date, there?: Transfer): Promise<Transfer> {
   const at = () => new Date().toISOString();
   const existing = transferRow(db, t);
   if (existing?.transfer_id) return rail.getTransfer(existing.transfer_id);
@@ -278,6 +307,15 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     const found = await rail.findTransferByRequestIdStrict(t.transfer_request_id);
     if (found && !isThis(found, t)) throw notThis(found);
     if (found) return adopt(found);
+  }
+  // At Airwallex already, and not known here: the row is written as for a first send, and nothing is sent. Adopted only when it is exactly this payout, live.
+  if (there && !existing) {
+    await exclusive(db, () => writeRow(db, t, sha, proposalId));
+    if (!isLive(there, t)) {
+      audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `${t.currency} ${t.amount}`, reason: `Airwallex holds transfer ${there.id} (${there.status}) under it, which is not this payout, live` });
+      throw notThis(there);
+    }
+    return adopt(there);
   }
   // Before the checks from here to the create, which its answer may outlast (./beforeCreate.ts). A no holds the payment as they do.
   const kept = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now);
@@ -295,19 +333,7 @@ async function submit(db: DB, rail: PayoutRail, t: SupplierPaymentTerms, sha: st
     // blocked payee) stops it before anything is written (outside audit, 22 November).
     refuseIfHeld(db, t, sha, "transfer", false, now());
     if (freeCents(db, fresh, t.currency, t.transfer_request_id, proposalId) - payoutCents(t) < 0) throw floorError(t);
-    db.transaction(() => {
-      if (!existing) {
-        db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, ?, ?, ?, 'SUBMITTING', ?, ?, ?)")
-          .run(t.transfer_request_id, t.invoice_no, t.amount, t.currency, t.method, t.fee_reserve, sha, at(), originJson());
-        // Purser's fee stays spoken for from here until it is settled (red team 6), in the write that ends the hold.
-        const fee = (t as PlatformFields).platform_fee;
-        if (fee) {
-          db.prepare(`INSERT OR IGNORE INTO platform_fees (request_id, proposal_id, payout_request_id, amount, currency, destination, fee_transfer_id, status, approval_sha256, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, NULL, 'DUE', ?, ?)`).run(fee.request_id, proposalId, t.transfer_request_id, fee.amount, fee.currency, fee.to_account, sha, at());
-        }
-      }
-      release(db, t.transfer_request_id);
-    }).immediate();
+    if (existing) release(db, t.transfer_request_id); else writeRow(db, t, sha, proposalId);
   });
   // Only the call that wrote the row sends the first create; any other is a resend under the same request_id.
   const firstSend = !existing;

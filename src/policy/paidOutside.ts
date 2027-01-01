@@ -74,12 +74,12 @@ const billOf = (r: Pick<PaidElsewhere, "invoice_no" | "original_no" | "vendor" |
 /** Ended with nothing sent. NEEDS_REAPPROVAL too: it never runs; a new payment is filed instead. */
 const OVER: ReadonlySet<string> = new Set(["REJECTED", "EXPIRED", "SUPERSEDED", "NEEDS_REAPPROVAL"]);
 
-/** The payment that already names this bill and is filed, signed, under way or done (whatever filed it), or null. */
-export function paymentNaming(db: DB, bill: Pick<PaidElsewhere, "invoice_no" | "original_no" | "vendor" | "account_sha256">, now: Date): { proposal_id: string; status: string } | null {
+/** The payments that name this bill and are filed, signed, under way or done (whatever filed them), the newest first. */
+export function paymentsNaming(db: DB, bill: Pick<PaidElsewhere, "invoice_no" | "original_no" | "vendor" | "account_sha256">, now: Date): { proposal_id: string; status: string }[] {
   const mine = billOf(bill);
   const kinds = [...PAYMENT_KINDS];
   const rows = db.prepare(`SELECT proposal_id, status, expires_at FROM proposals WHERE kind IN (${kinds.map(() => "?").join(", ")}) ORDER BY created_at DESC`).all(...kinds) as { proposal_id: string; status: string; expires_at: string }[];
-  return rows.find((p) => !OVER.has(p.status) && !(p.status === "PENDING_APPROVAL" && Date.parse(p.expires_at) <= now.getTime()) && billsOf(db, p.proposal_id).some((x) => sameBill(x, mine))) ?? null;
+  return rows.filter((p) => !OVER.has(p.status) && !(p.status === "PENDING_APPROVAL" && Date.parse(p.expires_at) <= now.getTime()) && billsOf(db, p.proposal_id).some((x) => sameBill(x, mine)));
 }
 
 /**

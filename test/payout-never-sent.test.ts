@@ -13,6 +13,9 @@ import { ActVerifier, airwallexActions, memoryActStore, type ActStore } from "..
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { batchesFor } from "../src/cloudsync/client.js";
 import { NEVER_SENT_APART_MS } from "../src/payouts/neverSent.js";
+import { listedWords } from "../src/payouts/openBatches.js";
+import { recordBlocked } from "../src/policy/blocked.js";
+import { flowEvents } from "../cloud/src/flow.js";
 import { testCloud } from "./support/cloud.js";
 import { push } from "./support/pushed.js";
 import { reconcileOpenPayouts } from "../src/payouts/reconcileOpen.js";
@@ -213,6 +216,37 @@ describe("a payment to an added supplier whose bank never answered", () => {
     expect(await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false, reason: e.message }))).toMatchObject({ ok: false });
     later(HOUR); await c.acts.reconcile();
     expect([c.events("transfer.found_after_close"), c.sent.length, c.bank.transfers.length]).toEqual([1, 1, 1]);
+  });
+
+  it("a transfer that appears after the close and fails at the bank later: read until it ends, and then nobody is told that the bill may have been paid; the engine keeps the bill", async () => {
+    const c = await unanswered({ made: true }), look = c.calls.findTransferByRequestIdStrict, cloud = testCloud(), says = async (up: Awaited<ReturnType<typeof push>>) => [up.payouts.get(c.rid), (await up.of(c.invoiceId)).stand];
+    try {
+      c.calls.findTransferByRequestIdStrict = async () => undefined; await closed(c); c.calls.findTransferByRequestIdStrict = look;
+      later(HOUR); await c.acts.reconcile();
+      const up = await push(cloud, c.db), held = (cursor: string | null) => flowEvents(up.db, "held", cursor, { lang: "en", origin: "https://x.example" }), told = await held(`0-${"0".repeat(16)}`);
+      expect([await says(up), told.items.map((i) => i.state)]).toEqual([["conflict", "unfinished"], ["unsure"]]);
+      // It is no payment under way here, so a sandbox may begin anew; it is read each hour all the same. No answer, or the same one, writes nothing.
+      expect([c.acts.reconcilable(), c.acts.toRead()]).toEqual([0, 1]);
+      const get = c.bank.getTransfer.bind(c.bank); c.bank.getTransfer = async () => { throw new Error("503"); }; later(HOUR); await c.acts.reconcile();
+      // An answer about another payment, though under this transfer's id, says nothing of this one.
+      c.bank.getTransfer = async (id) => ({ ...await get(id), status: "FAILED", requestId: "another-payment" }); later(HOUR); await c.acts.reconcile(); expect(c.events("transfer.status")).toBe(0);
+      c.bank.getTransfer = get; later(HOUR); await c.acts.reconcile();
+      expect(await says(await up.again(c.db))).toEqual(["conflict", "unfinished"]);
+      const tr = c.bank.transfers[0]!; for (const [status, stands] of [["SENT", ["conflict", "unfinished"]], ["PAID", ["conflict", "unfinished"]], ["FAILED", ["cancelled", null]]] as const) {
+        tr.status = status; later(HOUR); await c.acts.reconcile();
+        expect(c.one("SELECT json_extract(payload_json, '$.status') AS s FROM audit_log WHERE event = 'transfer.status' AND subject = (SELECT subject FROM audit_log WHERE event = 'transfer.found_after_close') ORDER BY seq DESC LIMIT 1")).toEqual({ s: status });
+        expect(await says(await up.again(c.db))).toEqual(stands);
+      }
+      expect((await held(told.cursor)).items.map((i) => [i.id, i.state])).toEqual([[c.invoiceId, "held"]]);
+      expect([c.acts.toRead(), c.row(c.rid).status, await c.invoice(), c.sent.length]).toEqual([0, "CANCELLED", "needs_review", 1]);
+      expect(await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false, reason: e.message }))).toMatchObject({ ok: false });
+    } finally { cloud.close(); }
+  });
+
+  it("the page of a payment that stands stopped over such a batch is told which one", async () => {
+    const c = await unanswered(); c.db.prepare("DELETE FROM transfers").run(); c.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(c.p.id);
+    recordBlocked(c.db, c.p.id, listedWords("btr_7"), new Date(), "paid_before_restore");
+    expect((await c.host.invoice(c.invoiceId))!.proposal).toMatchObject({ status: "APPROVED", blocked: { check: "paid_before_restore", in_batch: "btr_7" } });
   });
 
   it("a transfer that appears after the close and had failed at the bank: a person looks, and nobody is told that the bill may have been paid", async () => {

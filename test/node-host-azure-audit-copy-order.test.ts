@@ -78,11 +78,11 @@ function railOf(db: DB, awx: FakeAirwallex, batches?: FakeBatchTransfers, copy =
   const routes = new Map<string, RouteRow>();
   const store: RouteStore = { get: (k) => routes.get(k) ?? (/^(ben|quote|tr):(?!sim)/.test(k) ? { bank: "airwallex", twin: null } : null), set: (k, r) => { routes.set(k, r); } };
   const rail = new RoutedRail(noted(awx) as never, new FakeAirwallex() as never, store, guard, batches && noted(batches), undefined, async () => { order.push("stop"); return null; });
+  rail.outside = outside();
   if (!copy) return rail;
   let what: What = "transfer";
   const ask = rail.beforeCreate.bind(rail);
   rail.beforeCreate = (w, ref) => { what = w; return ask(w, ref); };
-  rail.outside = outside();
   askCopy(rail, { sql: {} as Sql, guard, over: async () => null, otherLedger: async () => null, copy: { refusal: async () => waiting?.("transfer") ?? null, after: async () => undefined, beforeCreate: async () => { order.push("copy"); return waiting?.(what) ?? null; } } });
   return rail;
 }

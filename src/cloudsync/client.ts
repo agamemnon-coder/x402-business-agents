@@ -186,7 +186,8 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   const payments: { id: string; invoice_id: string | null; status: string; updated_at: string; body: Record<string, unknown> }[] = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at, approval_sha256, failure_type, failure_reason FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
     .map(({ approval_sha256, failure_type, failure_reason, ...p }) => {
       const status = up.as({ ...p, failure_type, failure_reason } as unknown as PayoutRow);
-      return { id: p.request_id!, invoice_id: billOf({ invoice_no: p.invoice_no!, approval_sha256: approval_sha256! })?.id ?? null, status: status.toLowerCase(), updated_at: p.updated_at!, body: { ...p, status } };
+      const found_as = up.found(p.request_id!);
+      return { id: p.request_id!, invoice_id: billOf({ invoice_no: p.invoice_no!, approval_sha256: approval_sha256! })?.id ?? null, status: status.toLowerCase(), updated_at: p.updated_at!, body: { ...p, status, ...(found_as ? { found_as } : {}) } };
     });
   // And a payout the bank has that this ledger does not know, as after it was put back to an earlier copy: its bill may have been paid. Sent also
   // once the bank failed it: the cloud keeps what it was sent before.

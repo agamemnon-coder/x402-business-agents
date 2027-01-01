@@ -17,6 +17,8 @@ export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own
  *  as paid another way, nor of one a person rejected over a payment that is on record itself: that answers it.
  *  unread: the record says nothing of this request. */
 export interface Unsettled { proposal_id: string; why: "out" | "sent" | "another" | "unread" }
+/** `rejected`: each payout of it that did not end stands rejected in Airwallex's own approval workflow. `odd`: the bank has something else under one than the ledger's row says ("conflict"), so it is not simply on its way. */
+export interface Open extends Unsettled { rejected: boolean; odd: boolean }
 export interface Bill { id: string; status: string; proposal_id: string | null }
 
 const obj = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
@@ -32,19 +34,21 @@ const TAKEN = ["bank_file.downloaded", "bank_statement.pending", "bank_statement
 const ANSWERED: Readonly<Record<string, ReadonlySet<string>>> = { rejected: new Set(["already_paid", "payout_underway"]), paid_elsewhere: new Set(ANOTHER_PAYMENT) };
 const FOUND: ReadonlySet<string> = new Set(ANOTHER_PAYMENT);
 interface Row { seq: number; event: string; subject: string; payload_json: string }
-interface Request { read: boolean; began: number; ended: number; closed: number; failedAtBank: number; restored: boolean; batch: string | null; found: { check: string; reason: string }[] }
+interface Request { read: boolean; began: number; ended: number; closed: number; failedAtBank: number; /** Said to have left before this ledger was put back; to Airwallex under this request id, or, null, in a file for the own bank. */ restored: boolean; sentAs: string | null; batch: string | null; found: { check: string; reason: string }[] }
 
 /**
  * What PROVES that nothing of a request is out. Only this: whatever is not here may have been paid.
  *   1. every payout of it that is on record ended with nothing out (OVER), and it was not begun again since;
  *   2. no payout of it is on record, and it never began; or the engine gave its invoice back after it began, which it does only when no
  *      payout of it is open; or the engine's own record of the payment says that the bank failed it.
- * And never where the host says that it went to the bank before this ledger was put back: only a payout with an outcome answers that.
+ * And never where the host says that it went to the bank before this ledger was put back: only a payout with an outcome answers that. Where it
+ * went to Airwallex, that may be the payout of a later request (`ended`): the request id comes from the bill, and the bank has one transfer under
+ * it. Where it went out in a file for the own bank nothing on record answers it, also not that the request expired or was rejected since.
  * `payouts`: for each whether it ended with nothing out, and whether it has an outcome at all. A payout under which the bank holds something
  * else than its row says comes in as "conflict" (src/cloudsync/client.ts), and that is no end.
  */
-function nothingOut(q: Request, payouts: readonly { over: boolean; answered: boolean }[]): boolean {
-  if (q.restored && !payouts.some((p) => p.answered)) return false;
+function nothingOut(q: Request, payouts: readonly { over: boolean; answered: boolean }[], ended: (requestId: string) => boolean): boolean {
+  if (q.restored && !(q.sentAs !== null && ended(q.sentAs)) && !payouts.some((p) => p.answered)) return false;
   const again = q.began > Math.max(q.ended, q.closed);
   if (payouts.length) return payouts.every((p) => p.over) && !again;
   return q.read && (q.began === 0 || q.closed > q.began || q.failedAtBank > q.began);
@@ -67,10 +71,10 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
 }
 
 /** The same, each with whether every payout of it that did not end stands rejected in Airwallex's own approval workflow (`rejected`): only then may "rejected there, not paid" be said of it. */
-export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promise<Map<string, (Unsettled & { rejected: boolean })[]>> {
+export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promise<Map<string, Open[]>> {
   const requests = new Map<string, Map<string, Request>>(), bill = new Map(bills.map((b) => [b.id, b])), owners = new Map<string, Request[]>();
   const add = (b: string, pid: string): void => { const m = requests.get(b)!; if (m.has(pid)) return;
-    const r: Request = { read: false, began: 0, ended: 0, closed: 0, failedAtBank: 0, restored: false, batch: null, found: [] }; m.set(pid, r); owners.set(pid, [...(owners.get(pid) ?? []), r]); };
+    const r: Request = { read: false, began: 0, ended: 0, closed: 0, failedAtBank: 0, restored: false, sentAs: null, batch: null, found: [] }; m.set(pid, r); owners.set(pid, [...(owners.get(pid) ?? []), r]); };
   for (const b of bills) { requests.set(b.id, new Map()); if (b.proposal_id) add(b.id, b.proposal_id); }
   // The invoice's own moves name each request it was filed under, and when the engine took it back with nothing out.
   for (const r of bySeq(await ofMany([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject })))) {
@@ -82,7 +86,10 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   const read = (r: Row, qs: readonly Request[]): void => { const p = obj(r.payload_json); for (const q of qs) {
     if (r.event === "proposal.executing" || r.event === "proposal.executed") { q.began = Math.max(q.began, r.seq); if (r.event === "proposal.executing") q.found = []; else q.ended = r.seq; }
     else if (r.event === "proposal.failed" || r.event === "proposal.needs_reapproval") q.ended = r.seq;
-    else if (r.event === SENT_BEFORE_RESTORE || r.event === OUT_BEFORE_RESTORE) q.restored = true;
+    else if (r.event === SENT_BEFORE_RESTORE || r.event === OUT_BEFORE_RESTORE) {
+      // In a file once: whatever is known of a transfer since says nothing of that file.
+      q.sentAs = (r.event === SENT_BEFORE_RESTORE || p.where === "airwallex") && typeof p.request_id === "string" && (!q.restored || q.sentAs !== null) ? p.request_id : null; q.restored = true;
+    }
     else if (r.event === "payment.rationale") q.failedAtBank = p.outcome === "failed" ? r.seq : 0;
     else if (r.event === BLOCKED_EVENT) { const check = String(p.check ?? ""); if (FOUND.has(check)) q.found.push({ check, reason: String(p.reason ?? "") }); }
     else if (r.event === LOOKUP_CLEAR_EVENT) { const ends = Array.isArray(p.ends) ? p.ends as unknown[] : [];
@@ -95,7 +102,9 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id. Both are read in the log's one order: a line that
   // went on, or was looked up, after its batch was stopped is stopped no more.
   const lines = new Map<string, Request[]>(); for (const qs of owners.values()) for (const q of qs) if (q.batch) lines.set(q.batch, [...(lines.get(q.batch) ?? []), q]);
-  for (const r of bySeq([...own, ...await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])])) read(r, owners.get(r.subject) ?? lines.get(r.subject)!);
+  // A batch's id may be an invoice's own request too: then its rows are read for that one and for its lines, and a line takes only the stops.
+  const stops = [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT], more = await of([...lines.keys()].filter((id) => !owners.has(id)), stops);
+  for (const r of bySeq([...own, ...more])) read(r, [...new Set([...(owners.get(r.subject) ?? []), ...(stops.includes(r.event) ? lines.get(r.subject) ?? [] : [])])]);
 
   // Every payout of these invoices, and the request each belongs to (the register names it).
   const pays = await ofMany([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));
@@ -105,18 +114,18 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   /** One that this ledger has no row for (src/payouts/goesUpAs.ts) is of no request it has, and says nothing of any. */
   const reqOf = (p: { id: string; invoice_id: string; body_json: string }): string => { if (obj(p.body_json).unknown_to_ledger === true) return p.id; const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
   if (filed.length) for (const r of (await of([...new Set(filed.flatMap((p) => [p.id, reqOf(p)]))], [...TAKEN, CLEARED, RETURNED]))) for (const p of filed) if (r.subject === p.id || r.subject === reqOf(p)) took.set(p.id, r.event === CLEARED ? obj(r.payload_json).answer === "paid" : r.event !== RETURNED);
-  const out = new Map<string, (Unsettled & { rejected: boolean })[]>();
+  const out = new Map<string, Open[]>();
   for (const b of bills) {
-    const rows = pays.filter((p) => p.invoice_id === b.id).map((p) => ({ over: OVER.has(p.status.toLowerCase()), rejected: REJECTED_THERE.has(p.status.toLowerCase()), answered: p.status.toLowerCase() !== "submitting", known: AT_BANK.has(p.status.toLowerCase()) || took.get(p.id) === true, q: reqOf(p) })), list: (Unsettled & { rejected: boolean })[] = [];
+    const rows = pays.filter((p) => p.invoice_id === b.id).map((p) => ({ id: p.id, over: OVER.has(p.status.toLowerCase()), rejected: REJECTED_THERE.has(p.status.toLowerCase()), odd: p.status.toLowerCase() === "conflict", answered: p.status.toLowerCase() !== "submitting", known: AT_BANK.has(p.status.toLowerCase()) || took.get(p.id) === true, q: reqOf(p) })), list: Open[] = [];
     const m = requests.get(b.id)!;
     for (const [proposal_id, q] of m) {
       const mine = rows.filter((r) => r.q === proposal_id);
       const other = q.found.some((f) => !ANSWERED[b.status]?.has(f.check));
-      const why = mine.some((r) => r.known) ? "out" : nothingOut(q, mine) ? (other ? "another" : null) : mine.length || q.began || q.restored ? "sent" : other ? "another" : "unread";
-      if (why) list.push({ proposal_id, why, rejected: mine.every((r) => r.over || r.rejected) });
+      const why = mine.some((r) => r.known) ? "out" : nothingOut(q, mine, (id) => rows.some((r) => r.id === id && r.over)) ? (other ? "another" : null) : mine.length || q.began || q.restored ? "sent" : other ? "another" : "unread";
+      if (why) list.push({ proposal_id, why, rejected: mine.every((r) => r.over || r.rejected), odd: mine.some((r) => r.odd) });
     }
     // A payout of a request that this invoice's own moves do not name.
-    for (const r of rows) if (!r.over && !m.has(r.q) && !list.some((x) => x.proposal_id === r.q)) list.push({ proposal_id: r.q, why: r.known ? "out" : "sent", rejected: false });
+    for (const r of rows) if (!r.over && !m.has(r.q) && !list.some((x) => x.proposal_id === r.q)) list.push({ proposal_id: r.q, why: r.known ? "out" : "sent", rejected: false, odd: r.odd });
     out.set(b.id, list);
   }
   return out;

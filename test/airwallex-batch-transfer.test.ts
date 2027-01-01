@@ -5,17 +5,22 @@
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
 import { followPayouts } from "../src/payouts/follow.js";
+import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { seedTreasury } from "../src/agents/euroBill.js";
 import { payApInvoices } from "../src/ap/batchPay.js";
+import { paidTwice } from "../cloud/src/stands.js";
+import { closePaidElsewhere, reopenPaidElsewhere } from "../src/ap/paidElsewhere.js";
+import { resumeInterrupted } from "../src/policy/saga.js";
 import { syncPayments } from "../src/ap/pay.js";
 import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { batchTransferOn, FakeBatchTransfers, toBatch, toItem, itemBody } from "../src/airwallex/batchTransfers.js";
 import { AirwallexError } from "../src/airwallex/client.js";
+import { audit } from "../src/audit/log.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { batchRequestId, compareReadBack, executeAsOneAirwallexBatch, followAirwallexBatch, lineShapeRefusal } from "../src/executors/airwallexBatch.js";
@@ -60,10 +65,11 @@ beforeEach(async () => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 const row = (id: string) => db.prepare("SELECT proposal_id, status, terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(id) as { proposal_id: string; status: string; terms_json: string; terms_sha256: string };
-const signed = async (at = now) => {
+const C = bergtex("BTX-2026-43", "1,000.00", "190.00", "1,190.00"), D = bergtex("BTX-2026-44", "900.00", "171.00", "1,071.00");
+const signed = async (at = now, bills = INVOICES) => {
   const deps: InboxDeps = { dir, reader: parserOnly, now: () => at };
   const ids: number[] = [];
-  for (const t of INVOICES) {
+  for (const t of bills) {
     const out = await ingestDocument(db, deps, { bytes: await pdfOf(t), filename: "invoice.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     ids.push(out.invoice.id as unknown as number);
@@ -479,19 +485,19 @@ describe("was this already sent? The look-up a single payment makes, for the one
 describe("a restored ledger, and an earlier batch still at Airwallex (an outside reading, 24 Dec 2026)", () => {
   const flow = async (id: string) => (await import("../src/executors/index.js")).execute(db, id, undefined, undefined, { rail: awx, sim: awx, batches });
   /** Two bills sent in one batch; then the ledger as it was before, which signs the same two bills anew. */
-  const restoredAfter = async () => {
+  const restoredAfter = async (bills = INVOICES) => {
     const before = permitTypedApprovals(openDb(":memory:"));
     // The same company: its key travels with the ledger's backup.
     before.exec("DROP TRIGGER company_key_fixed");
     before.prepare("UPDATE company_key SET key = ?").run((db.prepare("SELECT key FROM company_key").get() as { key: string }).key);
     await seedTreasury(before, awx, awx);
     for (const [k, v] of [["eur_floor", "1000.00"], ["eur_obligations", "0.00"]] as const) setSetting(before, "treasury", k, v);
-    const first = await signed();
+    const first = await signed(now, bills);
     await executeAsOneAirwallexBatch(db, { batches, rail: awx }, first.proposal_id, { env: ON });
     const sent = [...batches.batches.values()][0]!;
     expect(sent.batch.status).toBe("IN_APPROVAL");
     db = before;
-    const again = await signed(new Date(now.getTime() + 1000));
+    const again = await signed(new Date(now.getTime() + 1000), bills);
     expect(again.terms_sha256).not.toBe(first.terms_sha256);
     expect(lines(again.proposal_id).map((l) => l.terms.transfer_request_id).sort()).toEqual(sent.items.map((i) => i.requestId).sort());
     batches.calls.length = 0;
@@ -501,7 +507,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
 
   it("refused: no second batch with the same bills, and nothing is written", async () => {
     const { again } = await restoredAfter();
-    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/already in a batch at Airwallex/);
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
     expect(batches.batches.size).toBe(1);
     expect(transfers()).toEqual([]);
     expect(row(again.proposal_id).status).toBe("APPROVED");
@@ -510,7 +516,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
   it.each(["IN_APPROVAL", "APPROVAL_REJECTED", "SCHEDULED", "BOOKED", "A_STATUS_NOT_KNOWN_HERE"])("refused in the flow, line by line too: the earlier batch is %s", async (status) => {
     const { again, sent } = await restoredAfter();
     sent.batch.status = status;
-    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*already in a batch at Airwallex/);
+    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*is in batch btr_\d+ at Airwallex/);
     expect(batches.batches.size).toBe(1);
     expect(sends()).toEqual([]);
     expect(transfers()).toEqual([]);
@@ -518,7 +524,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
 
   it("refused: one of these bills paid on its own", async () => {
     const { again } = await restoredAfter();
-    await expect(flow(lines(again.proposal_id)[0]!.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
+    await expect(flow(lines(again.proposal_id)[0]!.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
     expect(sends()).toEqual([]);
   });
 
@@ -528,8 +534,8 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const { again } = await restoredAfter(), [first] = lines(again.proposal_id);
     expect(keepSent(db, paymentsWithoutPayout(db).map((p) => ({ ...p, in_batch: how === "as a line of a batch" })), now)).toHaveLength(2);
     expect(transfers().map((t) => t.status)).toEqual(["SUBMITTING", "SUBMITTING"]);
-    await expect(flow(first!.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
-    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*already in a batch at Airwallex/);
+    await expect(flow(first!.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid: .*is in batch btr_\d+ at Airwallex/);
     expect(batches.batches.size).toBe(1);
     expect(sends()).toEqual([]);
     expect(transfers().map((t) => t.status)).toEqual(["SUBMITTING", "SUBMITTING"]);
@@ -564,9 +570,9 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
 
   it("a batch this ledger knows is not read again: a second batch of other bills goes out", async () => {
     await executeAsOneAirwallexBatch(db, { batches, rail: awx }, (await signed()).proposal_id, { env: ON });
-    const { lineInUnknownBatch } = await import("../src/payouts/openBatches.js");
+    const { heldInUnknownBatches } = await import("../src/payouts/openBatches.js");
     batches.calls.length = 0;
-    expect(await lineInUnknownBatch(db, batches, ["an id no batch holds"])).toBeNull();
+    expect(await heldInUnknownBatches(db, batches, [{ proposalId: "P", requestId: "an id no batch holds", all: ["an id no batch holds"] }])).toEqual([]);
     expect(batches.calls).toEqual(["listBatches"]);
   });
 
@@ -590,6 +596,298 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const c = testCloud(); try { const up = await push(c, db); expect(transfers().map((t) => up.payouts.get(t.request_id))).toEqual(["conflict", "conflict"]); for (const id of ready) expect(await up.of(id)).toMatchObject({ status: "ready", stand: "unfinished" }); } finally { c.close(); }
   });
 
+  // A probe of an outside reader (1 Jan 2027). `how`: the older batch holds the line under its own id, or its bill's next one; and how this ledger's own batch ends.
+  it.each([["its own id", "CANCELLED"], ["a later id", "CANCELLED"], ["a later id", "APPROVAL_REJECTED"]])("its own draft stands there too, and an older batch holds a line under %s: adopted and then %s, its bills may still have been paid by the older one", async (under, end) => {
+    const { again, sent } = await restoredAfter(), list = batches.listBatches.bind(batches), submit = batches.submitBatch.bind(batches), here = db;
+    if (under === "a later id") for (const i of sent.items) i.requestId = replacementRequestId(i.requestId);
+    // The life that was forgotten left the draft of this very batch there.
+    db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); Object.assign(batches, { listBatches: async () => [], submitBatch: async () => { throw new Error("socket hang up"); } });
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/hang up/);
+    db = here; Object.assign(batches, { listBatches: list, submitBatch: submit });
+    const draft = [...batches.batches.values()].find((x) => x !== sent)!; expect(draft.batch.status).toBe("DRAFTING");
+    for (let i = 0; i < 2; i++) await expect(flow(again.proposal_id)).rejects.toThrow(new RegExp(`${draft.batch.id}.*DRAFTING.*delete`));
+    const rids = lines(again.proposal_id).map((l) => l.terms.transfer_request_id!), noted = db.prepare("SELECT subject, payload_json AS p FROM audit_log WHERE event = 'transfer.in_unknown_batch' ORDER BY seq").all() as { subject: string; p: string }[];
+    expect(noted.map((n) => [n.subject, (JSON.parse(n.p) as { request_id: string }).request_id]), "each line, once").toEqual(rids.map((id) => [id, under === "a later id" ? replacementRequestId(id) : id]));
+    await batches.submitBatch(draft.batch.id);
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).toMatchObject({ outcome: "SUBMITTED" });
+    draft.batch.status = end as never; await followAirwallexBatch(db, batches, again.proposal_id);
+    expect([transfers().map((t) => t.status), sent.batch.status]).toEqual([[end, end], "IN_APPROVAL"]);
+    // A look-up of something else that was clear says nothing of that batch.
+    for (const l of lines(again.proposal_id)) audit(db, "system", "execution.lookup_clear", l.proposal_id, { ends: ["filed_at_own_bank"] }, now);
+    const c = testCloud(), bills = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id IS NOT NULL ORDER BY id").all() as { id: string }[]).map((x) => x.id);
+    try { const up = await push(c, db); expect(rids.map((id) => up.payouts.get(id))).toEqual(["conflict", "conflict"]); expect(bills).toHaveLength(2); for (const id of bills) expect(await up.of(id)).toMatchObject({ open: ["sent"], stand: "unfinished" });
+      // Asked again, as before the bills' next payment: the older batch is booked and no longer listed, so they may still have been paid; cancelled there, they were not.
+      const { billRequestIds, heldInUnknownBatches } = await import("../src/payouts/openBatches.js"), ask = () => heldInUnknownBatches(db, batches, lines(again.proposal_id).map((l) => ({ proposalId: l.proposal_id, requestId: l.terms.transfer_request_id!, all: billRequestIds(db, l.terms as never, l.terms.transfer_request_id!) })));
+      unlisted(sent.batch.id); sent.batch.status = "BOOKED"; expect(await ask()).toHaveLength(2); expect([...(await up.again(db)).payouts.values()]).toEqual(["conflict", "conflict"]);
+      sent.batch.status = "CANCELLED"; expect(await ask()).toEqual([]); expect([...(await up.again(db)).payouts.values()]).toEqual(Array(2).fill(end === "CANCELLED" ? "cancelled" : "approval_rejected"));
+    } finally { c.close(); }
+  });
+
+  const overs = () => (db.prepare("SELECT subject, payload_json AS p FROM audit_log WHERE event = 'transfer.unknown_batch_over' ORDER BY seq").all() as { subject: string; p: string }[]).map((r) => [r.subject, (JSON.parse(r.p) as { awx_batch_id?: string }).awx_batch_id]);
+  const unlisted = (id: string) => { const list = batches.listBatches.bind(batches); batches.listBatches = async () => (await list()).filter((b) => b.id !== id); };
+  const readAs = (change: (b: Awaited<ReturnType<FakeBatchTransfers["getBatch"]>>) => unknown) => { const get = batches.getBatch.bind(batches); batches.getBatch = async (id) => { const b = await get(id); return (change(b) ?? b) as never; }; };
+
+  // A line that was once found in such a batch: only that batch, read by its own id, says that it ended with nothing paid.
+  it.each<[string, (s: FakeSent) => void]>([
+    ["booked, and no longer listed", (s) => { s.batch.status = "BOOKED"; for (const i of s.items) { i.status = "BOOKED"; i.transferId = `tr_${i.id}`; } unlisted(s.batch.id); }],
+    ["partly booked, and no longer listed", (s) => { s.batch.status = "PARTIALLY_BOOKED"; unlisted(s.batch.id); }],
+    ["not found there any more", (s) => { batches.batches.delete(s.batch.id); }],
+    ["no longer listed, and its own read fails", (s) => { unlisted(s.batch.id); s.batch.status = "CANCELLED"; batches.getBatch = async () => { throw new Error("503"); }; }],
+    ["no longer listed, and another batch is answered", (s) => { unlisted(s.batch.id); s.batch.status = "CANCELLED"; readAs((b) => { b.id = "btr_other"; }); }],
+    ["no longer listed, and it is another company's", (s) => { unlisted(s.batch.id); s.batch.status = "CANCELLED"; readAs((b) => { b.metadata.purser_company = "another"; }); }],
+    ["listed as cancelled, and its own read says it waits", (s) => { s.batch.status = "CANCELLED"; readAs((b) => { b.status = "IN_APPROVAL"; }); }],
+    ["listed as waiting, and its own read says it is cancelled", (s) => { readAs((b) => { b.status = "CANCELLED"; }); void s; }],
+    ["cancelled, with this line booked", (s) => { s.batch.status = "CANCELLED"; for (const i of s.items) { i.status = "BOOKED"; i.transferId = `tr_${i.id}`; } }],
+    ["cancelled, and its lines cannot be read", (s) => { s.batch.status = "CANCELLED"; batches.listItems = async () => { throw new Error("503"); }; }],
+    ["there, without this line", (s) => { s.batch.status = "BOOKED"; s.items.length = 0; }],
+    ["there, its lines never booked, and not saying how many it has", (s) => { s.batch.status = "PARTIALLY_BOOKED"; for (const i of s.items) i.status = "BOOKING_FAILED"; readAs((b) => { b.totalItemCount = null; }); }],
+    ["a draft still, in which its lines failed their validation", (s) => { s.batch.status = "DRAFTING"; for (const i of s.items) i.status = "VALIDATION_FAILED"; }],
+    ["a draft that is no longer listed, in which its lines failed their validation", (s) => { s.batch.status = "DRAFTING"; for (const i of s.items) i.status = "VALIDATION_FAILED"; unlisted(s.batch.id); }],
+    ["there, its lines never booked, and not all of them answered", (s) => { s.batch.status = "PARTIALLY_BOOKED"; for (const i of s.items) i.status = "BOOKING_FAILED"; readAs((b) => { b.totalItemCount = 9; }); }],
+  ])("noted in an older batch that is now %s: nothing is sent, alone or in a batch, and a person is told which batch", async (_, change) => {
+    const { again, sent } = await restoredAfter(), all = lines(again.proposal_id);
+    for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    change(sent);
+    const SAYS = new RegExp(sent.batch.id);
+    for (let n = 0; n < 2; n++) { for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(SAYS); await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid/); }
+    expect([sends(), transfers(), overs(), all.map((l) => row(l.proposal_id).status)]).toEqual([[], [], [], ["APPROVED", "APPROVED"]]);
+    expect([...batches.batches.keys()].filter((id) => id !== sent.batch.id)).toEqual([]);
+  });
+
+  it("noted, and no batches can be read here at all: nothing is sent; a payment that is in no such batch is not stopped by that", async () => {
+    const { again, sent } = await restoredAfter(), [a, b] = lines(again.proposal_id), none = async (id: string) => (await import("../src/executors/index.js")).execute(db, id, undefined, undefined, { rail: awx, sim: awx });
+    sent.items.splice(sent.items.findIndex((i) => i.requestId === b!.terms.transfer_request_id), 1);
+    await expect(flow(a!.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    await expect(none(a!.proposal_id)).rejects.toThrow(/btr_/); expect(sends()).toEqual([]);
+    await none(b!.proposal_id); expect(sends()).toHaveLength(1);
+  });
+
+  it("what a person reads names the batch, where to look and what then; the batch it was signed in is cancelled, and the bill closed as paid another way", async () => {
+    const { again, sent } = await restoredAfter(), l = lines(again.proposal_id)[0]!, bill = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(l.proposal_id) as { id: string }).id;
+    await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/); sent.batch.status = "BOOKED"; unlisted(sent.batch.id);
+    await expect(flow(l.proposal_id)).rejects.toThrow(new RegExp(`batch ${sent.batch.id} at Airwallex.*Look up that batch there.*Close the bill as paid another way.*Pay the bill again.*once this payment is cancelled or over`));
+    expect(JSON.parse((db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = 'execution.blocked' AND subject = ? ORDER BY seq DESC LIMIT 1").get(l.proposal_id) as { p: string }).p)).toMatchObject({ check: "paid_before_restore", reason: expect.stringContaining("paid another way") as string });
+    expect(cancelApproved(db, again.proposal_id, { by: "cfo", how: "test" }, now)).toMatchObject({ ok: true });
+    await syncPayments(db, { now: () => now });
+    expect(closePaidElsewhere(db, bill, { by: "A person", actor: "human", how: "own_bank", paidOn: null }, now).invoice.status).toBe("paid_elsewhere");
+  });
+
+  it.each<[string, (s: FakeSent) => void]>([["cancelled", (s) => { s.batch.status = "CANCELLED"; }], ["failed, and no longer listed", (s) => { s.batch.status = "FAILED"; unlisted(s.batch.id); }], ["cancelled, with no lines in it any more", (s) => { s.batch.status = "CANCELLED"; s.items.length = 0; }],
+    ["booked without these lines, which never will be", (s) => { s.batch.status = "PARTIALLY_BOOKED"; for (const i of s.items) i.status = "BOOKING_FAILED"; }]])("noted in an older batch whose own read says %s: that is over, said once of each line, and the same signed payment goes", async (_, change) => {
+    const { again, sent } = await restoredAfter(), line = lines(again.proposal_id)[0]!, rid = line.terms.transfer_request_id!, ended = sent.items.map((i) => [i.requestId, sent.batch.id]).sort();
+    for (let n = 0; n < 2; n++) await expect(flow(line.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    expect(overs()).toEqual([]); change(sent);
+    await flow(line.proposal_id); expect([overs().sort(), sends().length, transfers().map((t) => t.request_id)], "it was read once, for each line that it had").toEqual([ended, 1, [rid]]);
+    await flow(line.proposal_id).catch(() => undefined); expect([overs().length, sends().length]).toEqual([2, 1]);
+  });
+
+  const endOf = (id: string) => (db.prepare("SELECT expires_at AS e FROM proposals WHERE proposal_id = ?").get(id) as { e: string }).e;
+  // The engine put the payouts' rows back after a restore, so nobody can cancel their payment; the batch that had them is booked and no longer listed.
+  const stuck = async () => {
+    const { again, sent } = await restoredAfter(), all = lines(again.proposal_id), [l] = all, bill = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(l!.proposal_id) as { id: string }).id;
+    keepSent(db, paymentsWithoutPayout(db).map((p) => ({ ...p, in_batch: true })), now);
+    await expect(flow(l!.proposal_id)).rejects.toThrow(/is in batch btr_/); sent.batch.status = "BOOKED"; unlisted(sent.batch.id);
+    await expect(flow(l!.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id)); expect(cancelApproved(db, again.proposal_id, { by: "cfo", how: "test" }, now)).toMatchObject({ ok: false });
+    const late = new Date(Date.parse(endOf(l!.proposal_id)) + 60_000);
+    return { again, sent, l: l!, rid: l!.terms.transfer_request_id!, bill, late, close: (at: Date) => closePaidElsewhere(db, bill, { by: "A person", actor: "human", how: "own_bank", paidOn: null }, at) };
+  };
+  const rowsNow = () => db.prepare("SELECT * FROM transfers ORDER BY request_id").all();
+
+  it("a bill stopped for good, whose payment nobody can cancel: not closed inside its signed time, nor while it runs; after that a person closes it as paid another way", async () => {
+    const s = await stuck(), before = rowsNow();
+    expect(() => s.close(now)).toThrow(new RegExp(`${s.l.proposal_id} was signed and its time runs until`));
+    for (const id of [s.l.proposal_id, s.again.proposal_id]) { db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(id); expect(() => s.close(s.late), id).toThrow(new RegExp(`${id} is running now`)); db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(id); }
+    expect(() => closePaidElsewhere(db, s.bill, { by: "x", actor: "treasury", how: "card", paidOn: null }, s.late)).toThrow(/only a person/);
+    db.prepare("UPDATE transfers SET status = 'PROCESSING', transfer_id = 'tr_x' WHERE request_id = ?").run(s.rid); expect(() => s.close(s.late), "it is at the bank: followed, not closed").toThrow(/waits for the CFO/);
+    db.prepare("UPDATE transfers SET status = 'SUBMITTING', transfer_id = NULL WHERE request_id = ?").run(s.rid);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM ap_paid_elsewhere").get()).toEqual({ n: 0 });
+    expect(s.close(s.late)).toMatchObject({ already: false, invoice: { status: "paid_elsewhere", proposal_id: s.l.proposal_id } }); expect(rowsNow()).toEqual(before);
+    expect(JSON.parse((db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = 'ap.paid_elsewhere' AND subject = ?").get(s.bill) as { p: string }).p)).toEqual({ by: "A person", how: "own_bank", paid_on: null, was: "waiting_cfo" });
+  });
+
+  it("closed like that, no run, retry, restart or hourly look-up sends it, and it is not planned again; a transfer that is found later is told", async () => {
+    const s = await stuck(); s.close(s.late); const c = testCloud();
+    try {
+      const again = async (at: Date) => { for (const id of [s.l.proposal_id, s.again.proposal_id]) await flow(id).catch(() => undefined); await resumeInterrupted(db, flow as never, at).catch(() => undefined); await syncPayments(db, { now: () => at, rail: awx as never }); await reconcileOpenPayouts(db, awx as never, at, () => true); };
+      for (const h of [0, 2, 4, 48]) await again(new Date(s.late.getTime() + h * 3_600_000));
+      // Also when the older batch ends unpaid after all: a bill a person closed is not sent.
+      s.sent.batch.status = "CANCELLED"; await again(new Date(s.late.getTime() + 72 * 3_600_000));
+      expect([sends(), batches.calls.filter((x) => /create|add|submit/.test(x)), transfers().find((t) => t.request_id === s.rid)!.status, closePaidElsewhere(db, s.bill, { by: "A person", actor: "human", how: "card", paidOn: null }, s.late).already]).toEqual([[], [], "SUBMITTING", true]);
+      expect(JSON.stringify(await payApInvoices(db, awx, [s.bill] as never, s.late))).toMatch(/"planned":\[\].*paid elsewhere, not ready to pay/);
+      const up = await push(c, db), told = async (u: typeof up) => [(await u.of(s.bill)).status, (await u.of(s.bill)).open, (await paidTwice(u.db, [{ id: s.bill, status: "paid_elsewhere", proposal_id: s.l.proposal_id }])).size];
+      expect(await told(up)).toEqual(["paid_elsewhere", ["sent"], 1]);
+      const t = s.l.terms; await awx.createTransfer({ requestId: s.rid, beneficiaryId: t.beneficiary_id!, amountCents: toCents(t.amount!), currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: t.reference!, reason: "invoice", metadata: {} } as never);
+      expect((await reconcileOpenPayouts(db, awx as never, new Date(s.late.getTime() + 96 * 3_600_000), () => true)).adopted).toContainEqual(expect.objectContaining({ request_id: s.rid, outcome: "adopted" }));
+      expect(await told(await up.again(db))).toEqual(["paid_elsewhere", ["out"], 1]);
+    } finally { c.close(); }
+  });
+
+  it("opened again: it waits for its own payment as before, and nothing new is planned while that has no answer", async () => {
+    const s = await stuck(); s.close(s.late);
+    expect(await reopenPaidElsewhere(db, { now: () => s.late, agents: false } as never, s.bill, { by: "A person", actor: "human", note: "it was another bill" })).toMatchObject({ status: "waiting_cfo", proposal_id: s.l.proposal_id });
+    await syncPayments(db, { now: () => s.late }); expect(JSON.stringify(await payApInvoices(db, awx, [s.bill] as never, s.late))).toMatch(/"planned":\[\]/);
+    expect([sends(), transfers().map((t) => t.status)]).toEqual([[], ["SUBMITTING", "SUBMITTING"]]); expect(s.close(s.late).invoice.status).toBe("paid_elsewhere");
+  });
+
+  it("a line with no payout of its own, closed past its time and opened again: signed again it stops on the same batch", async () => {
+    const { again, sent } = await restoredAfter(), [l] = lines(again.proposal_id), bill = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(l!.proposal_id) as { id: string }).id, person = { by: "A person", actor: "human" as const };
+    await expect(flow(l!.proposal_id)).rejects.toThrow(/is in batch btr_/); sent.batch.status = "BOOKED"; unlisted(sent.batch.id);
+    const late = new Date(Date.parse(endOf(l!.proposal_id)) + 60_000); expect(closePaidElsewhere(db, bill, { ...person, how: "card", paidOn: null }, late).invoice.status).toBe("paid_elsewhere");
+    expect(await reopenPaidElsewhere(db, { now: () => late, agents: false } as never, bill, { ...person, note: "not this one" })).toMatchObject({ status: "ready", proposal_id: null });
+    await syncPayments(db, { now: () => late }); const next = await payApInvoices(db, awx, [bill] as never, late), id = next.batch!.proposal_id, sha = (db.prepare("SELECT terms_sha256 AS s FROM proposals WHERE proposal_id = ?").get(id) as { s: string }).s;
+    vi.useFakeTimers({ toFake: ["Date"], now: late }); try { decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: sha.slice(0, 8), approver: "cfo", method: "cli" }, late); await expect(flow(id)).rejects.toThrow(new RegExp(sent.batch.id)); expect(JSON.stringify(db.prepare("SELECT payload_json FROM audit_log WHERE event = 'execution.blocked' AND subject = ?").all(next.planned[0]!.proposal_id))).toContain(sent.batch.id); } finally { vi.useRealTimers(); }
+    expect(sends()).toEqual([]);
+  });
+
+  // A bank that takes the same request id for a second batch: what keeps Purser from making one is Purser.
+  const takesAnyId = () => { const create = batches.createBatch.bind(batches); batches.createBatch = async (a) => { const was = [...batches.batches.values()].filter((b) => b.batch.requestId === a.requestId); for (const b of was) b.batch.requestId = `${a.requestId} `; try { return await create(a); } finally { for (const b of was) b.batch.requestId = a.requestId; } }; };
+  it.each([["booked", false], ["booked", true], ["DRAFTING", false]] as const)("this very batch went out in the life that was forgotten, and is %s and in no list now (begun here before: %s): no other is made, and a person is told which", async (state, begun) => {
+    const batch = await signed(), here = db, [a] = lines(batch.proposal_id);
+    db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); const submit = batches.submitBatch.bind(batches); if (state === "DRAFTING") batches.submitBatch = async () => { throw new Error("socket hang up"); };
+    await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON }).catch(() => undefined); batches.submitBatch = submit; db = here;
+    const [first] = [...batches.batches.values()]; if (state === "booked") batches.decideInWebApp(first!.batch.id, "approve");
+    await expect(flow(a!.proposal_id)).rejects.toThrow(new RegExp(first!.batch.id));
+    takesAnyId(); unlisted(first!.batch.id); batches.findBatchByRequestId = async () => undefined; batches.calls.length = 0;
+    if (begun) db.prepare("INSERT INTO awx_batches (batch_id, request_id, status, batch_sha256, updated_at) VALUES (?, ?, 'CREATING', ?, ?)").run(batch.proposal_id, batchRequestId(batch.terms_sha256), batch.terms_sha256, now.toISOString());
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(new RegExp(first!.batch.id));
+    await expect(flow(batch.proposal_id), "the whole batch waits for a person").rejects.toThrow(new RegExp(`^(?!.*lines not paid).*${first!.batch.id}`));
+    expect([sends(), batches.batches.size, batches.calls.filter((x) => /create|submit|add|delete/.test(x))]).toEqual([[], 1, []]);
+  });
+
+  // A bank that takes everything: a request id it has had before, and any line once more. What keeps Purser from sending is Purser.
+  const takesAll = () => { const create = awx.createTransfer.bind(awx); awx.createTransfer = async (t) => { for (const x of awx.transfers) if (x.requestId === t.requestId) x.requestId = `${t.requestId} `; return create(t); }; takesAnyId(); };
+  /** One line, and no other, was written down as in that batch: what a look that asked after that line alone left. */
+  const noteOnly = (l: { proposal_id: string; terms: Record<string, string> }, batchId: string) => audit(db, "awx-executor", "transfer.in_unknown_batch", l.terms.transfer_request_id!, { proposal_id: l.proposal_id, request_id: l.terms.transfer_request_id!, awx_batch_id: batchId, status: "IN_APPROVAL" }, now);
+  const sentFor = () => awx.transfers.map((t) => t.requestId), ridsOf = (batchId: string) => lines(batchId).map((l) => l.terms.transfer_request_id!);
+  const booked = (s: FakeSent) => { s.batch.status = "BOOKED"; for (const i of s.items) { i.status = "BOOKED"; i.transferId = `tr_${i.id}`; } unlisted(s.batch.id); };
+  /** This very batch went out in a life that this ledger forgot, and is booked, in no list, and not found under its request id. */
+  const itselfBefore = async () => {
+    const batch = await signed(now, [...INVOICES, C]), here = db;
+    db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON }); db = here;
+    const [sent] = [...batches.batches.values()]; booked(sent!); batches.findBatchByRequestId = async () => undefined; takesAll(); awx.calls.length = 0; return { batch, sent: sent! };
+  };
+
+  it.each([0, 1, 2])("only line %i was ever noted, and the older batch is this very batch, booked: nothing of it is sent, in one batch or line by line", async (k) => {
+    const { batch, sent } = await itselfBefore(); noteOnly(lines(batch.proposal_id)[k]!, sent.batch.id);
+    for (let n = 0; n < 2; n++) await expect(flow(batch.proposal_id)).rejects.toThrow(new RegExp(`^(?!.*lines not paid).*${sent.batch.id}`));
+    for (const l of lines(batch.proposal_id)) await expect(flow(l.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id));
+    expect([sends(), batches.batches.size, transfers(), row(batch.proposal_id).status]).toEqual([[], 1, [], "APPROVED"]);
+  });
+
+  it.each([0, 1])("only line %i was ever noted, and the older batch is another one, booked: both its lines are held, and a line that is in no older batch is paid", async (k) => {
+    const { again, sent } = await restoredAfter([...INVOICES, C]), all = lines(again.proposal_id), c = all.find((l) => l.terms.invoice_no!.includes("43"))!, older = all.filter((l) => l !== c);
+    sent.items.splice(sent.items.findIndex((i) => i.requestId === c.terms.transfer_request_id), 1); booked(sent); takesAll(); noteOnly(older[k]!, sent.batch.id);
+    await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 3 lines not paid/);
+    for (const l of older) await expect(flow(l.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id));
+    expect([sentFor(), sends().length, batches.batches.size, row(c.proposal_id).status]).toEqual([[c.terms.transfer_request_id], 1, 1, "EXECUTED"]);
+  });
+
+  // The switch of the one batch is off: nothing asked for all lines yet, and the line that goes first is not the one that was noted.
+  it.each([["another batch", 0], ["another batch", 1], ["this very batch", 0], ["this very batch", 2]] as const)("run line by line from the start, and %s has the lines, of which only line %i was noted: none of them is sent", async (which, k) => {
+    vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off");
+    try {
+      const { id, sent } = which === "this very batch" ? await itselfBefore().then((x) => ({ id: x.batch.proposal_id, sent: x.sent })) : await restoredAfter().then((x) => { booked(x.sent); takesAll(); return { id: x.again.proposal_id, sent: x.sent }; });
+      noteOnly(lines(id)[k]!, sent.batch.id); await expect(flow(id)).rejects.toThrow(which === "this very batch" ? new RegExp(`^(?!.*lines not paid).*${sent.batch.id}`) : /2 of 2 lines not paid/);
+      expect(sends()).toEqual([]);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("one line is at Airwallex on its own, and the older batch that was noted for it is this very batch: the other lines are not sent", async () => {
+    const { batch, sent } = await itselfBefore(), [a] = lines(batch.proposal_id), t = a!.terms; noteOnly(a!, sent.batch.id);
+    await awx.createTransfer({ requestId: t.transfer_request_id!, beneficiaryId: t.beneficiary_id!, amountCents: toCents(t.amount!), currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: t.reference!, reason: "invoice", metadata: {} } as never); awx.calls.length = 0;
+    await expect(flow(batch.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id)); expect([sends(), batches.batches.size]).toEqual([[], 1]);
+  });
+
+  it("every line has a transfer at Airwallex under its own id: each is adopted, none is sent again, by a bank that would take them all", async () => {
+    const batch = await signed(now, [...INVOICES, C]); takesAll();
+    for (const { terms: t } of lines(batch.proposal_id).slice(0, 2)) await awx.createTransfer({ requestId: t.transfer_request_id!, beneficiaryId: t.beneficiary_id!, amountCents: toCents(t.amount!), currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: t.reference!, reason: "invoice", metadata: {} } as never); awx.calls.length = 0;
+    await flow(batch.proposal_id); expect([sentFor().sort(), sends().length, batches.batches.size, transfers().filter((t) => t.transfer_id).length]).toEqual([ridsOf(batch.proposal_id).sort(), 1, 0, 3]);
+  });
+
+  it("a look that asked after one bill has seen the others of that batch: none of them is sent later, also one that this ledger gets only after it", async () => {
+    const { again, sent } = await restoredAfter([...INVOICES, C, D].slice(0, 2)), [a, b] = lines(again.proposal_id), other = { ...sent.items[0]!, requestId: "" };
+    // A bill that this ledger does not know yet, under the id that it will have.
+    const key = db, probe = permitTypedApprovals(new Database(key.serialize()) as unknown as DB); db = probe; const later = ridsOf((await signed(now, [C, D])).proposal_id)[0]!; db = key;
+    sent.items.push({ ...other, requestId: later }); takesAll();
+    await expect(flow(a!.proposal_id)).rejects.toThrow(/is in batch btr_/); booked(sent);
+    await expect(flow(b!.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id));
+    const next = await signed(now, [C, D]), [c, d] = lines(next.proposal_id); expect(c!.terms.transfer_request_id).toBe(later);
+    await expect(flow(next.proposal_id)).rejects.toThrow(/1 of 2 lines not paid/); expect(sentFor()).toEqual([d!.terms.transfer_request_id]);
+    const cloud = testCloud(); try { const up = await push(cloud, db); expect(up.payouts.get(later), "told of the payment that it is now").toBe("conflict"); } finally { cloud.close(); }
+  });
+
+  it("a bill with no payout of its own, in an older batch that is booked: closed as paid another way, it is still told that Purser may have paid it too, until that batch ends", async () => {
+    const { again, sent } = await restoredAfter(), [l] = lines(again.proposal_id), bill = (db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(l!.proposal_id) as { id: string }).id, c = testCloud();
+    await expect(flow(l!.proposal_id)).rejects.toThrow(/is in batch btr_/); booked(sent); await expect(flow(l!.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id));
+    const late = new Date(Date.parse(endOf(l!.proposal_id)) + 60_000); expect(closePaidElsewhere(db, bill, { by: "A person", actor: "human", how: "own_bank", paidOn: null }, late).invoice.status).toBe("paid_elsewhere"); expect(transfers()).toEqual([]);
+    try {
+      const up = await push(c, db), told = async (u: typeof up) => [(await u.of(bill)).status, (await u.of(bill)).open, (await paidTwice(u.db, [{ id: bill, status: "paid_elsewhere", proposal_id: l!.proposal_id }])).size];
+      expect(await told(up)).toEqual(["paid_elsewhere", ["sent"], 1]);
+      const { billRequestIds, heldInUnknownBatches } = await import("../src/payouts/openBatches.js"); sent.batch.status = "CANCELLED"; for (const i of sent.items) { i.status = "CANCELLED"; i.transferId = null; }
+      expect(await heldInUnknownBatches(db, batches, [{ proposalId: l!.proposal_id, requestId: l!.terms.transfer_request_id!, all: billRequestIds(db, l!.terms as never, l!.terms.transfer_request_id!) }])).toEqual([]);
+      expect(await told(await up.again(db))).toEqual(["paid_elsewhere", [], 0]);
+    } finally { c.close(); }
+  });
+
+  it("this batch was there when its lines were looked up, and is not found a moment later: none is made", async () => {
+    const batch = await signed(), here = db; db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); const submit = batches.submitBatch.bind(batches); batches.submitBatch = async () => { throw new Error("socket hang up"); };
+    await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON }).catch(() => undefined); batches.submitBatch = submit; db = here; takesAnyId();
+    const find = batches.findBatchByRequestId.bind(batches); let n = 0; batches.findBatchByRequestId = async (id) => (n++ ? undefined : find(id)); batches.calls.length = 0;
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/was at Airwallex a moment ago/); expect([batches.batches.size, batches.calls.includes("submitBatch")]).toEqual([1, false]);
+  });
+
+  it("the signed hash is asked first: changed terms reach no batch at Airwallex, also of a bill that was noted in one", async () => {
+    const { again } = await restoredAfter(), [a, b] = lines(again.proposal_id), { refuseIfInUnknownBatch } = await import("../src/payouts/openBatches.js");
+    await expect(flow(a!.proposal_id)).rejects.toThrow(/is in batch btr_/); batches.calls.length = 0;
+    for (const l of [a!, b!]) { db.prepare("UPDATE proposals SET terms_json = json_set(terms_json, '$.amount', '1.00') WHERE proposal_id = ?").run(l.proposal_id); await expect(refuseIfInUnknownBatch(db, batches, l.proposal_id)).rejects.toThrow(/do not match the approved hash/); }
+    expect(batches.calls).toEqual([]);
+  });
+
+  it("the older batch was cancelled there: this payment cancelled and the bill paid again, with a new signature, goes", async () => {
+    const { again, sent } = await restoredAfter(), all = lines(again.proposal_id); for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_/);
+    expect(cancelApproved(db, again.proposal_id, { by: "cfo", how: "test" }, now)).toMatchObject({ ok: true }); sent.batch.status = "CANCELLED";
+    const ready = (await syncPayments(db, { now: () => now })).map((i) => i.id), next = (await payApInvoices(db, awx, ready as never, now)).batch!; decide(db, { proposalId: next.proposal_id, decision: "APPROVED", typedPrefix: next.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+    await flow(next.proposal_id); expect([overs().length, [...batches.batches.values()].filter((x) => x.batch.status === "IN_APPROVAL").length]).toEqual([2, 1]);
+  });
+
+  it("a transfer under the id that ended says nothing of a batch that waits with it: the payout stays as uncertain as that batch", async () => {
+    const { again, sent } = await restoredAfter(), [l] = lines(again.proposal_id), rid = l!.terms.transfer_request_id!; await expect(flow(l!.proposal_id)).rejects.toThrow(/is in batch btr_/);
+    const close = (id: string, tr: string | null, status: string) => db.prepare("INSERT INTO transfers (request_id, transfer_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at) VALUES (?, ?, ?, ?, 'EUR', 'SWIFT', '0.00', ?, ?, ?)").run(id, tr, l!.terms.invoice_no!, l!.terms.amount!, status, l!.terms_sha256, now.toISOString());
+    close(rid, "tr_ended", "CANCELLED"); audit(db, "awx-executor", "transfer.status", "tr_ended", { status: "CANCELLED" }, now);
+    const c = testCloud(); try { const up = await push(c, db); expect(up.payouts.get(rid)).toBe("conflict"); sent.batch.status = "CANCELLED";
+      // And its bill's next payment asks for that id too, though the payout under it is closed with a transfer.
+      const { billRequestIds, heldInUnknownBatches } = await import("../src/payouts/openBatches.js"), ids = billRequestIds(db, l!.terms as never, replacementRequestId(rid)); expect(ids).toContain(rid);
+      expect(await heldInUnknownBatches(db, batches, [{ proposalId: "P-NEXT", requestId: replacementRequestId(rid), all: ids }])).toEqual([]); expect((await up.again(db)).payouts.get(rid)).toBe("cancelled");
+    } finally { c.close(); }
+  });
+
+  it("two older batches hold one line: it is over only when both are", async () => {
+    const { again, sent } = await restoredAfter(), line = lines(again.proposal_id)[0]!, two = await batches.createBatch({ requestId: "older-still", name: "x", metadata: {} });
+    await batches.addItems(two.id, sent.items.map((i) => i.input)); await batches.submitBatch(two.id);
+    await expect(flow(line.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    sent.batch.status = "CANCELLED"; batches.batches.get(two.id)!.batch.status = "BOOKED"; unlisted(two.id);
+    for (let n = 0; n < 2; n++) await expect(flow(line.proposal_id)).rejects.toThrow(new RegExp(two.id)); expect([sends(), overs().sort()]).toEqual([[], lines(again.proposal_id).map((l) => [l.terms.transfer_request_id, sent.batch.id]).sort()]);
+    batches.batches.get(two.id)!.batch.status = "CANCELLED"; await flow(line.proposal_id); expect(sends()).toHaveLength(1);
+  });
+
+  it("a payment nobody noted asks what it asked before: the list, and the lines of a batch this ledger does not know", async () => {
+    const batch = await signed(), [a] = lines(batch.proposal_id), other = await batches.createBatch({ requestId: "others", name: "x", metadata: {} });
+    await batches.addItems(other.id, [{ requestId: "an id of another bill", beneficiaryId: "ben", amountCents: 100, currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: "r", reason: "goods", metadata: {} }]); await batches.submitBatch(other.id); batches.calls.length = 0;
+    await flow(a!.proposal_id); expect([batches.calls, sends().length]).toEqual([["listBatches", "listItems"], 1]);
+  });
+
+  it("this batch's own draft was noted as an unknown one: while it stands there that is not over, and this batch itself adopts it", async () => {
+    const { again, sent } = await restoredAfter(), here = db, submit = batches.submitBatch.bind(batches); sent.batch.status = "CANCELLED";
+    db = permitTypedApprovals(new Database(here.serialize()) as unknown as DB); batches.submitBatch = async () => { throw new Error("socket hang up"); };
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/hang up/); db = here;
+    for (const l of lines(again.proposal_id)) await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    // Stopped after the look-up and before anything is written: what the look-up says of the draft is all there is.
+    const at: unknown[] = []; batches.quoteBatch = async () => { at.push(overs()); throw new Error("socket hang up"); };
+    await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).rejects.toThrow(/hang up/);
+    expect(at).toEqual([[]]); delete (batches as { quoteBatch?: unknown }).quoteBatch; batches.submitBatch = submit;
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, again.proposal_id, { env: ON })).toMatchObject({ outcome: "SUBMITTED" }); expect(overs()).toEqual([]);
+  });
+
   // The bills' first payouts are closed here as never sent, while that unknown batch holds them under those very ids.
   it.each(["as one batch", "on its own"])("refused %s: the earlier batch holds a payout of the bill this ledger closed", async (how) => {
     const { again } = await restoredAfter(), first = lines(again.proposal_id)[0]!;
@@ -602,8 +900,8 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     decide(db, { proposalId: next.proposal_id, decision: "APPROVED", typedPrefix: next.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
     const line = lines(next.proposal_id).find((l) => l.terms.invoice_no === first.terms.invoice_no)!;
     expect(line.terms.transfer_request_id).toBe(replacementRequestId(first.terms.transfer_request_id!));
-    if (how === "as one batch") await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, next.proposal_id, { env: ON })).rejects.toThrow(/already in a batch at Airwallex/);
-    await expect(flow(how === "as one batch" ? next.proposal_id : line.proposal_id)).rejects.toThrow(/already in a batch at Airwallex/);
+    if (how === "as one batch") await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, next.proposal_id, { env: ON })).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
+    await expect(flow(how === "as one batch" ? next.proposal_id : line.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
     expect(batches.batches.size).toBe(1);
     expect(sends()).toEqual([]);
   });
@@ -703,7 +1001,7 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     closedBefore(lines(batch.proposal_id)[0]!, "first-one");
     held(() => true);
     await expect(executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).rejects.toThrow(/holds transfer tr_first/);
-    expect(batches.calls, "only the look-up of the batch itself").toEqual(["findBatchByRequestId"]);
+    expect(batches.calls, "only looked up").toEqual(["findBatchByRequestId", "listBatches"]);
     expect(transfers().filter((t) => t.status !== "CANCELLED")).toEqual([]);
   });
 
@@ -754,7 +1052,7 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     const batch = await signed(), own = ridOf(lines(batch.proposal_id)[0]!);
     awx.findTransferByRequestIdStrict = async (rq: string) => (rq === own && (when === "before the batch is made" || batches.calls.includes("quoteBatch")) ? { id: "tr_x", requestId: own, status: "PAID", currency: "EUR", amountCents: 130_900 } as never : undefined);
     const run = executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
-    if (when === "before the batch is made") { await expect(run).rejects.toThrow(/already holds/); expect(batches.calls).toEqual(["findBatchByRequestId"]); } else expect(await run).toMatchObject({ outcome: "REFUSED" });
+    if (when === "before the batch is made") { await expect(run).rejects.toThrow(/already holds/); expect(batches.calls).toEqual(["findBatchByRequestId", "listBatches"]); } else expect(await run).toMatchObject({ outcome: "REFUSED" });
     expect(batches.calls).not.toContain("submitBatch");
     const subject = when === "before the batch is made" ? own : replacementRequestId(own);
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ?").get(subject)).toEqual({ n: 1 });

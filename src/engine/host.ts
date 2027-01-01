@@ -173,7 +173,8 @@ import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
 import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
-import { openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
+import { batchNamed } from "../payouts/openBatches.js";
+import { foundOpen, openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
 import { batchesFor } from "../cloudsync/client.js";
@@ -414,7 +415,7 @@ export interface ProposalView {
   /** The waiting batch this payment is in: it is signed or cancelled only as that batch, never on its own. */
   in_batch?: string;
   /** Signed, and refused by a check before it began: which one (src/policy/blocked.ts). Nothing was paid on it. */
-  blocked?: { check: string };
+  blocked?: { check: string; /** The batch at Airwallex that has its bill, and that this ledger does not hold (src/payouts/openBatches.ts). */ in_batch?: string };
   /** While it waits for a signature: signed now, it goes out at once, a practice payment on the made-up bank (src/policy/practiceNow.ts). */
   practice_now?: true;
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
@@ -1538,7 +1539,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
-      ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv)),
+      ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...((c) => (c.length ? { credited_by: c } : {}))(HELD.has(inv.status) ? inv.findings.flatMap((f) => (f.code === "credited_by_note" && f.of && !f.cleared ? creditNow(this.deps.db, inv.id, f.of) ?? [] : [])) : []),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),
@@ -1782,7 +1783,7 @@ export class EngineHost {
   /** What an approved payment's page needs beside its terms: its batch, and the check that refused it (or its batch). */
   private stoodStill(id: string): Pick<ProposalView, "batch" | "blocked"> {
     const batch = signedBatchOf(this.deps.db, id), b = blockedApprovals(this.deps.db, this.now()).find((x) => x.proposal_id === id || x.proposal_id === batch);
-    return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
+    return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check, ...((at) => (at ? { in_batch: at } : {}))(batchNamed(b.reason)) } } : {}) };
   }
 
   proposal(id: string, collected?: readonly Held[], named: () => readonly CreditNamed[] = this.namedOnce()): ProposalView | null {
@@ -3540,7 +3541,7 @@ export class EngineHost {
     return this.act(async () => {
       const closed_batches = drafts ? await finishDrafts(this.deps.db, drafts, this.now()) : [];
       const out = await reconcileOpenPayouts(this.deps.db, rail, this.now(), include);
-      const moved = closed_batches.length > 0 || out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || out.adopted.some((a) => a.outcome === "adopted");
+      const moved = closed_batches.length > 0 || out.asked.length > 0 || out.following > 0 || out.closed.length > 0 || out.found_after_close.length > 0 || !!out.found_read?.length || out.adopted.some((a) => a.outcome === "adopted");
       return { ...out, closed_batches, settled: moved ? await this.settle(null) : null };
     });
   }
@@ -3578,6 +3579,10 @@ export class EngineHost {
   /** How many payouts the reconciliation would read now, and batches whose draft it has to delete (read only): the Durable Object arms its hourly alarm only for some. */
   reconcilable(include: PayoutFilter): number {
     return openPayouts(this.deps.db, this.now(), include).length + draftsLeft(this.deps.db).length;
+  }
+  /** And the transfers found at the bank that no payout here is for: read each hour too, and no payment of this ledger under way. */
+  toRead(include: PayoutFilter): number {
+    return this.reconcilable(include) + foundOpen(this.deps.db, this.now(), include).length;
   }
 
   /**

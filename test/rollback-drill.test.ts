@@ -146,7 +146,7 @@ describe("rollback drill: payments", () => {
     again.close();
   });
 
-  it("a ledger restored from before the payout plans it again under the same request id, and the bank refuses the second", async () => {
+  it("a ledger restored from before the payout plans it again under the same request id, and what the bank has under it is taken over, not sent again", async () => {
     const awx = new LiveLikeAirwallex();
     const db = permitTypedApprovals(openDb(":memory:"));
     await seedTreasury(db, awx, awx);
@@ -157,9 +157,20 @@ describe("rollback drill: payments", () => {
     const replay = await planAndApprove(restored, awx);
     expect(replay.terms.transfer_request_id).toBe(first.terms.transfer_request_id);
     await executeInvoicePayment(restored, awx, awx, replay.proposal.proposal_id, undefined, FAST).catch(() => undefined);
-    expect(awx.creates).toBe(2);
+    expect(awx.creates).toBe(1);
     expect(awx.transfers).toHaveLength(1);
     expect(awx.transfers.map((x) => x.status)).toEqual(["PAID"]);
+  });
+
+  it("and where the bank's list does not show it yet, the bank refuses the second", async () => {
+    const awx = new LiveLikeAirwallex(), db = permitTypedApprovals(openDb(":memory:"));
+    await seedTreasury(db, awx, awx);
+    const backup = db.serialize(), first = await planAndApprove(db, awx);
+    await executeInvoicePayment(db, awx, awx, first.proposal.proposal_id, undefined, FAST);
+    const restored = new Database(backup) as unknown as DB, replay = await planAndApprove(restored, awx);
+    awx.transferLookupMisses = 1;
+    await executeInvoicePayment(restored, awx, awx, replay.proposal.proposal_id, undefined, FAST).catch(() => undefined);
+    expect([awx.creates, awx.transfers.map((x) => x.status)]).toEqual([2, ["PAID"]]);
   });
 });
 

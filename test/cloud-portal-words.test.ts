@@ -52,6 +52,8 @@ describe("where the money is, in one sentence", () => {
       expect(Q.payState(i, p, false, null, { cancel_window: { waiting: [], held: [{ proposal_id: "P-1", state: "held" }] } })).toMatch(held);
       expect(Q.payState(i, { ...p, blocked: { check: "already_paid" } }, false, null, { cancel_window: { waiting: [], held: [] } })).toMatch(paid);
       expect(Q.payState(i, { ...p, blocked: { check: "payout_underway" } }, false, null, {})).toMatch(/already under way\. Nothing was sent|loopt al een betaling voor deze factuur\. Er is nu niets/);
+      // Found in a batch at Airwallex that the ledger does not hold: which one, and what to do; never that it is under way, or that nothing was paid.
+      const at = Q.payState(i, { ...p, blocked: { check: "paid_before_restore", in_batch: "btr_7" } }, false, null, {}); expect(at).toMatch(/batch btr_7 (at|bij) Airwallex.*(Cancel this payment first|Annuleer eerst deze betaling)/); expect(at).not.toMatch(/under way|loopt al|[Nn]othing was|niets (betaald|verstuurd)/);
       // The CFO's stop, a person's, and an alarm's pause: none of them lets it out, so none of them names a time.
       for (const on of [{ emergency_stop: { on: true } }, { person_stop: { id: "PS-1", at: "2026-12-21T10:00:00Z" } }, { alarm_pause: { until: "2026-12-21T11:00:00Z" } }]) expect(Q.payState(i, p, false, null, { ...on, cancel_window: wait })).toMatch(stop);
       // A pause that ends by itself before the waiting time does, or as it does: it goes out at that time. One minute longer: not.

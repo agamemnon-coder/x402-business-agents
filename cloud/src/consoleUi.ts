@@ -327,7 +327,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   ${/* The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow. */""}
-  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;if(fresh&&ways&&j.status!=='needs_vendor')ways.remove();if(out&&!closed)out.hidden=!ouOpen(j.status);[,engNow]=await Promise.all([readBank(),eng?engineStatus():engNow]);await drawNote();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});tellSaid();
+  const again=async()=>{const j=await api('/v1/invoices/'+encodeURIComponent(id));if(!top.isConnected)return;cur0=j;if(fresh&&ways&&j.status!=='needs_vendor')ways.remove();if(out&&!closed)out.hidden=!ouOpen(j.status)&&j.status!==i.status;[,engNow]=await Promise.all([readBank(),eng?engineStatus():engNow]);await drawNote();redraw();readJournal();if(TH&&TH.isConnected)TH.again();drawHap(true).catch(()=>{});tellSaid();
     if(!eng||j.status!=='paid')return;
     if(pay)for(const x of pay.querySelectorAll('.acts'))x.remove();
     if(proof){await proof.refresh(j);return}

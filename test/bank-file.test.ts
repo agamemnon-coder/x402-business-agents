@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 import { audit } from "../src/audit/log.js";
 import { ibanSha } from "../src/agents/invoice.js";
+import { FakeBatchTransfers } from "../src/airwallex/batchTransfers.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { termsHash, type PayeeCheck, type Terms } from "../src/lib/terms.js";
 import { confirmPasskey, fingerprintOf, openEnrolment } from "../src/passkey/ledger.js";
@@ -81,6 +82,23 @@ const xmllint = (xml: string) => {
 const noXmllint = process.platform === "win32" && spawnSync("xmllint", ["--version"]).error !== undefined;
 const rows = (db: DB) => db.prepare("SELECT request_id, invoice_no, amount, currency, method, status, transfer_id, approval_sha256 FROM transfers").all() as { request_id: string; status: string; method: string; transfer_id: string | null; approval_sha256: string }[];
 const statusOf = (db: DB, id: string) => (db.prepare("SELECT status FROM proposals WHERE proposal_id = ?").get(id) as { status: string }).status;
+
+describe("a bill that was found in a batch at Airwallex these records do not hold (src/payouts/openBatches.ts)", () => {
+  it("no file is made of it until that batch itself says that it ended unpaid; a bill nobody noted asks no batch", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(new Date(NOW.getTime() + 600_000)); try {
+    const { db, phone } = await ledger(), p = propose(db), batches = new FakeBatchTransfers(), other = await batches.createBatch({ requestId: "older", name: "x", metadata: {} }), run = () => execute(db, p.id, undefined, { fetch: () => Promise.reject(new Error("no network in tests")), log: () => {}, env: {} }, { batches } as never);
+    await sign(db, phone, p.id, p.hash);
+    const rid = p.terms.transfer_request_id; await batches.addItems(other.id, [{ requestId: rid, beneficiaryId: "ben", amountCents: 100, currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: "r", reason: "goods", metadata: {} }]); await batches.submitBatch(other.id);
+    audit(db, "awx-executor", "transfer.in_unknown_batch", rid, { proposal_id: "P-BEFORE", request_id: rid, awx_batch_id: other.id, status: "IN_APPROVAL" }, NOW);
+    batches.listBatches = async () => []; batches.batches.get(other.id)!.batch.status = "BOOKED";
+    expect(await thrown(run)).toContain(other.id);
+    // The command line comes the same way in, and a host that reads no batches sees no end.
+    expect(await thrown(() => executeBankFile(db, p.id, new Date()))).toContain(other.id); expect(await thrown(() => executeBankFile(db, p.id, new Date(), null, () => Promise.resolve(batches)))).toContain(other.id); expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 0 });
+    batches.batches.get(other.id)!.batch.status = "CANCELLED"; await run(); batches.calls.length = 0; await run();
+    expect([db.prepare("SELECT COUNT(*) AS n FROM bank_files").get(), batches.calls]).toEqual([{ n: 1 }, []]);
+    } finally { vi.useRealTimers(); }
+  });
+});
 
 describe("the bank file: one SEPA credit transfer file, only after the CFO's passkey over the exact terms", () => {
   it("files a signed payment as pain.001.001.09, valid against the official schema, with the terms hash in it", async () => {

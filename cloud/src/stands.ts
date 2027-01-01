@@ -71,7 +71,7 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
     // Never a request to sign, nor "on its way", over another payment of the same invoice, or over this one once it began. One
     // that began and failed with no proof that nothing is out is not certain, whatever holds it since; nor is one the host says was sent before
     // this ledger was put back, or one with a payout that this record never saw begin.
-    const decided = !!s && (s.signed || s.alone || s.run), going = decided && !s.failed && (own === "out" || own === "sent" && s.run && !s.restored);
+    const decided = !!s && (s.signed || s.alone || s.run), going = decided && !s.failed && (own === "out" || own === "sent" && s.run && !s.restored && !mine?.odd);
     if (others || own === "another" || (own === "out" || own === "sent") && !going) { say("unfinished"); continue; }
     if (!s) continue;
     const way: Stand = s.signed ? "signed" : s.alone ? "alone" : "running";

@@ -223,7 +223,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
     // (pain.001.001.09), through the same execution guard; no money call. Asked again, the same file. `outside`: a bill
     // Airwallex already paid, or a file made before, that a restored ledger forgot, gets no file.
     const { executeBankFile } = await import("../payouts/bankFile.js");
-    await executeBankFile(db, proposalId, new Date(), outside);
+    await executeBankFile(db, proposalId, new Date(), outside, () => batchesFor(rails));
     return;
   }
   if (row.kind === "agent_onboard") {
@@ -280,9 +280,9 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // before it is submitted (src/executors/airwallexBatch.ts). A batch whose lines do not all fit one Airwallex batch
       // (another kind, a conversion, a Purser fee, a connected account), or a host without a batch rail, runs line by line.
       const { batchTransferOn } = await import("../airwallex/batchTransfers.js");
-      const { executeAsOneAirwallexBatch, LineSentBefore, oneBatchRefusal } = await import("./airwallexBatch.js");
+      const { askForAllLines, executeAsOneAirwallexBatch, LineSentBefore, oneBatchRefusal } = await import("./airwallexBatch.js");
       const { awxBatchOf } = await import("../policy/awxBatchLink.js");
-      const batches = awx ? await batchesFor(rails) : null;
+      const batches = awx ? await batchesFor(rails) : null; let asked = false;
       // Once at Airwallex (a resume, or a refusal), always this path: a batch is never also run line by line.
       const atAirwallex = !!awxBatchOf(db, proposalId);
       // A line a file was made for before (src/payouts/outside.ts) never goes in the one batch: run line by line, it alone is refused.
@@ -294,11 +294,13 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
           return;
         } catch (e) {
           // A line was sent before and nothing of the batch was begun: line by line, that line alone is adopted or held.
-          if (!(e instanceof LineSentBefore) || atAirwallex) throw e;
-          notFit = e.message;
+          // Not when it was sent in this very batch: that one has the other lines too, so the whole batch waits for a person.
+          if (!(e instanceof LineSentBefore) || e.itself || atAirwallex) throw e;
+          notFit = e.message; asked = true;
         }
       }
       if (batchTransferOn() && awx && notFit) audit(db, "system", "awx_batch.line_by_line", proposalId, { why: notFit });
+      if (!asked && !atAirwallex) await askForAllLines(db, batches, proposalId);
       // One Face ID for many payments: each line runs as its own payment, with its own checks and idempotency.
       const { executePaymentBatch } = await import("./paymentBatch.js");
       const r = await executePaymentBatch(db, proposalId, (id) => executeApproved(db, id, rails, outside));

@@ -12,7 +12,8 @@
 //
 // A read that fails is a no: nothing is planned, filed or sent until it answers. The rail carries this (outsideOf), as
 // the host that holds the rail holds the register. A host without one, the runner on a company's own machine, has the
-// ledger alone: docs/ops/backup-and-restore.md says so.
+// ledger alone: docs/ops/backup-and-restore.md says so. There what goes through Airwallex is looked up by its own
+// request id before its first send (heldUnderOwnId); a file is not.
 import type { DB } from "../db/open.js";
 import { recordBlocked, recordLookupClear } from "../policy/blocked.js";
 import type { Transfer } from "../airwallex/port.js";
@@ -71,6 +72,21 @@ export interface OutsidePayouts {
 export function outsideOf(rail: unknown): OutsidePayouts | null {
   return (rail as { outside?: OutsidePayouts } | null | undefined)?.outside ?? null;
 }
+
+/**
+ * What Airwallex holds under a payment's own request id, asked once before its first send; undefined: nothing, or nothing to ask. Asked where the host keeps
+ * no record of what was sent (the runner on a company's own machine): there a ledger put back to an earlier copy has only the bank's refusal of a repeat
+ * between it and a second transfer. Where a host keeps one, that puts the payout back (./sentBeforeRestore.ts), and nothing more is asked; but for what this
+ * ledger wrote down itself that the bank holds (transfer.ledger_behind under this very id). A read that fails throws: nothing is begun, and it may be tried
+ * again inside the signed time. What is found is adopted by the executor only when it is exactly this payout.
+ */
+export async function heldUnderOwnId(db: DB, rail: { findTransferByRequestIdStrict(id: string): Promise<Transfer | undefined> }, requestId: string): Promise<Transfer | undefined> {
+  if (db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(requestId)) return undefined;
+  if (outsideOf(rail) && !db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ? AND json_extract(payload_json, '$.later') = ? LIMIT 1").get(requestId, requestId)) return undefined;
+  return rail.findTransferByRequestIdStrict(requestId);
+}
+/** Why a payment is not begun for which Airwallex has something else under its request id: nothing is converted for it either. */
+export const NOT_THIS_THERE = (there: { id: string; status: string }): string => `Airwallex already holds transfer ${there.id} (${there.status}) under this payment's request id, and it is not this payout, live: nothing is converted or sent, a person compares the ledger with Airwallex (npm run reconcile)`;
 
 const RESTORED = "this company's records don't hold it: they may have been restored from an earlier copy";
 export const FILED_WORDS = `a file for this bill was already made for your own bank, and ${RESTORED}. Nothing is planned or paid; a person checks with the bank first`;

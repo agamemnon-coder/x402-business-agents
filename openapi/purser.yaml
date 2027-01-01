@@ -8163,7 +8163,7 @@ paths:
       operationId: closePaidElsewhere
       tags:
         - Engine (payments)
-      summary: "Say a bill was already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { how: card, direct_debit or own_bank, paid_on? (YYYY-MM-DD, today or earlier) }. Purser never pays it; it stays in the books as a settled cost and a later copy is still held as a double. 409 once a payment of it is filed, signed, under way or made, and for a bill that looks like a copy. Answers { invoice, already }."
+      summary: "Say a bill was already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { how: card, direct_debit or own_bank, paid_on? (YYYY-MM-DD, today or earlier) }. Purser never pays it; it stays in the books as a settled cost and a later copy is still held as a double. 409 once a payment of it is filed, signed, under way or made, and for a bill that looks like a copy. One exception: a bill whose payment may have been paid and can never be seen to have ended, once nothing of it runs and its signed time is over (or it was never signed); its payout stays as it is, is still looked up, and is still told. Answers { invoice, already }."
       parameters:
         - name: id
           in: path
