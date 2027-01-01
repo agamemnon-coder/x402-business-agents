@@ -53,6 +53,8 @@ export interface CaseWorld {
   view(id: string): InvoiceView;
   rows(event: string): { actor: string; subject: string; payload: Record<string, unknown> }[];
   at(d: Date): void;
+  /** From now on its document is a picture, and its words are this transcription; null: none that can be read. */
+  scan(id: string, words: string | null): Promise<void>;
 }
 /** `off`: why no model may be asked; null: nobody offers one. `micros`: what one question may cost. */
 export function caseWorld(o: { says?: ReturnType<typeof scripted>; off?: "company_cap" | "switch_off"; micros?: number; suppliers?: readonly Who[] } = {}): CaseWorld {
@@ -67,7 +69,7 @@ export function caseWorld(o: { says?: ReturnType<typeof scripted>; off?: "compan
     reserve: async (r) => { spare = r?.spare === true; if (!spare) return { ok: false, reason: "switch_off" }; reserved.push("spare"); return o.off ? { ok: false, reason: o.off } : { ok: true, reservation: { micros: o.micros ?? 250_000, settle: async () => undefined } }; },
     reader: (d) => new ClaudeReader(d, null), agents: (budget) => (says && spare ? budgetedClient(says.client, budget) : null), status: async () => ({ on: true, cap_micros: null, spent_micros: null }),
   };
-  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now: () => now, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Kade Buitensport", lang: "en" }, vault: null, feed: null, casework: true, ...(says || o.off ? { claude } : {}) });
+  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now: () => now, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: Object.assign({ name: "Kade Buitensport", lang: "en" as const }, { country: "NL" }), vault: null, feed: null, casework: true, ...(says || o.off ? { claude } : {}) });
   const iso = (): Date => now;
   return {
     db, host, reserved, get seen() { return says?.seen ?? []; },
@@ -77,5 +79,10 @@ export function caseWorld(o: { says?: ReturnType<typeof scripted>; off?: "compan
     settled: () => host.notesSettled(), view: (id) => host.invoice(id)!,
     rows: (event) => (db.prepare("SELECT actor, subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { actor: string; subject: string; payload_json: string }[]).map((r) => ({ actor: r.actor, subject: r.subject, payload: JSON.parse(r.payload_json) as Record<string, unknown> })),
     at: (d) => { now = d; },
+    async scan(id, words) {
+      const d = db.prepare("SELECT d.sha256, d.path FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256 WHERE i.id = ?").get(id) as { sha256: string; path: string };
+      docs.set(d.path, await pdfOf("")); db.prepare("UPDATE ap_documents SET text_chars = 0 WHERE sha256 = ?").run(d.sha256);
+      db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, 1, '[]', '{}', 2, 'made', ?, ?)").run(id, d.sha256, now.toISOString(), words);
+    },
   };
 }

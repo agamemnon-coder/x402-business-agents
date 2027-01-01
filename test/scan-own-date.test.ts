@@ -15,7 +15,7 @@ import type { ScanReading } from "../src/ap/scan.js";
 import { openDb } from "../src/db/open.js";
 import { EngineHost } from "../src/engine/host.js";
 import { bankToText, standInBank } from "../src/engine/standInBank.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 import { onSampleDay } from "./support/sampleDay.js";
 

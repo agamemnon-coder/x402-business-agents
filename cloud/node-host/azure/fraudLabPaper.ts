@@ -24,8 +24,8 @@ export type Layout = (typeof LAYOUTS)[number];
 
 export const FOOTER = "Purser pilot sandbox. Not a real invoice.";
 
-type Font = "H" | "B" | "T" | "C";
-interface Ink { x: number; y: number; s: string; z?: number; f?: Font; right?: true; grey?: number; unseen?: true }
+export type Font = "H" | "B" | "T" | "C";
+export interface Ink { x: number; y: number; s: string; z?: number; f?: Font; right?: true; grey?: number; unseen?: true }
 
 const W = {
   nl: { title: "Factuur", no: "Factuurnummer", date: "Factuurdatum", due: "Vervaldatum", to: "Aan", net: "Subtotaal", vat: "Btw", total: "Totaal te betalen", vatId: "Btw-nummer", what: "Omschrijving", qty: "Aantal", sum: "Bedrag" },
@@ -35,7 +35,7 @@ const W = {
 } as const;
 
 /** How wide digits, points and capitals are, near enough to set a sum against the right edge. */
-const wide = (s: string, z: number, f: Font): number => [...s].reduce((n, c) => n + (f === "C" ? 0.6 : /[.,: ]/.test(c) ? 0.27 : /[a-z]/.test(c) ? 0.5 : /[A-Z€]/.test(c) ? 0.66 : 0.555), 0) * z;
+export const wide = (s: string, z: number, f: Font): number => [...s].reduce((n, c) => n + (f === "C" ? 0.6 : /[.,: ]/.test(c) ? 0.27 : /[a-z]/.test(c) ? 0.5 : /[A-Z€]/.test(c) ? 0.66 : 0.555), 0) * z;
 const RIGHT = 545;
 
 function letter(p: Paper, f: Font): Ink[] {
@@ -82,12 +82,17 @@ const WIN: Record<string, number> = { "€": 0x80, "–": 0x96, "’": 0x92 };
 const inPage = (s: string): string => [...s].map((c) => { const n = WIN[c] ?? c.codePointAt(0)!; if (n > 255 || n < 32) throw new Error("a letter that these papers cannot print"); return String.fromCharCode(n); }).join("").replace(/[\\()]/g, "\\$&");
 
 export function paperPdf(p: Paper, layout: Layout, serif = false): Uint8Array {
-  const f: Font = serif ? "T" : "H", ink = [...(layout === "letter" ? letter(p, f) : layout === "columns" ? columns(p, f) : layout === "boxes" ? boxes(p, f) : till(p)),
+  const f: Font = serif ? "T" : "H";
+  return inkPdf(p, layout === "letter" ? letter(p, f) : layout === "columns" ? columns(p, f) : layout === "boxes" ? boxes(p, f) : till(p), layout === "boxes" ? "50 668 495 34 re S\n" : "");
+}
+/** A page with this on it, the sandbox's own sentence under it, and what this paper hides. `lines`: what is drawn beside the words. */
+export function inkPdf(p: Paper, words: readonly Ink[], lines = ""): Uint8Array {
+  const ink = [...words,
     // A file that leaves the sandbox says what it is, in the very words of the sandbox's own papers (src/engine/sandboxDocs.ts
     // SANDBOX_FOOTER), which the checks know: another sentence here would itself be something to look at, on every paper.
     { x: 50, y: 800, s: FOOTER, z: 7, f: "H" as const, grey: 0.4 }, ...(p.hidden ? [hidden(p.hidden)] : [])];
   const page = ink.map((i) => { const z = i.z ?? 10, face = i.f ?? "H", x = i.right ? i.x - wide(i.s, z, face) : i.x; return `BT ${i.grey ?? 0.08} g /${face} ${z} Tf ${i.unseen ? 3 : 0} Tr 1 0 0 1 ${x.toFixed(2)} ${(842 - i.y).toFixed(2)} Tm (${inPage(i.s)}) Tj ET`; }).join("\n");
-  const drawn = `0.75 G 0.5 w 50 98 495 0.01 re S\n${layout === "boxes" ? "50 668 495 34 re S\n" : ""}${page}`, body = deflateSync(Buffer.from(drawn, "latin1"));
+  const drawn = `0.75 G 0.5 w 50 98 495 0.01 re S\n${lines}${page}`, body = deflateSync(Buffer.from(drawn, "latin1"));
   const font = (name: string): string => `<</Type/Font/Subtype/Type1/BaseFont/${name}/Encoding/WinAnsiEncoding>>`, day = p.issued.replace(/-/g, "");
   const objects = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>", "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</H 5 0 R/B 6 0 R/T 7 0 R/C 8 0 R>>>>/Contents 4 0 R>>",
     `<</Filter/FlateDecode/Length ${body.length}>>stream\n${body.toString("latin1")}\nendstream`, font("Helvetica"), font("Helvetica-Bold"), font("Times-Roman"), font("Courier"), `<</Producer(Purser fraud lab, made-up invoice)/CreationDate(D:${day}090000Z)>>`];

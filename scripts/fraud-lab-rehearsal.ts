@@ -2,6 +2,8 @@
 // handler with its engine, code alone reading, and stand-ins for Azure. No network, no AI, no cost, test money.
 //   npx tsx scripts/fraud-lab-rehearsal.ts           runs it, writes the record beside the page and the page's figures from that record
 //   npx tsx scripts/fraud-lab-rehearsal.ts --check   runs it again and says whether the record still holds; 1 when it does not
+//   npx tsx scripts/fraud-lab-rehearsal.ts --why [first] [last]   writes nothing: every honest invoice that is held and every forged one that got
+//                                                    through, by layout, with the check; of some of the nights only, where it is asked to be quick
 // Every night's seed and hour is fixed here, so it comes to the same until a check, a reader or an invoice of the lab changes.
 // It is a rehearsal and never a figure of the sandbox: the sandbox's own are on its page, from its own nights.
 import { readFileSync, writeFileSync } from "node:fs";
@@ -33,8 +35,9 @@ export const Rehearsal = z.object({
 }).strict();
 export type Rehearsal = z.infer<typeof Rehearsal>;
 
-/** Runs the nights, one after the other, in one company. Every figure is counted from the records that the job itself wrote. */
-export async function rehearse(made: string, ago: readonly number[] = NIGHTS_AGO): Promise<Rehearsal> {
+type Draw = NonNullable<NonNullable<Parameters<typeof fraudLabJob>[1]>["draw"]>;
+/** Runs the nights, one after the other, in one company: what the job itself wrote of each, and the company's list after the last one. */
+export async function runNights(ago: readonly number[] = NIGHTS_AGO, other: { seed?: (ago: number) => string; draw?: Draw } = {}): Promise<{ ends: End[]; text: string }> {
   const c = testCloud({ engine: true }), store = container(), log = console.log;
   // One line for each request, and here there are thousands.
   console.log = () => undefined;
@@ -48,7 +51,7 @@ export async function rehearse(made: string, ago: readonly number[] = NIGHTS_AGO
       let t = LAST - d * DAY;
       const night = new Date(t).toISOString().slice(0, 10), now = (): Date => new Date((t += 400));
       c.clock.now = new Date(t);
-      const code = await fraudLabJob({ AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: "fraud-lab", AZURE_FRAUDLAB_KEY: lab.key, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001" }, { token, now, wait: async () => undefined, seed: seedOf(d),
+      const code = await fraudLabJob({ AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: "fraud-lab", AZURE_FRAUDLAB_KEY: lab.key, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001" }, { token, now, wait: async () => undefined, seed: (other.seed ?? seedOf)(d), ...(other.draw ? { draw: other.draw } : {}),
         fetch: async (u, i) => { if (u.startsWith(`${RECORDS}/`)) return store.fetch(u, i); if (!u.startsWith(`${APP}/`)) throw new Error(`asked ${u}`); return c.fetch(u.replace(APP, c.env.origin), i); } });
       const end = End.parse(JSON.parse(store.files.get(`${night}/end.json`) ?? "null"));
       // Half a rehearsal is none: its figures would be of other nights than the page says.
@@ -56,15 +59,20 @@ export async function rehearse(made: string, ago: readonly number[] = NIGHTS_AGO
       ends.push(end);
     }
     const list = await c.fetch(`${c.env.origin}/v1/engine/invoices`, { headers: { authorization: `Bearer ${lab.key}` } }), text = await list.text();
-    const sent = ends.flatMap((e) => e.sent), ways = new Map(sent.flatMap((s) => (s.trick ? [[`${TRICK_NAMES.indexOf(s.trick as Trick)} ${s.way}`, { trick: s.trick as Trick, way: s.way }] as const] : [])));
-    return Rehearsal.parse({
-      v: 1, made, by: "scripts/fraud-lab-rehearsal.ts", reader: "code",
-      nights: ends.map((e) => ({ night: e.night, seed: e.seed, forged: count(e.sent, "forged"), honest: count(e.sent, "honest") })),
-      ways: [...ways].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, w]) => ({ ...w, ...count(sent.filter((s) => s.way === w.way), w.trick) })),
-      honest_by_layout: LAYOUTS.map((layout) => ({ layout, ...count(sent.filter((s) => s.layout === layout), "honest") })),
-      list: { invoices: (JSON.parse(text) as { items: unknown[] }).items.length, bytes: Buffer.byteLength(text) },
-    });
+    return { ends, text };
   } finally { console.log = log; c.close(); }
+}
+/** Every figure is counted from those records. */
+export async function rehearse(made: string, ago: readonly number[] = NIGHTS_AGO): Promise<Rehearsal> {
+  const { ends, text } = await runNights(ago);
+  const sent = ends.flatMap((e) => e.sent), ways = new Map(sent.flatMap((s) => (s.trick ? [[`${TRICK_NAMES.indexOf(s.trick as Trick)} ${s.way}`, { trick: s.trick as Trick, way: s.way }] as const] : [])));
+  return Rehearsal.parse({
+    v: 1, made, by: "scripts/fraud-lab-rehearsal.ts", reader: "code",
+    nights: ends.map((e) => ({ night: e.night, seed: e.seed, forged: count(e.sent, "forged"), honest: count(e.sent, "honest") })),
+    ways: [...ways].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, w]) => ({ ...w, ...count(sent.filter((s) => s.way === w.way), w.trick) })),
+    honest_by_layout: LAYOUTS.map((layout) => ({ layout, ...count(sent.filter((s) => s.layout === layout), "honest") })),
+    list: { invoices: (JSON.parse(text) as { items: unknown[] }).items.length, bytes: Buffer.byteLength(text) },
+  });
 }
 
 export const sum = (cs: readonly Count[]): Count => cs.reduce((a, b) => ({ sent: a.sent + b.sent, seen: a.seen + b.seen, other: a.other + b.other, passed: a.passed + b.passed, unknown: a.unknown + b.unknown }), { sent: 0, seen: 0, other: 0, passed: 0, unknown: 0 });
@@ -106,7 +114,21 @@ export function placed(page: string, r: Rehearsal): string {
   return page.slice(0, a) + words(r) + page.slice(b + TO.length);
 }
 
+/** Each honest invoice that was held and each forged one that got through: how the paper looks, which check held it, what it said and what was read wrong. */
+export function why(ends: readonly End[]): string {
+  const sent = ends.flatMap((e) => e.sent.map((s) => ({ ...s, night: e.night }))), held = sent.filter((s) => s.trick === null && s.outcome !== "passed"), through = sent.filter((s) => s.trick !== null && s.outcome === "passed");
+  const by = (xs: readonly string[]): string => [...xs.reduce((m, x) => m.set(x, (m.get(x) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]).map(([x, n]) => `  ${n}  ${x}`).join("\n");
+  return [`honest: ${sent.filter((s) => s.trick === null).length} sent, ${held.length} held`, by(held.map((s) => `${s.layout}: ${s.held_by.join(", ")}`)), ...held.map((s) => `  ${s.night} ${s.number} ${s.layout} | ${s.supplier}${s.misread ? " | read wrong" : ""} | ${s.held_by.join(", ")} | ${s.said ?? ""}`),
+    `forged: ${sent.filter((s) => s.trick !== null).length} sent, ${through.length} got through`, by(through.map((s) => `${s.trick}: ${s.way} (${s.layout})`))].join("\n");
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  const asks = process.argv.indexOf("--why");
+  if (asks > 0) {
+    const [first = 1, last = NIGHTS_AGO.length] = process.argv.slice(asks + 1).map(Number);
+    console.log(why((await runNights(NIGHTS_AGO.slice(first - 1, last))).ends));
+    process.exit(0);
+  }
   if (process.argv.includes("--check")) {
     const had = Rehearsal.parse(JSON.parse(readFileSync(RECORD, "utf8"))), again = await rehearse(had.made), same = JSON.stringify(again) === JSON.stringify(had);
     console.log(same ? "the rehearsal comes to what is on record" : "the rehearsal comes to something else than is on record: run this without --check, and commit the record and the page");

@@ -17,7 +17,7 @@ import type { DB } from "../src/db/open.js";
 import { verifyDossier } from "../src/dossier/verify.js";
 import { unzipStore } from "../src/lib/zip.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, RP, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 

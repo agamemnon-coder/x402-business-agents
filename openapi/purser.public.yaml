@@ -6055,7 +6055,7 @@ paths:
       operationId: recordGoodsReceipt
       tags:
         - Engine (payments)
-      summary: "Record what arrived against an open order: { po_no, amount }, never more than was ordered. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      summary: "Record what arrived against an open order: { po_no, amount, seen? }, never more than was ordered. seen: what was noted as received when you looked; another sum by now is refused, so the same goods are not noted twice. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
       requestBody:
         required: true
         content:
@@ -6069,6 +6069,11 @@ paths:
                   maxLength: 200
                   pattern: "^[^\\p{Cc}]*$"
                 amount:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                seen:
                   type: string
                   minLength: 1
                   maxLength: 200
@@ -6139,7 +6144,7 @@ paths:
       operationId: linkInvoiceToOrder
       tags:
         - Engine (payments)
-      summary: "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      summary: "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more: refused when it asks more than is left of the order, names an order itself, or its words cannot be read. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
       requestBody:
         required: true
         content:
@@ -6160,6 +6165,45 @@ paths:
               required:
                 - invoice_id
                 - po_no
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/unlink":
+    post:
+      operationId: unlinkInvoiceFromOrder
+      tags:
+        - Engine (payments)
+      summary: "Take back which order a person said an invoice is for: { invoice_id }, while nothing of it is filed for payment. It then waits again. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                invoice_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - invoice_id
               additionalProperties: false
       security:
         - session:
@@ -10973,7 +11017,7 @@ paths:
       operationId: answerMonthEnd
       tags:
         - Company
-      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill, and nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
+      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill; 409 month_closed: what put a month right stays once that month is closed; nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
       requestBody:
         required: true
         content:
