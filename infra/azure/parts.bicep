@@ -92,7 +92,9 @@ module defence 'services/defence.bicep' = if (contains(on, 'defence')) {
     serverIdentity: names.server
     image: setupImage
     environmentName: names.environment
-    outsideVault: contains(on, 'backup') && (values.?defence.?outside ?? true) ? names.outside : ''
+    outside: values.?defence.?outside ?? true
+    backups: contains(on, 'backup')
+    outsideVault: names.outside
     site: 'https://${names.app}.${environment.properties.defaultDomain}'
   }
 }

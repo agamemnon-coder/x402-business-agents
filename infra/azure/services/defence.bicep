@@ -25,8 +25,11 @@ param serverIdentity string
 @description('The setup image, by its digest: the look\'s program is in it.')
 param image string
 param environmentName string
-@description('The Backup vault of the foundation. Empty: no copy apart.')
-param outsideVault string = ''
+@description('Whether the backups are copied once more into that vault, where there are backups. deploy.sh tells the foundation the same.')
+param outside bool = true
+param backups bool
+@description('The Backup vault of the foundation (foundation.bicep outsideCopy).')
+param outsideVault string
 @description('The server\'s own address, https and without a path: an incident links to the page in Purser.')
 param site string
 
@@ -185,7 +188,7 @@ resource rule 'Microsoft.SecurityInsights/alertRules@2025-09-01' = [
 
 // ---- The copy apart.
 
-module outside 'defence-outside.bicep' = if (!empty(outsideVault)) {
+module apart 'defence-outside.bicep' = if (outside && backups) {
   name: 'part-defence-outside'
   params: { location: location, blobsAccount: blobsAccount, vaultName: outsideVault }
 }

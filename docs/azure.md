@@ -57,7 +57,7 @@ Beside the server there are twenty-one parts. **All are off.** The first start t
 | 19 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
 | 20 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
 | 21 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than four times any other part | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
-The backup's was read on 30 December, and so was that of the copy's files. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
+The backup's was read on 30 December, and so was that of the copy's files; the one of `defence` on 1 January 2027. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose, and Microsoft's own eyes on all of it (`defence`). Then one at a time, each tried
 before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes), and `sentinel` needs `monitor` (its table); `defence` needs both of those: naming it is enough for `sentinel`. No other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
@@ -88,7 +88,7 @@ With `defence`, and with what other parts switched on already. One line each; [i
 | A key in an HSM | Somebody who reads the vault, and has then only keys that are locked | `vault` |
 | No keys and no passwords between services, one subnet that reaches the stores and the vaults | A key that is copied; a store that is asked from elsewhere | always |
 
-None of them approves, holds or pays. What they find is in Purser as one line, *Microsoft sees 0 open findings, looked at 06:00*, with the list behind it for a platform admin, and as a number on the public page.
+None of them approves or pays, and only `shield` and the copy of the log can hold something back. What Microsoft finds is in Purser as one line, *Microsoft sees 0 open findings, looked at 06:00*, with the list behind it for a platform admin, and as a number on the public page.
 
 ### Without the ledger of proofs
 
