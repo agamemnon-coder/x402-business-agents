@@ -25,7 +25,7 @@ With an ordinary Outlook.com address, no licence and nobody's permission. In Pur
 5. From another address, one that nobody signs in to Purser with, mail an invoice (PDF) to your Outlook address.
 6. Look at the card. "The mail server confirmed who sent it": go on. "Could not confirm": see below.
 7. Purser: pay this first invoice yourself. From then on this supplier, this account and this address are known.
-8. **Security**, **Paid by itself**: set the most for one invoice, a day and together. Sign in to Purser with a free mailbox? Then it
+8. **Security settings**: set what Purser may pay without a signature. Then **Paid by itself**: the most for one invoice, a day and together. Sign in to Purser with a free mailbox? Then it
    also asks for your company's own mail domain, such as `northwind.com`: without it a colleague who forwards cannot be told from
    a supplier, and nothing that comes by mail is paid by itself. Sign it with your passkey.
 9. Mail the next invoice, with another number and amount. Nobody presses anything.
