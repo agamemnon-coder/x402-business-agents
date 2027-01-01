@@ -104,7 +104,8 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   for (let i = 0; i < done.length; i += 60) for (const r of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: done.slice(i, i + 60) } })) bank.set(r.invoice_id, [...(bank.get(r.invoice_id) ?? []), r.status.toLowerCase()]);
 
   const items = all.map(({ i, b }): Payment => {
-    const s = stands.get(i.id), own = byBank(i, b, may, owner), at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
+    // That money came back is said of one payment: another one of this bill that may be out stays so (../../src/stands.ts withBank).
+    const s = stands.get(i.id), word = byBank(i, b, may, owner), own = word?.why.own === "came_back" && s?.stand === "unfinished" ? unsure(may || owner) : word, at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
       if (i.status === "paid") {
         const said = bank.get(i.id) ?? [];
         // A payout that is out and not at its end is not paid yet, whatever the invoice says (../../src/portalHome.ts `settled`).
