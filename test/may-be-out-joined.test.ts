@@ -2,7 +2,7 @@
 // other page. They are one now (cloud/src/stands.ts mayBeOut), and it is never looser than either was: over records nobody wrote by hand
 // (test/support/madeLife.ts), as the push itself brings them, whatever one of the two older rules called in doubt the joined one does too,
 // but where the record proves that the bank has nothing. And where the bank holds money it is always in doubt. MAY_BE_OUT_RUNS for a longer look:
-// 150 of them on 1 January 2027 were 1,225 records, 299 with money at the bank, and one that the older payment day alone had called in doubt.
+// 150 of them on 1 January 2027 were 1,225 records, 299 with money at the bank, and three that the older payment day alone had called in doubt: the bank had nothing of them.
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mayBeOut, unsure } from "../cloud/src/stands.js";
