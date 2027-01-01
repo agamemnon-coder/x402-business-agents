@@ -12,6 +12,7 @@ import {
 } from "../worker/src/awxRead.js";
 import { AWX_VISITOR_PER_MINUTE, checkGatewayAnswer, reconcileView, type AwxLiveAnswer } from "../cloud/src/awxLive.js";
 import { testCloud, type TestCloud } from "./support/cloud.js";
+import { consoleText } from "./support/consoleText.js";
 
 const HOST = "https://api.sandbox.airwallex.com";
 const TOKEN = "tok_" + "x".repeat(40);
@@ -399,7 +400,7 @@ describe("the recorded payouts read back live by id", () => {
 
 describe("contrast", () => {
   it("the console's faint text is at least 4.5:1 on white (axe, 14 Nov)", () => {
-    const src = readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8");
+    const src = consoleText();
     const hex = /--faint: (#[0-9a-f]{6});/.exec(src)![1]!;
     const lum = (h: string) => { const c = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!; };
     expect((1 + 0.05) / (lum(hex) + 0.05)).toBeGreaterThanOrEqual(4.5);
