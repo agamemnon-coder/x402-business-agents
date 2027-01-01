@@ -7,7 +7,7 @@
 //
 // Settings: a token of the container's managed identity and no key. Off without them; half set, the server does not start.
 import { z } from "zod";
-import { fallbackRecorded } from "../../../src/compliance/recordedServices.js";
+import { fallbackRecorded, ownerSaidYes } from "../../../src/compliance/recordedServices.js";
 import { AzureFailed, type TokenSource } from "../../../src/azure/http.js";
 import { managedIdentity } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
@@ -36,8 +36,9 @@ export function readSpeechSettings(env: Record<string, string | undefined>): Spe
   if (problems.length) throw new SettingsRefusedHere(problems);
   return out as unknown as SpeechSettings;
 }
-/** Why it is not used although it is set, or null. A voice is a person's: it goes to nobody the register does not hold in full. */
-export const speechOff = (recorded = fallbackRecorded("microsoft-azure")): string | null => (recorded ? null : "Microsoft's row in docs/compliance/third-parties.json is not recorded in full");
+/** Why it is not used although it is set, or null. A voice is a person's: it goes to nobody the register does not hold in full, and not before the owner said yes to this by itself. */
+export const speechOff = (recorded = fallbackRecorded("microsoft-azure"), yes = ownerSaidYes("azure-speech")): string | null =>
+  (!recorded ? "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" : !yes ? "the owner has not said yes to a voice going there (src/compliance/recordedServices.ts)" : null);
 
 const RESOURCE = "https://cognitiveservices.azure.com";
 /** Made before the environment is emptied (../managedIdentity.ts). */

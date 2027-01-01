@@ -194,10 +194,19 @@ describe("as the server runs them", () => {
     expect(a.elsewhere).toBe(a.elsewhere);
   });
 
+  it("readers that were measured, with every other part that wants a yes of its own: texts are read from the first minute, and the log says that scans are not and a voice is not", () => {
+    const m = (model: string, version: string) => ({ model, version, reasoning: true, input_usd_per_million: 1, output_usd_per_million: 5 }), set = JSON.parse(SETTINGS_TEXT) as { openai: object };
+    const a = azureParts(readParts({ ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.readers, AZURE_READERS: JSON.stringify({ ...set, openai: { endpoint: "https://purser-test.openai.azure.com", read: m("gpt-5.4-mini", "2026-03-17"), review: m("gpt-6.1-terra", "2026-10-26") } }) }));
+    expect([typeof a.elsewhere().reader, a.elsewhere().reader?.agents, a.elsewhere().ask, a.elsewhere().speaks]).toEqual(["function", undefined, undefined, undefined]);
+    expect(events("azure_readers_off")).toEqual([]);
+    expect([events("azure_scans_off").length, events("azure_ask_off").length, events("azure_speech_off").map((l) => l.why)]).toEqual([1, 1, [expect.stringContaining("the owner has not said yes") as string]]);
+    expect(a.elsewhere().named('"sv_cloudflare":"Runs Purser and keeps your data"')).toContain("and its AI reads the text of invoices of made-up companies");
+  });
+
   it("a model for Ask and a voice that may not be asked yet: code answers, nobody's voice goes anywhere, the log says why, and the screen to ask on is there", async () => {
     const a = only("ask", "speech");
     expect(events("azure_ask_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
-    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("not recorded in full") as string }]);
+    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("the owner has not said yes") as string }]);
     const there = a.elsewhere();
     expect([there.ask, there.speaks, there.connect]).toEqual([undefined, undefined, undefined]);
     expect(there.named("If Claude is on for your company, your question and the records needed to answer it go to Claude (Anthropic) in the United States. If it is off, Purser's code answers and nothing is sent.")).toBe("Purser's code answers, and nothing is sent to an AI.");

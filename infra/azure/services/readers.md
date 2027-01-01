@@ -1,7 +1,7 @@
 # Two AI readers of Azure in Claude's place
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Its two models
-were measured on made-up invoices on 1 January 2027, and **switched on today it still asks none**: see [What stands in the way](#what-stands-in-the-way).
+were measured on made-up invoices on 1 January 2027, and **switched on they read the text of made-up companies' invoices, and nothing else yet**: see [What is on, and what stands in the way](#what-is-on-and-what-stands-in-the-way).
 
 Azure OpenAI reads an invoice: its fields, and once more with another model when Purser's code found something in the reading that is not on the
 page. A scan or a photo goes [another way](#a-scan-or-a-photo).
@@ -27,9 +27,9 @@ Anything that differs, a word it was less than 80% sure of, or a name that is on
 **It is not on.** On 1 January 2027 an earlier way, without step 3, read 40 of 44 scans right, held 3, and let one through that was wrong: a supplier's name with a q for a g, read by both models as the name it copies. So no way of
 reading a scan is on the list, and each scan waits for a person, who is told so. What this new way is worth is not known until it is measured.
 
-## What stands in the way
+## What is on, and what stands in the way
 
-The server asks only what was measured on Purser's own made-up invoices, and only once Microsoft's row in the register of third parties is complete.
+The server asks only what was measured on Purser's own made-up invoices, and only with Microsoft's row in the register of third parties whole.
 
 | | Measured | On the list in `src/azure/evaluated.ts` |
 |---|---|---|
@@ -37,14 +37,18 @@ The server asks only what was measured on Purser's own made-up invoices, and onl
 | Read a scan | the new way: not yet | none |
 | Decide, as the Checker, the Coder and the Payer | not yet | none: code decides alone |
 
-Microsoft's row is not complete, so nothing is asked. The server says `azure_readers_off` with the reason in its log, and its parser reads.
+Microsoft's row in the [register](../../../docs/compliance/third-parties.md) has been whole since 1 January 2027: software read Microsoft's pages on the owner's instruction, he accepted the points that stay open, and his yes was to
+this one thing. So from the first version after that:
 
-**The day that row is complete, the reading of texts goes on.** Both models are on the list for it, so nothing else holds it back: with the next version, wherever `readers` is in `AZURE_PARTS`, the text of every invoice goes to
-Azure OpenAI, until a company turns its AI off. So the owner's yes to the row is a yes to that. Scans and the agents stay off, each until its own measurement; the server then says `azure_scans_off`. Whoever wants the row and not the reading takes `readers` out of `AZURE_PARTS` first.
+- **The text of an invoice goes to Azure OpenAI, for a made-up company alone**: one that the owner of the sandbox named (`companies` in `AZURE_PARTS_VALUES`) and that was made as a sandbox company. For every other company there the AI is as switched off. A company can turn it off itself too.
+- **No scan, no photo, no decision of an agent goes there.** A scan waits for a person, and the log says `azure_scans_off`. Each waits for its own measurement.
+- **Nothing of it is on the live product.** The Worker on Cloudflare has no reader of Azure's, whatever is set (`test/azure-row-opens.test.ts`).
+
+Where a model in the values is not on the list, none of the two is asked: the log says `azure_readers_off` with the reason, and the parser reads.
 
 1. `bash owner.sh values` in the portal's Cloud Shell chooses two models that this subscription may have inside the EU, with the dearest price of Microsoft's own list, or lets you choose by number. Two that the server already has can be kept, turned round or chosen again. Put what it prints in `AZURE_PARTS_VALUES`, `readers` in `AZURE_PARTS`, and run `new version`.
 2. `bash owner.sh measure scans` has eighty made-up bills read, as a scanner and a phone make them. Half of them are made when it starts, so that nobody could tune for them. `bash owner.sh measure agents` has the models decide on the cases that Claude was measured on. `bash owner.sh measure readers` is for texts, once more, for other models. Each says first what it would cost, asks for the most it may spend and a typed yes, lets that one shell in, and shuts the accounts again, also when it is stopped half-way. Each leaves a record to download. A run that stops at the most calls nothing fit.
-3. What a record calls fit goes into `src/azure/evaluated.ts`, and a person completes Microsoft's row (`docs/compliance/prepared/microsoft-azure.json` is prepared). Both by pull request.
+3. What a record calls fit goes into `src/azure/evaluated.ts`, by pull request.
 
 The models that `values` can choose from are a list in `infra/azure/owner.sh`, read from Microsoft's pages on 31 December 2026. Another model goes into the values by hand. Tried on stand-ins only; not proven: that all of Cloud Shell's traffic leaves from the one address that is let in.
 

@@ -1,7 +1,7 @@
 # Out loud: hold a button and ask, or have today read to you
 
-For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up companies only.** Built and tested against stand-ins and in a browser with a test tone; **no voice has gone to Azure yet**, and none does until Microsoft's row in the
-register of third parties is complete. Until then the server says `azure_speech_off` in its log and people type.
+For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up companies only.** Built and tested against stand-ins and in a browser with a test tone; **no voice has gone to Azure yet**, and none does until the owner of Purser
+says yes to that by itself (`OWNER_SAID_YES` in `src/compliance/recordedServices.ts`): his yes of 1 January 2027 was to the text of invoices. Until then the server says `azure_speech_off` in its log and people type.
 
 On `/v1/azure/ask` a person holds a button and talks, in English or Dutch. The words appear in large letters, to be read and changed. Only a press on "Ask this" asks them. The answer may be read out. "Read me what waits today" goes through the
 invoices one by one, for somebody who is walking or cannot see well: the paper on the screen is the one that is heard. Who cannot hold a button taps once to begin and once to end; the space bar works too.

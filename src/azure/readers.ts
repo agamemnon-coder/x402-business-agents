@@ -4,8 +4,9 @@
 // and nothing else, so no figure of its own can become an invoice's reading. Two readers that agree can both be wrong;
 // what is paid is still decided by code's checks and, above the limit, by the CFO's signature.
 //
-// Off three times over: no setting names them (./settings.ts), the register of third parties does not hold Microsoft's row
-// in full (src/compliance/recordedServices.ts), or no evaluation has measured the models (./evaluated.ts). The Worker on
+// Off four times over: no setting names them (./settings.ts), the register of third parties does not hold Microsoft's row
+// in full, the owner has not said yes to this use (src/compliance/recordedServices.ts), or no evaluation has measured the models
+// (./evaluated.ts). And where they are on, only for a made-up company (cloud/src/engine/tryClaude.ts). The Worker on
 // Cloudflare never loads this file (test/azure-readers.test.ts); a host on Azure hands readersFor's reader to
 // the Worker and the engine, with the words that go with it (./elsewhere.ts).
 
@@ -13,7 +14,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import type { Asker } from "../ap/read.js";
 import { SecondReadingSchema, type SecondReading } from "../ap/secondReader.js";
 import type { Read } from "../claude/reader.js";
-import { fallbackRecorded } from "../compliance/recordedServices.js";
+import { fallbackRecorded, ownerSaidYes } from "../compliance/recordedServices.js";
 import type { DB } from "../db/open.js";
 import type { Budget } from "../engine/budget.js";
 import type { AiStop } from "../lib/aiChain.js";
@@ -71,6 +72,7 @@ export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFo
   const s = azureSettings(env);
   if (!s) return { on: false, why: "no Azure reader is named" };
   if (!(o.recorded ?? fallbackRecorded("microsoft-azure"))) return { on: false, why: "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" };
+  if (!(o.recorded ?? ownerSaidYes("azure-text"))) return { on: false, why: "the owner has not said yes to it (src/compliance/recordedServices.ts)" };
   const evaluated = o.evaluated ?? { text: AZURE_TEXT_EVALUATED, scan: AZURE_SCAN_EVALUATED }, not = textReaders(s).filter((n) => !evaluated.text.includes(n));
   if (not.length) return { on: false, why: `not evaluated (npm run eval:azure-readers): ${not.join(", ")}` };
   const scans = evaluated.scan.includes(scanPlan(s)), dear = tooDear(s, o.actionMicros, scans);

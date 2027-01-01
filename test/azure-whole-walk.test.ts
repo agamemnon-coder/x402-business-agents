@@ -50,14 +50,14 @@ import { outsideScripts } from "./support/outsideScripts.js";
 
 const list = listOfToday();
 
-// The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
-// whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
-// has the server as it is today, which asks none.
+// Only measured models are asked, no voice goes out before the owner said yes to that, and the translator's row is not whole
+// (src/azure/evaluated.ts, src/compliance/recordedServices.ts). In this build alone all of it is said to be so, for made-up models;
+// test/azure-row-opens.test.ts and test/node-host-azure-parts.test.ts have the server as it is today.
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
     b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify([PLAN])}; export const AZURE_AGENTS_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(azure-translator|azure-speech)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 5) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });

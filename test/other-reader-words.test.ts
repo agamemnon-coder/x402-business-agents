@@ -82,13 +82,13 @@ describe("the pages' own sentences", () => {
 
   it("who keeps the data: Microsoft, in both languages, also where only that is said and Claude reads", () => {
     azure();
-    for (const s of ["The storage they are in is encrypted by Microsoft Azure", "De opslag waar ze in staan is versleuteld door Microsoft Azure", '"cs.rec.acc.r.microsoft-azure":"Keeps everything Purser holds for your company: invoices, books and people, and its AI reads the invoices until your company turns that off."',
-      '"cs.rec.acc.r.microsoft-azure":"Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen, en de AI ervan leest de facturen tot je bedrijf dat uitzet."', "Runs Purser and keeps your data, and its AI reads the invoices", "Hier draait Purser en staan je gegevens, en de AI ervan leest de facturen", "sv_microsoft-azure"]) expect(consolePage("n", CFG)).toContain(s);
+    for (const s of ["The storage they are in is encrypted by Microsoft Azure", "De opslag waar ze in staan is versleuteld door Microsoft Azure", '"cs.rec.acc.r.microsoft-azure":"Keeps everything Purser holds for your company: invoices, books and people, and its AI reads the text of invoices of made-up companies until your company turns that off."',
+      '"cs.rec.acc.r.microsoft-azure":"Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen, en de AI ervan leest de tekst van facturen van verzonnen bedrijven tot je bedrijf dat uitzet."', "Runs Purser and keeps your data, and its AI reads the text of invoices of made-up companies", "Hier draait Purser en staan je gegevens, en de AI ervan leest de tekst van facturen van verzonnen bedrijven", "sv_microsoft-azure"]) expect(consolePage("n", CFG)).toContain(s);
     forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null) });
     const page = consolePage("n", CFG);
     expect(page).toContain("AI-generated: Claude read these details from the invoice.");
     expect(page).toContain("The storage they are in is encrypted by Microsoft Azure");
-    expect(page).not.toContain("its AI reads the invoices");
+    expect(page).not.toContain("its AI reads");
     expect([keeperRow(), readerRow()]).toEqual([AZURE, "anthropic"]);
   });
 
@@ -263,19 +263,6 @@ describe("who gets the data", () => {
   it("the register's row may not say that it is not in use once it is recorded as whole", () => {
     const row = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string }[] }).providers.find((p) => p.id === AZURE);
     if (fallbackRecorded(AZURE)) expect(JSON.stringify(row)).not.toMatch(/No company uses it|once switched on|is planned/); else expect(JSON.stringify(row)).toMatch(/No company uses it/);
-  });
-
-  it("the row prepared for a person to confirm counts for nothing yet: two things are left to a person, and the register does not hold it", () => {
-    const { row, note } = JSON.parse(readFileSync("docs/compliance/prepared/microsoft-azure.json", "utf8")) as { note: string; row: { id: string; transfer: TransferRow; code: string[]; hosts: string[] } };
-    expect(row.id).toBe(AZURE);
-    expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
-    expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05", read_by: "a person" })).toEqual([]);
-    expect(JSON.stringify(row)).not.toMatch(/No company uses it|is planned|not recorded/);
-    expect(note).toMatch(/for a person to check/);
-    // What the register's row already says of the code and its hosts, so that it can take its place as it is.
-    const now = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; code: string[]; hosts: string[] }[] }).providers.find((x) => x.id === AZURE)!;
-    expect([row.code, row.hosts]).toEqual([now.code, now.hosts]);
-    expect(fallbackRecorded(AZURE)).toBe(false);
   });
 });
 

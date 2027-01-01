@@ -46,14 +46,14 @@ export function emlWith(pdf: Buffer, filename = "invoice.pdf", body = "Please fi
 /** A PDF of one page with so many pictures on it, each of `side` by `side` points and all white: next to nothing in the file, and large once opened. */
 export function pageOfPictures(many: number, side: number): Buffer {
   const data = deflateSync(Buffer.alloc(side * side, 255), { level: 9 }), names = Array.from({ length: many }, (_, i) => i);
-  const draw = Buffer.from(names.map((i) => `q 300 0 0 60 ${40} ${700 - 70 * i} cm /I${i} Do Q`).join("\n"));
+  const draw: Buffer = Buffer.from(names.map((i) => `q 300 0 0 60 ${40} ${700 - 70 * i} cm /I${i} Do Q`).join("\n"));
   const objects: Buffer[] = [
     Buffer.from("<< /Type /Catalog /Pages 2 0 R >>"), Buffer.from("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
     Buffer.from(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /XObject << ${names.map((i) => `/I${i} ${5 + i} 0 R`).join(" ")} >> >> >>`),
     Buffer.concat([Buffer.from(`<< /Length ${draw.length} >>\nstream\n`), draw, Buffer.from("\nendstream")]),
     ...names.map(() => Buffer.concat([Buffer.from(`<< /Type /XObject /Subtype /Image /Width ${side} /Height ${side} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${data.length} >>\nstream\n`), data, Buffer.from("\nendstream")])),
   ];
-  const parts = [Buffer.from("%PDF-1.7\n")], at: number[] = [];
+  const parts: Buffer[] = [Buffer.from("%PDF-1.7\n")], at: number[] = [];
   let size = parts[0]!.length;
   const put = (b: Buffer) => { parts.push(b); size += b.length; };
   objects.forEach((o, i) => { at.push(size); put(Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), o, Buffer.from("\nendobj\n")])); });
