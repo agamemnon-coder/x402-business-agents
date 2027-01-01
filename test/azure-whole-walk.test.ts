@@ -289,7 +289,10 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    // Done is two lines: who and how much, then that it is paid and who says so. The one message of this payment was changed for it; there is no second.
+    const of238 = () => w.tm.there(ANNA).map(wordsOf).filter((t) => t.includes("238"));
+    await until("a message that it was paid", () => of238().some((t) => /^Paid\./m.test(t)));
+    expect(of238()).toEqual(["Bergtex Textil GmbH, EUR\u00a0238.00\nPaid. The bank confirms it."]);
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {
