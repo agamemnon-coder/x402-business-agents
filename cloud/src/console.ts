@@ -1469,6 +1469,8 @@ ${/* The approval passkey of the signed-in person, made on this device for the e
    The algorithms in order of preference: ML-DSA-87, -65, -44 (post-quantum, RFC 9964; the highest level first) first, then ES256 and RS256; a
    device skips any it does not support, so today's pick ES256 (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS). */""}
 async function approvalPasskey(add){
+  ${/* Looking around with the pilot key: the one passkey is made first, and it signs payments too (./firstKey.ts). Then no second one is asked of this device, which would refuse it. */""}
+  if(S.via==='starter'){await stepUp();if(!add&&(await engineStatus()||{}).my_passkey)return {}}
   const s=await engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'});
   ${/* SPC (cloud/src/consoleSpc.ts): where the browser can confirm payments itself, a passkey it can use for that; with the
      PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg. */""}
@@ -1533,6 +1535,8 @@ function payCard(o){
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   ${/* The Face ID window was closed: that nothing was paid, in one line; what may help is one tap away. In view, wherever the page stood. */""}
   const notSigned=()=>{const k=myKey(),n=el('div','',[note(t('cs.eng.not_signed'),'bad'),el('details','',[el('summary','',t('cs.eng.help_q')),el('p','',t('cs.eng.help')+(k?' '+t('cs.eng.other_device',{name:k.label}):''))])]);setTimeout(()=>n.scrollIntoView({block:'center'}),0);return n};
+  ${/* Asked for: the card shows what is to be signed, with the keys as they are now (the press may have made the first one). */""}
+  const filed=async(p)=>{eng=await engineStatus()||eng;head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p)};
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?notSigned():answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
@@ -1661,9 +1665,9 @@ function payCard(o){
        the other way round. The page is drawn again then; with no answer nothing is asked. */""}
     ${/* With the pilot key alone nothing is sent before there is a passkey: its window opens on the press itself, not after two answers. */""}
     if(b)act(b,async()=>{if(S.via==='starter')await stepUp();engineStale();const now=await engineStatus();if(!now)throw new Error(t('cs.no_answer'));if(askWhy(i,now.practice_limit).alone!==why.alone){await route();return}
-      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
+      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     ${/* Or as a file for the company's own bank: the same request with from, the same card after it. */""}
-    const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
+    const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
     draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),earlier(null)&&(b||other)?note(bcw().pay_unknown,'warn'):null,b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}
   ${/* Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
      not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it. */""}
@@ -1672,7 +1676,7 @@ function payCard(o){
        A request that waits already is the card, for whoever signs next. on: go on to the passkey on this same press: the card's own
        button is pressed, once it is awake, so what it reads and shows before a signature is the same. */""}
     const N=i.new_supplier,lone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false);
-    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone,signs:!!o.approve,pay:()=>paysNext(true)}):null;
+    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{await filed(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone,signs:!!o.approve,pay:()=>paysNext(true)}):null;
     if(N&&N.proposal){supplies=true;proposal(N.proposal);return box}
     if(sup&&newSup(i)){supplies=true;head=aw('sup_h');box.classList.add('next');box.told=()=>{box.dataset.idle='false'};box.told();draw([sup]);return box}supplies=!!sup;
     ${/* Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read. */""}

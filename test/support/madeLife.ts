@@ -95,7 +95,8 @@ export class MadeLife {
       this.to("waiting_cfo", { proposal_id: p });
     }, 4);
     can("cosign", q?.status === "PENDING_APPROVAL", () => { this.log("proposal.cosigned", pid, { method: "passkey" }); });
-    can("approve", q?.status === "PENDING_APPROVAL" && r.status === "waiting_cfo", (x) => { if (x % 4 === 0 && !q!.batch) this.log("proposal.within_limit", pid, { limit: "250.00" }); else { this.log("proposal.approved", pid, { method: "passkey", ...(q!.batch ? { batch: { id: q!.batch } } : {}) }, "human"); if (q!.batch) this.log("proposal.approved", q!.batch, { method: "passkey" }, "human"); } q!.status = "APPROVED"; q!.signed = true; }, 6);
+    // Without a signature only an invoice's payment within the limit: a file for the own bank always has one (src/policy/signedApproval.ts ALONE_KINDS).
+    can("approve", q?.status === "PENDING_APPROVAL" && r.status === "waiting_cfo", (x) => { if (x % 4 === 0 && q!.kind === "invoice_payment" && !q!.batch) this.log("proposal.within_limit", pid, { limit: "250.00" }); else { this.log("proposal.approved", pid, { method: "passkey", ...(q!.batch ? { batch: { id: q!.batch } } : {}) }, "human"); if (q!.batch) this.log("proposal.approved", q!.batch, { method: "passkey" }, "human"); } q!.status = "APPROVED"; q!.signed = true; }, 6);
     can("refuse", q?.status === "PENDING_APPROVAL", () => { this.log("proposal.rejected", pid, {}, "human"); q!.status = "REJECTED"; });
     can("guard holds", q && !ENDED.includes(q.status) && !this.marked(pid, "guard.hold_set"), () => { this.log("guard.hold_set", pid); }); can("guard lets go", this.marked(pid, "guard.hold_set") && !this.marked(pid, "guard.hold_lifted"), () => { this.log("guard.hold_lifted", pid); });
     can("nobody told", q?.status === "APPROVED", () => { this.log("payment.held_unconfirmed", pid); }); can("told after all", q?.status === "APPROVED", () => { this.log("payment.hold_released", pid); });

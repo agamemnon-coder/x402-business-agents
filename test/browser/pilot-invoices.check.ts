@@ -48,7 +48,7 @@ const server = createServer(async (req, res) => {
   res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const LOOKS = [["desktop-light", 1440, 900, "light"], ["desktop-dark", 1440, 900, "dark"], ["phone-light", 390, 844, "light"], ["phone-dark", 390, 844, "dark"]] as const;
 /** The page as it is, in light and dark, on a desktop and a phone. */
 async function look(p: Page, name: string, fullPage = false) {
@@ -110,7 +110,7 @@ try {
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await page.check("#privacy-ok"); await page.click("#pk-first");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   await look(page, "3b-terms", true);
-  await page.click("#pay .btn"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
+  ok(!/Step 1 of 2|Make my passkey/.test(await words("#pay")), `the one passkey signs payments too: no second one is asked for (${(await words("#pay")).slice(0, 160)})`);
   const res = page.waitForResponse((r) => /\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await page.click("#pay .btn");
   ok(["approved", "executed"].includes(((await (await res).json()) as { status: string }).status), "the big one is signed with the passkey");
