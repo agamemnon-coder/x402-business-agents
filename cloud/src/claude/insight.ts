@@ -8,7 +8,8 @@ import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } f
 import { changeBehind } from "../signedChange.js";
 import { agentOf, feedLine, invoiceSpend, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
-import { ON_ITS_WAY, paidTwice, paymentStands, standsOf, type Standing } from "../portalHome.js";
+import { bankSaid } from "../billState.js";
+import { ON_ITS_WAY, paidTwice, standsOf, type Standing } from "../portalHome.js";
 import { report } from "../read.js";
 import { RECONCILIATION_WORDS } from "../../../src/money/registerShape.js";
 import type { TenantDb } from "../tenant.js";
@@ -94,10 +95,12 @@ export function standWords(s: Standing): string {
 
 /** Of one a person closed as paid another way, while a payment by Purser may be out too (../stands.ts paidTwice). */
 export const PAID_TWICE = "Paid another way, a person said; a payment by Purser may be out as well: look at the bank whether it was paid twice";
+/** What the company's own bank paid keeps the status of its file, and is paid all the same (../billState.ts bankSaid). */
+export const PAID_BY_BANK = "Paid: the company's own bank paid it";
 /** The same invoices, each whose payment is decided, or may be out, with where it stands instead of the list's own words. */
 export async function withStands<T extends { id: string; status?: string; proposal_id?: string | null }>(db: TenantDb, items: readonly T[]): Promise<(T & { payment?: string; status_words?: string })[]> {
   const at = await standsOf(db, items), twice = await paidTwice(db, items);
-  return items.map((i) => { const s = at.get(i.id); return s ? { ...i, payment: s.stand, status_words: standWords(s) } : twice.has(i.id) ? { ...i, status_words: PAID_TWICE } : i; });
+  return items.map((i) => { const s = at.get(i.id); return bankSaid(i) === "paid" ? { ...i, payment: "paid_by_own_bank", status_words: PAID_BY_BANK } : s ? { ...i, payment: s.stand, status_words: standWords(s) } : twice.has(i.id) ? { ...i, status_words: PAID_TWICE } : i; });
 }
 
 /** What waits for the CFO now: invoices filed for the CFO's Face ID, and other proposals with no decision yet. Read only. */
@@ -105,10 +108,11 @@ export async function pendingApprovals(db: TenantDb, origin: string): Promise<Js
   const inv = await db.select<{ id: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; body_json: string }>("invoices", { status: "waiting_cfo" }, { order: ["due_date"] });
   // One somebody decided on (../portalHome.ts) waits for no Face ID over its terms: on its way it is left out; held,
   // stopped or not certain it is listed apart, with the reason.
-  const stands = await paymentStands(db, inv), asks = inv.filter((i) => !stands.has(i.id)), held = inv.filter((i) => stands.has(i.id) && !ON_ITS_WAY.has(stands.get(i.id)!.stand));
+  const facts = (i: { id: string; status: string; body_json: string }) => { const b = JSON.parse(i.body_json) as { proposal_id?: string | null; own_bank?: unknown; unmatched_lines?: unknown }; return { id: i.id, status: i.status, proposal_id: b.proposal_id ?? null, own_bank: b.own_bank, unmatched_lines: b.unmatched_lines }; };
+  const waiting = inv.map((i) => facts({ ...i, status: "waiting_cfo" })), done = new Set(waiting.filter((i) => bankSaid(i) === "paid").map((i) => i.id)), stands = await standsOf(db, waiting), asks = inv.filter((i) => !stands.has(i.id) && !done.has(i.id)), held = inv.filter((i) => stands.has(i.id) && !ON_ITS_WAY.has(stands.get(i.id)!.stand));
   // One that waits for nobody's Face ID while a payment of it may be out: a person looks at the bank before it is filed again.
-  const others = (await db.select<typeof inv[number] & { status: string }>("invoices", { status: { in: ["ready", "needs_review", "needs_vendor", "blocked", "rejected"] } }, { order: ["due_date"] }));
-  for (const [id, s] of await standsOf(db, others.map((i) => ({ id: i.id, status: i.status, proposal_id: (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id ?? null })))) { stands.set(id, s); held.push(others.find((i) => i.id === id)!); }
+  const others = (await db.select<typeof inv[number] & { status: string }>("invoices", { status: { in: ["ready", "needs_review", "needs_vendor", "blocked", "rejected", "bank_file"] } }, { order: ["due_date"] }));
+  for (const [id, s] of await standsOf(db, others.map(facts))) { stands.set(id, s); held.push(others.find((i) => i.id === id)!); }
   const audit = await auditRows(db);
   const ended = new Set(audit.filter((r) => ENDS.has(r.event) && r.subject).map((r) => r.subject!));
   const invoiceProposals = new Set(inv.map((i) => (JSON.parse(i.body_json) as { proposal_id?: string | null }).proposal_id).filter((x): x is string => !!x));
