@@ -449,8 +449,6 @@ export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS, o: { keep?
   if (kept && r && !o.keep) return;
   kept = o.keep === true; cropper = o.crop ?? null; reader = r; readerMs = maxMs; places.clear();
 }
-/** Whether a scan's lines can be cut out here at all. */
-export const cropsPdfs = (): boolean => cropper !== null;
 /** Parts of a scan's pages, each as a picture of its own; null for each that could not be cut, and for all where nothing here can. */
 export async function pdfCrops(bytes: Uint8Array, cuts: readonly Cut[], opts: PdfTextOptions = {}): Promise<(Crop | null)[]> {
   const crop = cropper, none = cuts.map(() => null);

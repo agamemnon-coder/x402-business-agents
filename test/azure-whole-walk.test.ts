@@ -29,7 +29,7 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ALL } from "./fakes/azure.js";
+import { ALL, PLAN } from "./fakes/azure.js";
 import { ASKS } from "./fakes/azureAsk.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
 import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
@@ -55,7 +55,7 @@ const list = listOfToday();
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
-    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify([PLAN])}; export const AZURE_AGENTS_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
     b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
@@ -220,6 +220,8 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(w.asked.documents).toBeGreaterThanOrEqual(3);
     expect(await codes(scan.id)).toEqual(expect.arrayContaining(["sender_unverified", "read_from_scan"]));
     expect(await codes(scan.id)).not.toContain("ai_unavailable");
+    // Each look agreed, also the one at the lines this server cut out of the page in a process of its own.
+    expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "read_from_scan", level: "warn" })]));
     await until("an empty drop", () => w.az.blobs.size === 0);
   });
 

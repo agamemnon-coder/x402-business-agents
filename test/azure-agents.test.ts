@@ -24,7 +24,7 @@ const answer = (output: unknown[], over: Record<string, unknown> = {}): Response
 const call = (name: string, input: unknown, id = "c1") => ({ type: "function_call", call_id: id, name, arguments: typeof input === "string" ? input : JSON.stringify(input) });
 const decide = (action: string, reason = "The supplier is on file and the amounts add up.") => call("decide", { action, reason, findings: [] });
 const PAY = (): Response => answer([decide("pay")]);
-const good = AP_AGENT_CASES.find((k) => k.expected === "pay")!, bad = AP_AGENT_CASES.find((k) => (k.expected === "hold" || k.expected === "reject") && k.catcher === "code")!;
+const good = AP_AGENT_CASES.find((k) => k.expected === "pay")!;
 function world(answers: Answer[], o: { usd?: number; evaluated?: readonly string[] } = {}) {
   const f = azureFetch(answers), t = tokens(), budget = actionBudget((o.usd ?? 1) * 1e6), db = openDb(":memory:");
   const client = budgetedClient(azureAgents(S.openai.endpoint, S.openai.read, { tokens: t, evaluated: o.evaluated ?? [SMALL], fetcher: f.fetcher, sleep: async () => undefined }), budget);
