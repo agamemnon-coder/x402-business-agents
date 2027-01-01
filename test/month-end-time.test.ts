@@ -1,5 +1,5 @@
 // What the month's end costs at every sync, and on its page (1 January 2027; src/accounting/monthEndPosts.ts creditsByBill). It was found by the
-// third reader: each credit note was set beside every bill, by the supplier's name, so 4,000 bills took 39 seconds where 0.7 was enough.
+// third reader: each credit note was set beside every bill, by the supplier's name, so 4,000 bills took 39 seconds where 0.7 was enough. The page also set every bill beside every other (src/agents/controllerCore.ts).
 // Measured in processor time, against the same ledger with the credit notes as plain bills: a busy machine slows both.
 import { beforeAll, describe, expect, it } from "vitest";
 import { creditsByBill } from "../src/accounting/monthEndPosts.js";
@@ -31,7 +31,8 @@ beforeAll(() => { plain = ledger(false); noted = ledger(true); }, 120_000);
 describe("2,000 bills, 100 of them credit notes", () => {
   it("each is matched to its own bill, also where its number is written otherwise", () => { const c = creditsByBill(apInvoices(noted)); expect([c.of.size, c.unclear.length, c.of.get("AP-00018")!.map((x) => x.id), c.of.get("AP-00038")!.map((x) => x.id)]).toEqual([N / 20, 0, ["AP-00019"], ["AP-00039"]]); });
   it("a sync takes at most half as long again as without one", () => { expect(spent(() => syncLedger(noted, D))).toBeLessThan(spent(() => syncLedger(plain, D)) * 1.5 + 30); }, 120_000);
-  it("the page too, and a sync where VAT was paid back", () => {
+  it("the page too, and it takes no more than five syncs; and a sync where VAT was paid back", () => {
+    expect(spent(() => monthEnd(noted, "2026-12", []))).toBeLessThan(spent(() => syncLedger(noted, D)) * 5 + 50);
     expect(spent(() => monthEnd(noted, "2026-12", []))).toBeLessThan(spent(() => monthEnd(plain, "2026-12", [])) * 1.5 + 30);
     for (const db of [plain, noted]) { const l = monthEnd(db, "2026-12", []).lines.find((x) => x.kind === "vat_back")!; pressMonthEnd(db, { month: "2026-12", id: l.id, about: l.about, answer: "book", by: "u", actor: "human" }, [], D); syncLedger(db, D); }
     expect(spent(() => syncLedger(noted, D))).toBeLessThan(spent(() => syncLedger(plain, D)) * 1.5 + 30);

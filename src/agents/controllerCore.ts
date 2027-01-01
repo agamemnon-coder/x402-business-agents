@@ -67,7 +67,17 @@ export const UNUSUAL_FALLBACK_MIN_HISTORY = 3;
 
 const ref = (r: string) => r.toUpperCase().replace(/[^A-Z0-9]/g, "");
 const days = (a: string, b: string) => Math.abs(Date.parse(`${a.slice(0, 10)}T00:00:00Z`) - Date.parse(`${b.slice(0, 10)}T00:00:00Z`)) / 86_400_000;
-const sameParty = (a: LedgerInvoice, b: LedgerInvoice) => skeleton(a.party) !== "" && skeleton(a.party) === skeleton(b.party);
+/** A case's invoices by supplier, history first, worked out once: to compare every invoice's supplier with every other's took seconds on a few thousand. */
+const suppliersOf = new WeakMap<ControllerCase, { n: number; key: (party: string) => string; by: Map<string, LedgerInvoice[]>; before: ReadonlySet<LedgerInvoice> }>();
+function ofSupplier(c: ControllerCase, party: string): { key: string; invoices: readonly LedgerInvoice[]; before: ReadonlySet<LedgerInvoice> } {
+  const n = c.history.length + c.invoices.length; let s = suppliersOf.get(c);
+  if (s?.n !== n) {
+    const keys = new Map<string, string>(), key = (name: string): string => { let k = keys.get(name); if (k === undefined) keys.set(name, k = skeleton(name)); return k; }, by = new Map<string, LedgerInvoice[]>();
+    for (const i of [...c.history, ...c.invoices]) { const l = by.get(key(i.party)); if (l) l.push(i); else by.set(key(i.party), [i]); }
+    suppliersOf.set(c, s = { n, key, by, before: new Set(c.history) });
+  }
+  const k = s.key(party); return { key: k, invoices: s.by.get(k) ?? [], before: s.before };
+}
 
 export function median(xs: number[]): number {
   if (xs.length === 0) return 0;
@@ -92,7 +102,7 @@ export function alike(a: Likened, b: Likened, windowDays = DUPLICATE_WINDOW_DAYS
 
 /** Every other invoice (earlier, or earlier in the month) this one may duplicate: the same supplier, and alike. */
 export function duplicateMatches(c: ControllerCase, inv: LedgerInvoice, windowDays = DUPLICATE_WINDOW_DAYS): { entry_id: number; why: string }[] {
-  const all = [...c.history, ...c.invoices].filter((o) => o.entry_id < inv.entry_id && sameParty(o, inv) && o.currency === inv.currency);
+  const mine = ofSupplier(c, inv.party), all = mine.key === "" ? [] : mine.invoices.filter((o) => o.entry_id < inv.entry_id && o.currency === inv.currency);
   return all.flatMap((o) => {
     const how = alike(o, inv, windowDays), total = `${fromCents(o.total_cents)} ${o.currency}`; if (!how) return [];
     return [{ entry_id: o.entry_id, why: how === "number" ? `same supplier and the same invoice number ${o.doc_ref} (entry ${o.entry_id}, ${o.date}, ${total})`
@@ -113,7 +123,7 @@ export function vatCheck(inv: LedgerInvoice): { expected_cents: number; differen
 
 /** The supplier's earlier invoices in the same currency, and their median total. */
 export function supplierHistory(c: ControllerCase, inv: Pick<LedgerInvoice, "party" | "currency" | "entry_id">): { prior: LedgerInvoice[]; median_cents: number } {
-  const prior = c.history.filter((o) => skeleton(o.party) === skeleton(inv.party) && o.currency === inv.currency && o.entry_id < inv.entry_id);
+  const mine = ofSupplier(c, inv.party), prior = mine.invoices.filter((o) => mine.before.has(o) && o.currency === inv.currency && o.entry_id < inv.entry_id);
   return { prior, median_cents: median(prior.map((o) => o.total_cents)) };
 }
 

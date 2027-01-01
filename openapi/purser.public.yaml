@@ -3729,6 +3729,59 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox":
+    get:
+      operationId: getMailboxConnection
+      tags:
+        - Company
+      summary: "Whether the company's own mailbox hands its invoices on yet: the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown, and, where a Microsoft mailbox handed it on, what Microsoft had written of the sender (told, never gone by). No sender, no subject."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox/{id}":
+    get:
+      operationId: saveMailboxMail
+      tags:
+        - Company
+      summary: "The e-mail that the card \"Connect your mailbox\" shows, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/mail/no-invoice":
     get:
       operationId: listMailWithoutInvoice
@@ -7721,7 +7774,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; self_paid on one that the CFO's own rule paid with nobody pressing anything: { at, signed_at }, and self_pay where that rule was on and it waits all the same: { outcome (waits or started), why, at }; { items }."
       security:
         - bearer:
             - read
@@ -9044,7 +9097,7 @@ paths:
       operationId: getSecuritySettingsArea
       tags:
         - Engine (payments)
-      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
+      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, and the rule by which invoices that come by mail are paid by themselves (ap.self_pay, with self_pay: on, when it was signed and how much of today is used; own_mail: the mail domains Purser takes for the company's own), each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
       security:
         - bearer:
             - read
@@ -10875,7 +10928,7 @@ paths:
       operationId: answerMonthEnd
       tags:
         - Company
-      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill, and nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
+      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill; 409 month_closed: what put a month right stays once that month is closed; nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
       requestBody:
         required: true
         content:

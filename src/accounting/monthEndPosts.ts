@@ -19,12 +19,12 @@ import { AP_ACCOUNTS, bookable, elsewhereEntries, purchaseEntries, waitsForSuppl
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import type { ApInvoiceRow } from "../ap/store.js";
 import type { DB } from "../db/open.js";
-import { sameInvoiceNo } from "../lib/invoiceKey.js";
+import { invoiceKeyLoose } from "../lib/invoiceKey.js";
 import { toCents } from "../lib/money.js";
-import { sameName } from "../policy/fraudCore.js";
+import { type ReadyName, readyName, sameName, sameReady } from "../policy/fraudCore.js";
 import { BILLS_TO_COME, INPUT_VAT, LEDGER_ACCOUNTS, VAT_LATER } from "../ledger/accounts.js";
 import { carriedVat, type Correction, fits, type Misplaced, misplaced, movePair, type TakenOut, type Version } from "../ledger/billHistory.js";
-import type { LineInput } from "../ledger/core.js";
+import { closedThrough, type LineInput } from "../ledger/core.js";
 import { VAT_CODES } from "../ledger/vat.js";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/, MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -85,12 +85,18 @@ const squeezed = (no: string): string => no.toUpperCase().replace(/[^\p{L}\p{N}]
  * nought more) counts only where it can be one bill and no other: 2025-1-11 and 2025-11-1 are the same without their dashes.
  */
 export function creditsByBill(bills: readonly ApInvoiceRow[]): Credits {
-  const of = new Map<string, ApInvoiceRow[]>(), unclear: { credit: ApInvoiceRow; bills: ApInvoiceRow[] }[] = [];
-  for (const c of bills) {
-    const no = c.doc_kind === "credit_note" && bookable(c) ? c.credits_no?.trim() : ""; if (!no) continue;
-    const theirs = bills.filter((i) => i.doc_kind === "invoice" && i.currency === c.currency && sameName(i.vendor, c.vendor)), written = theirs.filter((i) => i.invoice_no.trim() === no);
+  const of = new Map<string, ApInvoiceRow[]>(), unclear: { credit: ApInvoiceRow; bills: ApInvoiceRow[] }[] = [], notes = bills.filter((c) => c.doc_kind === "credit_note" && !!c.credits_no?.trim() && bookable(c));
+  if (!notes.length) return { of, unclear };
+  // The number first, and the supplier's name only of the few that have it: a name costs far more to compare, and this is asked at every sync.
+  const invoices = bills.filter((i) => i.doc_kind === "invoice"), by = (key: (no: string) => string): Map<string, ApInvoiceRow[]> => { const m = new Map<string, ApInvoiceRow[]>(); for (const i of invoices) { const k = key(i.invoice_no), l = m.get(k); if (l) l.push(i); else m.set(k, [i]); } return m; };
+  const exact = by((no) => no.trim()); let otherwise: [Map<string, ApInvoiceRow[]>, Map<string, ApInvoiceRow[]>] | null = null;
+  const names = new Map<string, ReadyName>(), ready = (name: string): ReadyName => { let r = names.get(name); if (!r) names.set(name, r = readyName(name)); return r; };
+  for (const c of notes) {
+    const no = c.credits_no!.trim(), theirs = (l: readonly ApInvoiceRow[] | undefined): ApInvoiceRow[] => (l ?? []).filter((i) => i.currency === c.currency && sameReady(ready(i.vendor), ready(c.vendor)));
+    let named = theirs(exact.get(no));
     // The same number on two papers: the one that is in the books, if that is one.
-    const named = written.length > 1 ? (written.filter(bookable).length === 1 ? written.filter(bookable) : written) : written.length ? written : theirs.filter((i) => sameInvoiceNo(no, i.invoice_no) || squeezed(no) === squeezed(i.invoice_no));
+    if (named.length > 1) { const booked = named.filter(bookable); if (booked.length === 1) named = booked; }
+    else if (!named.length) { otherwise ??= [by(invoiceKeyLoose), by(squeezed)]; named = theirs([...new Set([...(otherwise[0].get(invoiceKeyLoose(no)) ?? []), ...(otherwise[1].get(squeezed(no)) ?? [])])]); }
     if (named.length === 1) of.set(named[0]!.id, [...(of.get(named[0]!.id) ?? []), c]); else if (named.length) unclear.push({ credit: c, bills: named });
   }
   for (const cs of of.values()) cs.sort((a, b) => dayOf(a).localeCompare(dayOf(b)) || a.id.localeCompare(b.id));
@@ -187,22 +193,27 @@ const keyOf = (r: Pick<AnswerRow, "kind" | "id">): string => `${MONTH_END_KEY}${
  * terms or their reading do not open), so what rests on them is left too: the keys start with one of `left`.
  */
 export function monthEndPosts(db: DB, bills: readonly ApInvoiceRow[], now: { claims: Claims; down: Down; history: ReadonlyMap<string, readonly Version[]>; twice: readonly TakenOut[] }, held: (invoiceId: string) => boolean): { want: Map<string, Posting>; left: string[] } {
-  const want = new Map<string, Posting>(), left: string[] = [], credits = creditsByBill(bills), byId = new Map(bills.map((i) => [i.id, i]));
-  for (const r of answerRows(db)) {
-    if (r.answer !== "book") continue;
+  const want = new Map<string, Posting>(), left: string[] = [], rows = answerRows(db).filter((r) => r.answer === "book"); if (!rows.length) return { want, left };
+  // Which credit note is for which bill is asked only where somebody booked VAT back.
+  const byId = new Map(bills.map((i) => [i.id, i])), credits = rows.some((r) => r.kind === "vat_back") ? creditsByBill(bills) : { of: new Map<string, ApInvoiceRow[]>(), unclear: [] };
+  for (const r of rows) {
     if (unreadable(r)) { left.push(keyOf(r)); continue; }
     const inv = r.invoice_id === null ? undefined : byId.get(r.invoice_id), key = keyOf(r);
     if (inv && (held(inv.id) || inv.unopened || (credits.of.get(inv.id) ?? []).some((c) => held(c.id)))) { left.push(key); continue; }
     const vat = r.kind === "vat_back" && inv ? vatBackOf(db, inv, credits, now.claims, now.down) : null;
     const posts = vat ? vatBackPostings(inv!, vat) : r.kind === "supplier" && inv && waitsForSupplier(inv) ? [{ key: "", posting: yearEndPosting(inv, r.month) }] : r.kind === "no_bill" ? missingPostings(r, bills, now.down)
-      : r.kind === "moved" && inv ? misplaced(db, now.history.get(inv.id) ?? [], now.twice).flatMap((m) => movePair(m).map((x) => ({ key: `|${m.back.entry_id}${x.key}`, posting: movePosting(inv, m, x) }))) : [];
+      : r.kind === "moved" && inv ? misplaced(db, now.history.get(inv.id) ?? [], now.twice, now.down.has(inv.id)).flatMap((m) => movePair(m).map((x) => ({ key: `|${m.back.entry_id}${x.key}`, posting: movePosting(inv, m, x) }))) : [];
     for (const p of posts) want.set(key + p.key, p.posting);
   }
   return { want, left };
 }
 
-/** Whether the ledger holds what a row asks for: a press that the books did not take is no press (src/engine/monthEnd.ts). */
-export function inTheBooks(db: DB, r: Pick<AnswerRow, "kind" | "id">): boolean {
+/** What a row booked and still stands, each with the day it is posted on. */
+function standingOf(db: DB, r: Pick<AnswerRow, "kind" | "id">): { posting_date: string }[] {
   const key = keyOf(r), like = key.replace(/[\\%_]/g, "\\$&");
-  return !!db.prepare("SELECT 1 FROM ledger_entries e WHERE (e.source_key = ? OR e.source_key LIKE ? ESCAPE '\\' OR e.source_key LIKE ? ESCAPE '\\') AND NOT EXISTS (SELECT 1 FROM ledger_entries x WHERE x.reverses = e.entry_id)").get(key, `${like}@v%`, r.kind === "moved" ? `${like}|%` : key);
+  return db.prepare("SELECT e.posting_date FROM ledger_entries e WHERE (e.source_key = ? OR e.source_key LIKE ? ESCAPE '\\' OR e.source_key LIKE ? ESCAPE '\\') AND NOT EXISTS (SELECT 1 FROM ledger_entries x WHERE x.reverses = e.entry_id)").all(key, `${like}@v%`, r.kind === "moved" ? `${like}|%` : key) as { posting_date: string }[];
 }
+/** Whether the ledger holds what a row asks for: a press that the books did not take is no press (src/engine/monthEnd.ts). */
+export const inTheBooks = (db: DB, r: Pick<AnswerRow, "kind" | "id">): boolean => standingOf(db, r).length > 0;
+/** Whether a month that is closed holds something of it. */
+export const inClosedMonth = (db: DB, r: Pick<AnswerRow, "kind" | "id">): boolean => { const through = closedThrough(db) ?? ""; return standingOf(db, r).some((e) => e.posting_date.slice(0, 7) <= through); };
