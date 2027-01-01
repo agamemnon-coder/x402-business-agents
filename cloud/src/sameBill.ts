@@ -140,9 +140,9 @@ export async function doublesOf(db: TenantDb, now: Date, o: Look = {}): Promise<
   const of = await counting(db, now); if (!of.size) return out;
   const all = await peersOf(db, o.engine), ids = o.ids && new Set(o.ids), pays = (v: Peer): boolean => goesOn(v) && !v.credit_note, mine = new Set(all.filter((v) => (ids ? ids.has(v.id) && NOT_SIGNED.has(v.status) : v.status === "ready") && pays(v)).map((v) => v.id)); if (!mine.size) return out;
   const at = (v: Peer): number => Date.parse(v.received_at ?? "") || 0, newest = (a: Peer, b: Peer): number => at(b) - at(a) || b.id.localeCompare(a.id);
-  // What is not answered yet goes first, then "is this it?" of the one that was asked about, as that is the plainest to answer.
+  // What is not answered yet goes first, then "is this it?" of the one that was asked about, as that is the plainest to answer. Of two that were both there at a person's answer before one that came later.
   interface Said { other: Peer; asked: string; side: Side; no: Answered | null; /** The one of the two that came after all, and who had said that none would. */ late?: { id: string; by: string | null; pair?: string[] } }
-  const best = new Map<string, Said>(), rank = (s: Said): number => (s.no ? 3 : 0) + ["new", "old", "both"].indexOf(s.side), say = (id: string, s: Said): void => { if (!mine.has(id)) return; const had = best.get(id); if (!had || rank(s) < rank(had) || rank(s) === rank(had) && newest(s.other, had.other) < 0) best.set(id, s); };
+  const best = new Map<string, Said>(), rank = (s: Said): number => (s.no ? 3 : 0) + ["new", "old", "both"].indexOf(s.side) + (s.late?.pair ? 1 : 0), say = (id: string, s: Said): void => { if (!mine.has(id)) return; const had = best.get(id); if (!had || rank(s) < rank(had) || rank(s) === rank(had) && newest(s.other, had.other) < 0) best.set(id, s); };
   const first = all.filter((v) => of.has(v.id)), by = new Map(first.map((v) => [v.id, v])), instead = await namedFor(db, first.filter((v) => v.status === "rejected").map((v) => v.id));
   for (const [id, kin] of await correctedOf(first, all)) {
     // Once a person said that no other one is coming, nothing that came in after that is asked about.
