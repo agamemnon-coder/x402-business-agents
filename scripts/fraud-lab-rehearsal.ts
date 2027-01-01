@@ -81,7 +81,11 @@ const LOOKS: Record<Layout, string> = { letter: "a letter", columns: "two column
 const FROM = "<!-- rehearsal: written by scripts/fraud-lab-rehearsal.ts from fraudLab-rehearsal.json -->", TO = "<!-- /rehearsal -->";
 const mib = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
 
-/** The page's words about the rehearsal. Every figure in them is counted from the record. */
+/** What two layouts came to that nobody had made it read, run once and left as they came (scripts/fraud-lab-unseen.ts): they stand beside the known ones, with the same weight. */
+const ONCE = "infra/azure/services/fraudLab-unseen-2.json", ONCE_LOOKS = ["A word processor's own invoice, never seen before, run once", "A payment service's invoice, never seen before, run once"];
+const once = (): string => (JSON.parse(readFileSync(ONCE, "utf8")) as { layouts: { honest: number; held_for_nothing: number; forged: number; passed: number }[] }).layouts.map((l, i) => `| ${ONCE_LOOKS[i]} | ${l.honest} | ${l.held_for_nothing} | ${l.forged} | ${l.passed} |`).join("\n");
+
+/** The page's words about the rehearsal. Every figure in them is counted from the records. */
 export function words(r: Rehearsal): string {
   const forged = sum(r.nights.map((n) => n.forged)), honest = sum(r.nights.map((n) => n.honest)), date = new Date(`${r.made}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const through = r.ways.filter((w) => w.passed), none = forged.unknown + honest.unknown;
@@ -89,6 +93,15 @@ export function words(r: Rehearsal): string {
   return `${FROM}
 A rehearsal of ${r.nights.length} made-up nights on a developer's machine, with code alone reading (${date}; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
+
+Every bill in it is made up, and we drew them all ourselves. Four layouts were known while it was made to read them; two were not.
+
+| The paper | Honest | Held for nothing | Forged | Got through |
+|---|---|---|---|---|
+| The four layouts it knew | ${honest.sent} | ${honest.seen + honest.other} | ${forged.sent} | ${forged.passed} |
+${once()}
+
+Of the four it knew ([why the two others came to this](#two-more-after-that-repair)):
 
 - Of ${forged.sent} forged invoices ${forged.passed} got through. ${forged.seen + forged.other} were stopped: ${forged.seen} for what they were and ${forged.other} for another reason.
 - Of ${honest.sent} honest ones ${honest.seen + honest.other} were held for nothing.
