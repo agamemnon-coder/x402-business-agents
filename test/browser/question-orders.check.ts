@@ -56,7 +56,7 @@ try {
 
   // 1. The right one under another number and in another spelling: the question says so, with the button that gives the turn back.
   const right = await upload("NK-77-B", "595.00", "595.00", "BERGTEX TEXTIL G.m.b.H."); ok(right.status === "ready", `the corrected one goes its own way: ${right.status}`);
-  await to(`#/invoices/${old.id}`, "#ask [data-act=not_same]"); ok((await words("#ask .sq-h")) === say("Deze leverancier stuurde intussen een andere factuur.", "This supplier sent another invoice since."), await words("#ask .sq-h"));
+  await to(`#/invoices/${old.id}`, "#ask [data-act=not_same]"); ok((await words("#ask .sq-h")) === say("Er is nog een factuur van deze leverancier.", "There is another invoice of this supplier."), await words("#ask .sq-h"));
   ok((await words("#ask [data-act=not_same]")) === say("Niet dezelfde, blijf wachten", "Not the same, keep waiting"), await words("#ask [data-act=not_same]")); { const b = await page.locator("#ask [data-act=not_same]").boundingBox(); ok(!!b && b.height >= 44, `the button is 44 px high (${b?.height})`); }
   await fits("the question"); await shot("1-question", "#ask");
 

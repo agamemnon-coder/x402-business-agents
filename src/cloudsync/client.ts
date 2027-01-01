@@ -15,6 +15,7 @@ import { BANK_FILE_STATUS, ownBankWords } from "../lib/ownBankWords.js";
 import { ownBankState } from "../payouts/ownBank.js";
 import { openBatchOf } from "../policy/batchLines.js";
 import { accountTokens, withAccountToken } from "../ap/accountToken.js";
+import { strayLines } from "../ap/strayLines.js";
 import { publicInvoice } from "../ap/public.js";
 import { ledgerHistory } from "../ap/checks.js";
 import { isOwnBill, ownCheckStands, ownDebit } from "../ap/ownBills.js";
@@ -160,6 +161,9 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
   const debits = ((): ReturnType<typeof heldBills> | undefined => { try { return anyOwn ? heldBills(db) : []; } catch { return undefined; } })();
   // 24 Dec: a payment in a batch that waits names it, so a page or an alert leads to the batch: nobody can sign one payment of it.
   const batches = has(db, "batch_lines");
+  // 1 Jan 2027: a ready bill goes with the lines of the bank's statement it may be of, so a list says "look at your bank" without asking the
+  // engine bill by bill. Nothing is asked where no statement was ever read.
+  const lined = bankFiles && !!db.prepare("SELECT 1 FROM bank_statement_entries LIMIT 1").get(), lines = (i: (typeof invoices)[number]) => (lined && i.status === "ready" ? strayLines(db, i) : []);
   // The account in the ledger's own form: its mark under the company's key where the ledger was converted (../db/accountMark.ts),
   // else its token under the ledger's own key (../ap/accountToken.ts). Never its plain hash.
   const marked = isMarked(db), token = invoices.length && !marked ? accountTokens(db) : () => "";
@@ -172,7 +176,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
     return {
       id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, due_date: i.due_date, currency: i.currency, total: i.total, status, doc_sha256: i.doc_sha256,
       // The reading masked (last four and the account's token or mark): neither the full account nor its hash leaves the runner (seam review L2).
-      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
+      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...((l) => (l.length ? { unmatched_lines: l } : {}))(lines(i)), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
     };
   });
   const billOf = billOfPayout(db, invoices);

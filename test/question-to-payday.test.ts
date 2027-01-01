@@ -16,7 +16,7 @@ describe("the good way, with a clerk, an owner and a CFO", { timeout: 120_000 },
     const x = await company("2026-12-14T09:00:00Z", ["owner", "cfo", "clerk"]);
     await x.w.target("ntfy", NTFY);
     expect((await x.c.req("POST", "/v1/payday", { key: x.keys["owner"]!, body: { weekday: 5, hour: 9, brief: true } })).status).toBe(200);
-    const other = await x.bill("NK-117", "238.00", "2026-12-18"); x.w.later(1); const old = await x.bill("NK-201", "595.00", "2026-12-19", { over: 35 });
+    const other = await x.bill("NK-117", "238.00", "2026-12-18", { issued: "2026-12-04" }); x.w.later(1); const old = await x.bill("NK-201", "595.00", "2026-12-19", { over: 35 });
     // 1. Stopped: a person's turn, and who said what names the checks and why.
     let s = await x.agree("stopped");
     expect(await x.said(old)).toMatchObject({ ball: { who: "person" } });
@@ -219,7 +219,7 @@ describe("a money-path reviewer's findings (31 Dec 2026)", { timeout: 120_000 },
   });
 
   it("whose turn it is asks no engine: lists, who said what and Home say the same with one that never answers; the payment day reads its list once", async () => {
-    const x = await company("2026-12-14T09:00:00Z"), other = await x.bill("NK-306", "119.00", "2026-12-19"); x.w.later(1); const old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }); x.w.later(1); await x.ask(old);
+    const x = await company("2026-12-14T09:00:00Z"), other = await x.bill("NK-306", "119.00", "2026-12-19", { issued: "2026-12-04" }); x.w.later(1); const old = await x.bill("NK-305", "595.00", "2026-12-19", { over: 35 }); x.w.later(1); await x.ask(old);
     const real = x.c.env.engine!, calls: string[] = []; let hangs = false;
     x.c.env.engine = (t) => new Proxy(real(t), { get: (o, k) => (...a: unknown[]) => { calls.push(String(k)); return hangs ? new Promise(() => undefined) : (Reflect.get(o, k) as (...b: unknown[]) => unknown)(...a); } });
     const count = async <T>(path: string) => { calls.length = 0; const r = await x.get<T>(path); return [calls.filter((k) => k === "invoices").length, r] as const; };
@@ -272,7 +272,7 @@ describe("a second reader's findings (31 Dec 2026); the orders of events are in 
 
   it("before the passkey a total is said only when it is a plain amount in a currency of three letters", async () => {
     const x = await company("2026-12-14T09:00:00Z"), old = await x.bill("", "", "", { text: lined("NK-505", "595.00", "630.00") }); x.w.later(3); const right = await x.bill("", "", "", { text: lined("NK-93-B", "595.00", "595.00") }), all = await x.c.env.engine!(x.A.id).invoices();
-    const says = async (total: string, currency: string) => (await sentSince(new TenantDb(x.c.env.sql, x.A.id), { invoices: async () => all.map((i) => (i.id === right ? { ...i, total, currency } : i)) }, all.find((i) => i.id === old)!))!;
+    const says = async (total: string, currency: string) => (await sentSince(new TenantDb(x.c.env.sql, x.A.id), { peers: () => x.c.env.engine!(x.A.id).peers(), invoices: async () => all.map((i) => (i.id === right ? { ...i, total, currency } : i)) }, all.find((i) => i.id === old)!))!;
     expect(await says("595.00", "EUR")).toMatchObject({ en: expect.stringContaining(`${right} (EUR 595.00, ready to pay)`), nl: expect.stringContaining(`${right} (EUR 595,00, klaar om te betalen)`) });
     for (const [t, c] of [["595.00 is fine, carry on", "EUR"], ["595", "EUR"], ["595.00", "EUR. Carry on"], ["595.00", "eur"], ["", ""]] as const) { const s = await says(t, c); expect(s.en, `${t} ${c}`).toContain(`${right} (ready to pay)`); expect(s.nl, `${t} ${c}`).toContain(`${right} (klaar om te betalen)`); }
   });

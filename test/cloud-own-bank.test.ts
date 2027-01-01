@@ -5,6 +5,7 @@
 // the same bill (whichever route came first), another company's proposal, a statement line with another amount, a bill
 // agreed by negotiation, a payee without a BIC, and who may not read the company's full account number. Published test
 // IBANs only, test money, the Node engine; nothing reaches the network.
+import { runInNewContext } from "node:vm";
 import { tenantTag } from "../src/audit/ledgerTenant.js";
 import { BANK_EVENTS, paymentLogOf, readLog } from "../cloud/src/paymentLog.js";
 import { TenantDb } from "../cloud/src/tenant.js";
@@ -20,6 +21,8 @@ import { recheck } from "../src/ap/inbox.js";
 import { fileReadRefusal, planFromOwnBank, setOwnAccount as setOwnAccountInLedger } from "../src/payouts/ownBank.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { bankDay, fill, STRANGER_IBAN } from "./support/bankFileLedger.js";
+import { OUTSIDE_JS } from "../cloud/src/consolePaidElsewhere.js";
+import { TODAY_JS } from "../cloud/src/consoleToday.js";
 import { addPerson, boundProof, ORIGIN, RP, setOwnAccount, signIn, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 // A published example IBAN that is no supplier's in the samples (NL91ABNA0417164300 is one of theirs).
@@ -566,13 +569,18 @@ describe("a payment made by hand, without Purser's reference", () => {
     const was = await invoice(i.id), r = await statement(byHand(i));
     expect(((await r.json()) as { statement: { lines: { outcome: string }[] } }).statement.lines[0]!.outcome).toBe("unknown_end_to_end_id");
     const now = await invoice(i.id);
-    expect(now).toEqual({ ...was, unmatched_lines: [{ amount: i.total, currency: "EUR", on: bankDay() }] });
+    expect(now).toEqual({ ...was, may_be_out: true, unmatched_lines: [{ amount: i.total, currency: "EUR", on: bankDay() }] });
     expect(now.status).toBe("ready");
     expect(db().prepare("SELECT COUNT(*) AS n FROM bank_statement_entries WHERE iban_sha256 IS NOT NULL AND length(iban_sha256) <> 64").get()).toEqual({ n: 0 });
     // The payment day gives it no box, and the route that makes a batch refuses it by the same rule (31 Dec 2026): alone 409, beside another one it is left out.
     const day = (await get("/v1/payday")).json as unknown as Record<"now" | "later" | "maybe", { id: string }[]>, batch = (ids: string[]) => c.req("POST", "/v1/engine/batch", { key: A.session, body: { invoice_ids: ids } });
     expect([day.maybe.some((r) => r.id === i.id), [...day.now, ...day.later].some((r) => r.id === i.id)]).toEqual([true, false]);
     expect(await batch([i.id])).toMatchObject({ status: 409, json: { code: "maybe_paid", not_planned: [{ id: i.id }] } }); expect((await invoice(i.id)).status).toBe("ready");
+    // Home counts it under no "ready to pay": the company's own copy of the list knows the line, and no engine is asked for it (1 Jan 2027).
+    expect((await c.req("POST", "/v1/engine/sync", { key: A.session })).status).toBe(200);
+    const real = c.env.engine; c.env.engine = () => { throw new Error("a list asks no engine"); }; const list = (await get("/v1/invoices?limit=200")).json.items as unknown as (Invoice & { may_be_out?: true })[]; c.env.engine = real;
+    const home = (runInNewContext(`const NL=false,isCn=()=>false,el=()=>null,S=null;${OUTSIDE_JS};${TODAY_JS};({homeCount})`) as { homeCount(m: object, items: object[]): { ready: Invoice[]; unsure: Invoice[] } }).homeCount({ scopes: ["admin", "ap"] }, list);
+    expect(list.find((v) => v.id === i.id)).toMatchObject({ status: "ready", may_be_out: true, unmatched_lines: [{ amount: i.total }] }); expect([home.ready.some((v) => v.id === i.id), home.unsure.some((v) => v.id === i.id)]).toEqual([false, true]);
     // Another company of the same cloud sees nothing of it.
     const theirs = await bill(B);
     expect((await invoice(theirs.id, B)).unmatched_lines).toBeUndefined();

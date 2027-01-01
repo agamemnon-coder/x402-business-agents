@@ -24,8 +24,10 @@ await c.env.sql.run("UPDATE tenants SET name = 'Noord Buiten B.V.' WHERE id = ?"
 await c.env.sql.run("UPDATE users SET display_name = 'Test Eigenaar' WHERE id = ?", [t.owner]);
 const day = (add: number) => { const [y, m, d] = new Date(Date.now() + add * 86_400_000).toISOString().slice(0, 10).split("-"); return `${d}-${m}-${y}`; };
 const two = (n: number) => n.toFixed(2).replace(".", ",").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+/** A day later in each round: what an earlier one left behind is an older bill, and no corrected one of this. */
+let issued = -12;
 const bill = (no: string, net: number, extra = 0, foot = "") => [
-  "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "Btw-nr. DE123456789", "FACTUUR", "Aan: Noord Buiten B.V.", `Factuurnummer: ${no}`, `Factuurdatum: ${day(-3)}`, `Vervaldatum: ${day(24)}`,
+  "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "Btw-nr. DE123456789", "FACTUUR", "Aan: Noord Buiten B.V.", `Factuurnummer: ${no}`, `Factuurdatum: ${day(issued)}`, `Vervaldatum: ${day(24)}`,
   `Subtotaal € ${two(net)}`, `BTW 19% € ${two(net * 0.19)}`, `Totaal € ${two(net * 1.19 + extra)}`, "IBAN DE89 3704 0044 0532 0130 00", "BIC COBADEFFXXX", `Betalingskenmerk: ${no}`, ...(foot ? [foot] : [])].join("\n");
 let key = t.session;
 type Seen = { id: string; status: string; findings: { code: string; level: string }[] };
@@ -83,6 +85,7 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   await p.evaluate(([s, l]) => { sessionStorage.setItem("purser.cloud.session", s!); localStorage.setItem("purser.cloud.language", l!); }, [JSON.stringify({ token: key, exp: Date.now() + 9e5, slug: "noord-buiten" }), lang]);
 
   // 1. The stopped invoice, its paper, and the finished mail.
+  issued++;
   const no = `BTX-2026-${++n}`, net = 1200 + n, old = await upload(bill(no, net, 35));
   ok(old.status === "blocked" && old.findings.some((f) => f.code === "sum_mismatch"), `${at}: ${old.id} is stopped for its total (${old.findings.map((f) => f.code).join(", ")})`);
   await open(`invoices/${old.id}`, "#ask:not([hidden]) .sq-t");
@@ -167,7 +170,7 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   // The better one comes under another number and is ready: no check calls it a copy, so the page says that it is there, and sends no second mail.
   const first = await upload(bill(`BTX-2026-${n + 800}`, net * 2, 35)); await c.req("POST", `/v1/invoices/${first.id}/question`, { key, headers: { origin: ORIGIN }, body: { act: "asked", lang } }); await new Promise((r) => setTimeout(r, 30));
   const went = await upload(bill(`BTX-2026-${n + 900}`, net * 2)); await c.env.sql.run("UPDATE supplier_questions SET ask_again_on = '2026-01-05' WHERE tenant_id = ? AND invoice_id = ?", [t.id, first.id]); await open(`invoices/${first.id}`, "#ask .sq-h");
-  const more = await words("#ask .sq-more[open]"); ok(went.status === "ready" && (await words("#ask .sq-h")) === say("Deze leverancier stuurde intussen een andere factuur.", "This supplier sent another invoice since.") && !(await p.$("#ask .sq-t")) && more.includes(`BTX-2026-${n + 900}`) && more.includes(say("Klaar om te betalen", "Ready to pay")), `${at}: another number, ${went.status}: ${await words("#ask .sq-head")} | ${more}`);
+  const more = await words("#ask .sq-more[open]"); ok(went.status === "ready" && (await words("#ask .sq-h")) === say("Er is nog een factuur van deze leverancier.", "There is another invoice of this supplier.") && !(await p.$("#ask .sq-t")) && more.includes(`BTX-2026-${n + 900}`) && more.includes(say("Klaar om te betalen", "Ready to pay")), `${at}: another number, ${went.status}: ${await words("#ask .sq-head")} | ${more}`);
   await p.waitForSelector(".who-b"); ok((await words(".who-b")) === say("Nu ben jij aan zet.", "It is your turn."), `${at}: ${await words(".who-b")}`); await narrow("another number"); await fits("another number"); await shot("7-another", "#ask");
   ok(!errors.length, `${at}: no error in the browser (${errors.join(" | ").slice(0, 300)})`);
   await ctx.close();

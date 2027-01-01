@@ -165,7 +165,7 @@ function homeCount(m,items,stands){const at=stands||{},sc=m.scopes||[],may=!!m.a
   const mine=(i)=>{const s=at[i.id];return s==='guard'?own:s==='blocked'?may||own:s==='unfinished'||s==='refused_there'?may||work:may};
   const theirs=(i)=>!!i.asked&&i.asked.turn==='supplier';
   const wait=items.filter((i)=>i.status==='waiting_cfo'&&!TD_ON.includes(at[i.id])),out=items.filter((i)=>i.status==='waiting_cfo'&&TD_ON.includes(at[i.id])),sign=wait.filter(mine),others=wait.filter((i)=>!mine(i)),held=items.filter((i)=>['needs_review','needs_vendor','blocked'].includes(i.status)&&!ownPay(i)&&!(i.own&&i.own.copied&&i.own.say!=='hold')&&!newSup(i)&&!cnIn(i)&&!theirs(i)),fresh=items.filter(newSup),${/* One of which a payment may be out is not ready to pay: it stands apart, and in no count. */""}
-  certain=(i)=>!(i.unsettled||[]).length,all=items.filter((i)=>i.status==='ready'),ready=all.filter(certain),unsure=all.filter((i)=>!certain(i));
+  certain=(i)=>!i.may_be_out,all=items.filter((i)=>i.status==='ready'),ready=all.filter(certain),unsure=all.filter((i)=>!certain(i));
   const k=sign.length?'sign':work&&held.length?'held':work&&fresh.length?'fresh':work&&ready.length?'ready':null;
   return {may,sign,others,out,held,fresh,ready,unsure,asked:items.filter((i)=>i.asked),k,n:k?({sign,held,fresh,ready})[k].length:0}}
 const wayRows=(out,at)=>out.filter((i)=>at[i.id]!=='file');

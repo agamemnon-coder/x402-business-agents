@@ -12,6 +12,7 @@
 // The page translates what it reads from a few read-only GETs (NL_DATA_PATHS) as it arrives, and an error's words
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
+import { PERSON_UNREAD } from "./sameBill.js";
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
 import { BOOK_FILES_NL } from "./consoleBookFiles.js";
 import { CREDIT_NL } from "./consoleCredit.js";
@@ -328,6 +329,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(NO_DECISION, "De controle-agent gaf geen duidelijk antwoord. Jij beslist.");
   add(NO_PROPOSAL, "De agent stelde deze betaling niet voor. Jij beslist.");
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
+  add(PERSON_UNREAD, "er kon niet worden gelezen of een andere factuur van deze leverancier dezelfde is, dus een mens kijkt er eerst naar");
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
   // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.
@@ -508,6 +510,7 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^Invoice (.+) read again by Claude$", "Factuur $1 opnieuw gelezen door Claude"],
   ["^Invoice (.+) read again by Purser's code$", "Factuur $1 opnieuw gelezen door de code van Purser"],
   ["^(\\S+) filed for the CFO's Face ID$", "$1 klaargezet voor de Face ID van de CFO"],
+  ["^another invoice of this supplier, ([A-Za-z0-9_.:-]+), may be the same bill, so a person checks it first$", "een andere factuur van deze leverancier, $1, is misschien dezelfde, dus een mens kijkt er eerst naar"],
   ["^(\\S+) waits: its supplier is new$", "$1 wacht: de leverancier is nieuw"],
   ["^A second copy of an invoice \\((.+)\\) was stopped as a duplicate$", "Een tweede exemplaar van een factuur ($1) is als dubbel tegengehouden"],
   ["^Asked to add a new supplier, (.+) \\((.+)\\)$", "Vroeg om een nieuwe leverancier toe te voegen: $1 ($2)"],

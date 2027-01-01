@@ -49,6 +49,7 @@ function tenantDb(rows: Rows): TenantDb {
   return {
     one: async (table: string, where: Json) => { if (rows.failOne) throw new Error("the database is away"); return ((rows as Record<string, Json[]>)[table] ?? []).find((r) => match(r, where)) ?? null; },
     select: async (table: string, where: Json = {}) => ((rows as Record<string, Json[]>)[table] ?? []).filter((r) => match(r, where)),
+    upTo: async (table: string, where: Json = {}) => ({ rows: ((rows as Record<string, Json[]>)[table] ?? []).filter((r) => match(r, where)), cut: false }),
     apply: async () => undefined,
     update: () => ({}),
   } as unknown as TenantDb;

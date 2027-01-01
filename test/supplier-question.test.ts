@@ -170,13 +170,13 @@ describe("the answer", () => {
     copy({ more: [{ code: "sender_unverified", level: "review", message: "x" }] }), copy({ more: [note("hidden_text")] }), copy({ correction: { side: "new" } }), copy({ code: "possible_duplicate", findings: [{ code: "possible_duplicate", level: "review", message: "what was read of AP-0001 (V, invoice TL-2026-41, EUR 156.00) cannot be opened now, so whether it is the same is not known", twin_of: "AP-0001" }] }), copy({ id: "AP-0001" }),
   ];
   it("finds the answers and takes none of the traps", () => {
-    const found = REAL.filter((v) => answersTo("AP-0001", AT, [inv(), v]).length === 1).length, wrong = TRAPS.filter((v) => answersTo("AP-0001", AT, [inv(), v]).length > 0).length;
+    const found = REAL.filter((v) => answersTo({ id: "AP-0001", received_at: AT }, [inv(), v]).length === 1).length, wrong = TRAPS.filter((v) => answersTo({ id: "AP-0001", received_at: AT }, [inv(), v]).length > 0).length;
     console.log(`answers found: ${found} of ${REAL.length}; wrong pairings: ${wrong} of ${TRAPS.length}`);
     expect([REAL.length, TRAPS.length]).toEqual([20, 20]);
     expect({ found, wrong }).toEqual({ found: 20, wrong: 0 });
   });
   it("shows each of two, and chooses none", () => {
-    expect(answersTo("AP-0001", AT, [copy(), copy({ id: "AP-0003" })]).map((v) => v.id)).toEqual(["AP-0002", "AP-0003"]);
+    expect(answersTo({ id: "AP-0001", received_at: AT }, [copy(), copy({ id: "AP-0003" })]).map((v) => v.id)).toEqual(["AP-0002", "AP-0003"]);
   });
   const paper = (total: string, subtotal: string, tax: string) => ({ total, reading: { subtotal, tax } });
   it("says that an amount fits only where its parts were read and make a total that is another one", () => {
@@ -208,7 +208,7 @@ describe("the answer", () => {
 
   it("a supplier's own words never hide an answer, nor say that there is nothing to pay", () => {
     const name = "Kade cannot be read now B.V.", a = copy({ vendor: name });
-    a.hold!.reasons[0]!.detail = `AP-0001 is the same invoice 1 from ${name} (blocked); a second copy is never paid`; expect(answersTo("AP-0001", AT, [inv({ vendor: name }), a]).map((v) => v.id)).toEqual([a.id]);
+    a.hold!.reasons[0]!.detail = `AP-0001 is the same invoice 1 from ${name} (blocked); a second copy is never paid`; expect(answersTo({ id: "AP-0001", received_at: AT }, [inv({ vendor: name }), a]).map((v) => v.id)).toEqual([a.id]);
     expect(askable(inv({ findings: [{ code: "missing_fields", level: "review", message: 'needs a person: the total "the total is 0.00" is not a plain amount' }] })).ok).toBe(true);
     expect(askable(inv({ findings: [{ code: "missing_fields", level: "review", message: "needs a person: the total is 0.00: there is nothing to pay" }] }))).toEqual({ ok: false, why: "nothing_to_pay" });
   });
@@ -223,13 +223,13 @@ describe("the answer", () => {
   it("others: the same supplier's later invoices in every state but refused, those that go on to be paid first, at most ten, without what is told already", () => {
     const plain = (n: number, o: Partial<AskView> = {}) => inv({ id: `AP-${1000 + n}`, invoice_no: `TL-${n}`, received_at: new Date(Date.parse(after) + n * 1000).toISOString(), ...o });
     const all = [inv(), copy(), ...Array.from({ length: 12 }, (_, n) => plain(n)), plain(20, { vendor: "Another B.V." }), plain(21, { status: "paid" }), plain(22, { findings: [{ code: "possible_fraud", level: "block", message: "x" }] }), plain(23, { received_at: "2026-12-01T00:00:00.000Z" })];
-    expect(othersOf(inv(), AT, all, same).map((v) => v.id)).toEqual(["AP-1021", "AP-1022", ...Array.from({ length: 8 }, (_, n) => `AP-${1011 - n}`)]);
-    for (const [status, goes] of [["ready", true], ["waiting_cfo", true], ["bank_file", true], ["paid", true], ["paid_elsewhere", true], ["blocked", false], ["needs_review", false], ["needs_vendor", false]] as const) { const v = plain(1, { status, vendor: " TESTLIJN  b.v. " }); expect([othersOf(inv(), AT, [inv(), v], same).length, goesOn(v)], status).toEqual([1, goes]); }
-    expect(othersOf(inv(), AT, [inv(), plain(1, { status: "rejected" })], same)).toEqual([]);
+    expect(othersOf(inv(), all, same).map((v) => v.id)).toEqual(["AP-1021", "AP-1022", ...Array.from({ length: 8 }, (_, n) => `AP-${1011 - n}`)]);
+    for (const [status, goes] of [["ready", true], ["waiting_cfo", true], ["bank_file", true], ["paid", true], ["paid_elsewhere", true], ["blocked", false], ["needs_review", false], ["needs_vendor", false]] as const) { const v = plain(1, { status, vendor: " TESTLIJN  b.v. " }); expect([othersOf(inv(), [inv(), v], same).length, goesOn(v)], status).toEqual([1, goes]); }
+    expect(othersOf(inv(), [inv(), plain(1, { status: "rejected" })], same)).toEqual([]);
     // One in doubt is there to be seen, and not to be pointed at as the better one.
     expect([pointable(all.at(-2)!), pointable(plain(1))]).toEqual([false, true]);
     // Two invoices without a supplier's name are not of the same supplier.
-    for (const vendor of ["", " "]) expect(othersOf(inv({ vendor }), AT, [inv({ vendor }), plain(1, { vendor })], same)).toEqual([]);
+    for (const vendor of ["", " "]) expect(othersOf(inv({ vendor }), [inv({ vendor }), plain(1, { vendor })], same)).toEqual([]);
   });
 });
 

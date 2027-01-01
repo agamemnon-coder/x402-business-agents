@@ -4,16 +4,20 @@
 // in the lists and on the invoice's own page (./app.ts), on the payment day, where it gets no tick (./payday.ts), and among the warnings of
 // a payment that waits for its signature (./engine/routes.ts), which is where the CFO signs. It only tells: it holds, releases and pays
 // nothing. All of it comes from the company's own copy of the record and the rows of supplier_questions; every query names the company.
-import { cameAfter, goesOn, sameWords, type AskView, type Same } from "../../src/ap/supplierQuestion.js";
+import type { EngineApi } from "./engine/api.js";
+import { goesOn, mayCorrect, sameWords, type AskView, type Peer, type Same } from "../../src/ap/supplierQuestion.js";
 import { maybePaid, ofMany, type Signable } from "./billState.js";
+import { logEvent } from "./log.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface QuestionRow { invoice_id: string; n: 1 | 2; codes: string; lang: "nl" | "en"; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: "released" | "not_paid" | "paid" | "by_person" | null; answer_invoice_id: string | null; not_same: string | null }
 /** The invoices a person said are not the corrected one of this one; a value that cannot be read says nothing, so they are asked again. */
 export const notSame = (rows: readonly Pick<QuestionRow, "not_same">[]): Set<string> => new Set(rows.flatMap((r) => { try { const v = JSON.parse(r.not_same ?? "[]") as unknown; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } }));
 
-/** Rows that are read for one company at most, and how long after it was asked for a corrected one is still looked for. */
+/** Rows that are read for one company at most, and how long after a question was closed the corrected one is still looked for. While it is open there is no end. */
 export const ROWS_MAX = 5000, ASKED_DAYS = 180;
+/** What is asked of a company's engine: the short row of every invoice, and the whole of a few. */
+export type BillEngine = Pick<EngineApi, "invoices" | "peers">;
 
 interface CopyRow { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; received_at: string; doc_sha256: string | null; body_json: string }
 interface CopyFinding { code: string; level: string; detail?: string; of?: string; twin_of?: string; replaced_by?: string; other_supplier?: true }
@@ -25,32 +29,45 @@ export function copyView(r: CopyRow): AskView {
   const findings = found.map((f) => ({ level: text(f.level), code: f.code, message: text(f.detail), ...(f.twin_of ? { twin_of: f.twin_of } : {}), ...(f.replaced_by ? { replaced_by: f.replaced_by } : {}), ...(f.of ? { earlier: { id: f.of } } : {}) }));
   const reading = b["reading"] && typeof b["reading"] === "object" ? b["reading"] as Record<string, unknown> : {}, account = text(reading["account_token"]) || text(reading["account_sha256"]);
   // doc_sha256: what a correction by the supplier's own agent is known by (./a2aCorrections.ts). The account is its token or mark, never its number.
-  return { ...{ doc_sha256: r.doc_sha256 }, id: r.id, status: r.status, vendor: r.vendor, invoice_no: r.invoice_no, currency: r.currency, total: r.total, due_date: r.due_date, received_at: r.received_at, read_by: text(b["read_by"]), findings,
+  return { ...{ doc_sha256: r.doc_sha256 }, id: r.id, status: r.status, vendor: r.vendor, invoice_no: r.invoice_no, currency: r.currency, total: r.total, due_date: r.due_date, issue_date: text(b["issue_date"]), received_at: r.received_at, read_by: text(b["read_by"]), findings,
     hold: { reasons: found.filter((f) => f.level !== "warn" && f.level !== "info").map((f) => ({ code: f.code, detail: text(f.detail), of: f.of ?? f.twin_of ?? null })), next: null },
     reading: { subtotal: text(reading["subtotal"]), tax: text(reading["tax"]) }, ...(account ? { account } : {}),
     ...(b["doc_kind"] === "credit_note" || b["credit_note"] ? { credit_note: true } : {}), ...(found.some((f) => f.other_supplier) ? { same_invoice: { others: [] } } : {}) };
 }
 export const copiesOf = async (db: TenantDb, ids: readonly string[]): Promise<AskView[]> => (await ofMany([...new Set(ids)], (id) => db.select<CopyRow>("invoices", { id }))).map(copyView);
-export const copiesSince = async (db: TenantDb, since: string): Promise<AskView[]> => (await db.select<CopyRow>("invoices", { received_at: { op: ">=", v: since } })).map(copyView);
+
+/** The short row of every invoice of the company, from its own copy or as its engine has them now: only these are gone through to find what belongs together. */
+const peersOf = async (db: TenantDb, engine?: BillEngine): Promise<Peer[]> => (engine ? engine.peers()
+  : (await db.invoicePeers()).map(({ credit, account, issue_date, ...r }) => ({ ...r, ...(account ? { account } : {}), ...(issue_date ? { issue_date } : {}), ...(credit ? { credit_note: true } : {}) })));
 
 /**
- * Whether two invoices are of one supplier: the same name as people write it (src/policy/fraudCore.ts sameName: another spelling, case or
- * legal form), or the same account under any name, as the Checker knows a supplier (src/ap/checkerCore.ts sameSupplierAs). The names'
- * rules are loaded on the first question of a company, not at the Worker's start.
+ * Whether two invoices are of one supplier: the same account under any name, as the Checker knows a supplier (src/ap/checkerCore.ts
+ * sameSupplierAs), or the same name as people write it (src/policy/fraudCore.ts sameName: another spelling, case or legal form). The
+ * cheap answers go first, and a name is worked out once for all it is set beside (readyName). The names' rules are loaded on the first
+ * question of a company, not at the Worker's start.
  */
-export async function sameSupplier(): Promise<Same> {
-  const { sameName } = await import("../../src/policy/fraudCore.js"), known = new Map<string, boolean>();
-  const names = (a: string, b: string): boolean => {
-    if (!a.trim() || !b.trim()) return false;
-    const k = `${a}\n${b}`; let is = known.get(k); if (is === undefined) known.set(k, is = sameWords(a, b) || sameName(a, b)); return is;
+async function supplierNames(): Promise<(a: string, b: string) => boolean> {
+  const { readyName, sameReady } = await import("../../src/policy/fraudCore.js"), ready = new Map<string, ReturnType<typeof readyName>>(), known = new Map<string, Map<string, boolean>>();
+  const of = (n: string) => { let x = ready.get(n); if (!x) ready.set(n, x = readyName(n)); return x; };
+  return (a, b) => {
+    if (!a.trim() || !b.trim()) return false; if (a === b) return true;
+    let beside = known.get(a); if (!beside) known.set(a, beside = new Map()); let is = beside.get(b); if (is === undefined) beside.set(b, is = sameWords(a, b) || sameReady(of(a), of(b))); return is;
   };
-  return (a, b) => names(a.vendor, b.vendor) || !!a.account && a.account === b.account;
 }
-/** The engine's own views with the account each asks to be paid to, from the company's copy: the engine's list names none. */
-export async function withAccounts(db: TenantDb, views: readonly AskView[]): Promise<AskView[]> {
-  const from = views.reduce<string | null>((m, v) => (v.received_at && (m === null || v.received_at < m) ? v.received_at : m), null); if (from === null) return [...views];
-  const at = new Map((await copiesSince(db, from)).map((v) => [v.id, v.account]));
-  return views.map((v) => { const account = at.get(v.id); return account ? { ...v, account } : v; });
+export async function sameSupplier(): Promise<Same> { const names = await supplierNames(); return (a, b) => !!a.account && a.account === b.account || names(a.vendor, b.vendor); }
+/** The invoices of each one's supplier that may be the corrected one of it: every spelling of a name is asked once, and not once for every invoice that carries it. */
+export async function correctedOf(first: readonly Peer[], all: readonly Peer[]): Promise<Map<string, Peer[]>> {
+  const names = await supplierNames(), group = (key: (p: Peer) => string | undefined) => { const m = new Map<string, Peer[]>(); for (const p of all) { const k = key(p); if (k !== undefined) { const l = m.get(k); if (l) l.push(p); else m.set(k, [p]); } } return m; };
+  const named = group((p) => p.vendor), paidTo = group((p) => p.account), spelled = new Map<string, Peer[]>();
+  const byName = (v: Peer): Peer[] => { let l = spelled.get(v.vendor); if (!l) spelled.set(v.vendor, l = [...named].flatMap(([name, some]) => (names(v.vendor, name) ? some : []))); return l; };
+  return new Map(first.map((v) => [v.id, [...new Set([...byName(v), ...(v.account ? paidTo.get(v.account) ?? [] : [])])].filter((p) => mayCorrect(p, v))]));
+}
+/** Invoices asked about, each with those that may be the corrected one of it, whole: as the engine has them now, or from the company's copy. The account stands on the engine's too, whose list names none. */
+export async function withKin(db: TenantDb, ids: readonly string[], engine?: BillEngine): Promise<AskView[]> {
+  const peers = await peersOf(db, engine), by = new Map(peers.map((p) => [p.id, p])), first = ids.flatMap((id) => by.get(id) ?? []), want = [...new Set([...first.map((p) => p.id), ...[...(await correctedOf(first, peers)).values()].flat().map((p) => p.id)])];
+  if (!want.length) return [];
+  const whole: readonly AskView[] = engine ? await engine.invoices({ ids: want }) : await copiesOf(db, want);
+  return whole.map((v) => { const account = by.get(v.id)?.account; return account ? { ...v, account } : v; });
 }
 
 /** here: in the very batch that waits. */
@@ -61,49 +78,59 @@ const IS: Record<"en" | "nl", Record<State, string>> = {
   en: { here: "is in this batch too", ready: "is ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "is in a file for your bank", paid: "is paid", paid_elsewhere: "was paid another way", maybe: "may have been paid already" },
   nl: { here: "zit ook in deze batch", ready: "staat klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "zit in een bestand voor je bank", paid: "is betaald", paid_elsewhere: "is op een andere manier betaald", maybe: "kan al betaald zijn" },
 };
-/** The one sentence. `later`: said of the later invoice, about the earlier one of which a corrected one was asked for; else the other way round. */
-function saying(other: string, state: State, later: boolean, otherBill: boolean): { en: string; nl: string } {
-  const id = /^[A-Za-z0-9_.:-]{1,64}$/.test(other) ? other : "?", open = state === "here" ? { en: "Then take one of the two out.", nl: "Haal er dan één uit." } : state === "ready" || state === "waiting_cfo" ? { en: "Then pay only one of the two.", nl: "Betaal dan maar één van de twee." } : null;
-  if (later) return {
+/**
+ * The one sentence. `side`: which of the two it is said of. "new": one that may be the corrected one, about the one that was asked about.
+ * "old": that one, about the other. "both": one of two that may be the corrected one of `asked`, about the other of these two.
+ */
+type Side = "new" | "old" | "both";
+function saying(other: string, asked: string, state: State, side: Side, otherBill: boolean): { en: string; nl: string } {
+  const plain = (x: string) => (/^[A-Za-z0-9_.:-]{1,64}$/.test(x) ? x : "?"), id = plain(other), open = state === "here" ? { en: "Then take one of the two out.", nl: "Haal er dan één uit." } : state === "ready" || state === "waiting_cfo" ? { en: "Then pay only one of the two.", nl: "Betaal dan maar één van de twee." } : null;
+  if (side === "both") return {
+    en: `You asked for one corrected ${plain(asked)}. This may be it, and ${id} too, which ${IS.en[state]}. ${otherBill ? "Somebody said that one of the two is another bill." : open?.en ?? "Then do not pay this one."}`,
+    nl: `Je vroeg om één verbeterde ${plain(asked)}. Dit kan hem zijn, en ${id} ook, en die ${IS.nl[state]}. ${otherBill ? "Iemand zei dat een van de twee een andere factuur is." : open?.nl ?? "Betaal deze dan niet."}` };
+  if (side === "new") return {
     en: `You asked for a corrected ${id}, which ${IS.en[state]}. ${otherBill ? "Somebody said that this is another bill." : `Is this it? ${open?.en ?? "Then do not pay it again."}`}`,
     nl: `Je vroeg om een verbeterde ${id}, en die ${IS.nl[state]}. ${otherBill ? "Iemand zei dat dit een andere factuur is." : `Is dit hem? ${open?.nl ?? "Betaal hem dan niet nog eens."}`}` };
   return {
-    en: `You asked for a corrected version of this invoice. ${id} came in after it and ${IS.en[state]}. ${otherBill ? "Somebody said that it is another bill." : `Is that the corrected one? ${open?.en ?? "Then do not pay this one."}`}`,
-    nl: `Je vroeg om een verbeterde versie van deze factuur. Daarna kwam ${id} binnen, en die ${IS.nl[state]}. ${otherBill ? "Iemand zei dat het een andere factuur is." : `Is dat de verbeterde? ${open?.nl ?? "Betaal deze dan niet."}`}` };
+    en: `You asked for a corrected version of this invoice. ${id} is from the same supplier and ${IS.en[state]}. ${otherBill ? "Somebody said that it is another bill." : `Is that the corrected one? ${open?.en ?? "Then do not pay this one."}`}`,
+    nl: `Je vroeg om een verbeterde versie van deze factuur. ${id} is van dezelfde leverancier, en die ${IS.nl[state]}. ${otherBill ? "Iemand zei dat het een andere factuur is." : `Is dat de verbeterde? ${open?.nl ?? "Betaal deze dan niet."}`}` };
 }
 
 /** Which invoices to look at: these, or all that are ready to pay. `engine`: before a signature they are read as the engine has them now, as the company's copy may be a moment behind. `batch`: they are the lines of one batch. */
-interface Look { ids?: readonly string[]; engine?: Read; batch?: boolean }
-type Read = (o: { ids?: readonly string[]; since?: string }) => Promise<readonly AskView[]>;
+interface Look { ids?: readonly string[]; engine?: BillEngine; batch?: boolean }
 const NOT_SIGNED: ReadonlySet<string> = new Set(["ready", "waiting_cfo"]);
+/** The questions that still count: every open one, and a closed one for a while after it was closed. */
+async function counting(db: TenantDb, now: Date): Promise<Map<string, QuestionRow[]>> {
+  const read = async (closed_at: null | { op: ">="; v: string }) => (await db.upTo<QuestionRow>("supplier_questions", { closed_at }, { order: ["invoice_id", "n"], max: ROWS_MAX })).rows, of = new Map<string, QuestionRow[]>();
+  for (const r of [...await read(null), ...await read({ op: ">=", v: new Date(now.getTime() - ASKED_DAYS * 86_400_000).toISOString() })]) of.set(r.invoice_id, [...(of.get(r.invoice_id) ?? []), r]);
+  return of;
+}
 /**
  * Of these invoices, those that wait for a person or a signature and may be the same bill as another one that can be paid or was, by the
- * question to their supplier: open or closed, whoever closed it. Said of the later one and of the earlier one alike, as either can be the
- * last to be signed.
+ * question to their supplier: open or closed, whoever closed it. Said of both alike, as either can be the last to be signed. And of two
+ * that may each be the corrected one of a third, whatever became of that third: one was asked for, and only one of them is it.
  */
 export async function doublesOf(db: TenantDb, now: Date, o: Look = {}): Promise<Map<string, Double>> {
   const out = new Map<string, Double>(); if (o.ids?.length === 0) return out;
-  const { rows } = await db.upTo<QuestionRow>("supplier_questions", { asked_at: { op: ">=", v: new Date(now.getTime() - ASKED_DAYS * 86_400_000).toISOString() } }, { order: ["invoice_id", "n"], max: ROWS_MAX });
-  if (!rows.length) return out;
-  const of = new Map<string, QuestionRow[]>(); for (const r of rows) of.set(r.invoice_id, [...(of.get(r.invoice_id) ?? []), r]);
-  const pays = (v: AskView): boolean => goesOn(v) && !v.credit_note, byId = async (ids: readonly string[]): Promise<AskView[]> => (o.engine ? withAccounts(db, await o.engine({ ids })) : copiesOf(db, ids));
-  const asked = (await byId([...of.keys()])).filter(pays); if (!asked.length) return out;
-  const mine = (o.ids ? await byId(o.ids) : (await db.select<CopyRow>("invoices", { status: "ready" })).map(copyView)).filter((v) => NOT_SIGNED.has(v.status) && !v.credit_note); if (!mine.length) return out;
-  const came = (v: AskView, x: AskView): boolean => cameAfter(v, x.id, x.received_at ?? ""), at = (v: AskView): number => Date.parse(v.received_at ?? "") || 0, newest = (a: AskView, b: AskView): number => at(b) - at(a) || b.id.localeCompare(a.id), same = await sameSupplier();
-  const early = mine.filter((v) => of.has(v.id)), since = early.reduce<string | null>((m, v) => (v.received_at && (m === null || v.received_at < m) ? v.received_at : m), null);
-  const later = since === null ? [] : (o.engine ? await withAccounts(db, await o.engine({ since })) : await copiesSince(db, since)).filter(pays), chosen: { id: string; other: AskView; later: boolean; no: boolean }[] = [];
-  for (const v of mine) {
-    // Not answered yet goes first; then the later one's side, as "is this it?" is asked of that one.
-    const sides = [...asked.filter((x) => came(v, x) && same(x, v)).sort(newest).map((other) => ({ id: v.id, other, later: true, no: notSame(of.get(other.id)!).has(v.id) })),
-      ...(of.has(v.id) ? later.filter((x) => came(x, v) && same(v, x)).sort(newest).map((other) => ({ id: v.id, other, later: false, no: notSame(of.get(v.id)!).has(other.id) })) : [])];
-    const one = sides.find((s) => !s.no) ?? sides[0]; if (one) chosen.push(one);
+  const of = await counting(db, now); if (!of.size) return out;
+  const all = await peersOf(db, o.engine), ids = o.ids && new Set(o.ids), pays = (v: Peer): boolean => goesOn(v) && !v.credit_note, mine = new Set(all.filter((v) => (ids ? ids.has(v.id) && NOT_SIGNED.has(v.status) : v.status === "ready") && pays(v)).map((v) => v.id)); if (!mine.size) return out;
+  const at = (v: Peer): number => Date.parse(v.received_at ?? "") || 0, newest = (a: Peer, b: Peer): number => at(b) - at(a) || b.id.localeCompare(a.id);
+  // What is not answered yet goes first, then "is this it?" of the one that was asked about, as that is the plainest to answer.
+  interface Said { other: Peer; asked: string; side: Side; no: boolean }
+  const best = new Map<string, Said>(), rank = (s: Said): number => (s.no ? 3 : 0) + ["new", "old", "both"].indexOf(s.side), say = (id: string, s: Said): void => { if (!mine.has(id)) return; const had = best.get(id); if (!had || rank(s) < rank(had) || rank(s) === rank(had) && newest(s.other, had.other) < 0) best.set(id, s); };
+  const first = all.filter((v) => of.has(v.id)), by = new Map(first.map((v) => [v.id, v]));
+  for (const [id, kin] of await correctedOf(first, all)) {
+    const v = by.get(id)!, no = notSame(of.get(id)!), may = kin.filter(pays).sort(newest), open = may.filter((x) => !no.has(x.id));
+    if (pays(v)) for (const x of may) { const said = no.has(x.id); say(x.id, { other: v, asked: id, side: "new", no: said }); say(id, { other: x, asked: id, side: "old", no: said }); }
+    // Of two that were both said to be another bill there is nothing left to say.
+    if (open.length) for (const x of may) { const said = no.has(x.id), other = open.find((y) => y.id !== x.id) ?? (said ? undefined : may.find((y) => y.id !== x.id)); if (other) say(x.id, { other, asked: id, side: "both", no: said || no.has(other.id) }); }
   }
-  const others = [...new Map(chosen.map((s) => [s.other.id, s.other])).values()].filter((v) => v.status === "ready"), unsure = others.length ? await maybePaid(db, await billsOf(db, others)) : new Set<string>();
-  for (const s of chosen) { const state = (unsure.has(s.other.id) ? "maybe" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(s.id, { id: s.other.id, asked: s.later ? s.other.id : s.id, state, other_bill: s.no, says: saying(s.other.id, state, s.later, s.no) }); }
+  const others = [...new Map([...best.values()].map((s) => [s.other.id, s.other])).values()].filter((v) => v.status === "ready"), unsure = others.length ? await maybePaid(db, await billsOf(db, others)) : new Set<string>();
+  for (const [id, s] of best) { const state = (unsure.has(s.other.id) ? "maybe" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(id, { id: s.other.id, asked: s.asked, state, other_bill: s.no, says: saying(s.other.id, s.asked, state, s.side, s.no) }); }
   return out;
 }
 /** The request each of these was last filed under, by the copy: what maybePaid asks for. */
-const billsOf = async (db: TenantDb, views: readonly AskView[]): Promise<{ id: string; status: string; proposal_id: string | null }[]> =>
+const billsOf = async (db: TenantDb, views: readonly Peer[]): Promise<{ id: string; status: string; proposal_id: string | null }[]> =>
   (await ofMany(views.map((v) => v.id), (id) => db.select<CopyRow>("invoices", { id }))).map((r) => { let p: unknown; try { p = (JSON.parse(r.body_json) as { proposal_id?: unknown }).proposal_id; } catch { /* unread: no request is known */ } return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null }; });
 
 /** Invoices as the API lists them, each with `double` where that is so. A list never fails for it, as for the questions themselves (./questions.ts withAsked). */
@@ -112,17 +139,25 @@ export async function withDoubles<T>(db: TenantDb, items: readonly T[], now: Dat
   return items.map((i): T & { double?: Double } => { const d = at.get(of(i).id); return d ? { ...i, double: d } : i as T & { double?: Double }; });
 }
 
+/** Said where somebody signs when it could not be read whether there is another one; nothing is called clean then. */
+const NOT_READ = { en: "Purser could not read whether another invoice of this supplier is the same bill. Look at the other invoices first, or try again in a moment.", nl: "Purser kon niet lezen of een andere factuur van deze leverancier dezelfde is. Kijk eerst naar de andere facturen, of probeer het zo nog eens." } as const;
+/** Why code does not pay such an invoice alone (src/ap/pay.ts payAlone); in Dutch: ./consoleNl.ts. */
+export const personFirst = (d: Double | undefined): string | undefined => (d && !d.other_bill ? `another invoice of this supplier, ${d.id}, may be the same bill, so a person checks it first` : undefined);
+export const PERSON_UNREAD = "it could not be read whether another invoice of this supplier is the same bill, so a person checks it first";
+
 interface Told extends Signable { warnings: string[]; other_language?: { lang: "en" | "nl"; warnings: string[] } }
 /**
  * A payment that waits for its signature, with that sentence among its warnings, in both languages: every page that lets somebody sign
- * draws those above the button, and a batch's at the line it is about. Never left out because something could not be read: then this fails.
+ * draws those above the button, and a batch's at the line it is about. Never left out because something could not be read: then that is
+ * said, over all of it. `found`: where the caller looked already.
  */
-export async function withDouble<T extends Signable>(db: TenantDb, p: T, at: ReadonlyMap<string, string>, now: Date, engine: Read): Promise<T> {
-  const found = await doublesOf(db, now, { ids: [...at.values()], engine, batch: at.size > 1 }); if (!found.size) return p;
-  const said = (pid: string): Double | undefined => { const id = at.get(pid); return id ? found.get(id) : undefined; }, t = p as unknown as Told;
+export async function withDouble<T extends Signable>(db: TenantDb, p: T, at: ReadonlyMap<string, string>, now: Date, engine: BillEngine, had?: Map<string, Double> | null): Promise<T> {
+  const found = had === undefined ? await doublesOf(db, now, { ids: [...at.values()], engine, batch: at.size > 1 }).catch((e: unknown) => { logEvent("error", "same_bill_not_read", { tenant: db.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); return null; }) : had; if (found && !found.size) return p;
+  const said = (pid: string): Double | undefined => { const id = at.get(pid); return id ? found?.get(id) : undefined; }, t = p as unknown as Told;
   // The page's own language is the company's; `other_language` holds the other one, and is left out only where both say the same.
   const other = t.other_language ?? { ...(p as object), lang: "nl" as const, warnings: t.warnings }, mine = other.lang === "nl" ? "en" : "nl";
   const add = <X extends { warnings: string[] }>(x: X, l: "en" | "nl"): X => {
+    if (!found) return { ...x, warnings: [NOT_READ[l], ...x.warnings] };
     const card = (x as { batch_card?: { lines: { id: string; invoice_no?: string; warnings: string[] }[] } }).batch_card;
     if (!card) { const d = said(p.id); return d ? { ...x, warnings: [...x.warnings, d.says[l]] } : x; }
     const lines = card.lines.map((n) => { const d = said(n.id); return d ? { ...n, warnings: [...n.warnings, d.says[l]] } : n; });

@@ -105,6 +105,11 @@ components:
                   - sent
                   - another
                   - unread
+        may_be_out:
+          type: boolean
+          enum:
+            - true
+          description: "Only on a ready invoice of which a payment may be out: by `unsettled`, or by a line on the company's bank statement that looks like it. Look at the bank first; a batch leaves it out."
         asked:
           type: object
           required:
@@ -136,7 +141,7 @@ components:
             - state
             - other_bill
             - says
-          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of the earlier of the two. id: the other one, and the state it is in. asked: the one of the two that was asked about, whose question takes the answer that they are two bills. other_bill: a person said that. says: the sentence a person reads."
+          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of one of the two, or both may be the corrected one of a third. id: the other one, and the state it is in. asked: the one that was asked about, whose question takes the answer that they are two bills. other_bill: a person said that. says: the sentence a person reads."
           properties:
             id:
               type: string
@@ -10862,7 +10867,7 @@ paths:
       operationId: getSupplierQuestion
       tags:
         - Company
-      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other later invoices in every state but refused, the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
+      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other invoices that may be the corrected one, in every state but refused: those that came in later, and those that were here already whose own date is not earlier; the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
       parameters:
         - name: id
           in: path

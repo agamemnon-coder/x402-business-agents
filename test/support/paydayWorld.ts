@@ -3,12 +3,15 @@
 // out is caught here; nothing reaches the network.
 import "./fieldSealKey.js";
 import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
+import type { DB } from "../../src/db/open.js";
 import { pdfOf } from "../fakes/pdf.js";
 import { signInAssertion, ORIGIN, RP, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./cloud.js";
 
 export interface Out { url: string; body: string; /** ntfy's title, the message's first line elsewhere. */ title: string }
 export interface PaydayWorld {
   c: TestCloud; A: TestTenant; out: Out[];
+  /** The company's own ledger, once its engine opened it. */
+  ledger(t?: TestTenant): DB;
   /** One invoice of the supplier on file, ready to pay when nothing is wrong with it. */
   bill(o: { no: string; amount: string; due: string; to?: TestTenant; vendor?: string; iban?: string; bic?: string }): Promise<{ id: string; status: string; findings: { code: string; level: string }[] }>;
   batch(ids: string[]): Promise<{ status: number; json: Record<string, unknown> }>;
@@ -34,7 +37,7 @@ export function billText(o: { no: string; amount: string; due: string; issued: s
 }
 
 export async function paydayWorld(slug: string, o: { events?: boolean; now?: string; /** Moves the machine's clock too: the engine reads that one. */ clock?: (d: Date) => void; /** False: the owner makes no approval key, as in a company whose CFO signs. */ key?: boolean } = {}): Promise<PaydayWorld> {
-  const c = testCloud({ engine: true, engineEvents: o.events ?? true });
+  const ledgers = new Map<string, DB>(), c = testCloud({ engine: true, engineEvents: o.events ?? true, onLedger: (id, db) => { ledgers.set(id, db); } });
   // The engine reads the machine's clock and the cloud its own: a test that moves the time moves both.
   const at = (d: Date) => { c.clock.now = d; o.clock?.(d); };
   if (o.now) at(new Date(o.now));
@@ -55,7 +58,7 @@ export async function paydayWorld(slug: string, o: { events?: boolean; now?: str
       if (r.status !== 200) throw new Error(JSON.stringify(r.json));
       t.session = r.json.session as string;
     },
-    c, A, out,
+    c, A, out, ledger: (t = A) => ledgers.get(t.id)!,
     bill: async (b) => {
       const issued = new Date(c.clock.now.getTime() - 6 * 86_400_000).toISOString().slice(0, 10);
       const r = await c.req("POST", "/v1/engine/documents", { key: (b.to ?? A).session, body: { filename: `${b.no}.pdf`, base64: (await pdfOf(billText({ ...b, issued }))).toString("base64") } });

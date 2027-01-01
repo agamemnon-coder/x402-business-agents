@@ -63,8 +63,8 @@ export async function company(now: string, people: readonly Who[] = ["owner"]) {
     w, c, A, keys, get, sync,
     /** The clock moves to then, and everybody signs in again. */
     at: async (iso: string) => { w.later((Date.parse(iso) - c.clock.now.getTime()) / 60_000); for (const r of Object.keys(ids) as Who[]) keys[r] = await listedSession(c, { tenantId: A.id, userId: ids[r]!, role: r }); A.session = keys["owner"]!; },
-    bill: async (no: string, amount: string, due: string, o: { over?: number; foot?: string; text?: string; vendor?: string } = {}) => {
-      const text = o.text ?? billText({ no, amount, due, issued: "2026-12-10", ...(o.vendor ? { vendor: o.vendor } : {}) }), wrong = o.over ? text.replace(/^Total due .*$/m, `Total due EUR ${(Number(amount) + o.over).toFixed(2)}`) : text;
+    bill: async (no: string, amount: string, due: string, o: { over?: number; foot?: string; text?: string; vendor?: string; issued?: string } = {}) => {
+      const text = o.text ?? billText({ no, amount, due, issued: o.issued ?? "2026-12-10", ...(o.vendor ? { vendor: o.vendor } : {}) }), wrong = o.over ? text.replace(/^Total due .*$/m, `Total due EUR ${(Number(amount) + o.over).toFixed(2)}`) : text;
       const r = await c.req("POST", "/v1/engine/documents", { key: keys["owner"]!, body: { filename: `${no}.pdf`, base64: (await pdfOf(o.foot ? `${wrong}\n${o.foot}` : wrong)).toString("base64") } });
       expect(r.status, JSON.stringify(r.json)).toBe(200); await sync();
       return (r.json.invoice as { id: string }).id;
@@ -116,8 +116,8 @@ export async function company(now: string, people: readonly Who[] = ["owner"]) {
 }
 export type Company = Awaited<ReturnType<typeof company>>;
 /** A bill whose one line says less than its total, and nothing of VAT: a person may carry on over that. */
-export const lined = (no: string, line: string, total: string, vendor = "Bergtex Textil GmbH") => [
-  vendor, "Textilweg 4, 72760 Reutlingen, Germany", "", `INVOICE ${no}`, "Date: 10 December 2026", "Due date: 15 January 2027", "", "Bill to: Noordkade", "", `${"Description".padEnd(46)}Amount`,
+export const lined = (no: string, line: string, total: string, vendor = "Bergtex Textil GmbH", date = "Date: 10 December 2026") => [
+  vendor, "Textilweg 4, 72760 Reutlingen, Germany", "", `INVOICE ${no}`, date, "Due date: 15 January 2027", "", "Bill to: Noordkade", "", `${"Description".padEnd(46)}Amount`,
   `${"Down jackets, production lot November 2026".padEnd(46)}EUR ${line}`, "", `${"Total due".padEnd(46)}EUR ${total}`, "", "Pay by SWIFT to:", `Account name: ${vendor}`, "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", `Payment reference: ${no}`].join("\n");
 /** Until the stand-in bank is done with what was signed. */
 export const settle = async (x: Company) => { for (let n = 0; n < 4; n++) { x.w.later(1); await x.sync(); } };

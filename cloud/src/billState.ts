@@ -82,11 +82,14 @@ export async function unsettledOf(db: TenantDb, bills: readonly Bill[]): Promise
   return out;
 }
 
-/** Invoices as the API answers them, each that is not paid with `unsettled`: of a paid one nobody asks it. */
-export async function withUnsettled<T extends { id: string }>(db: TenantDb, items: readonly T[]): Promise<(T & { unsettled?: Unsettled[] })[]> {
-  const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown };
+/** Whether a payment of a ready invoice may be out: a request of it that did not end, or a line on the bank's statement that looks like it. The one rule behind the payment day, a batch and Home's count. */
+const outOrNot = (i: { status?: unknown; unmatched_lines?: unknown }, unsettled: readonly unknown[] | undefined): boolean => i.status === "ready" && (!!unsettled?.length || Array.isArray(i.unmatched_lines) && i.unmatched_lines.length > 0);
+
+/** Invoices as the API answers them, each that is not paid with `unsettled`: of a paid one nobody asks it. And `may_be_out` on a ready one that may be paid already: Home counts it under no "ready to pay". */
+export async function withUnsettled<T extends { id: string }>(db: TenantDb, items: readonly T[]): Promise<(T & { unsettled?: Unsettled[]; may_be_out?: true })[]> {
+  const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown; unmatched_lines?: unknown };
   const at = await unsettledOf(db, items.filter((i) => of(i).status !== "paid").map((i) => ({ id: i.id, status: String(of(i).status ?? ""), proposal_id: typeof of(i).proposal_id === "string" ? of(i).proposal_id as string : null })));
-  return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u } : i; });
+  return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u, ...(outOrNot(of(i), u) ? { may_be_out: true as const } : {}) } : i; });
 }
 
 /** Of these invoices, those of which a payment may be out though they are not paid in the record: nobody asks for another one before a person looked at the bank. */
@@ -99,9 +102,8 @@ export async function maybePaid(db: TenantDb, bills: readonly Bill[]): Promise<S
  * (./payday.ts) and POST /v1/engine/batch leaves them out. Asked once for a whole list.
  */
 export async function mayBeOut(db: TenantDb, all: readonly { id: string; status: string; proposal?: { id: string } | null; unmatched_lines?: readonly unknown[] }[]): Promise<Set<string>> {
-  const ready = all.filter((i) => i.status === "ready"), out = await maybePaid(db, ready.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })));
-  for (const i of ready) if (i.unmatched_lines?.length) out.add(i.id);
-  return out;
+  const ready = all.filter((i) => i.status === "ready"), open = await unsettledOf(db, ready.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })));
+  return new Set(ready.filter((i) => outOrNot(i, open.get(i.id))).map((i) => i.id));
 }
 /** Why such an invoice is left out of a batch: the words of the page, too. */
 export const MAYBE_PAID = "it may have been paid already: look at your bank first";

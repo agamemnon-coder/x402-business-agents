@@ -28,7 +28,7 @@ line of [who said what](who-said-what.md), the [payment day](payday.md), the lis
 | asked, its day has not come, no answer | the supplier's | `wait` |
 | an answer came in, right or wrong | a person's | `compare` |
 | the day came | a person's | `again`, after the second time `call` |
-| another later invoice of this supplier goes on to its payment, or was paid: it may be the right one under another number, and nobody said that it is another bill | a person's | `look` |
+| another invoice of this supplier that may be the corrected one goes on to its payment, or was paid: it may be the right one under another number, and nobody said that it is another bill | a person's | `look` |
 | a mail can put nothing right any more: the reading was corrected, something about the account was found, the supplier's agent sends a correction | a person's | `look` |
 
 While it is the supplier's turn the invoice stays stopped, but nobody is told to look at it: Home and the menu do not count it,
@@ -82,19 +82,30 @@ a payment.
 
 ## When both can be paid
 
-The corrected invoice can also come after the old one was let go or paid, or lie there before anybody asked. One rule holds in every
+The corrected invoice can also come after the old one was let go or paid, or lie there before anybody asked, or before the wrong one
+came in at all. One function says which invoices of a supplier may be it (`mayCorrect` in
+[src/ap/supplierQuestion.ts](../src/ap/supplierQuestion.ts)): every one that came in later, and one that was there already when its own
+date is not before the date of the wrong one. Where one of the two has no date that can be read it counts too. An ordinary older bill
+does not. One rule holds in every
 order of events: **whenever two invoices of one supplier can be paid or were paid, and a corrected one was asked for of the earlier, a
 person reads that before either is signed.** One function finds them (`doublesOf` in [cloud/src/sameBill.ts](../cloud/src/sameBill.ts)),
 from the question's row, open or closed: "You asked for a corrected AP-0001, which is paid. Is this it? Then do not pay it again."
 
+Two corrected ones of one wrong invoice, say of 595.00 and of 560.00, name each other in the same way, also when the wrong one was ended
+because one of them replaced it: one was asked for, and only one of the two is it.
+
 - It stands on the invoice's own page above every button, with "Not the same" beside it, and in the list (`double`).
 - On the [payment day](payday.md) it is the note of that line, and the line has no tick.
 - It is among the warnings of a payment that waits for its signature, in a batch at the line it is about. That is where the CFO signs.
-  Said to be another bill, it still stands there in one calm sentence: who signs may be another person than who said it.
+  Said to be another bill, it still stands there in one calm sentence: who signs may be another person than who said it. When it cannot
+  be read whether there is another one, that is said there, above everything else.
+- Within the limit to pay alone, Purser does not pay it alone. It waits for a signature, and the answer says why (`alone_declined`).
 
 One supplier is the same name as people write it (`sameName`, the fraud checks' own rule: other case, umlauts, legal form) or the same
-account under any name. It looks back 180 days from the last question. A supplier who changes both name and account is not recognised,
-and then the checks on new accounts hold. It only tells: it holds, releases and pays nothing.
+account under any name. A question that is open counts however old it is, a closed one until 180 days after
+it was closed. A supplier who changes both name and account is not recognised,
+and then the checks on new accounts hold. It holds, releases and pays
+nothing. The one thing it stops is a payment without a person.
 
 ## Where it is
 
@@ -114,4 +125,5 @@ Tests: `test/supplier-question.test.ts`, `test/supplier-question-cloud.test.ts` 
 `npx tsx test/browser/supplier-question.check.ts [folder for pictures]`. The whole way, from the wrong invoice to one payment on
 the payment day, with every screen held against the others and eight ways it goes wrong: `test/question-to-payday.test.ts`, and in a
 browser on `npm run local`: `npx tsx test/browser/question-to-payday.check.ts [folder]`. Every order in which the two can come, be asked
-about, be let go and be paid: `test/question-orders.test.ts`.
+about, be let go and be paid: `test/question-orders.test.ts`, and with the corrected one first `test/question-orders-first.test.ts`. What counts as
+the other one, and what is refused: `test/same-bill.test.ts`.

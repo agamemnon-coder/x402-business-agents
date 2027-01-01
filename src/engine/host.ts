@@ -12,7 +12,7 @@
 // It has no payables folder: the ledger must have its own document store (src/ap/docStore.ts useDocStore) before a
 // host is made over it, so no file is ever written.
 import { DocUnopenable } from "../db/ledgerSeal.js";
-import { accountMark, AccountsHeld, sameAccount } from "../db/accountMark.js";
+import { accountMark, AccountsHeld, isMarked, sameAccount } from "../db/accountMark.js";
 import { openColumn } from "../db/sealedColumns.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
@@ -143,7 +143,7 @@ import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type Ba
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { laterPaymentRefusal, NOT_NOTED, outsideOf } from "../payouts/outside.js";
 import { payeesUnreadable } from "../policy/payeeAtBank.js";
-import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
+import { unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
 import { fileToThrow, throwAwayFile } from "../payouts/thrownAway.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileMaybeBooked, fileReadRefusal, fileWarning, givesBack, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
@@ -185,6 +185,9 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
 import { accountTokens } from "../ap/accountToken.js";
+import { maskedReading } from "../ap/public.js";
+import { strayLines } from "../ap/strayLines.js";
+import type { Peer } from "../ap/supplierQuestion.js";
 import { invoicesNaming, type PersonFound } from "../ap/personSearch.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
@@ -1433,6 +1436,17 @@ export class EngineHost {
     });
   }
 
+  /** The short row of every invoice: what it takes to see which belong together (cloud/src/sameBill.ts), and nothing looked up about any of them. An account is its token, as the company's copy holds it. */
+  peers(): Peer[] {
+    const { db } = this.deps, token = isMarked(db) ? (sha: string) => accountMark(db, sha) : accountTokens(db), known = new Map<string, string>();
+    return apInvoices(db).map((i) => {
+      // Worked out once for all invoices that ask for the same account in the same words.
+      const r = i.unopened ? null : i.reading, k = r && JSON.stringify([r.iban, r.account_number, r.routing_type, r.routing_value, r.bic, r.bank_country, r.currency, r.vendor]); let account = k ? known.get(k) : "";
+      if (account === undefined) { account = ""; try { const sha = maskedReading(r!).account_sha256; account = sha && token(sha); } catch { /* not known now: then only the name tells */ } known.set(k!, account); }
+      return { id: i.id, status: i.status, vendor: i.vendor, received_at: i.received_at, ...(i.issue_date ? { issue_date: i.issue_date } : {}), ...(account ? { account } : {}), ...(i.doc_kind === "credit_note" ? { credit_note: true } : {}) };
+    });
+  }
+
   /** The bills whose number a credit note names (../ap/fraudFacts.ts), read when something first asks for them and then kept: one view, or one list of them, reads them once at most. */
   private namedOnce(): () => readonly CreditNamed[] {
     let named: CreditNamed[] | undefined;
@@ -1586,11 +1600,7 @@ export class EngineHost {
   }
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
-  private strayLines(inv: ApInvoiceRow, links?: CopyLinks): UnmatchedLine[] {
-    if (inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return [];
-    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined || familyFileThrown(this.deps.db, inv.id, links) });
-  }
+  private strayLines(inv: ApInvoiceRow, links?: CopyLinks): UnmatchedLine[] { return strayLines(this.deps.db, inv, links); }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
     const p = this.deps.db.prepare("SELECT beneficiary_id, iban_last4 FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?) ORDER BY beneficiary_id LIMIT 1").get(inv.vendor) as { beneficiary_id: string; iban_last4: string } | undefined;
@@ -1702,9 +1712,10 @@ export class EngineHost {
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
+   * `personFirst`: why a person looks at it whatever the limit; it only ever makes this stricter.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
@@ -1717,7 +1728,7 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {

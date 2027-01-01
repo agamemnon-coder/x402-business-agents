@@ -27,9 +27,9 @@ afterAll(() => { c.close(); vi.useRealTimers(); });
 const at = async (iso: string) => { c.clock.now = new Date(iso); vi.setSystemTime(c.clock.now); for (const t of [A, B]) t.session = await listedSession(c, { tenantId: t.id, userId: t.owner, role: "owner" }); };
 const ON_FILE = "DE89 3704 0044 0532 0130 00", OTHER = "DE02 1203 0000 0000 2020 51";
 /** A bill of the supplier on file: net and VAT 19%, and the total as told. */
-const bill = (no: string, o: { total?: string; iban?: string; vendor?: string; due?: string; net?: number; currency?: string; foot?: string } = {}) => {
+const bill = (no: string, o: { total?: string; iban?: string; vendor?: string; due?: string; net?: number; currency?: string; foot?: string; date?: string } = {}) => {
   const net = o.net ?? 300, vat = Math.round(net * 19) / 100, cur = o.currency ?? "EUR ";
-  return [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${no}`, "Invoice date: 21 December 2026", `Due date: ${o.due ?? "31 January 2027"}`,
+  return [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${no}`, `Invoice date: ${o.date ?? "21 December 2026"}`, `Due date: ${o.due ?? "31 January 2027"}`,
     `Subtotal ${cur}${net.toFixed(2)}`, `VAT 19% ${cur}${vat.toFixed(2)}`, `Total due ${cur}${o.total ?? (net + vat).toFixed(2)}`, `IBAN: ${o.iban ?? ON_FILE}`, "BIC: COBADEFFXXX", `Payment reference: ${no}`, ...(o.foot ? [o.foot] : [])].join("\n");
 };
 interface Inv { id: string; status: string; payable: boolean; findings: { code: string; level: string; message: string }[]; proposal: { id: string; status: string } | null }
@@ -133,7 +133,7 @@ describe("refused", { timeout: 60_000 }, () => {
     // The page alone calls the one route that ends the old invoice, once, and only from a press.
     expect(files.map(([, s]) => (s.match(/do-not-pay/g) ?? []).length)).toEqual([0, 0, 1]);
     expect(ASK_JS).not.toMatch(/fetch\(|innerHTML|credentials\./);
-    expect(files[1]![1]).toContain('Pick<EngineApi, "invoice" | "invoices">');
+    expect(files[1]![1]).toContain('Pick<EngineApi, "invoice" | "invoices" | "peers">');
   });
 });
 
@@ -170,7 +170,7 @@ describe("what is not an answer, and that nothing in the engine changes", { time
   });
 
   it("the day came and there is nothing left to ask by mail: no draft, and Home does not say 'ask again'", async () => {
-    const old = await upload(bill("SQ-16", { net: 430, total: "540.00" })), mine = async () => (await open()).find((x) => x.invoice_id === old.id)!;
+    const old = await upload(bill("SQ-16", { net: 430, total: "540.00", date: "22 December 2026" })), mine = async () => (await open()).find((x) => x.invoice_id === old.id)!;
     expect((await say(old.id, { act: "asked", ask_again_on: "2026-12-28" })).status).toBe(200);
     await at("2026-12-28T09:00:00.000Z");
     expect((await mine()).due).toBe(true);
@@ -183,7 +183,7 @@ describe("what is not an answer, and that nothing in the engine changes", { time
   });
 
   it("asking, looking, matching and closing leave invoices, proposals, payouts and the audit log as they were", async () => {
-    const old = await upload(bill("SQ-11", { net: 410, total: "490.00" })), other = await upload(bill("SQ-12", { net: 411 }));
+    const old = await upload(bill("SQ-11", { net: 410, total: "490.00" })), other = await upload(bill("SQ-12", { net: 411, date: "14 December 2026" }));
     const before = money(A);
     await say(old.id); await look(old.id); await open(); await look(other.id); await say(old.id); await say(old.id, { act: "close" }); await closeEnded(c.env.sql, A.id, await c.env.engine!(A.id).invoices(), c.clock.now);
     expect(money(A)).toEqual(before);
@@ -205,14 +205,14 @@ describe("the good way", { timeout: 120_000 }, () => {
     await at("2026-12-28T10:00:00.000Z");
     const cfo = new FakeAuthenticator("platform"), s = await c.req("POST", "/v1/engine/passkey/start", { key: A.session });
     expect((await c.req("POST", "/v1/engine/passkey/finish", { key: A.session, body: { code: s.json.code, credential: cfo.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } })).status).toBe(200);
-    const old = await upload(bill("SQ-20", { net: 500, total: "630.00" })), q = await look(old.id);
+    const old = await upload(bill("SQ-20", { date: "23 December 2026", net: 500, total: "630.00" })), q = await look(old.id);
     expect(q).toMatchObject({ on: true, why_not: null, gap: "35.00", asked: [], candidates: [] });
-    expect(q.draft!.nl.body).toContain("Op factuur SQ-20 van 21 december 2026 staat een subtotaal van EUR 500,00 en EUR 95,00 btw. Samen is dat EUR 595,00, maar het totaal zegt EUR 630,00.");
+    expect(q.draft!.nl.body).toContain("Op factuur SQ-20 van 23 december 2026 staat een subtotaal van EUR 500,00 en EUR 95,00 btw. Samen is dat EUR 595,00, maar het totaal zegt EUR 630,00.");
     expect(q.draft!.en.body).toContain("northwind test company");
     expect((await say(old.id)).json).toMatchObject({ draft: null, why_not: "already_asked", asked: [{ n: 1, asked_by_name: "Owner", due: false, ask_again_on: "2027-01-05" }] });
 
     await at("2026-12-29T10:00:00.000Z");
-    const right = await upload(bill("SQ-20", { net: 500 }));
+    const right = await upload(bill("SQ-20", { date: "23 December 2026", net: 500 }));
     expect(right.status).toBe("blocked");
     expect((await look(old.id)).candidates).toEqual([{ id: right.id, invoice_no: "SQ-20", currency: "EUR", total: "595.00", received_at: expect.stringContaining("2026-12-29"), status: "blocked", unsure: false, other_bill: false, points: [{ code: "sum_mismatch", fits: true }] }]);
     expect((await open()).find((x) => x.invoice_id === old.id)).toMatchObject({ due: false, answer: [right.id] });

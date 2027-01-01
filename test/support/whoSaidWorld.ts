@@ -95,9 +95,9 @@ export async function saidWorld(o: { slug?: string; pilot?: boolean } = {}): Pro
 const long = (add: number) => new Date(Date.now() + add * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
 const cents = (n: number) => (n / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 /** A bill of a supplier that is on file in every test company, of `net` cents before 19% VAT; `iban`: another account than the one on file. */
-export const billText = (no: string, o: { iban?: string; vendor?: string; net?: number; words?: string } = {}): string => {
+export const billText = (no: string, o: { iban?: string; vendor?: string; net?: number; words?: string; /** Its own date, in days from now. */ day?: number } = {}): string => {
   const net = o.net ?? 100_000, vat = Math.round(net * 0.19);
-  return [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${no}`, `Invoice date: ${long(-3)}`, `Due date: ${long(20)}`,
+  return [o.vendor ?? "Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", "VAT ID: DE123456789", `INVOICE ${no}`, `Invoice date: ${long(o.day ?? -3)}`, `Due date: ${long(20)}`,
     `Subtotal EUR ${cents(net)}`, `VAT 19% EUR ${cents(vat)}`, `Total due EUR ${cents(net + vat)}`, `IBAN: ${o.iban ?? "DE89 3704 0044 0532 0130 00"}`, "BIC: COBADEFFXXX", `Payment reference: ${no}`, ...(o.words ? [o.words] : [])].join("\n");
 };
 export const OTHER_IBAN = "DE02 1203 0000 0000 2020 51";

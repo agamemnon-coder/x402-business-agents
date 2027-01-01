@@ -117,7 +117,7 @@ describe("the first steps of a sandbox company", () => {
   });
 
   it("says why a ready invoice is not paid yet, and claims a limit only where there is one", () => {
-    const why = runInNewContext(`const WL_MAX=50000,heldWhy=()=>'far more',pmw=(k,v)=>k+(v?' '+(v.amount??v.why):''),ma=(c,v)=>c+v,mc=(c,n)=>c+(n/100).toFixed(2);${cut(/const ASK_CODES=/, "function payState(")};askWhy`) as (x: object, pl?: object) => { alone: boolean; why: string };
+    const why = runInNewContext(`const WL_MAX=50000,heldWhy=()=>'far more',td=(k,v)=>k+' '+v.id,pmw=(k,v)=>k+(v?' '+(v.amount??v.why):''),ma=(c,v)=>c+v,mc=(c,n)=>c+(n/100).toFixed(2);${cut(/const ASK_CODES=/, "function payState(")};askWhy`) as (x: object, pl?: object) => { alone: boolean; why: string };
     const lim = (within: boolean, x: object = {}) => ({ currency: "EUR", total: "750.00", alone_limit: { currency: "EUR", amount: "500.00", within }, ...x });
     expect(why(lim(true, { total: "20.00" }))).toEqual({ alone: true, why: "n_alone EUR500" });
     expect(why(lim(false))).toEqual({ alone: false, why: "n_over EUR500" });
@@ -128,6 +128,8 @@ describe("the first steps of a sandbox company", () => {
     // The practice limit is on: Purser's own practice invoice within it is paid without a signature, so nothing says one is needed.
     const pl = { currency: "EUR", amount: "500.00" }, small = { currency: "EUR", total: "500.00", alone_limit: null, practice: true };
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });
+    // It may be the same bill as another one (1 Jan 2027, cloud/src/sameBill.ts): never said to be paid alone, unless a person said that it is another bill.
+    const two = (other_bill: boolean) => lim(true, { total: "20.00", double: { id: "AP-0001", other_bill } }); expect([why(two(false)), why(two(true)).alone, why({ ...small, double: { id: "AP-0001", other_bill: false } }, pl).alone]).toEqual([{ alone: false, why: "n_check w_two AP-0001" }, true, false]);
     expect(asks.length).toBe(10);
     // And the one rule beside that list: text that tries to steer its reader is never paid without a person (src/ap/pay.ts).
     expect(readFileSync("src/ap/pay.ts", "utf8")).toContain('if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code"');
