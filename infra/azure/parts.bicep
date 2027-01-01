@@ -283,13 +283,19 @@ output settings array = concat(
   events.?outputs.settings ?? [],
   contains(on, 'events') ? [{ name: 'AZURE_EVENTS_STATE', secretRef: 'azure-events-state' }] : [],
   teams.?outputs.env ?? [],
-  // No service of Azure's: these three are a switch in the server.
+  // No service of Azure's: these four are a switch in the server.
   contains(on, 'copilot') ? [{ name: 'PURSER_AZURE_COPILOT', value: 'on' }] : [],
   contains(on, 'about') ? [{ name: 'AZURE_ABOUT_PAGE', value: 'on' }] : [],
   contains(on, 'live')
     ? [
         { name: 'AZURE_LIVE_COMPANY', value: values.?live.?company ?? '' }
         { name: 'AZURE_LIVE_DAY', value: string(values.?live.?day ?? 40) }
+      ]
+    : [],
+  contains(on, 'openCompany')
+    ? [
+        { name: 'AZURE_OPEN_COMPANY', value: values.?openCompany.?company ?? '' }
+        { name: 'AZURE_OPEN_DAY', value: string(values.?openCompany.?day ?? 12) }
       ]
     : [],
   empty(values.?companies ?? []) ? [] : [{ name: 'PURSER_AZURE_MADE_UP_COMPANIES', value: join(values.companies, ',') }]
