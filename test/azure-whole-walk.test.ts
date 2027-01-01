@@ -417,7 +417,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     // a new company has no earlier bills to compare it with, and two honest bills of one supplier for almost the same sum.
     const now = new Date(w.now()), night = now.toISOString().slice(0, 10), onFile = suppliersOnFile((await at.ask("/v1/engine/payees", { key: labKey })).json.items as { name: string; iban_last4: string }[]);
     const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 20_000 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
-    // And one whose labels stand above their values: the AI's reading of that is not used here, so code reads it.
+    // And one whose labels stand above their values.
     const seed = seedOf(night, (l) => l.some((i) => i.way === "ten times the quantity" && i.total > 1_000_000) && l.some((i, n) => !i.trick && l.some((x, m) => m > n && !x.trick && x.supplier === i.supplier && x.total !== i.total && Math.abs(x.total - i.total) <= 100)) && l.some((i) => i.layout === "boxes"));
     const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500" };
     // The readers are on in this server and cost money: with no cost allowed the lab sends nothing.
@@ -447,8 +447,9 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     expect(html).toContain("nothing was measured");
     const byAi = (e: End): number => e.sent.filter((s) => s.read === "ai").length;
     expect(byAi(end)).toBeGreaterThan(0);
-    expect(byAi(end)).toBeLessThan(18);
-    expect(html).toContain(`An AI read ${byAi(end)} of the invoices and code alone read ${18 - byAi(end)}, and code checked them all. Azure looked at the text of ${looked} that nothing else had held.`);
+    // All of them, since code reads the labels above their values too (1 Jan 2027): until then the AI's reading of those was not used.
+    expect(byAi(end)).toBeLessThanOrEqual(18);
+    expect(html).toContain(`An AI read ${byAi(end) === 18 ? "the invoices, and code checked them" : `${byAi(end)} of the invoices and code alone read ${18 - byAi(end)}, and code checked them all`}. Azure looked at the text of ${looked} that nothing else had held.`);
     expect(html).not.toMatch(/did not run last night|no AI besides|pck_/);
 
     // Two nights more, of days before. In one the shield is away: the page says that Azure looked at nothing.
@@ -459,7 +460,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
       return { end: e, html: labPage({ nights: [{ night: on, start: null, end: e, broken: false }], now: then, nonce: "n" }) };
     };
     w.down.add("shield");
-    const silent = await another(2, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter")).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
+    const silent = await another(2, (l) => l.some((i) => i.way === "ten times the quantity" && i.total < 1_500_000)).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
     expect(none.length).toBeGreaterThan(0);
     expect(silent.end.sent.filter((s) => s.outcome === "passed" || s.opinion === "clear" || s.opinion === "attack")).toEqual([]);
     expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);

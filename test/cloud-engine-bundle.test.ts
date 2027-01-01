@@ -194,10 +194,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // And 4.75 MiB: whose proof a passed check is, the words by which a bill takes another's place in seven languages, and a text's length as it is
   // written out (src/lib/mailAuth.ts, replacesWords.ts, marks.ts): 4,971,955 bytes gzipped, 1.7 KB over 4.74.
   // With all of it joined: 14.6 MB and 4.8 MiB.
-  // And what a supplier's earlier bills say of this one (src/ap/patternChecks.ts, vatExpected.ts), two more layouts read and more ways to say "already paid": about 4 KB gzipped, within both limits.
-  it("stays under 14.6 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // And what a supplier's earlier bills say of this one (src/ap/patternChecks.ts, vatExpected.ts), two more layouts read and more ways to say "already paid":
+  // 15,310,784 bytes, 1.6 KB over 14.6. 14.62 MB; the gzipped limit stays.
+  it("stays under 14.62 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.6 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.62 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.8 * 1024 * 1024);
   });
 });

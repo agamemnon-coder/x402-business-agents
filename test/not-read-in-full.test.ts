@@ -21,7 +21,7 @@ import { MESSAGES } from "../src/ui/i18n.js";
 import { EN_HOME as EN } from "./fakes/apInvoices.js";
 
 const now = new Date("2026-11-13T10:00:00Z"), CODE = "not_read_in_full", ID = "AP-0001";
-const XML = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8");
+const XML = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8").replaceAll("DE123456789", "NL123456789B01");
 const TERMS = "Algemene voorwaarden: levering geschiedt onder eigendomsvoorbehoud. ".repeat(70).trim();
 const withNote = (note: string, xml = XML) => Buffer.from(xml.replace(/<cbc:Note>[^<]*</, `<cbc:Note>${note}<`));
 const FACTOR = XML.replace("</cac:AccountingCustomerParty>", "</cac:AccountingCustomerParty><cac:PayeeParty><cac:PartyName><cbc:Name>Fast Factoring BV</cbc:Name></cac:PartyName></cac:PayeeParty>");
