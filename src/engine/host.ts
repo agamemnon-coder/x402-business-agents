@@ -1826,17 +1826,19 @@ export class EngineHost {
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
    * `personFirst`: why a person looks at it whatever the limit; it only ever makes this stricter.
-   * `self`: nobody pressed Pay, it is started by the CFO's signed rule (selfPay below); every condition of that rule is asked
+   * `by` "pressed": a person pressed Pay, which the cloud's route says for somebody signed in and nobody else; without it code pays alone only
+   * what its own rules read the same (src/ap/pay.ts `pressed`).
+   * `by` "self": nobody pressed Pay, it is started by the CFO's signed rule (selfPay below); every condition of that rule is asked
    * once more here, before anything is planned. It too only makes this stricter.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, by?: "pressed" | "self"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
     return this.act(async () => {
       const { db, rails } = this.deps;
-      const no = self ? selfPayRefusal(this.selfPayAsk(), invoiceId, true) : null;
+      const self = by === "self", no = self ? selfPayRefusal(this.selfPayAsk(), invoiceId, true) : null;
       if (no) return { ok: false, reason: `it is not paid by itself any more: ${no}` };
       try {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
@@ -1845,7 +1847,7 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(self ? { startedItself: (pid: string) => noteSelfPaid(db, invoiceId, pid, this.now()) } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : by === "pressed" ? { pressed: true } : {}), ...(personFirst ? { personFirst } : {}), ...(self ? { startedItself: (pid: string) => noteSelfPaid(db, invoiceId, pid, this.now()) } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {

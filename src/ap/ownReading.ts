@@ -1,7 +1,7 @@
 // What Purser's own rules read of a bill, held to what is filed of it (2 January 2027). A model's reading is filed when it fits the
 // document (./reading.ts readingCheck), and that asks less than paying a bill with nobody looking does: a name that stands somewhere
 // on a page, and a label "invoice" that only the model gave. So a bill is paid by itself (../engine/selfPay.ts), or by the runner
-// that nobody watches (./autopilot.ts, ./pay.ts `unattended`), only where each
+// that nobody watches (./autopilot.ts), or by any other caller that does not say a person pressed Pay (./pay.ts `pressed`), only where each
 // thing the payment rests on stands in the reading of plain code too: that it is an invoice, whose, its number, its days, its
 // currency, its amounts and its account, and what else the checks looked at. Said when it is filed, where the text is; kept with the document as a seal over what was
 // filed, so that it speaks for no other reading. Nothing kept is no yes.
