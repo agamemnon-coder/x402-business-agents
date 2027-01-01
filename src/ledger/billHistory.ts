@@ -93,7 +93,7 @@ export function corrections(db: DB): Correction[] {
 /** The one correction that fits a bill's entry as it is: the first of them, for the same VAT is never put right twice. */
 export const fits = (of: readonly Correction[], bill: string, lines: readonly LineInput[]): Correction | null => of.find((c) => c.bill === bill && c.said === vatSaid(lines)) ?? null;
 
-/** An entry of a bill that was taken back in a later month than the one it stood in, though that one was open: the month it stood in still counts it. */
+/** An entry of a bill that was taken back in another month than the one it stood in, though that one was open: the month it stood in still counts it. */
 export interface Misplaced { entry: Version; back: Head }
 /** The pair that puts it right: taken back on its own day, and what was taken back later given back there. */
 export const movePair = (m: { entry: Head; back: Head }): { key: string; date: string; lines: LineInput[] }[] => [{ key: "|own", date: m.entry.doc_date, lines: m.back.lines }, { key: "|day", date: m.back.doc_date, lines: m.entry.lines }];
@@ -101,8 +101,8 @@ export const movePair = (m: { entry: Head; back: Head }): { key: string; date: s
 /** What a person should know of a bill whose months changed, or are wrong. `vat`: box 5b, in cents; `sums`: the cost, per currency. */
 export interface Notice {
   bill: string;
-  /** double: an earlier Purser counted it twice in a month; again: a copy that was taken out and posted again is out of it now; closed: the month is closed and has it too often; date: it moved to the month of its own date; correction: an approved VAT correction went, for the bill itself was corrected or had left the books before. */
-  how: "double" | "again" | "closed" | "date" | "correction";
+  /** double: an earlier Purser counted it twice in a month; held: it is on hold, and the month it stood in still has it; again: a copy that was taken out and posted again is out of it now; closed: the month is closed and has it too often; date: it moved to the month of its own date; correction: an approved VAT correction went, for the bill itself was corrected or had left the books before. */
+  how: "double" | "held" | "again" | "closed" | "date" | "correction";
   month: string; into: string; vat: number; sums: Record<string, number>;
   moves: Misplaced[];
 }
@@ -116,10 +116,14 @@ const amounts = (signed: readonly [sign: 1 | -1, lines: readonly LineInput[]][])
 };
 const positive = (x: { vat: number; sums: Record<string, number> }): { vat: number; sums: Record<string, number> } => ({ vat: Math.abs(x.vat), sums: Object.fromEntries(Object.entries(x.sums).map(([c, n]) => [c, Math.abs(n)])) });
 
-/** The entries a person may put right with one press: not those of a copy that was taken out, which the feed puts right itself. */
-export function misplaced(db: DB, versions: readonly Version[], twice: readonly TakenOut[]): Misplaced[] {
+/**
+ * The entries a person may put right with one press: taken back in another month than the one they stood in, though that one was open. Not
+ * those of a copy that was taken out, which the feed puts right itself. `down`: the bill was turned down, and its last entry left the books
+ * on that day, as it should; the last entry of one that is held did not.
+ */
+export function misplaced(db: DB, versions: readonly Version[], twice: readonly TakenOut[], down: boolean): Misplaced[] {
   const copies = new Set(twice.map((t) => t.back)), lock = db.prepare("SELECT 1 FROM ledger_locks WHERE month >= ? AND last_entry_id < ?");
-  return versions.flatMap((v, n) => (v.back && n < versions.length - 1 && !copies.has(v.back.entry_id) && month(v.back.posting_date) > month(v.posting_date) && !lock.get(month(v.posting_date), v.back.entry_id) ? [{ entry: v, back: v.back }] : []));
+  return versions.flatMap((v, n) => (v.back && !(down && n === versions.length - 1) && !copies.has(v.back.entry_id) && month(v.back.posting_date) !== month(v.posting_date) && !lock.get(month(v.posting_date), v.back.entry_id) ? [{ entry: v, back: v.back }] : []));
 }
 /** A copy's old reversal, dated on the day of the approval, where its own month was open. */
 export function copiesToMove(twice: readonly TakenOut[], db: DB): Misplaced[] {
@@ -127,7 +131,7 @@ export function copiesToMove(twice: readonly TakenOut[], db: DB): Misplaced[] {
 }
 export const moveKey = (back: number): string => `month-end|moved|auto|${back}`;
 
-export function notices(db: DB, history: ReadonlyMap<string, Version[]>, answered: ReadonlySet<string>): Notice[] {
+export function notices(db: DB, history: ReadonlyMap<string, Version[]>, answered: ReadonlySet<string>, down: Pick<ReadonlySet<string>, "has">): Notice[] {
   const twice = takenOutTwice(db), through = closedThrough(db) ?? "", out: Notice[] = [], said = new Set<string>();
   const handFirst = ["ap_booking_changes|changed_at", "ap_corrections|at"].map((x) => x.split("|") as [string, string]).filter(([t]) => has(db, t)).map(([t, at]) => db.prepare(`SELECT MIN(${at}) AS at FROM ${t} WHERE invoice_id = ? AND ${at} > ?`));
   for (const t of twice) {
@@ -143,8 +147,8 @@ export function notices(db: DB, history: ReadonlyMap<string, Version[]>, answere
   }
   for (const [id, vs] of history) {
     if (said.has(id)) continue;
-    const off = misplaced(db, vs, twice), movable = answered.has(id) ? off : off.filter((x) => month(x.entry.posting_date) > through), use = movable.length ? movable : off;
-    if (use.length) { said.add(id); out.push({ bill: id, how: movable.length ? "double" : "closed", month: month(use[0]!.entry.posting_date), into: month(use[0]!.back.posting_date), ...positive(amounts(use.map((x) => [1, x.entry.lines]))), moves: movable }); continue; }
+    const off = misplaced(db, vs, twice, down.has(id)), movable = answered.has(id) ? off : off.filter((x) => month(x.entry.posting_date) > through), use = movable.length ? movable : off;
+    if (use.length) { said.add(id); out.push({ bill: id, how: !movable.length ? "closed" : vs.at(-1)!.back && !down.has(id) ? "held" : "double", month: month(use[0]!.entry.posting_date), into: month(use[0]!.back.posting_date), ...positive(amounts(use.map((x) => [1, x.entry.lines]))), moves: movable }); continue; }
     const first = vs[0]!, last = vs.at(-1)!;
     if (!last.back && first !== last && first.doc_date !== last.doc_date && month(first.posting_date) !== month(last.posting_date) && first.back && month(first.back.posting_date) === month(first.posting_date)) { said.add(id); out.push({ bill: id, how: "date", month: month(first.posting_date), into: month(last.posting_date), ...positive(amounts([[1, last.lines]])), moves: [] }); }
   }
