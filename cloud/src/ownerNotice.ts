@@ -138,7 +138,7 @@ export const NOTICE_WORDS: Record<string, string> = {
   "key_check.asked": "Somebody in a call was asked for their key",
   "key_check.here": "A colleague gave their key in a call",
   "key_check.none": "No key came in a call",
-  "key_check.not_me": "Somebody in a call said to be a colleague, and was not",
+  "key_check.not_me": "Somebody in a call posed as a colleague",
   "cfo.leaves": "The CFO is removed in 72 hours",
   "cfo.leaves_stopped": "The CFO is not removed",
   "cfo.leaves_done": "The CFO was removed",

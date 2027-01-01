@@ -180,6 +180,7 @@ const LEFT_OUT: Record<string, string> = {
   cfo_old_passkeys: "a CFO's passkey an owner removed: it signs nobody in and approves nothing, it only stops what takes the CFO's place (cloud/src/cfoStop.ts)",
   book_codes: SETTING,
   book_export_codes: SETTING,
+  key_checks: "who was asked for their key in a call, and how it ended: the answer takes the person's own passkey, which is listed, and opens nothing (cloud/src/askKey.ts)",
   payday_settings: "on which day the company pays, and at what hour it is told: it files and pays nothing, and opens no way in or out (cloud/src/payday.ts)",
   book_exports: "which files were made for the bookkeeping package, by whom: a record, it opens nothing (cloud/src/bookFiles.ts)",
   headless_delegation_proofs: "the signature under a delegation, which is listed: public data that opens nothing",

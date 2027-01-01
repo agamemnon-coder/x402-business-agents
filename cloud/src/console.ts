@@ -158,6 +158,7 @@ import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js
 import { INCIDENT_BAR, INCIDENT_CSS, INCIDENT_JS } from "./breach/consoleIncident.js";
 import { BREACH_DESK_PATH, breachDeskCsp, breachDeskPage } from "./breach/page.js";
 import { BREACH_CARD_PATH, breachCard, breachCardCsp } from "./breach/card.js";
+import { keyPage, keyPageCsp, keyPageOf } from "./askKeyPage.js";
 import { CFO_STOP_PATH, cfoStopCsp, cfoStopPage } from "./cfoStop.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
@@ -894,7 +895,7 @@ async function route(anew){
       ${/* The line on top names the tab in words, not its address. */""}
       if(rcf[1])crumbSay(run);return}
     ${/* 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports. */""}
-    const pages={'/welcome':welcomeView,'/fool':foolView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/report':reportView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/payday':paydayView,'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/own':ownView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/fool':foolView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/report':reportView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,'/key':async()=>{location.replace('/key')},...(CFG.engine?{'/payday':paydayView,'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/own':ownView,'/pilot':pilotView}:{})};
     ${/* An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec). */""}
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     if(S.via==='starter'&&KEY_PAGES.includes(path)){view().replaceChildren(keyCard());shell();return}
@@ -1153,6 +1154,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === CFO_STOP_PATH || url.pathname === `${CFO_STOP_PATH}/`) {
     const n = nonce(), nl = /^nl\b/i.test(req.headers.get("accept-language") ?? "");
     return new Response(cfoStopPage(n, { rpId: env.rpId, nl }), { status: 200, headers: { ...PAGE_HEADERS, vary: "accept-language", "content-security-policy": cfoStopCsp(n) } });
+  }
+  // "Ask for the key" (./askKeyPage.ts): whoever asks, whoever is asked, and the page for the meeting; each its own strict CSP.
+  const key = keyPageOf(url.pathname);
+  if (key) {
+    const n = nonce(), nl = /^nl\b/i.test(req.headers.get("accept-language") ?? "");
+    return new Response(keyPage(n, { rpId: env.rpId, nl, ...key }), { status: 200, headers: { ...PAGE_HEADERS, vary: "accept-language", "content-security-policy": keyPageCsp(n) } });
   }
   // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
   const approveId = env.engine ? approveViewId(url.pathname) : null;

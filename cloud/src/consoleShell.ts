@@ -210,6 +210,7 @@ function palette(q0){
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
       if(CFG.engine&&(!q||finName().toLowerCase().includes(q)))add('search',finName(),'','',()=>go('#/finder'));
       if(CFG.engine&&(!q||payName().toLowerCase().includes(q)))add('calendar-range',payName(),'','',()=>go('#/payday'));
+      if(!q||askKeyName().toLowerCase().includes(q))add('scan-face',askKeyName(),'','',()=>go('#/key'));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
       for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?stWord(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));

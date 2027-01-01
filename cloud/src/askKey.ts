@@ -1,4 +1,4 @@
-// "Ask for the key" (1 Jan 2027; docs/ask-for-the-key.md): somebody in a call says to be the CFO and wants money sent. Whoever is asked presses
+// "Ask for the key" (1 Jan 2027; docs/ask-for-the-key.md): somebody in a call claims to be the CFO and wants money sent. Whoever is asked presses
 // one button, and the real CFO answers with their own passkey. Others try to hear whether a voice is made up; this asks for a key.
 //
 //   asking     a signed-in person of any role asks a colleague. Two digits stand on the asker's screen, to be said or shown in the call.
@@ -118,7 +118,7 @@ const left = (r: Row, now: Date): number => (r.state === "open" ? Math.max(0, Da
 /** For the asker: everything but the address the other one answers at. */
 async function asked(sql: Sql, r: Row, now: Date) {
   const person = await nameOf(sql, r.tenant_id, r.asked_of);
-  return { id: r.id, state: r.state, person, code: r.state === "open" ? r.code : null, left_ms: left(r, now), ended_at: r.ended_at, digits: r.state === "none" && r.tries >= KEY_TRIES, told: r.told ? r.told.split(" ") : [], stage: `/key/s/${r.stage_id}`,
+  return { id: r.id, state: r.state, person, person_id: r.asked_of, code: r.state === "open" ? r.code : null, left_ms: left(r, now), ended_at: r.ended_at, digits: r.state === "none" && r.tries >= KEY_TRIES, told: r.told ? r.told.split(" ") : [], stage: `/key/s/${r.stage_id}`,
     money: r.amount ? { amount: r.amount, currency: r.currency!, ...await recordsOf(new TenantDb(sql, r.tenant_id), r.amount, r.currency!) } : null };
 }
 
@@ -130,7 +130,7 @@ async function tell(c: KeyCtx, r: Row, asks: string): Promise<string[]> {
     on("push", async () => (await pushTo({ sql, ...(outbound ? { outbound } : {}), ...(headless?.vapid ? { vapid: headless.vapid } : {}) }, r.tenant_id, r.asked_of, { title: "Purser", body: nl ? "Een collega vraagt: ben jij dit, nu, in dit gesprek?" : "A colleague asks: is this you, now, in this call?", url, ttl: KEY_CHECK_MS / 1000 }, c.now)) > 0),
     on("email", async () => !!to?.email && !!alerts?.email && (await alerts.email.send({ to: to.email, tenant: r.tenant_id, idempotencyKey: `key-check:${r.id}`, subject: nl ? `[Purser] ${asks} vraagt: ben jij dit?` : `[Purser] ${asks} asks: is this you?`,
       text: nl ? `${asks} zit in een gesprek met iemand die zegt dat hij of zij jou is.\n\nBen jij dat? Of ben jij dat niet? Zeg het hier, binnen drie minuten:\n${origin}${url}\n\nJe typt de twee cijfers die in het gesprek staan en gebruikt je passkey. Weet je die cijfers niet, dan ben je niet in dat gesprek.\n\nDit keurt niets goed en betaalt niets.`
-        : `${asks} is in a call with somebody who says to be you.\n\nIs it you? Or is it not? Say so here, within three minutes:\n${origin}${url}\n\nYou type the two digits that stand in the call and use your passkey. If you do not know those digits, you are not in that call.\n\nThis approves nothing and pays nothing.` })).ok),
+        : `${asks} is in a call with somebody who claims to be you.\n\nIs it you? Or is it not? Say so here, within three minutes:\n${origin}${url}\n\nYou type the two digits that stand in the call and use your passkey. If you do not know those digits, you are not in that call.\n\nThis approves nothing and pays nothing.` })).ok),
     ...Object.entries(KEY_CHANNELS).map(([way, send]) => on(way, () => send({ tenantId: r.tenant_id, person: r.asked_of, asks, url: `${origin}${url}`, ends: r.ends_at, now: c.now }))),
   ]);
   try { await within(TELL_MS, () => all); } catch { /* what went out by then is what is said */ }
@@ -207,7 +207,7 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
         if (!(await endIt(sql, r, "not_me", c.now, proof))) return over();
         const who = await nameOf(sql, r.tenant_id, r.asked_of), asks = await nameOf(sql, r.tenant_id, r.asked_by);
         await tellEveryOwner(c.env, r.tenant_id, { kind: "key_check.not_me", actor: r.asked_of, hook: "security.key_check_not_me", deciders: true, detail: { person: r.asked_by, check: r.id },
-          say: `${who} says: that is not me. ${asks} was in a call with somebody who said to be ${who}, and asked for the key at ${r.asked_at.slice(11, 16)} UTC.\n\nWhat to do now: call ${asks} on a number you already had. Pay nothing that was asked for in that call, and look in Purser whether anything waits that nobody here knows.\nPurser paid nothing because of that call. An owner or the CFO can stop all payments in Purser, in Settings.\n\nThis notice approves nothing and carries no link.` }, c.now);
+          say: `${who} says: that is not me. ${asks} was in a call with somebody who claimed to be ${who}, and asked for the key at ${r.asked_at.slice(11, 16)} UTC.\n\nWhat to do now: call ${asks} on a number you already had. Pay nothing that was asked for in that call, and look in Purser whether anything waits that nobody here knows.\nPurser paid nothing because of that call. An owner or the CFO can stop all payments in Purser, in Settings.\n\nThis notice approves nothing and carries no link.` }, c.now);
         return kit.json(200, { state: "not_me" });
       }
       if (b.code !== r.code) {

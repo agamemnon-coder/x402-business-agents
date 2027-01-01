@@ -17,7 +17,7 @@ const NL: Record<string, string> = {
   "key_check.asked": "Iemand in een gesprek werd om de sleutel gevraagd",
   "key_check.here": "Een collega gaf zijn sleutel in een gesprek",
   "key_check.none": "Er kwam geen sleutel in een gesprek",
-  "key_check.not_me": "Iemand in een gesprek zei een collega te zijn, en was het niet",
+  "key_check.not_me": "Iemand deed zich in een gesprek voor als een collega",
   "cfo.leaves": "De CFO wordt over 72 uur verwijderd",
   "cfo.leaves_stopped": "De CFO wordt niet verwijderd",
   "cfo.leaves_done": "De CFO is verwijderd",

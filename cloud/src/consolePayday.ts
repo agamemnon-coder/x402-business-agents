@@ -42,6 +42,7 @@ export const PAYDAY_JS = String.raw`
 ${/* --- The payment day (31 Dec 2026) ------------------------------------------------------------------------------------- */""}
 const PDW=` + json(PAYDAY_WORDS) + String.raw`;
 const PDL=` + json(PAYDAY_LINE) + String.raw`;
+const askKeyName=()=>NL?'Vraag om de sleutel':'Ask for the key';
 const payName=()=>NL?` + json(PAYDAY_NAME.nl) + String.raw`:` + json(PAYDAY_NAME.en) + String.raw`;
 const pdw=(k,v)=>{let s=PDW[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const pdFmt=(d,o)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{...o,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
@@ -146,6 +147,8 @@ ${/** Home's one line, on the payment day and the bank day after it, until the p
 function paydayLine(box){const live=running();
   engineStatus().then(async(on)=>{const D=on&&live()&&await api('/v1/payday'),n=D?D.now.length:0;if(!n||!live()||!D.payday||localStorage.getItem(pdKey())===D.payday)return;
     const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?0:1].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
+${/** "Ask for the key" (./askKey.ts): a colleague who asks for this person's key, now, before anything else on Home. */""}
+function askedKeyLine(box){const live=running();api('/v1/its-me').then((r)=>{if(!live()||!r.asked)return;const a=el('a','td-fold fi-line',[NL?r.asked.by+' vraagt om je sleutel. Antwoord nu':r.asked.by+' asks for your key. Answer now',ic('chevron-right')]);a.id='td-key';a.href=r.asked.page;box.prepend(a);box.hidden=false}).catch(()=>{})}
 `;
 
 const PAPER = Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ");
