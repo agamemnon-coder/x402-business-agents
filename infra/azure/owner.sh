@@ -27,7 +27,7 @@ umask 077
 
 GROUP=purser-azure
 SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key load-test-key)
-KINDS=(App Authorization BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DataProtection DBforPostgreSQL EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights PolicyInsights ResourceGraph Security SecurityInsights ServiceBus Storage Web)
+KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL DataProtection EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights PolicyInsights ResourceGraph Security SecurityInsights ServiceBus Storage Web)
 # The role for the files of auditCopy, under the number that infra/azure/services/auditCopy-files.bicep has.
 ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 ADDS_NAME="Purser audit copy"
@@ -153,7 +153,7 @@ defence() { # [off]
   [[ "$app" =~ ^[0-9a-f-]{36}$ ]] || stop "there is not exactly one app called purser-github"
   region=$(az group show --name "$GROUP" --query location -o tsv)
   az monitor action-group show --resource-group "$GROUP" --name purser-owner -o none 2> /dev/null || stop "the part \`monitor\` is not there yet: its list of who is told is used here. Switch that on first (docs/azure.md, The parts)"
-  for k in Authorization DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none; done
+  for k in DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none; done
   # The template is in the repository. It needs no package of it, so none is installed.
   if [ -z "${PURSER_TOOLS:-}" ]; then if [ -d "$at/.git" ]; then git -C "$at" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$at"; fi; fi
   # A mail of Defender's own that somebody set up already is not written over.

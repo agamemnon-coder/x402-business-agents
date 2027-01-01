@@ -15,7 +15,7 @@ import { MORE_IN_CONSOLE } from "../../src/console.js";
 import { logEvent } from "../../src/log.js";
 import type { TokenSource } from "../managedIdentity.js";
 import { backupStore } from "./backupStore.js";
-import { WATCH_JS } from "./defenceCard.js";
+import { WATCH_CSS, WATCH_JS } from "./defenceCard.js";
 import { counted, newestLook, type LookRecord } from "./defenceRecord.js";
 import type { DefenceSettings } from "./defenceSettings.js";
 import type { Fetch } from "./fraudLabRecord.js";
@@ -59,6 +59,7 @@ export function startDefence(o: DefenceOptions): Defence {
   ROUTES.push(route);
   ADMIN_ROUTE_SCOPES[ROUTE] = "read";
   MORE_IN_CONSOLE.watch = WATCH_JS;
+  MORE_IN_CONSOLE.css += WATCH_CSS;
   const timer = setInterval(() => { void tick(); }, o.everyMs ?? HOUR);
   void tick();
   return {
@@ -69,6 +70,7 @@ export function startDefence(o: DefenceOptions): Defence {
       if (at >= 0) ROUTES.splice(at, 1);
       delete ADMIN_ROUTE_SCOPES[ROUTE];
       MORE_IN_CONSOLE.watch = "";
+      MORE_IN_CONSOLE.css = MORE_IN_CONSOLE.css.replace(WATCH_CSS, "");
       await under;
     },
   };

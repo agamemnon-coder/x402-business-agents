@@ -56,7 +56,7 @@ describe("none on, as it is until the owner says otherwise", { timeout: 60_000 }
     expect(w.said).not.toMatch(/\*\*on\*\*|### The parts/);
     for (const s of ["parts_same", "foundation", "push_server", "parts", "app_valid", "stop_old", "app", "healthy", "rights"]) { const o = r.run(s, { SHOWN: shown(r) }); expect(o.status, `${s}: ${o.said}`).toBe(0); }
     const made = r.world();
-    expect([made.foundationGiven, made.partsGiven]).toEqual([{ wrappingKeys: { value: [] } }, undefined]);
+    expect([made.foundationGiven, made.partsGiven]).toEqual([{ wrappingKeys: { value: [] }, outsideCopy: { value: false } }, undefined]);
     expect(made.app!.given).toMatchObject({ partSettings: { value: [] }, partSecrets: { value: [] } });
     expect(r.calls()).not.toContain("purser-parts-");
   });
@@ -99,7 +99,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect(r.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
     for (const s of ["app_valid", "stop_old", "app", "healthy", "rights"]) go(s);
     const { foundationGiven, partsGiven, app } = r.world() as World & { partsGiven: Record<string, { value: unknown }> };
-    expect(foundationGiven).toEqual({ wrappingKeys: { value: ["settings-1"] } });
+    expect(foundationGiven).toEqual({ wrappingKeys: { value: ["settings-1"] }, outsideCopy: { value: true } });
     expect(partsGiven.on!.value).toEqual(can.filter((n) => n !== "vault"));
     expect([partsGiven.tell!.value, partsGiven.open!.value]).toEqual([VALUES.monitor.tell, true]);
     expect(app!.given).toMatchObject({ partSettings: { value: outputs.settings.value }, partSecrets: { value: outputs.secrets.value } });
@@ -277,7 +277,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     const r = rig(there({ failing: { mail: true, auditCopy: true } }), { fresh: true });
     r.run("parts_same", { ...all(), SHOWN: "x" });
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
-    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, sentinel, backup, m365, /)]);
+    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, sentinel, backup, defence, m365, /)]);
     // Which part, what kind of thing and Azure's code for it; no name and no id of ours, for the log is public.
     expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Resources\/deployments: InvalidTemplateDeployment\n {6}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {6}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n/);
     expect(o.said).not.toMatch(/purser-secret-name|subscriptions\/|Resource '/);
@@ -437,8 +437,36 @@ describe("the copy of the audit logs: its tables are there before a server asks 
 
   it("the image of its job is kept among the old ones: it is what lets a company go on after a restore", () => {
     const used = text("deploy.sh").match(/for path in ([^;]+); do/)![1]!.split(" "), jobs = readdirSync("infra/azure/services").filter((f) => f.endsWith("-job.bicep")).map((f) => /name: '(purser-[a-z-]+)'/.exec(text(`services/${f}`))![1]!);
-    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-backup-drill", "purser-fraud-lab"]);
+    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-backup-drill", "purser-defence-look", "purser-fraud-lab"]);
     for (const j of jobs) expect(used).toContain(`jobs/${j}`);
+  });
+});
+
+describe("Microsoft's own security, one word", { timeout: 60_000 }, () => {
+  const ready = (on: string, values = {}, more = {}) => { const r = rig(there({ ...more }), { fresh: true }); r.run("parts_same", { ...all(values, on), SHOWN: "x" }); return r; };
+  it("without what only the owner can switch on, nothing is made, in the what-if already, and it says with which command", () => {
+    for (const step of ["what_if", "parts"]) {
+      const r = ready("monitor defence", {}, { ownRoles: ["fd3e5824-fefb-4774-8724-fafb55163baf"] }), o = r.run(step, all({}, "monitor defence"));
+      expect([o.status, o.said], step).toEqual([1, expect.stringMatching(/defence is switched on by the owner of the subscription first[^\n]*bash owner\.sh defence/)]);
+      expect(r.calls()).not.toMatch(/deployment group create/);
+    }
+  });
+  it("it brings sentinel, which is shown with its price; it still needs the alarms; and the image with its job's program is there first", () => {
+    const r = ready("monitor defence"), w = r.run("what_if", all({}, "monitor defence"));
+    expect([w.status, w.said]).toEqual([0, expect.stringMatching(/\| \*\*on\*\* \| `sentinel` \|[\s\S]*\| \*\*on\*\* \| `defence` \|/)]);
+    expect(r.run("parts").status).toBe(0);
+    expect((r.world().partsGiven as { on: { value: string[] } }).on.value).toEqual(["monitor", "sentinel", "defence"]);
+    expect((r.world().partsGiven as { setupImage: { value: string } }).setupImage.value).toMatch(/purser-setup-r12-1@sha256/);
+    expect(ready("monitor sentinel defence").run("what_if", all({}, "monitor sentinel defence")).status).toBe(0);
+    const alone = rig(there(), { fresh: true }).run("what_if", all({}, "defence"));
+    expect([alone.status, alone.said]).toEqual([1, expect.stringContaining("defence is on and needs monitor, which is not")]);
+  });
+  it("the copy of the backups apart only where there are backups, and not where it was left out", () => {
+    for (const [on, values, is] of [["monitor defence", {}, false], ["monitor backup", {}, false], ["monitor backup defence", {}, true], ["monitor backup defence", { defence: { outside: true } }, true], ["monitor backup defence", { defence: { outside: false } }, false]] as const) {
+      const r = ready(on, values);
+      expect(r.run("foundation").status).toBe(0);
+      expect([on, values, (r.world().foundationGiven as { outsideCopy: { value: boolean } }).outsideCopy.value]).toEqual([on, values, is]);
+    }
   });
 });
 
@@ -539,8 +567,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "defenceSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|DEFENCE|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_|^AZURE_DEFENCE_(?:GROUP|LOGS)$/.test(n)); // The last two are its job's alone.
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

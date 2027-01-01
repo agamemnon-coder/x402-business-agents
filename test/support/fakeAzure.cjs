@@ -123,7 +123,7 @@ if (args[0] === "rest") {
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab") { if (!w.lab) notFound(); done({ properties: { principalId: w.lab } }); }
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
   // The roles somebody made here (owner.sh ready), and never Azure's own when only those are asked for.
-  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf"]).map((name) => ({ name })) : [{ name: "built-in" }]);
+  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf", "6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04"]).map((name) => ({ name })) : [{ name: "built-in" }]);
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-${w.jobs[m[1]].length}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();

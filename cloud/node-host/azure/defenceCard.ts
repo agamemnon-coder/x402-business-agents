@@ -16,6 +16,9 @@ const W = {
   },
 } as const;
 
+/** Apart from the card above it, and each finding's name on a line of its own. */
+export const WATCH_CSS = "#pf-microsoft{margin-top:12px}#pf-microsoft li{margin:10px 0}#pf-microsoft li>*{display:block}#pf-microsoft li b::first-letter{text-transform:uppercase}";
+
 export const WATCH_JS = `
 const MSW_W=${JSON.stringify(W).replace(/</g, "\\u003c")};
 function moreWatch(ask){

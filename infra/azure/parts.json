@@ -28,7 +28,7 @@
     },
     {
       "name": "defence", "told": "AZURE_DEFENCE_RECORDS", "what": "Microsoft's own security services watch the sandbox: Defender for Cloud, five rules of Azure Policy, a copy of the backups out of everybody's reach. What they find is in Purser every morning. It brings `sentinel` with it", "euro": [5, 24], "page": "services/defence.md",
-      "providers": ["App", "Authorization", "DataProtection", "Insights", "ManagedIdentity", "PolicyInsights", "ResourceGraph", "Security", "SecurityInsights", "Storage"], "needs": ["monitor", "sentinel"],
+      "providers": ["App", "DataProtection", "Insights", "ManagedIdentity", "PolicyInsights", "ResourceGraph", "Security", "SecurityInsights", "Storage"], "needs": ["monitor", "sentinel"],
       "right": "/containers/defence$", "role": "6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04",
       "values": { "outside": { "is": "switch" } }
     },

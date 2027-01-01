@@ -2,13 +2,12 @@
 // what guards the sandbox was changed (a rule, its exemption, a lock, Defender, what is logged); or a right was given, or a vault or the server changed, by somebody
 // else than the deployment. The deployment does those last three itself in each run that was approved, so of it only the first two kinds count.
 let deployment = '@@deployment@@';
-let reads = datatable(what: string)['microsoft.app/containerapps/listsecrets/action', 'microsoft.app/jobs/listsecrets/action', 'microsoft.app/containerapps/getauthtoken/action', 'microsoft.storage/storageaccounts/listkeys/action', 'microsoft.operationalinsights/workspaces/sharedkeys/action'];
-let guards = datatable(what: string)['microsoft.authorization/policyassignments/write', 'microsoft.authorization/policyassignments/delete', 'microsoft.authorization/policyexemptions/write', 'microsoft.authorization/locks/delete', 'microsoft.security/pricings/write', 'microsoft.insights/diagnosticsettings/delete', 'microsoft.securityinsights/alertrules/delete'];
-let others = datatable(what: string)['microsoft.authorization/roleassignments/write', 'microsoft.keyvault/vaults/write', 'microsoft.app/containerapps/write', 'microsoft.app/jobs/write', 'microsoft.managedidentity/userassignedidentities/federatedidentitycredentials/write'];
 AzureActivity
 | where TimeGenerated > ago(1d) and CategoryValue == 'Administrative' and (ActivityStatusValue == 'Success' or ActivityStatusValue == 'Succeeded')
 | extend here = ingestion_time(), what = tolower(OperationNameValue), ours = Caller == deployment or Claims contains deployment
-| where what in (reads) or what in (guards) or (what in (others) and not(ours))
+| where what in ('microsoft.app/containerapps/listsecrets/action', 'microsoft.app/jobs/listsecrets/action', 'microsoft.app/containerapps/getauthtoken/action', 'microsoft.storage/storageaccounts/listkeys/action', 'microsoft.operationalinsights/workspaces/sharedkeys/action')
+    or what in ('microsoft.authorization/policyassignments/write', 'microsoft.authorization/policyassignments/delete', 'microsoft.authorization/policyexemptions/write', 'microsoft.authorization/locks/delete', 'microsoft.security/pricings/write', 'microsoft.insights/diagnosticsettings/delete', 'microsoft.securityinsights/alertrules/delete')
+    or (ours == false and what in ('microsoft.authorization/roleassignments/write', 'microsoft.keyvault/vaults/write', 'microsoft.app/containerapps/write', 'microsoft.app/jobs/write', 'microsoft.managedidentity/userassignedidentities/federatedidentitycredentials/write'))
 | summarize here = min(here), when = min(TimeGenerated), times = count(), Address = take_any(CallerIpAddress) by Who = Caller, What = what
 | where here > ago(20m)
 | project Who, Address, What, when,

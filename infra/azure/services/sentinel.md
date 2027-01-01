@@ -31,6 +31,8 @@ an hour and a quarter, and its mail up to fifteen minutes later. That is reckone
 The queries are in `sentinel/`, one file each, with their names and severities in `rules.json`. `test/azure-sentinel.test.ts` lets the cloud's own code write the rows, most of them by real requests, sends them as the server does, and asks each rule of the attack and of its honest
 twin. Microsoft's own parser (`@kusto/language-service-next` 12.4.1, with the table's columns) found nothing wrong in the eight on 31 December 2026; ask it again after a change.
 
+Three more come with [`defence`](defence.md), about Azure itself and not about Purser's log: an alert of Microsoft Defender, something seldom done in Azure's management, an image from a stranger.
+
 ## What Purser says more for this
 
 Three things in the security log are new, in every Purser Cloud: what a signature was for (`signed_for`), for which supplier as a short mark and never by name (`payees`, [payeeMarks.ts](../../../cloud/src/payeeMarks.ts)), and what role somebody had who was taken out (`was`). A test supplier that is put on file without a
