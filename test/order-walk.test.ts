@@ -63,7 +63,7 @@ async function walk(seed: number): Promise<{ steps: string[]; closed: number; li
 
 describe("orders and bills in any order of events", () => {
   it("no order carries more than came in on it, and a closing lets no held bill go", async () => {
-    const all = []; for (const seed of SEEDS) all.push(await walk(seed));
+    const all: Awaited<ReturnType<typeof walk>>[] = []; for (const seed of SEEDS) all.push(await walk(seed));
     // The walk went where it should: closings, links, bills that waited, and bills that were let go for a good reason.
     const sum = (k: "closed" | "links" | "waited" | "ready") => all.reduce((n, x) => n + x[k], 0);
     expect({ closed: sum("closed") > 5, links: sum("links") > 4, waited: sum("waited") > 12, ready: sum("ready") > 8 }, JSON.stringify(all.map(({ steps, ...c }) => ({ n: steps.length, ...c })))).toEqual({ closed: true, links: true, waited: true, ready: true });
