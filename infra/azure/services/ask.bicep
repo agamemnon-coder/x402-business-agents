@@ -41,6 +41,9 @@ resource own 'Microsoft.CognitiveServices/accounts@2025-06-01' = if (!shared) {
   properties: {
     customSubDomainName: 'purser-ask-${tail}'
     disableLocalAuth: true
+    // It calls nobody: an address in what it is asked to read is not fetched.
+    restrictOutboundNetworkAccess: true
+    allowedFqdnList: []
     publicNetworkAccess: 'Enabled' // to what is named below only
     networkAcls: {
       defaultAction: 'Deny'
