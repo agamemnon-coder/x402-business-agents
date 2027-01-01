@@ -22,7 +22,6 @@
 import { z } from "zod";
 import { verifyAssertion, type AssertionB64 } from "../../worker/src/webauthn.js";
 import { itsMeChallengeOf } from "../../src/lib/challengeDomain.js";
-import { skeleton } from "../../src/policy/fraudCore.js";
 import { plain } from "./alertWords.js";
 import type { AlertProviders } from "./alerts.js";
 import { bankSaid } from "./billState.js";
@@ -95,7 +94,8 @@ async function people(sql: Sql, tenantId: string): Promise<Person[]> {
     AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = u.tenant_id AND p.user_id = u.id AND p.deactivated_at IS NOT NULL)
     ORDER BY CASE u.role WHEN 'cfo' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.display_name, u.id LIMIT 200`, [tenantId]);
   // As a reader sees them: capitals, accents, spaces and letters of another alphabet that look the same aside.
-  const names = rows.map((r) => skeleton(r.display_name));
+  // Loaded here and not at the top: the Worker starts without the engine's rules (test/cloud-engine-bundle.test.ts).
+  const { skeleton } = await import("../../src/policy/fraudCore.js"), names = rows.map((r) => skeleton(r.display_name));
   return rows.map((r, i) => ({ id: r.id, name: plain(r.display_name, 60), role: r.role, same: names.some((n, k) => k !== i && n === names[i]), since: r.created_at }));
 }
 const nameOf = async (sql: Sql, tenantId: string, id: string): Promise<string> => plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [tenantId, id]))?.display_name ?? "", 60) || "?";
