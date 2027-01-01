@@ -461,7 +461,7 @@ async function tokensView(){const onPage=running();
 }
 `;
 
-export const UI_CSS = WHO_SAID_CSS + `
+export const UI_CSS = WHO_SAID_CSS + SELF_PAID_CSS + `
 ${/* What Purser would do (18 Dec 2026): one calm card on top of a pilot company's own blocked invoice. */""}
 .would { border-left: 3px solid rgba(240, 179, 84, .7) !important; }
 .would.would-pay_alone { border-left-color: rgba(52, 211, 153, .8) !important; } .would.would-block { border-left-color: rgba(255, 138, 122, .8) !important; }

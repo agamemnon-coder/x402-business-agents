@@ -91,17 +91,15 @@ describe("a company that is no sandbox, with Purser Cloud's own defaults", () =>
   it("waits where the bank's statement shows a payment of this amount without a reference, where the supplier was asked for a better one, and where the guard asks for a fresh look", async () => {
     const { setStatus } = await import("../src/ap/store.js");
     await w.mail({ bills: [bill("E-2")] }); setStatus(w.db(), (await w.invoice("E-2")).id, "paid", "system");
-    const was = w.payouts();
     // The engine's own view says that it may be paid already.
     await w.set(KEY, ""); await w.mail({ bills: [bill("E-3")] }); await w.set(KEY, writeSelfPay("250.00", 5, "1000.00"));
-    const e = w.engine(), id = (await w.invoice("E-3")).id;
+    const id = (await w.invoice("E-3")).id;
     const { selfPayRefusal } = await import("../src/engine/selfPay.js");
     const ask = { db: w.db(), now: new Date(), sandbox: false, mayPay: () => true, maybeTwice: () => false };
     expect(selfPayRefusal({ ...ask, maybeTwice: () => true }, id)).toBe("same_bill");
     expect(selfPayRefusal({ ...ask, mayPay: () => false }, id)).toBe("supplier");
     expect(selfPayRefusal({ ...ask, mayPay: () => { throw new Error("cannot tell"); } }, id)).toBe("not_known");
     expect(selfPayRefusal(ask, id)).toBeNull();
-    void e;
     // Each on an invoice of its own, as each is tried once.
     const fresh = async (no: string) => { await w.set(KEY, ""); await w.mail({ bills: [bill(no)] }); await w.set(KEY, writeSelfPay("250.00", 5, "1000.00")); return (await w.invoice(no)).id; };
     await afterFiled(env, w.t.id, [id], "mail"); const now = new Date().toISOString(), paid = w.payouts();
