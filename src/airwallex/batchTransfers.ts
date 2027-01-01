@@ -141,7 +141,7 @@ export function itemBody(i: BatchItemIn): Record<string, unknown> {
 /** Whether this is Airwallex's own "not found", by its status and its code: no answer, and any other one, says nothing. */
 export const notFoundThere = (e: unknown): boolean => { const x = e as { status?: unknown; code?: unknown } | null; return x?.status === 404 && x.code === "not_found"; };
 
-const LIST_PAGE = 100;
+const LIST_PAGE = 100, ITEMS_PAGE = 1000;
 /** The most pages of batches read; more is no answer, never "nothing there". */
 export const MAX_BATCH_PAGES = 50;
 
@@ -192,10 +192,11 @@ export class AirwallexBatchRest implements BatchTransferRail {
     return toBatch(await this.api.call<RawBatch>("POST", `/batch_transfers/${encodeURIComponent(id)}/quote`, { validity }));
   }
   async listItems(id: string): Promise<AwxBatchItem[]> {
-    const r = await this.api.call<{ items?: RawItem[]; page_after?: string | null }>("GET", `/batch_transfers/${encodeURIComponent(id)}/items`, undefined, { page_size: "1000" });
+    const r = await this.api.call<{ items?: RawItem[]; has_more?: boolean; page_after?: string | null }>("GET", `/batch_transfers/${encodeURIComponent(id)}/items`, undefined, { page_size: String(ITEMS_PAGE) });
     if (!r || !Array.isArray(r.items)) throw new Error("Airwallex's item list came without items");
     // One page holds up to 1000 items; a batch from Purser holds at most 50 (BATCH_MAX_LINES). More pages is an error.
-    if (r.page_after) throw new Error("Airwallex's item list has more pages than a Purser batch can hold");
+    // One that says there is more and not how to read it, or a full page that says nothing of more, was not read in full either.
+    if (r.page_after || r.has_more || (r.has_more === undefined && r.page_after === undefined && r.items.length >= ITEMS_PAGE)) throw new Error("Airwallex's item list has more pages than a Purser batch can hold");
     return r.items.map(toItem);
   }
   async submitBatch(id: string): Promise<AwxBatch> {

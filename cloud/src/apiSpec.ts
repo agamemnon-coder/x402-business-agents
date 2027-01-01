@@ -231,7 +231,6 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/do-not-pay": "doNotPayInvoice",
   "POST /v1/engine/invoices/{id}/paid-elsewhere": "closePaidElsewhere",
   "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": "reopenPaidElsewhere",
-  "POST /v1/engine/invoices/{id}/draft-deleted": "sayDraftDeleted",
   "POST /v1/engine/invoices/{id}/accept-credit": "acceptCreditNote",
   "GET /v1/engine/purchase-orders": "listPurchaseOrders", "POST /v1/engine/purchase-orders": "addPurchaseOrder", "POST /v1/engine/purchase-orders/receipt": "recordGoodsReceipt",
   "GET /v1/engine/reconciliation": "listBankDifferences", "POST /v1/engine/reconciliation/{id}/take": "takeBankDifference", "POST /v1/engine/reconciliation/{id}/sign-off": "closeBankDifference",

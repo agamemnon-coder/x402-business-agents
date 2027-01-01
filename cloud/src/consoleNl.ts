@@ -427,13 +427,6 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^(AP-\\d+): its payment (P-\\d+) was signed and its time runs until (.+) UTC: close the bill after that, or cancel the payment first if it can be cancelled$", "de betaling van $1 ($2) is getekend en haar tijd loopt tot $3 UTC: sluit de factuur daarna, of annuleer eerst de betaling als dat kan"],
   // A bill found in a batch at Airwallex that the records do not hold (src/payouts/openBatches.ts).
   ...IN_BATCH_NL.map(([re, nl]): [string, string] => [`^(?:P-\\d+: )?${re}$`, nl]),
-  // An owner says that a draft was deleted at the bank (src/payouts/draftDeleted.ts): why it is not taken.
-  ["^no payment of this bill waits for batch (\\S+)\\. Nothing was changed$", "geen betaling van deze factuur wacht op batch $1. Er is niets veranderd"],
-  ["^Airwallex cannot be asked now\\. Nothing was changed$", "Airwallex kan nu niet gevraagd worden. Er is niets veranderd"],
-  ["^Airwallex did not answer in full, so nobody can tell whether that draft is gone\\. Nothing was changed; try again in a few minutes$", "Airwallex gaf geen volledig antwoord, dus niemand weet of dat concept weg is. Er is niets veranderd. Probeer het over een paar minuten opnieuw"],
-  ["^Airwallex still (?:has|lists) batch (\\S+) \\((\\w+)\\), so it was not deleted\\. Nothing was changed$", "Airwallex heeft batch $1 nog ($2), dus die is niet verwijderd. Er is niets veranderd"],
-  ["^Airwallex has a transfer \\((\\w+)\\) for a payment of that batch, so it was not only a draft\\. Nothing was changed$", "Airwallex heeft een overboeking ($1) voor een betaling uit die batch, dus het was niet alleen een concept. Er is niets veranderd"],
-  ["^Airwallex finds neither that batch nor a payee of its payments: another account may be answering\\. Nothing was changed$", "Airwallex vindt die batch niet, en ook geen ontvanger van de betalingen: misschien antwoordt een andere rekening. Er is niets veranderd"],
   ["^(AP-\\d+) was paid by Purser already$", "$1 is al door Purser betaald"],
   ["^(AP-\\d+) looks like a copy of (.+): decide on the copy first, then close the bill that was paid$", "$1 lijkt op een kopie van $2: beslis eerst over de kopie en sluit dan de factuur die betaald is"],
   ["^(AP-\\d+) has a payment already \\((P-\\d+), .+\\): it is not closed as paid another way$", "$1 heeft al een betaling ($2), dus hij kan niet gesloten worden als anders betaald"],

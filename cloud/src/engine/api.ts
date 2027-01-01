@@ -352,7 +352,7 @@ export interface EngineApi {
    */
   /** 22 Dec: "Do not pay this", a held invoice ended for good by a person who may handle invoices (src/engine/host.ts doNotPay): refused when it sets another free. */
   doNotPay(a: { person: string; invoice_id: string; reason: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "not_found" | "not_held" | "frees_others" | "refused"; reason: string }>;
-  /** 24 Dec: a bill closed as paid another way, or opened again, by a person, and an owner's word that a draft was deleted at the bank (src/engine/host.ts outside). None pays. */
+  /** 24 Dec: a bill closed as paid another way, or opened again, by a person (src/engine/host.ts outside). Neither pays. */
   outside(a: OutsideAct): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | { ok: false; code: "not_found" | "refused"; reason: string }>;
   /** 22 Dec: "I checked it, carry on": a signed-in owner's passkey ends one invoice's hold for exactly the reasons shown (src/engine/host.ts clearInvoiceHold). */
   clearInvoiceHold(a: { person: string; invoice_id: string; note: string; hold_sha256: string }): Promise<{ ok: true; invoice: InvoiceView } | { ok: false; code: "stopped" | "changed" | "refused"; reason: string }>;

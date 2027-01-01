@@ -6,9 +6,6 @@
 // - outsideCard: on any other open bill, a fold with the same form. On a closed bill: what a person said, and "Open it
 //   again" with a reason. Never "paid by Purser". The engine's own view says what is offered (InvoiceView.outside).
 //
-// - draftCard: a fold beside them for an owner, on a bill that a batch at Airwallex holds back which these records do not have: "This draft
-//   was deleted at the bank" (../../src/payouts/draftDeleted.ts). Airwallex is asked; its answer, or why not, is said as it is.
-//
 // An answer that was lost is not guessed: the page says so. What an invoice says is shown as text, never as markup.
 import { OWN_WORDS } from "./ownInvoice.js";
 
@@ -18,7 +15,6 @@ export const OUTSIDE_WORDS = {
     how: "How it was paid", card: "By card", direct_debit: "By direct debit", own_bank: "From your own bank", day: "The day, if you know it", close: "Close this invoice", closed: "{id} is closed. Purser does not pay it.",
     done_h: "Paid another way", done_card: "Paid by card", done_direct_debit: "Paid by direct debit", done_own_bank: "Paid from your own bank", done_on: " on {day}", done_no_day: ", the day is not known", done_s: "A person said so on {day}. Purser does not pay it. It stays in your books, and a second copy is still stopped.",
     reopen: "Open it again", reopen_s: "Look at your bank first. Then it goes through every check again. If Purser pays it, someone signs for it, whatever the amount.", reopen_f: "Why you open it again", reopened: "{id} is open again.",
-    gone_h: "Was it a draft that is gone?", gone_s: "Purser pays nothing of this invoice while batch {id} at Airwallex may hold it. Look in your bank first: once it was paid, this is not the way.", gone_b: "This draft was deleted at the bank", gone_a: "Purser asks Airwallex first. It pays nothing: the invoice goes through every rule and signature again.", gone_ok: "Batch {id} does not hold this invoice any more. Nothing was paid.",
     back: "Go back", e_how: "Choose how it was paid.", e_day: "Choose a day that has already been.", e_why: "Say in a few words why.",
     pay_s: "Nothing was found, and the account ending {n} is the one on your supplier list.", pay_sc: "An owner checked what was found, and the account ending {n} is the one on your supplier list.", pay_books: "It is in your books once you say it is paid.", paid_h: "Paid it?", paid_b: "I paid this at my own bank",
     check_do: "Call them on a number you already had.", list_b: "Your supplier list",
@@ -29,7 +25,6 @@ export const OUTSIDE_WORDS = {
     how: "Hoe hij betaald is", card: "Met een kaart", direct_debit: "Met automatische incasso", own_bank: "Vanaf je eigen bank", day: "De dag, als je die weet", close: "Sluit deze factuur", closed: "{id} is gesloten. Purser betaalt hem niet.",
     done_h: "Op een andere manier betaald", done_card: "Betaald met een kaart", done_direct_debit: "Betaald met automatische incasso", done_own_bank: "Betaald vanaf je eigen bank", done_on: " op {day}", done_no_day: ", de dag is niet bekend", done_s: "Dat zei iemand op {day}. Purser betaalt hem niet. Hij blijft in je boeken en een tweede exemplaar wordt nog steeds tegengehouden.",
     reopen: "Open hem weer", reopen_s: "Kijk eerst bij je bank. Dan gaat hij weer door alle controles. Betaalt Purser hem, dan tekent iemand ervoor, hoe klein het bedrag ook is.", reopen_f: "Waarom je hem weer opent", reopened: "{id} staat weer open.",
-    gone_h: "Was het een concept dat weg is?", gone_s: "Purser betaalt niets van deze factuur zolang batch {id} bij Airwallex hem kan bevatten. Kijk eerst bij je bank: is hij betaald, dan is dit niet de weg.", gone_b: "Dit concept is bij de bank verwijderd", gone_a: "Purser vraagt het eerst aan Airwallex. Er wordt niets betaald: de factuur gaat weer door elke regel en handtekening.", gone_ok: "Batch {id} houdt deze factuur niet meer tegen. Er is niets betaald.",
     back: "Terug", e_how: "Kies hoe hij betaald is.", e_day: "Kies een dag die al geweest is.", e_why: "Zeg in een paar woorden waarom.",
     pay_s: "Er is niets gevonden, en de rekening die eindigt op {n} is die op je leverancierslijst.", pay_sc: "Een eigenaar keek na wat er gevonden was, en de rekening die eindigt op {n} is die op je leverancierslijst.", pay_books: "Hij staat in je boeken zodra je zegt dat hij betaald is.", paid_h: "Betaald?", paid_b: "Ik heb deze bij mijn eigen bank betaald",
     check_do: "Bel ze op een nummer dat je al had.", list_b: "Je leverancierslijst",
@@ -84,11 +79,6 @@ function outsideCard(v,o){
     box=el('section','card panel outside',[el('h2','',ouw('done_h')),el('p','lead',ouw('done_'+c.how)+(c.paid_on?ouw('done_on',{day:nb(day(c.paid_on))}):ouw('done_no_day'))+'.'),el('p','',ouw('done_s',{day:nb(day(String(c.at).slice(0,10)))})),o.may?b:null,err])}
   else box=el('details','card panel outside',[el('summary','',el('h2','',ouw('h'))),el('p','lead',ouw('lede')),...ouForm(v,send,err,'',ouw('close')),err]);
   box.id='outside';box.dataset.state=k;return box}
-${/** An owner says that the batch which holds this bill back was a draft, deleted there: one button for each such batch. Null for anybody else, and where none does. */ ""}
-function draftCard(v,o){const ids=(v&&v.outside&&v.outside.drafts)||[];if(!o.owner||!ids.length)return null;
-  const err=el('div','ho-err');err.setAttribute('role','status');const send=ouSend(v,o,err),gos=ids.map((id)=>{const b=btn(ouw('gone_b')+(ids.length>1?' ('+id+')':''));b.dataset.act='draft_deleted';b.dataset.batch=id;return b});
-  gos.forEach((b,k)=>{b.onclick=()=>send('/draft-deleted',{batch_id:ids[k]},ouw('gone_ok',{id:ids[k]}),gos)});
-  const box=el('details','card panel outside',[el('summary','',el('h2','',ouw('gone_h'))),el('p','lead',ouw('gone_s',{id:ids.join(', ')})),el('p','',ouw('gone_a')),el('div','acts',gos),err]);box.id='draft-gone';return box}
 ${/** Every check passed: this one is paid at the company's own bank, and closed here once it is. Null for any other answer (./consoleWays.ts says those). */ ""}
 function ownBillCard(v,o){
   if(!ownPay(v))return null;const said=el('div','ho-err');said.setAttribute('role','status');

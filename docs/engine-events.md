@@ -87,7 +87,6 @@ can be built and tested now against rows made by hand with these exact fields.
 | `ap.review_note` | `status`, `by` (`code` or `claude`): the note on an irregular invoice was written. In the cloud code's own note stands at once and Claude's is asked for behind the answer; when it comes, and the invoice is still what it is about, it takes the place of code's and writes a second row. It decides nothing and is no part of what is signed |
 | `ap.status` | `status` (the new one), `from`, `proposal_id` |
 | `ap.paid_elsewhere`, `ap.paid_elsewhere_reopened` | `how` |
-| `ap.draft_deleted` | `payments`: how many payments the draft that an owner said was deleted at the bank had held back |
 | `ap.duplicate_document` | `invoice_id` |
 | `ap.read_again` | `try`, `of` (a PDF a busy isolate did not get to, read again by the alarm) |
 | `ap.booking_changed` | `posts_in` (a person changed how a bill is booked: the month it lands in; who, why and the lines stay in the audit log) |

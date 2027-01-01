@@ -180,10 +180,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // once: 14,952,982 bytes, 288 over 14.26. The gzipped limit stays.
   // The same day: 14.28 MB. A batch at the bank that this ledger does not hold is over only by its own word, and the bill it may have paid has a way out (src/payouts/openBatches.ts,
   // src/ap/paidElsewhere.ts): 14,965,230 bytes, 2 KB over 14.27; and 4.67 MiB, for 4,887,102 bytes gzipped, under 1 KB over 4.66.
-  // The same day: 14.29 MB. No whole answer about such a batch is an answer, and an owner says that a draft was deleted at the bank (src/payouts/draftDeleted.ts): 14,983,238 bytes.
-  it("stays under 14.29 MB, and under 4.67 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  it("stays under 14.28 MB, and under 4.67 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.29 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.28 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.67 * 1024 * 1024);
   });
 });

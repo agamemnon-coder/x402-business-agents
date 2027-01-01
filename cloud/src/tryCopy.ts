@@ -1302,7 +1302,6 @@ export const LIVE = {
     "ap.read_again_asked": "A person asked for the invoice to be read again.",
     "ap.paid_elsewhere": "You closed the invoice as paid another way. Purser does not pay it.",
     "ap.paid_elsewhere_reopened": "You opened an invoice again that was closed as paid another way.",
-    "ap.draft_deleted": "An owner said that a draft was deleted at the bank, and the bank has no such batch. Nothing was paid.",
     "ap.duplicate_cleared": "You confirmed the invoice is not a duplicate.",
     "ap.booking_changed": "A person changed how the invoice is booked.",
     "ap.booking_change_refused": "A change of the booking was refused. Nothing changed.",

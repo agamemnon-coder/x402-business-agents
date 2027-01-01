@@ -199,7 +199,6 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a bill was already paid another way (Purser never pays a closed bill; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere` | yes | yes | no | no | no | yes | none (session only) |
 | Open such a bill again (the CFO then signs its payment whatever its amount; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere/reopen` | yes | yes | no | no | no | yes | none (session only) |
-| Say that a batch at Airwallex that holds a bill back was a draft, deleted there (the bank has to confirm it at that moment, and it pays nothing; 1 Jan); the route itself then admits only a signed-in owner | `POST /v1/engine/invoices/{id}/draft-deleted` | yes | yes | no | no | no | yes | none (session only) |
 | Accept a credit note that was checked with its supplier (it is booked; nothing is paid and no payment changes; 30 Dec) | `POST /v1/engine/invoices/{id}/accept-credit` | yes | yes | no | no | no | yes | none (session only) |
 | See which mails brought no invoice (24 Dec) | `GET /v1/mail/no-invoice` | yes | yes | no | no | no | yes | none (session only) |
 | Read one of those mails: sender, subject, files and links (24 Dec) | `GET /v1/mail/{id}/summary` | yes | yes | no | no | no | yes | none (session only) |

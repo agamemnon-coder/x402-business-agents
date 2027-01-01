@@ -418,10 +418,6 @@
           "file": "src/payouts/openBatches.ts"
         },
         {
-          "fn": "sayDraftDeleted",
-          "file": "src/payouts/draftDeleted.ts"
-        },
-        {
           "fn": "heldUnderOwnId",
           "file": "src/payouts/outside.ts"
         },
@@ -438,7 +434,6 @@
         "test/cloud-engine-reconcile.test.ts",
         "test/payout-never-sent.test.ts",
         "test/airwallex-batch-transfer.test.ts",
-        "test/draft-deleted.test.ts",
         "test/restored-conversion.test.ts",
         "test/payment-life-random.test.ts"
       ],
@@ -451,11 +446,6 @@
           "file": "src/executors/settleLeft.ts",
           "last_commit": "aab4eaad8c9c0d50e2508f2cf7de4eb4094ac6c7",
           "release": "v2.1.0"
-        },
-        {
-          "file": "src/payouts/draftDeleted.ts",
-          "last_commit": "0b7572369d5b0e2153bb763a93e8e04301b8ac35",
-          "release": null
         },
         {
           "file": "src/payouts/follow.ts",

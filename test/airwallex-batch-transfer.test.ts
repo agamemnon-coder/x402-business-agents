@@ -649,7 +649,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
     change(sent);
     // Not a whole answer: tried again later. Not found, or another one answers: everything that was signed together waits.
-    const unread = /own read fails|cannot be read|not all of them/.test(name), gone = /not found there|another batch is answered|another company's/.test(name), SAYS = unread ? /could not be read in full/ : new RegExp(sent.batch.id);
+    const unread = /own read fails|cannot be read|not all of them|not saying how many|there, without this line/.test(name), gone = /not found there|another batch is answered|another company's/.test(name), SAYS = unread ? /could not be read in full/ : new RegExp(sent.batch.id);
     for (let n = 0; n < 2; n++) { for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(SAYS); await expect(flow(again.proposal_id)).rejects.toThrow(unread || gone ? SAYS : /2 of 2 lines not paid/); }
     expect([sends(), transfers(), overs(), all.map((l) => row(l.proposal_id).status)]).toEqual([[], [], [], ["APPROVED", "APPROVED"]]);
     expect([...batches.batches.keys()].filter((id) => id !== sent.batch.id)).toEqual([]);
@@ -784,6 +784,8 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
   });
 
   // No whole answer is no answer (1 Jan 2027). A and B are signed together again, and B sits in the older batch too; A is the one that is known.
+  const says1 = (s: FakeSent) => { const all = batches.listItems.bind(batches); batches.listItems = async (id) => (id === s.batch.id ? (await all(id)).slice(0, 1) : all(id)); };
+  const listCount = (n: () => number | null) => { const list = batches.listBatches.bind(batches); batches.listBatches = async () => (await list()).map((b) => ({ ...b, totalItemCount: n() })); }, ownCount = (n: () => number | null) => readAs((b) => { b.totalItemCount = n(); });
   const noAnswer = (status: number, code: string) => () => { batches.getBatch = async () => { throw new AirwallexError(status, code, {}, "/batch_transfers/btr_1"); }; };
   it.each<[string, boolean, (s: FakeSent) => void, RegExp]>([
     ["is listed with two lines, and shows only the first", false, (s) => { const all = batches.listItems.bind(batches); batches.listItems = async (id) => (await all(id)).slice(0, 1); void s; }, /could not be read in full/],
@@ -791,12 +793,24 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     ["is in no list, and its own read shows one of its two lines", true, (s) => { unlisted(s.batch.id); const all = batches.listItems.bind(batches); batches.listItems = async (id) => (await all(id)).slice(0, 1); }, /could not be read in full/],
     ["is in no list, and its own read is a 503", true, (s) => { unlisted(s.batch.id); noAnswer(503, "service_unavailable")(); }, /could not be read in full/],
     ["is in no list, and something else answers 404 for it", true, (s) => { unlisted(s.batch.id); noAnswer(404, "no_route")(); }, /could not be read in full/],
-    ["is in no list, and is not found by its id", true, (s) => { unlisted(s.batch.id); noAnswer(404, "not_found")(); }, /batch btr_1, which Airwallex does not find any more.*Look in your bank first.*An owner says so/],
+    ["is in no list, and is not found by its id", true, (s) => { unlisted(s.batch.id); noAnswer(404, "not_found")(); }, /batch btr_1, which Airwallex does not find any more.*Look in your bank first.*Cancel this payment, pay the bill from your own bank/],
+    // An unknown count is no whole answer, and neither is a batch that was submitted and shows nothing.
+    ["is listed without saying how many lines it has, and shows one of its two", false, (s) => { says1(s); listCount(() => null); ownCount(() => null); }, /batch B\S+ at Airwallex could not be read in full \(it does not say how many lines it has\)/],
+    ["is listed without saying how many lines it has, says two by its own id, and shows one", false, (s) => { says1(s); listCount(() => null); }, /could not be read in full \(it shows 1 of its 2 lines\)/],
+    ["is listed with one line, says two by its own id, and shows one", false, (s) => { says1(s); listCount(() => 1); }, /could not be read in full \(it shows 1 of its 2 lines\)/],
+    ["is listed with two lines, says one by its own id, and shows one", false, (s) => { says1(s); ownCount(() => 1); }, /could not be read in full \(it shows 1 of its 2 lines\)/],
+    ["is in no list, its own read does not say how many lines it has, and it shows the first", true, (s) => { says1(s); unlisted(s.batch.id); ownCount(() => null); }, /could not be read in full \(it does not say how many lines it has\)/],
+    ["is listed as waiting for approval with no lines, and shows none", false, () => { batches.listItems = async () => []; listCount(() => 0); ownCount(() => 0); }, /could not be read in full \(it shows no lines\)/],
+    ["is listed as waiting for approval without saying how many lines it has, and shows none", false, () => { batches.listItems = async () => []; listCount(() => null); ownCount(() => null); }, /could not be read in full \(it does not say how many lines it has\)/],
+    ["is listed, and is not found by its own id", false, () => noAnswer(404, "not_found")(), /could not be read in full \(Airwallex answered with error 404\)/],
+    ["is in no list, and Purser may not see it any more", true, (s) => { unlisted(s.batch.id); noAnswer(403, "forbidden")(); }, /batch btr_1 at Airwallex could not be read in full \(Airwallex does not let Purser see it, 403\).*Nothing is sent.*Open that batch there.*Cancel this payment/],
   ])("the older batch %s: nothing is sent, as one batch, line by line, or the other bill alone", async (_, known, change, says) => {
     const { again, sent } = await restoredAfter(), [a, b] = lines(again.proposal_id); takesAll(); change(sent); if (known) noteOnly(a!, sent.batch.id);
     for (const id of [b!.proposal_id, again.proposal_id, a!.proposal_id, b!.proposal_id]) await expect(flow(id), id).rejects.toThrow(says);
     vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off"); try { await expect(flow(again.proposal_id)).rejects.toThrow(says); } finally { vi.unstubAllEnvs(); }
     expect([sends(), batches.batches.size, transfers(), row(b!.proposal_id).status]).toEqual([[], 1, [], "APPROVED"]);
+    // What a person reads is kept with the payment, and is the same that was said.
+    for (const id of [b!.proposal_id, again.proposal_id]) expect(JSON.parse((db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = 'execution.blocked' AND subject = ? ORDER BY seq DESC LIMIT 1").get(id) as { p: string }).p), id).toMatchObject({ reason: expect.stringMatching(says) as string });
   });
 
   it("not found any more, the other bill signed again without the first: it waits still; the batch is there after all without it: it is paid", async () => {
@@ -907,10 +921,10 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     batches.batches.get(two.id)!.batch.status = "CANCELLED"; await flow(line.proposal_id); expect(sends()).toHaveLength(1);
   });
 
-  it("a payment nobody noted asks what it asked before: the list, and the lines of a batch this ledger does not know", async () => {
+  it("a payment nobody noted asks what it asked before: the list, and of a batch this ledger does not know what it says of itself and its lines", async () => {
     const batch = await signed(), [a] = lines(batch.proposal_id), other = await batches.createBatch({ requestId: "others", name: "x", metadata: {} });
     await batches.addItems(other.id, [{ requestId: "an id of another bill", beneficiaryId: "ben", amountCents: 100, currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: "r", reason: "goods", metadata: {} }]); await batches.submitBatch(other.id); batches.calls.length = 0;
-    await flow(a!.proposal_id); expect([batches.calls, sends().length]).toEqual([["listBatches", "listItems"], 1]);
+    await flow(a!.proposal_id); expect([batches.calls, sends().length]).toEqual([["listBatches", "getBatch", "listItems"], 1]);
   });
 
   it("this batch's own draft was noted as an unknown one: while it stands there that is not over, and this batch itself adopts it", async () => {

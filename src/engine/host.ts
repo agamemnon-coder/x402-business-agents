@@ -174,7 +174,6 @@ import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
 import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
 import { batchNamed } from "../payouts/openBatches.js";
-import type { DeletedReads } from "../payouts/draftDeleted.js";
 import { foundOpen, openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -4266,11 +4265,11 @@ export class EngineHost {
     return { invoice_id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, currency: inv.currency, total: inv.total, in_books: bookable(inv), issued: (inv.issue_date || inv.received_at).slice(0, 7), posts_in: postingDay(db, (inv.issue_date || inv.received_at).slice(0, 10)).slice(0, 7), closed_through: closedThrough(db), lines: bookedLines(inv), first: inv.coding?.changed ? firstLines(db, inv) : null, vat_country: vatIdCountry(inv.reading?.vat_id), changes: bookingChanges(db, inv.id) };
   }
 
-  /** A person closes a bill as paid another way, or opens it again (src/ap/paidElsewhere.ts); an owner says that a draft was deleted at the bank, for which `reads` asks it. None of them pays anything. */
-  outside(a: OutsideAct, reads: DeletedReads | null = null): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | Extract<OutsideResult, { ok: false }>> {
+  /** A person closes a bill as paid another way, or opens it again (src/ap/paidElsewhere.ts). Neither pays anything. */
+  outside(a: OutsideAct): Promise<{ ok: true; invoice: InvoiceView; already: boolean } | Extract<OutsideResult, { ok: false }>> {
     return this.act(async () => {
       this.early.delete(a.invoice_id);
-      const out = await this.withClaude(`engine.outside:${a.act}:${a.invoice_id}`, (reader, agents) => actOutside(this.deps.db, { now: () => this.now(), reader, agents: agents.on, claude: agents.client }, a, reads));
+      const out = await this.withClaude(`engine.outside:${a.act}:${a.invoice_id}`, (reader, agents) => actOutside(this.deps.db, { now: () => this.now(), reader, agents: agents.on, claude: agents.client }, a));
       return out.ok ? { ok: true as const, invoice: this.view(out.invoice), already: out.already } : out;
     });
   }
