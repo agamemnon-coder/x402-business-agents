@@ -1504,7 +1504,7 @@ export class EngineHost {
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
       ...(same ? { same_invoice: same } : {}),
-      ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv)),
+      ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
       ...((c) => (c.length ? { credited_by: c } : {}))(HELD.has(inv.status) ? inv.findings.flatMap((f) => (f.code === "credited_by_note" && f.of && !f.cleared ? creditNow(this.deps.db, inv.id, f.of) ?? [] : [])) : []),
       ...((d) => (d ? { debit_hold: d } : {}))(this.debitOf(inv, held)),

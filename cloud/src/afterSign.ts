@@ -84,6 +84,10 @@ export const AFTER_WORDS = {
   },
 } as const;
 
+/** The one reason of the engine that asks a person to do something at the bank (src/payouts/openBatches.ts notedWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds the two together. */
+export const IN_BATCH_RE = "this bill may have been paid in batch (\\S+) at Airwallex, which is not in these records\\. Look up that batch there\\. If it paid, close the bill as paid another way once this payment is cancelled or over\\. If it was cancelled, try this payment again";
+export const IN_BATCH_NL = "deze factuur is misschien betaald in batch $1 bij Airwallex, die hier niet bekend is. Zoek die batch daar op. Betaald? Sluit de factuur als anders betaald zodra deze betaling is geannuleerd of voorbij. Geannuleerd? Probeer deze betaling opnieuw";
+
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** Needs of the page: LANG, MOVES_NOTHING (./batchCard.ts), avVisible (./approveView.ts). */
@@ -95,7 +99,8 @@ const AF_PAYS=['invoice_payment','supplier_payment','payment_batch'],AF_LIVE=['I
 ${/* What the refusing check found (src/policy/blocked.ts; the portal's own two lists: ./consolePilotOps.ts OP_OTHER, OP_ANEW). */""}
 const AF_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_before_restore'],AF_ANEW=['payee_changed','payee_no_match','quote'];
 ${/* A reason from the engine or the bank: text only, hidden characters shown, never longer than a screen can hold. */""}
-const afterWhy=(s)=>{const x=typeof s==='string'?s.trim():'';return x?avVisible(x.length>280?x.slice(0,280)+'…':x):''};
+const AF_BATCH=[new RegExp(` + json(IN_BATCH_RE) + String.raw`,'g'),` + json(IN_BATCH_NL) + String.raw`];
+const afterWhy=(s)=>{const y=typeof s==='string'?s.trim():'',x=LANG==='nl'?y.replace(AF_BATCH[0],AF_BATCH[1]):y;return x?avVisible(x.length>280?x.slice(0,280)+'…':x):''};
 ${/* Where it stands: { key (the words), tone, why, later (a fault from after it) }. q: the proposal, read again (null when it */""}
 ${/* could not be read); s: the engine's settled (null when no answer came); kind: the signed terms' kind. Pure. */""}
 function afterState(q,s,kind){

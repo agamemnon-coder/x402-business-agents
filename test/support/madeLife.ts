@@ -268,6 +268,8 @@ export class MadeLife {
     can("the checks hold it", ["ready", "waiting_cfo", "needs_review"].includes(r.status) && !file, (x) => { this.to(["blocked", "needs_review", "needs_vendor"].filter((s) => s !== r.status)[x % 2]!); });
     can("let go", ["blocked", "needs_review", "needs_vendor"].includes(r.status) && this.free() && (!q || ENDED.includes(q.status)), () => { r.pid = null; this.to("ready", {}, "human"); });
     can("a person rejects it", ["ready", "blocked", "needs_review", "needs_vendor"].includes(r.status) && this.did.length % 2, () => { this.to("rejected", {}, "human"); });
+    // Its payout never got an answer and its time is over: a person may close the bill all the same, and that payout stays as it is (src/ap/paidElsewhere.ts stoppedForGood).
+    can("stopped for good, and closed as paid another way", r.status === "waiting_cfo" && q && ENDED.includes(q.status) && mine?.status === "SUBMITTING" && !mine.transfer_id && r.payouts.every((p) => p === mine || p.status === "CANCELLED"), () => { this.log("ap.status", "", { from: "waiting_cfo", to: "blocked" }, "human"); this.log("ap.paid_elsewhere", "", { how: "own_bank", was: "waiting_cfo" }, "human"); r.status = "paid_elsewhere"; }, 2);
     can("paid another way", ["ready", "blocked", "needs_review"].includes(r.status) && this.free() && (!q || ENDED.includes(q.status)) && this.did.length % 2, () => { this.log("ap.paid_elsewhere", "", { how: "bank" }, "human"); this.to("paid_elsewhere", {}, "human"); });
     can("a copy is kept", this.did.length % 3 === 1, () => { this.copies.push(JSON.stringify(r)); });
     can("the ledger is put back", this.copies.length && this.did.length % 3 === 0, (x) => { this.r = JSON.parse(this.copies[x % this.copies.length]!) as Record_; });

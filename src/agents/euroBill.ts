@@ -196,6 +196,15 @@ export function negotiationProblem(inv: Pick<Invoice, "invoice_no" | "amount" | 
   return null;
 }
 
+/** The payout of this bill that is not closed, however its number is written and however it was filed, or undefined: there is at most one. */
+export function livePayoutOfBill(db: DB, invoiceNo: string, who: LedgerParty = {}): { request_id: string; invoice_no: string; status: string; transfer_id: string | null } | undefined {
+  const self = { ...partyOf(db, invoiceNo), ...Object.fromEntries(Object.entries(who).filter(([, v]) => v)) } as LedgerParty;
+  if (self.accountSha256) self.accountSha256 = accountMark(db, self.accountSha256);
+  const mine = { no: invoiceNo, party: self, original: negotiatedOriginal(db, invoiceNo) }, originalOf = negotiatedOriginals(db);
+  return (db.prepare("SELECT request_id, invoice_no, status, transfer_id FROM transfers WHERE status <> 'CANCELLED' ORDER BY updated_at DESC").all() as { request_id: string; invoice_no: string; status: string; transfer_id: string | null }[])
+    .find((r) => sameBill(mine, { no: r.invoice_no, party: partyOf(db, r.invoice_no), original: originalOf(r.invoice_no) }));
+}
+
 /**
  * Why this invoice may not get another payment proposal, or null. A payout counts unless it was cancelled (the same
  * rule as the one_live_transfer_per_invoice index); a proposal counts while it can still be approved or is running,
@@ -217,8 +226,7 @@ export function invoiceAlreadyHandled(db: DB, invoiceNo: string, now = new Date(
   const mine = { no: invoiceNo, party: self, original: negotiatedOriginal(db, invoiceNo) }, originalOf = negotiatedOriginals(db);
   const same = (no: string, vendor?: string | null, original?: string | null) =>
     sameBill(mine, { no, party: { ...partyOf(db, no), ...(vendor ? { vendor } : {}) }, original: original === undefined ? originalOf(no) : original });
-  const t = (db.prepare("SELECT invoice_no, status FROM transfers WHERE status <> 'CANCELLED' ORDER BY updated_at DESC").all() as { invoice_no: string; status: string }[])
-    .find((r) => same(r.invoice_no));
+  const t = livePayoutOfBill(db, invoiceNo, who);
   if (t) { const n = label ?? t.invoice_no; return t.status === "PAID" ? `invoice ${n} is already paid` : t.status === "FILED" ? `invoice ${n} already has a bank file (made, not paid yet as far as Purser knows)` : `invoice ${n} already has a payout (${t.status})`; }
   // A file an owner threw away (src/payouts/thrownAway.ts) stands for nothing.
   const p = (db.prepare(`SELECT proposal_id, status, json_extract(terms_json, '$.invoice_no') AS invoice_no, json_extract(terms_json, '$.vendor') AS vendor,

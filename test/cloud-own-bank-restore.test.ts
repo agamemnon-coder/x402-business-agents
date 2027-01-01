@@ -190,6 +190,36 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect([h.stands[id], h.terms[id]]).toEqual(["unfinished", undefined]);
   }, 60_000);
 
+  it("its answer never came and its time is over: an owner closes its bill as paid another way, and nobody else; nothing is sent, and it is told that Purser may have paid it too", async () => {
+    const w = await world(), id = await airwallexBill(w), p = await planned(w, id, false), other = await w.c.tenant("other-co"), viewer = await addPerson(w.c, "northwind", w.t.session, "viewer", "V"), CLOSE = { how: "own_bank" };
+    const close = (key: string, path = "") => w.c.req("POST", `/v1/engine/invoices/${id}/paid-elsewhere${path}`, { key, body: path ? { note: "it was another bill" } : CLOSE }), view = async (key: string) => ((await w.c.req("GET", "/v1/engine/invoices", { key })).json.items as { id: string; status: string; outside?: { can_close: boolean } }[]).find((i) => i.id === id)!;
+    w.awx.loseNextTransferAnswer = true; const find = w.awx.findTransferByRequestIdStrict.bind(w.awx); const silent = true;
+    w.awx.findTransferByRequestIdStrict = (rid) => (silent && w.awx.transfers.length ? Promise.reject(new Error("no answer")) : find(rid));
+    await sign(w, p); expect(w.awx.transfers).toHaveLength(1);
+    const early = await close(w.t.session); expect([early.status, early.json.error]).toEqual([409, expect.stringMatching(/was signed and its time runs until/)]); expect((await view(w.t.session)).outside?.can_close ?? false).toBe(false);
+    w.c.clock.now = new Date(Date.parse((w.db().prepare("SELECT expires_at AS e FROM proposals WHERE proposal_id = ?").get(p.id) as { e: string }).e) + 60_000);
+    expect(() => beginExecution(w.db(), p.id, () => {}, w.c.clock.now)).toThrow(/expired/);
+    const mine = await signIn(w.c, "northwind", w.t.ownerPasskey), theirs = await signIn(w.c, "other-co", other.ownerPasskey), looks = await signIn(w.c, "northwind", viewer.passkey);
+    expect((await view(mine)).outside).toMatchObject({ can_close: true });
+    expect([(await close(w.t.key)).status, (await close(looks)).status, (await close(theirs)).status]).toEqual([403, 403, 404]); expect((await view(mine)).status).toBe("waiting_cfo");
+    expect((await close(mine)).json).toMatchObject({ already: false, invoice: { status: "paid_elsewhere" } });
+    const sent = () => w.awx.calls.filter((x) => /^create(Payout)?Transfer/.test(x)).length, were = sent();
+    for (const path of [`proposals/${p.id}/retry`, "sync", "resume"]) await w.c.req("POST", `/v1/engine/${path}`, { key: mine });
+    w.restore(snapshot(w)); expect((await w.c.req("POST", "/v1/engine/sync", { key: mine })).status).toBe(200);
+    for (let n = 0; n < 2; n++) await reconcileOpenPayouts(w.db(), { findTransferByRequestIdStrict: () => Promise.reject(new Error("no answer")), getTransfer: () => Promise.reject(new Error("no answer")) } as never, w.c.clock.now, () => true);
+    expect([sent(), w.awx.transfers.length, w.db().prepare("SELECT status FROM transfers").all()]).toEqual([were, 1, [{ status: "SUBMITTING" }]]);
+    const db = new TenantDb(w.c.env.sql, w.t.id), now = (await w.c.req("GET", `/v1/invoices/${id}`, { key: mine })).json as { id: string; status: string; proposal_id: string | null };
+    expect(now).toMatchObject({ status: "paid_elsewhere", unsettled: [{ proposal_id: p.id, why: "sent" }] }); expect((await withStands(db, [now]))[0]!.status_words).toMatch(/may be out as well/);
+    expect((await close(mine, "/reopen")).json.invoice).toMatchObject({ status: "waiting_cfo" }); expect((await w.c.req("POST", `/v1/engine/invoices/${id}/pay`, { key: mine })).status).toBe(409); expect(sent()).toBe(were);
+  }, 60_000);
+
+  it("never signed, and its bill left before the restore: closed at once, and a signature after that makes no file", async () => {
+    const w = await world(), id = await plainBill(w), p = await planned(w, id), before = snapshot(w); await sign(w, p); w.restore(before);
+    expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).status).toBe(200);
+    expect((await w.c.req("POST", `/v1/engine/invoices/${id}/paid-elsewhere`, { key: w.t.session, body: { how: "own_bank" } })).json).toMatchObject({ invoice: { status: "paid_elsewhere" } });
+    await sign(w, p); await w.c.req("POST", "/v1/engine/sync", { key: w.t.session }); expect(files(w)).toBe(0);
+  }, 60_000);
+
   it("the payment a person is asked to sign says what an older request of the same invoice is", async () => {
     const w = await world(), id = await airwallexBill(w), p = await planned(w, id, false), read = async () => (await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: w.t.session })).json.proposal as { earlier?: object[] };
     expect(await read()).not.toHaveProperty("earlier");

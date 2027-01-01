@@ -37,7 +37,7 @@ export interface HeldInBatch { batchId: string; status: string; requestId: strin
 
 export const IN_UNKNOWN_BATCH = "transfer.in_unknown_batch", UNKNOWN_BATCH_OVER = "transfer.unknown_batch_over";
 /** Of a line that was once found in such a batch, which is not seen to have ended with nothing paid. One text for each batch, so that its end ends exactly this finding (recordLookupClear). */
-export const notedWords = (batchId: string): string => `this bill may have been paid in batch ${batchId} at Airwallex, which these records don't hold. Nothing is sent. Look up that batch there: if it paid, cancel this payment and close the bill as paid another way; if it was cancelled, try this payment again`;
+export const notedWords = (batchId: string): string => `this bill may have been paid in batch ${batchId} at Airwallex, which is not in these records. Look up that batch there. If it paid, close the bill as paid another way once this payment is cancelled or over. If it was cancelled, try this payment again`;
 
 export interface NotedBatch extends HeldInBatch { /** The payment it was found for: its own request id, which the batch may hold under a later one of the bill. */ of: string }
 /**
