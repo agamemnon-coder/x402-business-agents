@@ -35,7 +35,9 @@ export function keptSelfPay(a: { sql: Sql; tenantId: string; otherLedger: OtherL
     await a.sql.run("INSERT INTO self_pay_kept (tenant_id, mark, at) VALUES (?, ?, ?) ON CONFLICT(tenant_id) DO UPDATE SET mark = excluded.mark, at = excluded.at", [a.tenantId, mark, now.toISOString()]);
   };
   return {
-    keep: (mark) => keep(mark),
+    async keep(mark) {
+      try { await keep(mark); } catch (e) { logEvent("error", "self_pay_not_kept", { tenant: a.tenantId, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); throw e; }
+    },
     async reapply(db, now) {
       await a.sql.exec(SELF_PAY_KEPT_TABLE);
       const kept = (await a.sql.first<{ mark: string }>("SELECT mark FROM self_pay_kept WHERE tenant_id = ?", [a.tenantId]))?.mark ?? "", mark = selfPayMark(db);

@@ -158,6 +158,10 @@ export function noteSelfWaits(db: DB, invoiceId: string, why: SelfPayWhy, propos
   audit(db, "system", SELF_PAY_WAITS, invoiceId, { why, proposal_id: proposalId }, now);
 }
 
+/** The payment that the rule started for this invoice and code approved, or null. */
+export const selfPaidBy = (db: DB, invoiceId: string): string | null =>
+  (db.prepare("SELECT json_extract(payload_json, '$.proposal_id') AS p FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(SELF_PAID, invoiceId) as { p: string } | undefined)?.p ?? null;
+
 /** "Paid by itself", for the invoice's page: when it was started and when the rule was signed. Null for every other payment. */
 export function selfPaidView(db: DB, inv: { id: string; proposal_id: string | null }): { at: string; signed_at: string } | null {
   if (!inv.proposal_id) return null;

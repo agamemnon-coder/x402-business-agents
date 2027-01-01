@@ -73,7 +73,7 @@ import { invoiceKey } from "../lib/invoiceKey.js";
 import { addressOf } from "../lib/mailAuth.js";
 import { selfPayDutch } from "../policy/selfPayRule.js";
 import { selfPayMark } from "../policy/selfPayInForce.js";
-import { noteSelfPaid, noteSelfWaits, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
+import { noteSelfPaid, noteSelfWaits, selfPaidBy, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -1796,11 +1796,13 @@ export class EngineHost {
     if (no) return { outcome: "waits", why: no };
     const out = await pay().catch((e: unknown) => ({ ok: false as const, reason: message(e) }));
     return this.act(async (): Promise<SelfPayAnswer> => {
-      const now = this.now(), inv = apInvoice(db, invoiceId), paid = inv ? selfPaidView(db, inv) : null;
-      if (inv?.proposal_id && paid) {
-        // Code approved it. Where it stands is the bank's to say, never this answer's: what did not leave is a person's now.
-        if (inv.status === "paid") return { outcome: "paid", proposal_id: inv.proposal_id };
-        return payoutUnderWay(db, inv.proposal_id) ? { outcome: "sent", proposal_id: inv.proposal_id } : { outcome: "waits", why: "stopped", proposal_id: inv.proposal_id };
+      const now = this.now(), id = selfPaidBy(db, invoiceId);
+      if (id) {
+        // Code approved it. Where it stands is the bank's to say, never this answer's: what did not leave is a person's now, and
+        // it keeps its place in the day all the same.
+        const inv = apInvoice(db, invoiceId);
+        if (inv?.status === "paid" && inv.proposal_id === id) return { outcome: "paid", proposal_id: id };
+        return payoutUnderWay(db, id) ? { outcome: "sent", proposal_id: id } : { outcome: "waits", why: "stopped", proposal_id: id };
       }
       const proposal = out.ok ? out.proposal.id : null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
       const why: SelfPayWhy = out.ok ? whyDeclined(out.alone_declined?.by) : again ?? "not_payable";

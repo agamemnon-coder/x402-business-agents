@@ -50,7 +50,7 @@ import { COOLING_HOURS_KEY, COOLING_SMALL_KEY } from "./paymentControlsRule.js";
 import { POLICY_SOD_KEY } from "./policySod.js";
 import { PQ_LARGE_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 import { policyValue, ruleFor, validateChange } from "./rules.js";
-import { selfPayInForce } from "./selfPayInForce.js";
+import { selfPayInForce, TIGHTENED } from "./selfPayInForce.js";
 import { SELF_PAY_KEY } from "./selfPayRule.js";
 
 export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "self_pay", "cosigners"] as const;
@@ -148,6 +148,15 @@ export type SecurityChangeResult =
  * inside the write, against the policy as it stands; anything refused rolls the whole request back.
  */
 export function changeSecuritySettings(db: DB, changes: readonly { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean; wait?: AskedWait }, now = new Date()): SecurityChangeResult {
+  // A rule for paying by itself that no signature stands behind (written by hand, or by a key that was stopped since) is taken
+  // away first: it is off already, and a new one is then weighed, and signed, as what it is: switched on.
+  if (changes.some((c) => c.key === SELF_PAY_KEY) && selfPayInForce(db).unsigned) {
+    db.transaction(() => {
+      const from = policyValue(db, SELF_PAY_KEY);
+      db.prepare("UPDATE settings SET value = '', updated_at = ? WHERE key = ?").run(now.toISOString(), SELF_PAY_KEY);
+      audit(db, "human", "policy.changed", SELF_PAY_KEY, { key: SELF_PAY_KEY, label: ruleFor(db, SELF_PAY_KEY)!.label, from, to: "", method: TIGHTENED, by: a.by.slice(0, 120) }, now);
+    }).immediate();
+  }
   const plan = planSecurityChange(db, changes);
   if (!plan.ok) return plan;
   if (plan.loosen.length && !a.freshPasskey) {
@@ -162,7 +171,7 @@ export function changeSecuritySettings(db: DB, changes: readonly { key: string; 
         const from = policyValue(db, c.key);
         if (loosens({ key: c.key, from, to: c.to })) throw new Error(`${c.key} no longer tightens (it is ${from || "not set"})`);
         db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at").run(c.key, c.to, now.toISOString());
-        audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from, to: c.to, method: "tightened_at_once", by: a.by.slice(0, 120) }, now);
+        audit(db, "human", "policy.changed", c.key, { key: c.key, label: c.label, from, to: c.to, method: TIGHTENED, by: a.by.slice(0, 120) }, now);
       }
       if (!proposed.length) return null;
       return proposePolicyChange(db, { changes: proposed.map((c) => ({ key: c.key, to: c.to })), reason: `Security settings: ${proposed.map((c) => `${c.label} ${c.from || "not set"} → ${c.to || "not set"}`).join("; ")}`, signedInAs: a.by, ...(a.byId !== undefined ? { signedInId: a.byId } : {}), ...(a.wait !== undefined ? { wait: a.wait } : {}) }, "human", now);

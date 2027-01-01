@@ -105,8 +105,12 @@ describe("only the CFO's passkey puts it in force", () => {
     expect(await on(w)).toBe(false);
     write(w, less);
     expect(await on(w)).toBe(false);
+    // Asked for on the page, the written one is taken away first: what follows is switched on by a signature, not "stricter".
+    write(w, writeSelfPay("900.00", 50, "9000.00"));
+    const fresh = await w.set(KEY, less, false); expect(fresh).toMatchObject({ status: "PENDING_APPROVAL" }); expect(await on(w)).toBe(false);
+    expect((w.db().prepare("SELECT value AS v FROM settings WHERE key = ?").get(KEY) as { v: string }).v).toBe("");
     // Signed again, then off at once.
-    write(w, ""); await w.set(KEY, RULE); expect(await on(w)).toBe(true);
+    await w.set(KEY, RULE); expect(await on(w)).toBe(true);
     const asked = (await w.set(KEY, writeSelfPay("250.00", 6, "1000.00"), false))!;
     expect(asked.status).toBe("PENDING_APPROVAL");
     expect((await w.engine().selfPayState()).most_a_day).toBe(5);
