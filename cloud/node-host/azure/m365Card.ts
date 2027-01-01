@@ -15,9 +15,12 @@ const WORDS = {
     t_not_found: "Microsoft does not find a folder you chose any more. Choose it again below.",
     t_busy: "Microsoft did not answer the last time. Purser tries again by itself.", t_agreement: "Your company's own invoices are not open in Purser yet, so nothing in Outlook is read.", t_purser: "The last look went wrong in Purser. It tries again by itself.",
     e_refused: "Microsoft took the connection back, for instance after a new password. Connect again: Purser goes on where it was.", e_person_left: "The person who connected this left the company in Purser, so the connection ended. Connect it with another account.",
-    mail: "Invoices from Outlook", mail_why: "You choose one folder. A mail that comes into it with an attachment comes into Purser once, from now on. Purser changes nothing in Outlook.",
+    mail: "Invoices from Outlook", mail_why: "You choose one folder. A mail that comes into it with an attachment comes into Purser once, from now on. Purser changes nothing in Outlook unless you switch the label on.",
     mail_all: "Microsoft can only allow a whole mailbox, not one folder. Best is a mailbox that is only for invoices.", mail_do: "Allow Outlook", folder: "Folder", pick: "Choose a folder", save: "Read this folder", other: "Another folder", stop: "Stop",
-    inbox: "Choose a folder with only invoices in it. Every mail with an attachment in it is kept in Purser.", sender: "Purser cannot see yet that Microsoft checked the sender, so somebody looks at each of these invoices before it can be paid.",
+    inbox: "Choose a folder with only invoices in it. Every mail with an attachment in it is kept in Purser.", sender: "Purser shows what Microsoft says of a sender and does not go by it yet. So somebody looks at each of these invoices before it can be paid.",
+    awake: "While this page is open Purser looks every ten seconds.", last_h: "The last mails", w_passed: "Microsoft confirmed the sender", w_failed: "Microsoft could not confirm the sender", w_unclear: "Microsoft does not say clearly who sent it", open_inv: "Open the invoice", times: "Times",
+    lab_h: "A label on the mail", lab_why: "In Outlook, the mail itself then says how far it is: reading, waits for you, sign, payment on its way, paid, stopped or was here already.", lab_all: "Microsoft only allows this for the whole mailbox: with it, an app could change every mail there. Purser changes the label and nothing else, and never sends mail. Use it for a mailbox that is only for invoices.",
+    lab_allow: "Allow the label", lab_tick: "This mailbox is only for invoices", lab_do: "Switch the label on", lab_on: "The label is on.", lab_off: "Switch the label off", lab_need: "Tick it first: a label is for a mailbox with only invoices.",
     n_in: "{n} came in", n_busy: "{n} on the way", n_no: "{n} not taken in", n_alone: "{n} without an attachment, left alone", n_before: "{n} were there before, left alone",
     passing: "Purser is still going through what was in this folder already. Until that is done, an older mail you move into it can count as one that was there. Wait until this line is gone, then move it in.", reads: "Purser reads", look: "Look now", looked: "Purser looked.",
     teams: "A notice in Teams", teams_why: "When a payment waits for you, a message says how much, to whom, what the checks said, and has one link to the page where you sign. Nobody can approve in Teams.",
@@ -35,9 +38,12 @@ const WORDS = {
     t_not_found: "Microsoft vindt een map die je koos niet meer. Kies haar hieronder opnieuw.",
     t_busy: "Microsoft gaf de laatste keer geen antwoord. Purser probeert het vanzelf opnieuw.", t_agreement: "De eigen facturen van jullie bedrijf staan nog niet open in Purser, dus er wordt niets in Outlook gelezen.", t_purser: "De laatste keer ging er iets mis in Purser. Het probeert het vanzelf opnieuw.",
     e_refused: "Microsoft trok de koppeling in, bijvoorbeeld na een nieuw wachtwoord. Koppel opnieuw: Purser gaat verder waar het was.", e_person_left: "Wie dit koppelde, is in Purser uit het bedrijf. Daarom is de koppeling gestopt. Koppel met een ander account.",
-    mail: "Facturen uit Outlook", mail_why: "Je kiest één map. Een mail die daar vanaf nu in komt en een bijlage heeft, komt één keer in Purser. In Outlook verandert Purser niets.",
+    mail: "Facturen uit Outlook", mail_why: "Je kiest één map. Een mail die daar vanaf nu in komt en een bijlage heeft, komt één keer in Purser. In Outlook verandert Purser niets, tenzij je het label aanzet.",
     mail_all: "Microsoft kan alleen een hele mailbox toestaan, niet één map. Het beste is een mailbox die alleen voor facturen is.", mail_do: "Outlook toestaan", folder: "Map", pick: "Kies een map", save: "Lees deze map", other: "Andere map", stop: "Stop",
-    inbox: "Kies een map waar alleen facturen in staan. Elke mail met een bijlage die erin komt, wordt in Purser bewaard.", sender: "Purser kan nog niet zien dat Microsoft de afzender heeft gecontroleerd. Daarom kijkt er iemand naar elk van deze facturen voordat die betaald kan worden.",
+    inbox: "Kies een map waar alleen facturen in staan. Elke mail met een bijlage die erin komt, wordt in Purser bewaard.", sender: "Purser laat zien wat Microsoft van een afzender zegt en gaat daar nog niet op af. Daarom kijkt er iemand naar elk van deze facturen voordat die betaald kan worden.",
+    awake: "Zolang deze pagina open is, kijkt Purser elke tien seconden.", last_h: "De laatste mails", w_passed: "Microsoft bevestigde de afzender", w_failed: "Microsoft kon de afzender niet bevestigen", w_unclear: "Microsoft zegt niet duidelijk wie hem stuurde", open_inv: "Open de factuur", times: "Tijden",
+    lab_h: "Een label op de mail", lab_why: "In Outlook staat dan op de mail zelf hoever hij is: leest, wacht op jou, tekenen, betaling onderweg, betaald, gestopt of was er al.", lab_all: "Microsoft staat dit alleen toe voor de hele mailbox: een app kan daarmee elke mail daar veranderen. Purser verandert alleen het label en verstuurt nooit mail. Gebruik het voor een mailbox die alleen voor facturen is.",
+    lab_allow: "Label toestaan", lab_tick: "Deze mailbox is alleen voor facturen", lab_do: "Zet het label aan", lab_on: "Het label staat aan.", lab_off: "Zet het label uit", lab_need: "Vink dit eerst aan: een label is voor een mailbox met alleen facturen.",
     n_in: "{n} binnengekomen", n_busy: "{n} onderweg", n_no: "{n} niet binnengehaald", n_alone: "{n} zonder bijlage, met rust gelaten", n_before: "{n} stonden er al, met rust gelaten",
     passing: "Purser loopt nog door wat al in deze map stond. Tot dat klaar is, kan een oudere mail die je erin zet meetellen als een die er al stond. Wacht tot deze regel weg is en zet hem er dan in.", reads: "Purser leest", look: "Kijk nu", looked: "Purser heeft gekeken.",
     teams: "Een bericht in Teams", teams_why: "Wacht er een betaling op je, dan zegt een bericht hoeveel, aan wie en wat de controles zeiden, met één link naar de pagina waar je tekent. In Teams kan niemand goedkeuren.",
@@ -76,8 +82,14 @@ async function moreConnections(m,q){
       box.replaceChildren(note(m3('inbox')),el('div','form-row',[fld(m3('folder'),sel),el('div','',[press(m3('save'),'primary','check',async()=>{await post('mail',{folder_id:sel.value});await draw()})])]));sel.focus()};
     if(!s.mail.folder)return part('mail',m3('no_folder'),[el('div','row2',[press(m3('pick'),'primary','inbox',choose)]),box]);
     const n=counts([['n_in',s.mail.filed],['n_busy',s.mail.busy],['n_no',s.mail.refused],['n_alone',s.mail.left_alone],['n_before',s.mail.was_there]]);
-    return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),s.mail.passing?note(m3('passing')):null,note(m3('sender')),
-      el('div','row2',[press(m3('look'),'','search',async()=>{const r=await post('run');await draw();if(!(r.last_run&&r.last_run.trouble))tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()})]),box]);
+    ${/* The last mails, each with what Microsoft wrote of its sender: told, and nothing goes by it. */""}
+    const row=(r)=>{const a=r.invoices.length===1?el('a','',m3('open_inv')):null;if(a)a.href='#/invoices/'+encodeURIComponent(r.invoices[0]);return el('li','',[el('span','',stamp(r.at)),el('span','',m3('w_'+(r.sender||'unclear'))),a])};
+    const recent=(s.mail.recent||[]).length?[el('h3','',m3('last_h')),el('ul','m3-last',s.mail.recent.map(row))]:[];
+    const tick=el('input','');tick.type='checkbox';tick.id='m365-only';const tl=el('label','m3-tick',[tick,m3('lab_tick')]);tl.htmlFor=tick.id;
+    const label=[el('h3','',m3('lab_h')),...(s.mail.labels?[el('p','',m3('lab_on')),el('div','row2',[press(m3('lab_off'),'','x',async()=>{await post('labels',{on:false});await draw()})])]
+      :[el('p','',m3('lab_why')),note(m3('lab_all')),...(s.connection.parts.includes('labels')?[tl,el('div','row2',[press(m3('lab_do'),'','check',async()=>{if(!tick.checked){tell(m3('lab_need'),'bad');tick.focus();return}await post('labels',{on:true,only_invoices:true});await draw()})])]:[el('div','row2',[press(m3('lab_allow'),'','shield-check',()=>allow('labels'))])])])];
+    return part('mail',s.mail.folder,[line([m3('reads')+' ',el('b','',s.mail.folder),n?'. '+n+'.':'.']),...s.mail.why.map((w)=>note(m3('not_in')+' '+m3said(w),'bad')),s.mail.passing?note(m3('passing')):null,note(m3('sender')),el('p','sub',m3('awake')),
+      el('div','row2',[press(m3('look'),'','search',async()=>{const r=await post('run');await draw();if(!(r.last_run&&r.last_run.trouble))tell(m3('looked'),'ok')}),press(m3('other'),'','inbox',choose),press(m3('stop'),'','x',async()=>{await post('mail',{folder_id:null});await draw()}),press(m3('times'),'','download',()=>download('/v1/m365/times','outlook-times.json'))]),box,...recent,...label]);
   }
   function teamsPart(alerts){
     if(!alerts)return null;
@@ -109,6 +121,11 @@ async function moreConnections(m,q){
       book:$oc.tile({icon:'layout-dashboard',name:'Excel',state:m3(f.kind?'is_on':'x_get'),say:f.kind?when('x_last',f.book_at):m3('x_say'),on:!!f.kind})};
     for(const k of Object.keys(tiles))if(tiles[k])X.tie(k,tiles[k],panels[k]);
     return $oc.flow([tiles.mail],[tiles.teams,tiles.files,tiles.book].filter(Boolean))}
+  ${/* Awake while it is on a screen: the folder is looked at every ten seconds, and what came is drawn. Nobody is interrupted who has a choice open. */""}
+  let waking=0,seen='';
+  async function wake(){clearTimeout(waking);if(!card.isConnected)return;
+    if(document.visibilityState!=='hidden')try{await post('awake');const s=await api('/v1/m365'),now=JSON.stringify([s.mail.filed,s.mail.busy,s.mail.refused,s.mail.recent]);if(seen&&now!==seen&&!card.contains(document.activeElement))await draw();seen=now}catch(e){if(e instanceof Expired||e.status===409)return}
+    waking=setTimeout(wake,15000)}
   async function draw(){
     const [s,alerts]=await Promise.all([api('/v1/m365'),api('/v1/alerts').catch((e)=>{if(e instanceof Expired)throw e;return null})]);
     const c=s.connection,on=c.status==='connected',t=on&&s.last_run&&M365_W.en['t_'+s.last_run.trouble]?s.last_run.trouble:null,ended=!on&&(c.ended_reason==='refused'||c.ended_reason==='person_left'),hard=!!t&&t!=='busy';X.fresh();
@@ -119,6 +136,7 @@ async function moreConnections(m,q){
     const panels={mail:mailPart(s),teams:teamsPart(alerts),files:filesPart(s),book:bookPart()},kids=[said,picture(s,alerts,panels),...Object.values(panels).filter(Boolean)];
     if(on){const x=X.panel('acc',m3('as'),[dl([[m3('as'),c.account||null],[m3('last'),s.last_run?stamp(s.last_run.at):m3('never')]]),el('p','',m3('bye_why')),el('div','row2',[press(m3('bye'),'danger','x',async()=>{if(!confirm(m3('bye_q')))return;const r=await api('/v1/m365',{method:'DELETE'});X.open.key=null;await draw();tell(m3said(r.note),'info')})])]),b=$oc.link(m3('manage'));x.id='m365-acc';X.tie('acc',b,x);kids.push(el('div','oc-e',[el('span','',c.account||''),b]),x)}
     X.mark();card.replaceChildren(band,el('div','oc-r',kids));
+    if(on&&s.mail.folder&&!waking)waking=setTimeout(wake,1000);
   }
   card.replaceChildren($oc.band([$oc.head(m3('title')+'.')]),el('div','oc-r',said));
   const back=q&&q.get&&q.get('m365');

@@ -6,7 +6,7 @@
 //   https://learn.microsoft.com/en-us/javascript/api/excel/excel.range (values: a text that begins with one of these is read as a formula)
 export const EXCEL_CSS = `.leaf{margin:22px 0 4px}.leaf .of-pi{min-height:0;padding-bottom:5cqi}.leaf dl{display:grid;gap:0;border-top:1.5px solid #0b1c2c}.leaf dl div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 14px;padding:9px 0;border-bottom:1px solid #d5dde2;font-size:15.5px;line-height:1.35}.leaf dt{font-weight:680;color:#0b1c2c}.leaf dd{font-weight:600;margin-left:auto}.leaf .of-mk{margin:0}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:10px;margin-top:22px}.tiles .of-tile{min-height:132px;gap:16px;padding:16px 18px 18px}.tiles .of-tile .of-ti{width:40px;height:40px}
-.res .say{margin-top:3px;color:var(--soft);font-size:16px;line-height:1.4}.letter{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 16px;border-radius:12px;background:var(--sheet);box-shadow:inset 0 0 0 2px var(--line);font-size:16px;line-height:1.5;user-select:text}`;
+.leaf .of-pi>dl:first-child{border-top:0;margin-top:8px}.fx{font:600 15px/1.5 ui-monospace,Consolas,monospace;letter-spacing:-.02em;overflow-wrap:anywhere}.res .say{margin-top:3px;color:var(--soft);font-size:16px;line-height:1.4}.letter{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px 16px;border-radius:12px;background:var(--sheet);box-shadow:inset 0 0 0 2px var(--line);font-size:16px;line-height:1.5;user-select:text}`;
 
 export const EXCEL_JS = String.raw`
 ${/* --- Excel --------------------------------------------------------------------------------------------------------- */""}
@@ -49,6 +49,19 @@ async function putOpen(){if(going)return;going=true;working();
       const whole=t.getRange();whole.load('address');whole.format.autofitColumns();await c.sync();return whole.address});
     going=false;const m=d.rows.length;tell(n1('x_there1','x_there',m));
     show([el('div','act',[press(w('x_refresh'),putOpen),quiet(w('x_back'),start)]),el('p','note',d.note),d.more?el('p','note',d.more):null],{focus:true,ink:[PL.h(m?n1('x_there1','x_there',m):w('x_there0')),m?PL.p(w('x_there_p',{at:String(at).split('!').pop().split(':')[0]})):null]})}catch(e){noX(e)}}
-if(X)extra=()=>{const a=PL.tile({icon:'file-check',title:w('x_st'),words:w('x_st_p'),tag:'button'}),b=PL.tile({icon:'layout-dashboard',title:w('x_open'),words:w('x_open_p'),tag:'button'});a.addEventListener('click',lay);b.addEventListener('click',putOpen);
-  X.run(async(c)=>{const t=c.workbook.tables.getItemOrNullObject(TABLE);t.load('name');await c.sync();if(!t.isNullObject)b.querySelector('div span').textContent=w('x_again')}).catch(()=>{});return el('div','tiles',[a,b])};
+${/* Purser's own functions, set where the person's cell is, and only on empty cells (./officeCellsJs.ts). The last line is Excel's own sum: it goes on counting where Purser is not there to. */""}
+const FN=['=PURSER.DUE("EUR")','=PURSER.DUE("EUR",TODAY()+7)','=PURSER.STOPPED("EUR")','=PURSER.PAID(,"EUR")','=PURSER.VAT()','=PURSER.ASOF()'],ALL=['=PURSER.OPEN()','=PURSER.INVOICE("AP-0012")','=PURSER.PAID(2026)','=PURSER.VAT("2026Q4","balance")'];
+${/* The same six for the pane, which shows what the cells show. */""}
+const WATCH=[['DUE',()=>['EUR']],['DUE',()=>['EUR',new Date(Date.now()+7*864e5).toLocaleDateString('sv-SE')]],['STOPPED',()=>['EUR']],['PAID',()=>[undefined,'EUR']],['VAT',()=>[]],['ASOF',()=>[]]];
+const letters26=(n)=>{let s='';for(n++;n>0;n=Math.floor((n-1)/26))s=String.fromCharCode(65+(n-1)%26)+s;return s};
+async function putCells(){if(going)return;going=true;
+  if(!has('CustomFunctionsRuntime','1.1')){going=false;return page(w('x_f_no_h'),w('x_f_no'),[quiet(w('x_back'),start)],{focus:true})}working();const L=w('x_f_rows').split('|'),n=FN.length;
+  try{await X.run(async(c)=>{const cell=c.workbook.getActiveCell(),all=cell.getResizedRange(n,1);all.load('values,rowIndex,columnIndex');await c.sync();if(all.values.some((r)=>r.some((v)=>v!=='')))throw say_('x_full');
+      const names=cell.getResizedRange(n,0),right=cell.getOffsetRange(0,1).getResizedRange(n,0),ref=letters26(all.columnIndex+1)+(all.rowIndex+n);
+      names.numberFormat=[...L,''].map(()=>['@']);names.values=[...L,'Purser'].map((x)=>[asText(x)]);
+      right.formulas=[...FN,'=IF(ISNUMBER('+ref+'),IF(NOW()-'+ref+'>1/24,"'+w('x_f_was')+'","'+w('x_f_now')+'"),"'+w('x_f_was')+'")'].map((x)=>[x]);all.format.autofitColumns();await c.sync()});
+    going=false;tell(w('x_f_h'));
+    show([el('div','act',quiet(w('x_back'),start)),el('div','leaf',el('article','of-pp',el('div','of-pi',el('dl','',WATCH.map(([f,a],i)=>{const v=el('dd','','…'),C=window.PurserCells,off=C.watch(f,a(),(x)=>{if(v.textContent!=='…'&&!v.isConnected)return off();v.textContent=C.text(x,f==='ASOF')});return el('div','',[el('dt','',L[i]),v])}))))),el('p','note',w('x_f_old')),el('section','res',[el('h2','',w('x_f_more')),el('ul','',[...FN,...ALL].map((f)=>el('li','',el('p','fx',f))))])],{focus:true,ink:[PL.h(w('x_f_h')),PL.p(w('x_f_say'))]})}catch(e){noX(e)}}
+if(X)extra=()=>{const a=PL.tile({icon:'file-check',title:w('x_st'),words:w('x_st_p'),tag:'button'}),b=PL.tile({icon:'layout-dashboard',title:w('x_open'),words:w('x_open_p'),tag:'button'}),f=window.PurserCells?PL.tile({icon:'receipt',title:w('x_f'),words:w('x_f_p'),tag:'button'}):null;a.addEventListener('click',lay);b.addEventListener('click',putOpen);if(f)f.addEventListener('click',putCells);
+  X.run(async(c)=>{const t=c.workbook.tables.getItemOrNullObject(TABLE);t.load('name');await c.sync();if(!t.isNullObject)b.querySelector('div span').textContent=w('x_again')}).catch(()=>{});return el('div','tiles',[f,b,a].filter(Boolean))};
 `;

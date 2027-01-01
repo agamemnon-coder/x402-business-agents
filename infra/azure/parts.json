@@ -138,6 +138,13 @@
       }
     },
     {
+      "name": "openCompany", "told": "AZURE_OPEN_COMPANY", "what": "At the head of that page a made-up company does its own administration: some twelve made-up invoices a day, a few of them forged, and every one on the wall with what became of it", "euro": [0, 1], "page": "services/openCompany.md", "providers": [], "needs": ["about"],
+      "values": {
+        "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
+        "day": { "is": "number", "whole": true, "min": 1, "max": 12 }
+      }
+    },
+    {
       "name": "load", "what": "Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it", "euro": [9.12, 9.12], "page": "services/load.md",
       "providers": ["LoadTestService", "ManagedIdentity"], "needs": [], "secret": "load-test-key", "values": {}
     },

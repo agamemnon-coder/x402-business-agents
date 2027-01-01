@@ -1,5 +1,6 @@
 // The Teams app's package (scripts/teams-package.ts, integrations/teams/): what it refuses to make, that Microsoft's schema of the
 // present manifest finds nothing in it, and that it asks for no more than the tab and the messages need. No network.
+import { askOf } from "../cloud/node-host/azure/teamsAsk.js";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -42,22 +43,26 @@ describe("what it makes", () => {
     expect(new Set([a.appId, appIdOf("other.example.com", APP), appIdOf(HOST, APP.replace("0b0b", "0c0c")), APP]).size).toBe(4);
     expect([pngOf(f["color.png"]!), pngOf(f["outline.png"]!).alpha]).toEqual([{ width: 192, height: 192, alpha: expect.any(Boolean) as boolean }, true]);
   });
-  it("one personal tab on this server, single sign-on, a bot that only writes, and no other right", () => {
+  it("one personal tab on this server, single sign-on, a bot that tells and is asked three things, and no other right", () => {
     const { manifest: m, resource } = make();
-    expect(m).toMatchObject({ manifestVersion: "1.31", staticTabs: [{ contentUrl: `https://${HOST}/v1/teams/tab?theme={app.theme}&lang={app.locale}`, scopes: ["personal"] }], bots: [{ botId: APP, scopes: ["personal"], isNotificationOnly: true }], validDomains: [HOST], webApplicationInfo: { id: APP, resource } });
+    expect(m).toMatchObject({ manifestVersion: "1.31", staticTabs: [{ contentUrl: `https://${HOST}/v1/teams/tab?theme={app.theme}&lang={app.locale}`, scopes: ["personal"] }], bots: [{ botId: APP, scopes: ["personal", "groupChat"], supportsTargetedMessages: true, supportsFiles: false }], validDomains: [HOST], webApplicationInfo: { id: APP, resource } });
     expect(resource).toBe(`api://${HOST}/botid-${APP}`);
     for (const k of ["authorization", "devicePermissions", "composeExtensions", "connectors", "configurableTabs", "copilotAgents", "extensions", "activities"]) expect(m, k).not.toHaveProperty(k);
     expect(m.permissions).toEqual(["identity"]);
+    // The three questions and no fourth, in each place; where others are in the chat the menu of a slash offers them, which hides question and answer.
+    const [bot] = m.bots as { commandLists: { scopes: string[]; triggers: string[]; commands: { title: string }[] }[] }[];
+    expect(bot!.commandLists.map((x) => [x.scopes.join(), x.triggers.join(), x.commands.map((k) => k.title).join()])).toEqual([["personal", "mention", "due,stopped,why"], ["groupChat", "slash,mention", "due,stopped,why"]]);
+    for (const x of bot!.commandLists.flatMap((l) => l.commands)) expect(["due", "stopped", "why"]).toContain(askOf(`/${x.title} NK-1`).kind);
   });
   it("without messages: no bot in it, and the address Microsoft asks for then", () => {
     const { manifest: m, resource } = make({ messages: false });
-    expect(m).not.toHaveProperty("bots");
+    expect(m).not.toHaveProperty("bots"); expect(files(make({ messages: false }).zip)["nl.json"]!.toString()).not.toContain("bots[");
     expect(resource).toBe(resourceOf(HOST, APP, false));
     expect(resource).toBe(`api://${HOST}/${APP}`);
     expect(schemaProblems(m, "MicrosoftTeams")).toEqual([]);
   });
   it("without --outlook the package is byte for byte what it was before there was a pane", () => {
-    expect([make(), make({ messages: false })].map((x) => createHash("sha256").update(x.zip).digest("hex"))).toEqual(["87f1ea7a92c43324438682e151a6c09a867d1d8fbafcd3e84d68ed75f73aa071", "229044f829ff42bbf0f62eaf42df843dea448de01fafd0297803f85895a20dd7"]);
+    expect([make(), make({ messages: false })].map((x) => createHash("sha256").update(x.zip).digest("hex"))).toEqual(["4fb01decbe69c63a1615aa0062c142954a1302102ba841abf789d1d605c428eb", "c2a5e1dc43fe4559f6f08f62e91c8398ea186a68d53ffb07688aa0ba8ab07147"]);
   });
   describe("with the pane beside a mail", () => {
     const p = make({ outlook: true }), m = p.manifest, ext = (m.extensions as { requirements: unknown; runtimes: { code: object; actions: { id: string; type: string }[] }[]; ribbons: { contexts: string[]; tabs: { groups: { label: string; controls: { actionId: string; supertip: { title: string; description: string }; icons: { size: number; url: string }[] }[] }[] }[] }[] }[])[0]!;
@@ -102,9 +107,14 @@ describe("what it makes", () => {
       expect(JSON.stringify(m)).not.toMatch(/Mailbox\.|MailboxItem\.ReadWrite|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|multiselect|Application"/);
     });
     it("one button in each, Outlook's beside a mail that is read, and each opens its own page of this server", () => {
-      expect(ext.runtimes.map((r) => [r.requirements.scopes.join(), r.code.page])).toEqual([["mail", `https://${HOST}/v1/teams/outlook`], ["document,workbook,presentation", `https://${HOST}/v1/teams/office`]]);
-      expect(ext.ribbons.map((r) => [r.requirements.scopes.join(), r.contexts.join()])).toEqual([["mail", "mailRead"], ["document,workbook,presentation", "default"]]);
-      for (const [i, r] of ext.ribbons.entries()) { const [b] = r.tabs[0]!.groups[0]!.controls; expect(b!.label).toBe("To Purser"); expect(ext.runtimes[i]!.actions.map((a) => a.id)).toEqual([b!.actionId]); expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`)); }
+      expect(ext.runtimes.map((r) => [r.requirements.scopes.join(), r.code.page])).toEqual([["mail", `https://${HOST}/v1/teams/outlook`], ["document,presentation", `https://${HOST}/v1/teams/office`], ["workbook", `https://${HOST}/v1/teams/excel`]]);
+      expect(ext.ribbons.map((r) => [r.requirements.scopes.join(), r.contexts.join()])).toEqual([["mail", "mailRead"], ["document,presentation", "default"], ["workbook", "default"]]);
+      for (const [i, r] of ext.ribbons.entries()) { const [b] = r.tabs[0]!.groups[0]!.controls; expect(b!.label).toBe(i === 2 ? "Purser" : "To Purser"); expect(ext.runtimes[i]!.actions.map((a) => a.id)).toEqual([b!.actionId]); expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`)); }
+    });
+    it("Excel's page runs as long as the workbook, without a second pane, with Purser's functions in it; the others have none", () => {
+      const [, other, excel] = ext.runtimes as unknown as { lifetime: string; code: { script?: string }; actions: object[]; requirements: { capabilities?: object[] }; customFunctions?: object }[];
+      expect(excel).toMatchObject({ lifetime: "long", code: { script: `https://${HOST}/v1/teams/excel/cells.js` }, requirements: { capabilities: [{ name: "SharedRuntime", minVersion: "1.1" }] }, customFunctions: { namespace: { id: "PURSER", name: "PURSER" }, metadataUrl: `https://${HOST}/v1/teams/excel/cells.json` } });
+      expect(excel!.actions.every((a) => !("view" in a))).toBe(true); expect([other!.lifetime, other!.customFunctions, other!.code.script]).toEqual(["short", undefined, undefined]);
     });
     it("each Dutch word stands for one that is there, and fits what Office shows of it", () => {
       const nl = JSON.parse(files(p.zip)["nl.json"]!.toString()) as Record<string, string>;

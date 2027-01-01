@@ -20,6 +20,7 @@ import type { Watched } from "./defence.js";
 import { counted } from "./defenceRecord.js";
 import type { labNights } from "./fraudLab.js";
 import type { LiveOnPage } from "./live.js";
+import type { OpenOnPage } from "./openCompany.js";
 import { count, dueNight, lastNight, mayRun } from "./fraudLabPage.js";
 import { lastShipped } from "./monitorLog.js";
 import type { PartsSettings } from "./parts.js";
@@ -93,6 +94,8 @@ export interface AboutOptions {
   watched?: (() => Watched) | null;
   /** Whether a visitor can send an invoice from the page, and what became of today's (./live.ts); null: that is not on. Its own counts, no company's. */
   live?: (() => Promise<LiveOnPage>) | null;
+  /** The open company at the head of the page (./openCompany.ts), and the one invoice of it that was asked for; null: that is not on. Its own rows, no other company's. */
+  open?: ((l: Lang, asked: string | null) => Promise<OpenOnPage | null>) | null;
   now?: () => Date;
 }
 
@@ -154,8 +157,8 @@ export function aboutRoutes(o: AboutOptions): Route[] {
   return [
     { method: "GET", path: ABOUT_PATH, summary: "What runs in this sandbox on Microsoft Azure, when each part last gave a sign of life, and which commit it is. A page, for everybody, in English and Dutch (?lang=nl); it holds nothing of a company.", need: "public", run: async (c) => {
       const lang: Lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en", nonce = randomToken(16);
-      const live = await o.live?.() ?? null;
-      return new Response(aboutPage({ state: await state(), lang, nonce, live }), { status: 200, headers: aboutHeaders(nonce, lang, live !== null) });
+      const live = await o.live?.() ?? null, open = await o.open?.(lang, c.url.searchParams.get("invoice")) ?? null;
+      return new Response(aboutPage({ state: await state(), lang, nonce, live, open }), { status: 200, headers: aboutHeaders(nonce, lang, live !== null || open !== null) });
     } },
     { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, on_azure, parts: [{ name, on, started, life, kept_in? }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
       new Response(JSON.stringify(await state()), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } }) },

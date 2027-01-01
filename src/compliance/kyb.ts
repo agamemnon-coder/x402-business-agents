@@ -11,6 +11,7 @@
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { FREE_MAIL } from "./freeMail.js";
 import { normaliseName } from "./sanctions/normalise.js";
 
 export const KYB_SCREENING_SCHEMA = "purser.kyb-screening/v1";
@@ -24,7 +25,7 @@ export const KYB_SCREENING_MAX_AGE_MS = 24 * 3_600_000;
 export const KYB_LIST_MAX_AGE_DAYS = 7;
 
 /** E-mail domains that belong to no company: a signatory on one never matches the company's domain. */
-export const FREE_MAIL: ReadonlySet<string> = new Set(["gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "gmx.com", "gmx.net", "gmx.de", "web.de", "aol.com", "ziggo.nl", "kpnmail.nl", "hetnet.nl", "planet.nl", "xs4all.nl", "mail.ru", "yandex.ru", "yandex.com"]);
+export { FREE_MAIL };
 
 /** SHA-256 of the two names as screening reads them: binds a screening to exactly this company and signatory. */
 export function kybNamesSha256(company: string, signatory: string): string {

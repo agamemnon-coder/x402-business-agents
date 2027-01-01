@@ -12,11 +12,13 @@ import { ORIGIN, stepUpHeaders, type TestCloud, type TestTenant } from "./cloud.
 export const TEAMS_APP = "0b0b0b0b-1111-4222-8333-444444444444", TEAMS_DIRECTORY = "22222222-2222-4333-8444-555555555555", TEAMS_DESKTOP = "1fec8e78-bce4-4aaf-ab1b-5451cc387264";
 export const TEAMS_SETTINGS: TeamsSettings = { tenant: TEAMS_DIRECTORY, clientId: TEAMS_APP, proof: { secret: "a-made-up-client-secret" }, notices: true };
 export const ANNA = "aaaaaaaa-0000-4000-8000-000000000001", BORIS = "bbbbbbbb-0000-4000-8000-000000000002";
+/** A chat of several that Purser's bot was put in, as Teams names one. */
+export const ROOM = "19:made-up-finance@thread.v2";
 const LOGIN = `https://login.microsoftonline.com/${TEAMS_DIRECTORY}`, BOT = "https://smba.trafficmanager.net/";
 
 export interface PartThere { type: string; text?: string; size?: string; color?: string; style?: string; inlines?: { type: string; text: string }[]; columns?: { style: string; items: PartThere[] }[] }
 export interface CardThere { type: string; content: { version: string; body: PartThere[]; actions: { type: string; title: string; url: string }[] } }
-export interface MessageThere { id: string; person: string; activity: { type: string; summary: string; attachments: CardThere[] }; changed: number; gone: boolean }
+export interface MessageThere { id: string; /** Who sees it: one person, or "all" in a chat of several. */ person: string; /** The chat of several it stands in; else the one between the bot and that person. */ room?: string; about?: string; activity: { type: string; summary: string; attachments: CardThere[] }; changed: number; gone: boolean }
 /** Every word a message shows, its lines one below the other. */
 export const wordsOf = (m: Pick<MessageThere, "activity">): string => { const of = (b: PartThere): string => b.text ?? (b.columns ? b.columns.map((x) => x.items.map(of).join(" ")).join(" | ") : b.inlines!.map((i) => i.text).join("")); return m.activity.attachments[0]!.content.body.map(of).join("\n"); };
 
@@ -27,6 +29,10 @@ export class FakeTeams {
   /** Who has Purser's app in Teams. */
   installed = new Set<string>([ANNA, BORIS]);
   messages: MessageThere[] = [];
+  /** The chats of several that have the bot, and who is in each. */
+  rooms = new Map<string, Set<string>>();
+  /** For which channels the bot service's key is good. */
+  endorsed = ["msteams", "webchat"];
   calls: { method: string; url: string; auth: string; redirect: string | undefined; form: Record<string, string>; body: string }[] = [];
   /** Answers instead of the stand-in, when it gives one; "lost", or an answer in `after`: the stand-in did it all the same, and only its own answer does not arrive. */
   wrong: ((method: string, url: string) => Response | "lost" | { after: Response } | null) | null = null;
@@ -52,6 +58,16 @@ export class FakeTeams {
     return { ver: "2.0", iss: `${LOGIN}/v2.0`, aud: TEAMS_APP, tid: TEAMS_DIRECTORY, oid, sub: `sub-${oid}`, azp: TEAMS_DESKTOP, scp: "access_as_user", iat: s - 300, nbf: s - 300, exp: s + 3_900, preferred_username: "someone@made-up.example", name: "Someone Made Up" };
   }
   tabToken(oid = ANNA, change: Record<string, unknown> = {}): Promise<string> { return this.sign({ ...this.tabClaims(oid), ...change }); }
+
+  /** What Teams sends the bot, and its token. `a`, `claims`, `o`: what is different in it. */
+  activity(text: string, a: Record<string, unknown> = {}, who = ANNA): Record<string, unknown> {
+    return { type: "message", id: `17${++this.n}`, timestamp: this.now().toISOString(), serviceUrl: this.service, channelId: "msteams", from: { id: `29:${who}`, name: "Somebody Made Up", aadObjectId: who }, conversation: { conversationType: "personal", id: `a:${who}`, tenantId: TEAMS_DIRECTORY }, recipient: { id: `28:${TEAMS_APP}`, name: "Purser" }, text, textFormat: "plain", locale: "en-GB", channelData: { tenant: { id: TEAMS_DIRECTORY } }, ...a };
+  }
+  inRoom(room = ROOM): Record<string, unknown> { return { conversation: { conversationType: "groupChat", isGroup: true, id: room, tenantId: TEAMS_DIRECTORY } }; }
+  botToken(claims: Record<string, unknown> = {}, o: Parameters<FakeTeams["sign"]>[1] = {}): Promise<string> {
+    const s = Math.floor(this.now().getTime() / 1000);
+    return this.sign({ iss: "https://api.botframework.com", aud: TEAMS_APP, nbf: s - 60, exp: s + 3_600, serviceurl: this.service, ...claims }, { ...o, head: { kid: "bf-1", ...o.head } });
+  }
 
   /** The person signs in at Microsoft: the code that comes back with the browser. */
   allow(url: string, oid = ANNA, name = "anna@made-up.example"): { code: string; state: string } {
@@ -81,12 +97,26 @@ export class FakeTeams {
       const s = Math.floor(this.now().getTime() / 1000), claims = { iss: `${LOGIN}/v2.0`, aud: TEAMS_APP, tid: TEAMS_DIRECTORY, oid: c.oid, sub: `sub-${c.oid}`, nonce: c.nonce, iat: s, exp: s + 3_600, preferred_username: c.name };
       return json(200, { access_token: "never-kept", id_token: await this.sign(this.tamper ? this.tamper(claims) : claims), expires_in: 3_599 });
     }
+    if (url === "https://login.botframework.com/v1/.well-known/openidconfiguration") return json(200, { issuer: "https://api.botframework.com", jwks_uri: "https://login.botframework.com/v1/.well-known/keys", id_token_signing_alg_values_supported: ["RS256"] });
+    if (url === "https://login.botframework.com/v1/.well-known/keys") return json(200, { keys: [{ ...await crypto.subtle.exportKey("jwk", this.key.publicKey), kid: "bf-1", use: "sig", endorsements: this.endorsed }] });
     if (url.startsWith(BOT)) {
       if (auth !== "Bearer bot-token") return json(401, {});
-      const m = /\/v3\/conversations(?:\/([^/]+)\/activities(?:\/([^/]+))?)?$/.exec(url), chat = m?.[1] ? decodeURIComponent(m[1]) : null, id = m?.[2] ? decodeURIComponent(m[2]) : null;
+      const m = /\/v3\/conversations(?:\/([^/]+)\/activities(?:\/([^/?]+))?)?(\?isTargetedActivity=true)?$/.exec(url), chat = m?.[1] ? decodeURIComponent(m[1]) : null, id = m?.[2] ? decodeURIComponent(m[2]) : null;
       if (method === "POST" && !chat) {
         const b = JSON.parse(body) as { tenantId: string; members: { id: string }[] };
         return b.tenantId === TEAMS_DIRECTORY && this.installed.has(b.members[0]!.id) ? json(201, { id: `a:${b.members[0]!.id}`, serviceUrl: this.service }) : json(403, { error: { code: "ForbiddenOperationException" } });
+      }
+      const room = this.rooms.get(chat!);
+      if (room || chat!.startsWith("19:")) {
+        // A chat of several: 403 where the bot is not in it, and what is for one person needs one who is.
+        if (!room) return json(403, { error: { code: "BotNotInConversationRoster" } });
+        const a = body ? JSON.parse(body) as MessageThere["activity"] & { recipient?: { id: string }; entities?: { messageId: string }[] } : null, to = a?.recipient?.id.replace(/^29:/, "");
+        if (method === "POST") { if (m![3] && !(to && room.has(to))) return json(400, { error: { code: "Bad argument" } }); const made = { id: `1:${++this.n}`, person: m![3] ? to! : "all", room: chat!, ...(a!.entities ? { about: a!.entities[0]!.messageId } : {}), activity: a!, changed: 0, gone: false }; this.messages.push(made); return json(201, { id: made.id }); }
+        const at = this.messages.find((x) => x.id === id && x.room === chat && !x.gone);
+        if (!at) return json(404, {});
+        if (method === "DELETE") { at.gone = true; return new Response(null, { status: 200 }); }
+        at.activity = a!; at.changed++;
+        return json(200, { id });
       }
       const person = chat!.slice(2);
       if (!this.installed.has(person)) return json(403, { errorCode: 209 });

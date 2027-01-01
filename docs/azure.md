@@ -32,7 +32,7 @@ Azure keeps the public addresses and the load balancer of the environment in a r
 
 ## The parts
 
-Beside the server there are twenty-one parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+Beside the server there are twenty-two parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
 
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
@@ -54,9 +54,10 @@ Beside the server there are twenty-one parts. **All are off.** The first start t
 | 16 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
 | 17 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
 | 18 | [`live`](../infra/azure/services/live.md) | On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it | 0 to 1 | A company made for it alone, named as made up, with room for its invoices in a month. It needs `about` |
-| 19 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
-| 20 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
-| 21 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than four times any other part | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
+| 19 | [`openCompany`](../infra/azure/services/openCompany.md) | At the head of that page a made-up company does its own administration: some twelve made-up invoices a day, a few of them forged, and every one on the wall with what became of it | 0 to 1 | A company made for it alone, named as made up, with six suppliers on file and a limit that its owner signs. It needs `about` |
+| 20 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
+| 21 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
+| 22 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than four times any other part | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
 The backup's was read on 30 December, and so was that of the copy's files; the one of `defence` on 1 January 2027. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose, and Microsoft's own eyes on all of it (`defence`). Then one at a time, each tried
@@ -124,7 +125,7 @@ In GitHub: Settings, Environments, `azure`.
 
    ```json
    {
-     "companies": ["bakery-test", "fraud-lab", "live-stage", "load-test"],
+     "companies": ["bakery-test", "fraud-lab", "live-stage", "open-company", "load-test"],
      "vault": { "keys": ["settings-1"] },
      "defence": { "outside": true },
      "monitor": { "tell": "owner@example.test", "budgetAMonth": 300, "budgetFrom": "2027-01-01" },
@@ -138,6 +139,7 @@ In GitHub: Settings, Environments, `azure`.
      "speech": { "region": "swedencentral", "dayCents": 100, "openNetwork": false },
      "fraudlab": { "company": "fraud-lab", "invoices": 20, "costCents": 0 },
      "live": { "company": "live-stage", "day": 40 },
+     "openCompany": { "company": "open-company", "day": 12 },
      "auditCopy": { "store": "file" },
      "evidence": { "administrator": "<object id>" }
    }
@@ -388,7 +390,7 @@ What the parts leave outside that group, and nothing above takes away:
 | `evidence` | Nothing. **With the ledger every proof in it is gone for good**: take the companies' files out first. When an owner set the lock against deleting, that one goes first |
 | `sentinel` | Nothing, once the workspace is gone. Until then it counts what comes in: [sentinel.md](../infra/azure/services/sentinel.md#switching-it-off) |
 | `load` | Nothing |
-| `monitor`, `events`, `vault`, `about`, `live` | Nothing but what is said above of the second vault |
+| `monitor`, `events`, `vault`, `about`, `live`, `openCompany` | Nothing but what is said above of the second vault |
 
 ## Not proven until it has run
 

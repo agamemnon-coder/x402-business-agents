@@ -18,7 +18,7 @@ interface Part { name: string; not_yet?: string; what: string; euro: [number, nu
 const text = (f: string) => readFileSync(`infra/azure/${f}`, "utf8"), LIST = JSON.parse(text("parts.json")) as { read_on: string; server: { euro: [number, number]; providers: string[] }; parts: Part[] };
 const names = LIST.parts.map((p) => p.name), part = (n: string) => LIST.parts.find((p) => p.name === n)!;
 /** Three are a switch in the server and no service of Azure's, so they have no template. */
-const SWITCHES = ["copilot", "about", "live"];
+const SWITCHES = ["copilot", "about", "live", "openCompany"];
 /** The parts that can be on now, and each one's template in services/. */
 const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), template = (p: Part) => p.page.replace(/md$/, "bicep");
 /** A part's template and the ones it is made of. */
@@ -31,7 +31,7 @@ const price = (p: Part) => `${p.euro[0] === p.euro[1] ? p.euro[0] : p.euro.join(
 
 const GUID = "44444444-4444-4444-8444-444444444444", OTHER = "55555555-5555-4555-8555-555555555555";
 const VALUES = {
-  companies: ["bakery-test", "fraud-lab", "live-stage"],
+  companies: ["bakery-test", "fraud-lab", "live-stage", "open-company"],
   monitor: { tell: "owner@made-up.example, second@made-up.example", budgetAMonth: 150, budgetFrom: "2027-01-01" },
   mail: { droppers: [OTHER], dropFrom: ["203.0.113.7"] },
   m365: { directory: GUID, clientId: OTHER, proof: "secret" },
@@ -41,6 +41,7 @@ const VALUES = {
   ask: { model: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 } },
   fraudlab: { company: "fraud-lab" },
   live: { company: "live-stage" },
+  openCompany: { company: "open-company" },
   evidence: { administrator: OTHER },
 };
 const all = (over: Record<string, unknown> = {}, on = can.join(" ")) => ({ PARTS: on, PARTS_VALUES: JSON.stringify({ ...VALUES, ...over }) });
@@ -230,6 +231,11 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     ["the stage's company, not named as made up", all({ companies: ["bakery-test", "fraud-lab"] }, "about live"), "the company of live is not in companies"],
     ["the stage in the lab's company", all({ live: { company: "fraud-lab" } }, "about live fraudlab"), "live and fraudlab have the same company"],
     ["the stage without its page", all({}, "live"), "live is on and needs about, which is not"],
+    ["the open company, not named as made up", all({ companies: ["bakery-test", "fraud-lab", "live-stage"] }, "about openCompany"), "the company of openCompany is not in companies"],
+    ["the open company in the stage's", all({ openCompany: { company: "live-stage" } }, "about live openCompany"), "openCompany has the company of live or of fraudlab"],
+    ["the open company in the lab's", all({ openCompany: { company: "fraud-lab" } }, "about fraudlab openCompany"), "openCompany has the company of live or of fraudlab"],
+    ["the open company without its page", all({}, "openCompany"), "openCompany is on and needs about, which is not"],
+    ["more than twelve a day", all({ openCompany: { company: "open-company", day: 13 } }, "about openCompany"), "openCompany.day in AZURE_PARTS_VALUES is not right"],
     ["more a day than there can be", all({ live: { company: "live-stage", day: 201 } }, "about live"), "live.day in AZURE_PARTS_VALUES is not right"],
     ["the lab without its company", all({ fraudlab: {} }, "fraudlab"), "fraudlab is on and was not given company"],
     ["half a night", all({ fraudlab: { company: "fraud-lab", invoices: 19 } }, "fraudlab"), "fraudlab.invoices in AZURE_PARTS_VALUES is not right"],
@@ -567,8 +573,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "defenceSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|DEFENCE|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_|^AZURE_DEFENCE_(?:GROUP|LOGS)$/.test(n)); // The last two are its job's alone.
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "defenceSettings", "liveSettings", "openCompanySettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|OPEN|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|DEFENCE|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_|^AZURE_DEFENCE_(?:GROUP|LOGS)$/.test(n)); // The last two are its job's alone.
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

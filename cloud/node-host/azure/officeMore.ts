@@ -35,7 +35,7 @@ export function letterOf(h: Held, r: Reason, o: { lang: Lang; company: string; t
     : `Dear Sir or Madam,\n\nWe have received ${which} and hold the payment for now.\n\n${ask}\n\nOnce this is clear the invoice goes on.\n\nKind regards,\n${o.company}`;
 }
 
-/** The month on one slide. `big`: the sum paid; `facts`: what became of the rest, as a number and its words. */
+/** The month on one slide. `big`: the sum paid, or while nothing is paid what is held; `facts`: what became of the rest, as a number and its words. */
 export interface MonthAnswer { month: string; big: string; line: string; facts: { n: string; words: string }[]; foot: string }
 
 interface Row { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; body_json: string }
@@ -68,7 +68,9 @@ export function moreRoutes(d: OutlookDeps, pane: Pane): Route[] {
     { method: "GET", path: "/v1/teams/outlook/month", summary: "For PowerPoint: this month so far in a few words and numbers, from the monthly report's own reading (GET /v1/records/digests): { month, big, line, facts, foot }. No supplier, account or person is in it. Authorization as on /v1/teams/outlook/me. It only reads.", need: "public", run: (c) => asked(c, async (t): Promise<MonthAnswer> => {
       const m = monthOf(c.now), g = await buildDigest(sql, t.tenant, m), l = t.lang, name = new Intl.DateTimeFormat(l === "nl" ? "nl-NL" : "en-GB", { timeZone: "UTC", month: "long", year: "numeric" }).format(new Date(`${m}-15T12:00:00Z`)), sums = Object.entries(g.paid_total).map(([cur, a]) => money(a, cur, l));
       return {
-        month: name, big: sums.join(" + ") || money("0.00", "EUR", l), line: officeSay(l, g.paid.length === 1 ? "p_paid1" : "p_paid", { n: g.paid.length, m: name }),
+        month: name,
+        // Nothing paid yet: then that is not said in the largest letters there are, as a nought; what is true now leads.
+        big: sums.join(" + ") || officeSay(l, g.still === 1 ? "p_none1" : g.still ? "p_none" : "p_quiet", { n: g.still }), line: sums.length ? officeSay(l, g.paid.length === 1 ? "p_paid1" : "p_paid", { n: g.paid.length, m: name }) : officeSay(l, "p_zero", { m: name }),
         facts: [{ n: String(g.held.length), words: officeSay(l, "p_held") }, { n: String(g.turned_down), words: officeSay(l, "p_down") }, { n: String(g.still), words: officeSay(l, "p_still") }],
         foot: `${officeSay(l, "x_asof", { t: dayWords(localDay(c.now.toISOString()), localDay(c.now.toISOString()), l) })}. ${officeSay(l, "p_test")}`,
       };

@@ -10,6 +10,7 @@ import { businessDay } from "../lib/businessDay.js";
 import { isProfitAndLoss, RETAINED_EARNINGS } from "./accounts.js";
 import { closedThrough, LedgerRefused, lockMonth, postClosingEntry, type LineInput } from "./core.js";
 import { CLOSING_KEY_PREFIX } from "./reports.js";
+import { keepWaiting, type MonthEndPaper } from "../accounting/waitingBills.js";
 import { closeCheckText, type CloseCheck } from "../accounting/closeGate.js";
 
 /** A close can never be undone, so a period that is not over in the business day's zone is refused: a mistyped year too. */
@@ -32,9 +33,12 @@ export function closeAsked(db: DB, a: { month: string } | { year: number }, with
   }).immediate();
 }
 
-export function closeMonth(db: DB, month: string, by: string, now = new Date()): { month: string; locked: boolean } {
+const lastDay = (month: string): string => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+
+export function closeMonth(db: DB, month: string, by: string, now = new Date()): { month: string; locked: boolean; waiting: MonthEndPaper[] } {
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) mustBeOver(month, now);
-  return { month, locked: lockMonth(db, month, by, now, "month") };
+  // The bills that wait for their supplier are not in the month that closes: kept with its lock, and said.
+  return db.transaction(() => { const locked = lockMonth(db, month, by, now, "month"); return { month, locked, waiting: locked ? keepWaiting(db, month, lastDay(month)) : [] }; }).immediate();
 }
 
 /** Thrown when a close is refused because T:0 does not agree (src/accounting/closeGate.ts). */
@@ -52,7 +56,7 @@ export function closeMonthWhenT0Agrees(db: DB, check: CloseCheck, by: string, no
   return { ...closeMonth(db, check.month, by, now), check };
 }
 
-export function closeYear(db: DB, year: number, by: string, now = new Date()): { entry_id: number | null; locked_months: string[] } {
+export function closeYear(db: DB, year: number, by: string, now = new Date()): { entry_id: number | null; locked_months: string[]; waiting: MonthEndPaper[] } {
   if (!Number.isInteger(year) || year < 2000 || year > 9999) throw new LedgerRefused(`not a year: ${year}`);
   mustBeOver(String(year), now);
   const key = `${CLOSING_KEY_PREFIX}${year}`;
@@ -77,7 +81,8 @@ export function closeYear(db: DB, year: number, by: string, now = new Date()): {
       entryId = postClosingEntry(db, { date: `${year}-12-31`, description: `Year close ${year}: result to retained earnings`, created_by: by, source_key: key, lines }, `${year}-12-31`, now).entry_id;
     }
     const months = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-    for (const m of months) lockMonth(db, m, by, now, "year");
-    return { entry_id: entryId, locked_months: months };
+    let waiting: MonthEndPaper[] = [];
+    for (const m of months) if (lockMonth(db, m, by, now, "year")) waiting = keepWaiting(db, m, lastDay(m));
+    return { entry_id: entryId, locked_months: months, waiting };
   }).immediate();
 }
