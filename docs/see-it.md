@@ -15,7 +15,7 @@ made on a developer's machine, on a clock that was moved from one invoice to the
 
 ## Two more minutes
 
-- **Send a forged one yourself.** Lower on the page of the open company: pick what is wrong with it, and watch it go through the same checks ([live](../infra/azure/services/live.md)).
+- **Send a forged one yourself.** Lower on the page of the open company: pick what is wrong with it, and see it go through the same checks ([live](../infra/azure/services/live.md)).
 - **What is not finished**, in the [README](../README.md#what-is-not-finished). **For judges**, on one page: [JUDGES.md](../JUDGES.md).
 - **The code in five files:** [how it works](how-it-works.md#the-code-in-5-files).
 

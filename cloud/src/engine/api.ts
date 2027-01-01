@@ -121,7 +121,7 @@ export interface EngineApi {
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */
   /** `via` (v1.7.0, agent identity): an outside agent's channel and key id, recorded on the proposal (src/engine/requestedBy.ts). */
   /** `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts): always a person's Face ID, never paid alone. */
-  /** `by` "pressed": somebody signed in pressed Pay. Without it nothing is paid alone that only a model reads so (src/ap/pay.ts). */
+  /** `by` "pressed": somebody signed in pressed a button that says it pays. Without it nothing is paid alone that only a model reads so (src/ap/pay.ts). */
   propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, by?: "pressed"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; airwallex_payout?: PayoutNote; alone_declined?: AloneDeclined } | { ok: false; reason: string }>;
   proposal(id: string): Promise<ProposalView | null>;
   /**

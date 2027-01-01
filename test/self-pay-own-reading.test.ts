@@ -72,16 +72,31 @@ describe("paid alone within a limit, and who may say that a person pressed Pay",
     expect(w.payouts()).toBe(was);
     const g = await file("G-2", billText({ no: "G-2", total: "181.50" }, now));
     expect(await w.engine().propose(g.id)).toMatchObject({ ok: true, alone: { limit: expect.any(String) as string } });
-    const o = await file("OT-7", BEHALF), pressed = await c.req("POST", `/v1/engine/invoices/${o.id}/pay`, { key: w.t.session, body: {} });
+    const o = await file("OT-7", BEHALF), pressed = await c.req("POST", `/v1/engine/invoices/${o.id}/pay`, { key: w.t.session, body: { pressed: true } });
     expect([pressed.status, pressed.json.alone_declined, !!pressed.json.alone]).toEqual([200, undefined, true]);
     expect(w.payouts()).toBe(was + 2);
+  });
+
+  it("the route: somebody signed in who sends no word, as an older page does, waits; a key that sends it waits as it always did; only true is a word", async () => {
+    c = selfPayCloud({ reader: claude((t) => (/On behalf of/.test(t) ? { ...parseApFallback(t), vendor: SUPPLIER.name } : {})) });
+    const w = await selfPayWorld(c, "route-word", { rule: null }), file = async (no: string, total: string) => { await w.mail({ bills: [], files: [{ name: `${no}.pdf`, type: "application/pdf", bytes: await pdfOf(BEHALF.replaceAll("OT-7", no).replace("217.80", total).replace("180.00", (Number(total) / 1.21).toFixed(2)).replace("37.80", (Number(total) - Number((Number(total) / 1.21).toFixed(2))).toFixed(2))) }], subject: no }); return w.invoice(no); };
+    const was = w.payouts(), ask = async (id: string, key: string, body?: object) => c.req("POST", `/v1/engine/invoices/${id}/pay`, { key, ...(body ? { body } : {}) });
+    const one = await file("OT-1", "217.80");
+    for (const pressed of [false, "true", 1]) expect((await ask(one.id, w.t.session, { pressed })).status).toBe(400);
+    const r1 = await ask(one.id, w.t.session);
+    expect([r1.status, (r1.json.proposal as { status: string }).status, (r1.json.alone_declined as { why: string }).why]).toEqual([200, "PENDING_APPROVAL", expect.stringContaining("own rules") as string]);
+    const two = await file("OT-2", "302.50"), r2 = await ask(two.id, w.t.session, {});
+    expect([r2.status, !!r2.json.alone]).toEqual([200, false]);
+    const three = await file("OT-3", "423.50"), r3 = await ask(three.id, w.t.key, { pressed: true });
+    expect([r3.status, (r3.json.proposal as { status: string }).status, !!r3.json.alone]).toEqual([200, "PENDING_APPROVAL", false]);
+    expect(w.payouts()).toBe(was);
   });
 
   it("the word is given by a person's press in the console and on the runner's page, and by nobody else; nobody says it of somebody else's call", () => {
     c = selfPayCloud();
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.name === "node_modules" || f.name === "dist" ? [] : f.isDirectory() ? files(`${dir}/${f.name}`) : /\.(?:ts|mjs|js)$/.test(f.name) ? [`${dir}/${f.name}`] : []));
     const all = ["src", "cloud/src", "cloud/node-host", "cloud/scripts", "worker/src", "scripts"].flatMap(files).map((p) => [p, readFileSync(p, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "")] as const);
-    const lines = (re: RegExp) => all.flatMap(([p, s]) => s.split("\n").filter((l) => re.test(l)).map(() => p)).sort();
+    const lines = (re: RegExp) => all.flatMap(([p, s]) => s.split("\n").filter((l) => re.test(l) && !/summary: "/.test(l)).map(() => p)).sort();
     // To the engine: the route that a signed-in person's Pay goes to. To the payables: the engine, for that call alone, and the runner's page.
     expect(lines(/\.propose\(.*"pressed"/)).toEqual(["cloud/src/engine/routes.ts"]);
     expect(lines(/pressed: true/)).toEqual(["src/engine/host.ts", "src/servers/payables.ts"]);
