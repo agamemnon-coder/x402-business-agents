@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Tests: from assets/test-summary.json](assets/badges/tests~2C_last_full_run-15726_passing-007f78.svg)](assets/test-summary.json)&nbsp;[![Coverage: from badges/coverage.json](assets/badges/coverage~2C_run_on_a005340a-93.3~25_statements_~C2~B7_84.4~25_branches-007f78.svg)](evidence/coverage.md)&nbsp;[![Dafny: from badges/dafny.json](assets/badges/Dafny-186_verified~2C_0_errors-007f78.svg)](evidence/formal-proofs.md)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](assets/badges/tamper_matrix-894~2F894_refused-007f78.svg)](evidence/tamper-matrix.md)&nbsp;[![Airwallex: sandbox](assets/badges/Airwallex-sandbox-46596a.svg)](airwallex.md)&nbsp;[![Alta (formerly Metal): testnet](assets/badges/Alta_~28formerly_Metal~29-testnet-46596a.svg)](metal-award.md)&nbsp;[![Test money only](assets/badges/money-test_only-46596a.svg)](../README.md#built-with)
 
-[Start here](#start-here) · [The money path](#the-money-path) · [The AI](#the-ai) · [Proof](#proof) · [Build and run](#build-and-run) · [Every document](all.md) · [History](#history)
+[Start here](#start-here) · [The money path](#the-money-path) · [The AI](#the-ai) · [Proof](#proof) · [Build and run](#build-and-run) · [Every document](all.md) · [History](all.md#history)
 
 </div>
 
