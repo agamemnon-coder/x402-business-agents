@@ -1078,7 +1078,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // Another invoice may be this very bill (../sameBill.ts): then a person looks first, whatever the limit. What a key files, or a file for
       // the own bank, is never paid alone; the sentence stands with every payment that waits.
       const two = c.db ? await doublesOf(c.db, c.now, { ids: [inv.id], engine: e }).catch(() => null) : new Map<string, never>();
-      const out = await e.propose(c.params[0]!, via, choice?.from, two ? personFirst(two.get(inv.id)) : PERSON_UNREAD);
+      const out = await e.propose(c.params[0]!, via, choice?.from, two ? personFirst(two.get(inv.id)) : PERSON_UNREAD, ...(via ? [] : ["pressed"] as const));
       return out.ok ? json(200, { proposal: c.db && !out.alone ? await withDouble(c.db, out.proposal, new Map([[out.proposal.id, inv.id]]), c.now, e, two) : out.proposal, ...(out.alone ? { alone: out.alone, settled: out.settled ?? null, ...(out.airwallex_payout ? { airwallex_payout: out.airwallex_payout } : {}) } : {}), ...(out.alone_declined ? { alone_declined: out.alone_declined } : {}) }) : err(409, out.reason);
     }) },
     { method: "GET", path: "/v1/engine/proposals/{id}", summary: "One payment proposal: its status, the hash of its exact terms, the challenge a passkey signs and the facts a person reads; { proposal }. While it waits for a signature, `earlier` names what an older payment request of the same invoice (or of a batch line's) is, when there is one: out (at the bank, or in a file that was taken) or unknown, also when the company's own copy knows a payment by this very request. `one_browser: true` when two people signed it in the same browser.", need: "read", run: on(async (c, e) => {

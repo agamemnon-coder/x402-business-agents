@@ -167,7 +167,7 @@ describe("who can start it", () => {
     // The mail's own way in, and the company that runs in public on the Azure sandbox, which hands in its own made-up papers (docs/see-it.md).
     expect(with_(/\bafterFiled\(/)).toEqual(["cloud/node-host/azure/parts.ts", "cloud/src/edge/inbox.ts", "cloud/src/selfPayRun.ts"]);
     // The mark that says nobody pressed Pay is handed on by these alone.
-    expect(with_(/undefined, undefined, undefined, true\)/)).toEqual(["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]);
+    expect(with_(/undefined, undefined, undefined, "self"\)/)).toEqual(["cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts"]);
   });
   it("the setting is a rule of the policy like the others, and refuses what it cannot read", async () => {
     const w = await selfPayWorld(c, "woorden", { first: false, rule: null, alone: null });

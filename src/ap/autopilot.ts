@@ -459,7 +459,7 @@ async function invoices(ctx: Ctx): Promise<number> {
     if (inv.status === "ready" && inv.doc_kind === "invoice" && ctx.deps.rail) {
       const rail = ctx.deps.rail;
       moved += await step(ctx, inv.id, "plan the payment", async () => {
-        const out = await payApInvoice(db, rail, inv.id, ctx.now(), ctx.deps.inbox.reader, { unattended: true, ...(ctx.deps.taskToken ? { taskToken: ctx.deps.taskToken } : {}) });
+        const out = await payApInvoice(db, rail, inv.id, ctx.now(), ctx.deps.inbox.reader, ctx.deps.taskToken ? { taskToken: ctx.deps.taskToken } : {});
         if (out.kind !== "proposed") {
           // Blocked by the plan (a fraud signal): a person decides; it is not tried again.
           if (apInvoice(db, inv.id)?.status === "blocked") return { outcome: "waiting for a person", detail: out.reason };
