@@ -42,12 +42,14 @@ export function labelOf(invoices: readonly Pick<InvoiceView, "status" | "proposa
 
 /** What is asked about no more. "paid" is not among them: a payment can come back from the bank, and then the mail must not say so any longer. */
 const LAST: readonly (Label | "none")[] = ["here", "none"];
-const FOLLOWED_MS = 30 * 86_400_000, MOST_FOLLOWED = 200, MOST_WRITES = 40, MOST_TRIES = 8, MINUTE = 60_000;
+const FOLLOWED_MS = 30 * 86_400_000, MOST_FOLLOWED = 200, MOST_OPEN = 2_000, PAID_AT_LEAST = 20, MOST_WRITES = 40, MOST_TRIES = 8, MINUTE = 60_000;
 const Mail = z.object({ "@odata.etag": z.string().max(500).optional(), categories: z.array(z.string().max(1000)).max(1000).nullish() });
 const AS_KEPT = { prefer: 'IdType="ImmutableId"' };
 
 export class Labels {
   constructor(private readonly d: { sql: Sql; engine: (tenantId: string) => EngineApi; now: () => Date }) {}
+  /** Up to which paid mail was looked at last, by company. Only here: after a restart the turn begins anew. */
+  private readonly paidFrom = new Map<string, string>();
   async on(tenantId: string): Promise<boolean> { return !!(await this.d.sql.first("SELECT 1 AS x FROM m365_labels WHERE tenant_id = ?", [tenantId])); }
   async start(tenantId: string, by: string): Promise<void> { await this.d.sql.run("INSERT OR IGNORE INTO m365_labels (tenant_id, on_at, on_by) VALUES (?, ?, ?)", [tenantId, this.d.now().toISOString(), by]); }
   async stop(tenantId: string): Promise<boolean> { return (await this.d.sql.run("DELETE FROM m365_labels WHERE tenant_id = ?", [tenantId])).changes === 1; }
@@ -90,8 +92,15 @@ export class Labels {
   async follow(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
     if (!(await this.on(tenantId))) return;
     const now = this.d.now().getTime();
-    const rows = await this.d.sql.all<{ message_id: string; label: Label | null; invoices: string | null; here: number }>(
-      `SELECT message_id, label, invoices, here FROM m365_mail_more WHERE tenant_id = ? AND filed_at >= ? AND label_next <= ? AND (label IS NULL OR label NOT IN (${LAST.map(() => "?").join(", ")})) ORDER BY filed_at DESC LIMIT ?`, [tenantId, new Date(now - FOLLOWED_MS).toISOString(), now, ...LAST, MOST_FOLLOWED]);
+    type Row = { message_id: string; label: Label | null; invoices: string | null; here: number };
+    const since = new Date(now - FOLLOWED_MS).toISOString(), which = "SELECT message_id, label, invoices, here FROM m365_mail_more WHERE tenant_id = ? AND filed_at >= ? AND label_next <= ?";
+    // What is still open first: its label is the one somebody waits for. A paid one only changes when the payment comes back, so those
+    // have the places that are left, in turns where there are more of them.
+    const open = await this.d.sql.all<Row>(`${which} AND (label IS NULL OR label NOT IN (${[...LAST, "paid"].map(() => "?").join(", ")})) ORDER BY filed_at DESC, message_id LIMIT ?`, [tenantId, since, now, ...LAST, "paid", MOST_OPEN]);
+    const left = Math.max(MOST_FOLLOWED - open.length, PAID_AT_LEAST), from = this.paidFrom.get(tenantId) ?? "";
+    const paid = await this.d.sql.all<Row>(`${which} AND label = 'paid' ORDER BY message_id <= ?, message_id LIMIT ?`, [tenantId, since, now, from, left]);
+    if (paid.length) this.paidFrom.set(tenantId, paid.at(-1)!.message_id);
+    const rows = [...open, ...paid];
     const ids = [...new Set(rows.flatMap((r) => idsOf(r.invoices)))];
     if (!rows.length) return;
     let of: Map<string, InvoiceView>;

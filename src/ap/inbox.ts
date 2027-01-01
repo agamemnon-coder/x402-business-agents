@@ -88,7 +88,7 @@ import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRef
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
-import { fewMarks } from "../lib/marks.js";
+import { fewMarks, writtenOut } from "../lib/marks.js";
 import { aiName, readByModel, readerName, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
@@ -173,7 +173,8 @@ const MAX_MAIL_LINE = 2_000;
 export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null; /** It says that another bill is replaced, corrected or over (../lib/replacesWords.ts). */ replaces: boolean }
 /** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
 export function mailSays(from: string, subject: string, text: string): MailSays {
-  const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
+  // As long as it is written out, for every reader of it: past twice what the checks read the mail holds its bill all the same (mailWarning `long`).
+  const words = writtenOut(`${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`, 400_000).text;
   return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words), replaces: saysItReplaces([subject, text]) };
 }
 

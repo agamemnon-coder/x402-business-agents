@@ -191,6 +191,8 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // mailboxState.ts, src/lib/exchangeSays.ts): 4,963,205 bytes gzipped, 3.4 KB over 4.73.
   // And 4.73 MiB: a batch at the bank that could not be read in full says which, why and what then, in two languages (src/payouts/openBatches.ts, cloud/src/afterSign.ts):
   // 4,949,660 bytes gzipped, 382 over 4.72.
+  // And 4.75 MiB: whose proof a passed check is, the words by which a bill takes another's place in seven languages, and a text's length as it is
+  // written out (src/lib/mailAuth.ts, replacesWords.ts, marks.ts): 4,971,955 bytes gzipped, 1.7 KB over 4.74.
   // With all of it joined: 14.6 MB and 4.8 MiB.
   it("stays under 14.6 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
