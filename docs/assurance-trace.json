@@ -459,7 +459,7 @@
         },
         {
           "file": "src/payouts/openBatches.ts",
-          "last_commit": "76f7f1ee31ddf83d6faacaf5b490b271860ff5de",
+          "last_commit": "b68791c3ea026fa7184dc002578a4e6a39a2e02b",
           "release": null
         },
         {
@@ -601,7 +601,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "76f7f1ee31ddf83d6faacaf5b490b271860ff5de",
+          "last_commit": "b68791c3ea026fa7184dc002578a4e6a39a2e02b",
           "release": null
         },
         {
@@ -1192,7 +1192,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "76f7f1ee31ddf83d6faacaf5b490b271860ff5de",
+          "last_commit": "b68791c3ea026fa7184dc002578a4e6a39a2e02b",
           "release": null
         },
         {
