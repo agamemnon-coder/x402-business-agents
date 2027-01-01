@@ -70,7 +70,7 @@ let busy=false,done=false;
 const gone=()=>{done=true;IK.draw(root,'',[h(W('gone')),p(W('gone_p')),link(W('back'),'/')],{})};
 function ended(s,mine){done=true;const n=IK.first(s.by);
   if(s.state==='here')return IK.draw(root,'well',[h(W(mine?'me':'over',{n}),'end'),p(W('me_p',{n}),'say')],{});
-  if(s.state==='not_me'){const w=s.warned,all=w&&w.owners==='all',key=!w?'':w.asker?(all?'w_both':'w_asker'):w.owners==='all'||w.owners==='some'?'w_owners':'w_none';return IK.draw(root,'night stop',IK.two([h(W('me_no',{n}),'end'),p(W('me_no_p'),'say')],[steps([W('me_2'),W('me_3')]),key?p(W(key,{n})):null,go(W('stop'),'/#/settings?at=estop','not')]),{})}
+  if(s.state==='not_me'){const w=s.warned,all=w&&w.owners==='all',key=!w?'':w.asker?(all?'w_both':'w_asker'):w.owners==='all'||w.owners==='some'?'w_owners':'w_none';return IK.draw(root,'night stop',IK.two([h(W('me_no',{n}),'end'),p(W(s.why==='back'?'me_back':'me_no_p',{n}),'say')],[steps([W('me_2'),W('me_3')]),key?p(W(key,{n})):null,go(W('stop'),'/#/settings?at=estop','not')]),{})}
   if(!s.not_me)return IK.draw(root,'',[h(W('late'),'end'),p(W('late_p',{n}),'say')],{});
   ${/* No key came, and "that is not me" is still heard: for whoever opens the message later, which is how it goes when it was no colleague at all. */""}
   const note=said(),no=go(W('not'),()=>send(s,'not_me','',note,[no]));
@@ -79,7 +79,7 @@ ${/* The one thing that is signed here, for both answers. */""}
 async function send(s,what,code,note,all,two){if(busy)return;const n=IK.first(s.by);busy=true;for(const b of all)b.disabled=true;note.say(W('key'));
   try{let k;try{k=await navigator.credentials.get({publicKey:{rpId:RP,challenge:await challenge(keySays(s.sign,what,code)),userVerification:'required',timeout:120000}})}catch(e){note.say(W('stopped'),true);return}
     const r=await ask('/answer/'+ID,{method:'POST',body:JSON.stringify({answer:what,code,credential_id:b64(k.rawId),assertion:{authenticatorData:b64(k.response.authenticatorData),clientDataJSON:b64(k.response.clientDataJSON),signature:b64(k.response.signature)}})});
-    if(r.status===200){ended({...s,state:r.d.state,warned:r.d.warned},true);return}
+    if(r.status===200){ended({...s,state:r.d.state,why:r.d.why,warned:r.d.warned},true);return}
     if(r.status===422&&r.d.left){note.say(W(r.d.left===1?'wrong1':'wrong',{k:r.d.left}),true);two.value='';two.focus();return}
     if(r.status===422||r.status===410||r.status===409){const x=await ask('/answer/'+ID);if(x.status===200)ended(x.d);else gone();return}
     note.say(W(r.status===401?'bad':'away',{n}),true)}
