@@ -38,7 +38,8 @@ import { deliveryDates, itemLines, periodsDiffer, sameLines, servicePeriods } fr
 import { bicsPrinted } from "./bic.js";
 import { referenceHeld } from "./paymentRef.js";
 import { amountsIn, amountsOn, askedAboveTotal, cleanText, IBAN_LENGTHS, ibanValid, parseApFallback, printedTotals, readingsOf, realDate, totalAmbiguity, totalIsNegative, unexplainedTax, type ApReading } from "./reading.js";
-import { accountsSpaced } from "../lib/iban.js";
+import { ibansIn, OLD_ACCOUNT } from "../policy/accountsNamed.js";
+export { ibansIn };
 
 // ── The case ──
 
@@ -269,34 +270,6 @@ export function windowsOf(c: Pick<InvoiceCase, "policy">): CheckWindows {
 const MONEY = /^\d+\.\d{2}$/;
 
 /**
- * The valid IBANs written anywhere in a text, groups of four with spaces, dashes (src/lib/iban.ts) or nothing between them, without them (19 Nov, eval v3: an
- * account named in a footer). Of a run of groups, the longest that passes its checksum is the IBAN. An account its own
- * sentence calls old, closed or not to be used ("Old bank details (DE12 …) are closed; please do not use them") is left out,
- * unless the caller asks for those too (a mail's words, src/ap/mailWords.ts).
- */
-export function ibansIn(text: string, oldOnesToo = false): string[] {
-  const out: string[] = [];
-  // 19 Nov (after eval v5): as a bank reads it, whatever the script around it: full-width letters and digits as plain
-  // ones (NFKC), the digits of other scripts (Arabic-Indic, Devanagari, Thai) as 0 to 9, invisible format characters
-  // (zero-width, direction marks) taken out, so "ＴＲ３３ ０００６ …" or an IBAN split by a zero-width space is still an IBAN.
-  const lines = accountsSpaced(plainDigits(text.normalize("NFKC").replace(/\p{Cf}/gu, "")).toUpperCase()).split("\n");
-  lines.forEach((line, i) => {
-    const two = `${line} ${lines[i + 1] ?? ""}`;
-    for (const m of line.matchAll(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{1,4}){2,8}/g)) {
-      const groups = m[0].split(" ");
-      for (let n = groups.length; n >= 1; n--) {
-        const x = groups.slice(0, n).join("");
-        if (x.length < 15 || !ibanValid(x)) continue;
-        const from = two.slice(0, m.index).search(/[^.;]*$/);
-        const to = m.index! + m[0].length + Math.max(0, two.slice(m.index! + m[0].length).search(/[.;]|$/));
-        if (oldOnesToo || !OLD_ACCOUNT.test(two.slice(from, to))) out.push(x);
-        break;
-      }
-    }
-  });
-  return [...new Set(out)];
-}
-/**
  * Account numbers (eight digits or more, in groups or not) written on a line that names an account and asks to pay
  * (src/policy/multilingual.ts namesAccount and asksToPay), digits only, in any script's digits. A line that calls the
  * account old or closed is left out, as ibansIn leaves it out; dates (2026-11-20, 20.11.2026) are no account number.
@@ -321,8 +294,6 @@ function accountNumbersIn(text: string): string[] {
 /** The digits of the account a reading asks to be paid to and its routing code: an account number named beside it in the text is one of these. */
 const ownAccountDigits = (r: ApReading) => [r.iban, r.account_number, r.routing_value].map((x) => plainDigits(x ?? "").replace(/\D/g, "")).filter((x) => x.length >= 6);
 
-/** Words that call an account old or closed, in the languages suppliers write in. */
-const OLD_ACCOUNT = /\b(OLD|FORMER|PREVIOUS|CLOSED|NO LONGER|DO NOT USE|ALTE[NRS]?|EHEMALIGE[NRS]?|BISHERIGE[NRS]?|GESCHLOSSEN|AUFGEL(Ö|OE)ST|NICHT MEHR|OUDE?|VORIGE|GESLOTEN|OPGEHEVEN|NIET MEER|ANCIEN(NE)?|FERM(É|E)|ANTIGU[OA]|CERRAD[OA]|VECCHIO|CHIUSO)\b/;
 const DAY_MS = 86_400_000;
 
 /** An account key as it is compared: no spaces, upper case (the form its hash is taken of, src/agents/invoice.ts ibanSha). */

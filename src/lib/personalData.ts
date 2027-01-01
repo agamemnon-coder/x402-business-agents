@@ -5,58 +5,98 @@
 // The audit log keeps an account as its last four (accountsMaskedJson, applied by src/audit/log.ts to every payload it
 // writes) and an inbox sender as the domain only (senderDomain): its rows go to Purser Cloud too.
 
-import { ACCOUNT_SIGNS, IBAN_LENGTHS, ibanValid } from "./iban.js";
+import { ACCOUNT_SIGNS, ibanValid, isAccount, runsIn, standsAlone, type Run } from "./iban.js";
 
-/** What a person may write between the parts of an IBAN: blanks, and the signs of the one list (./iban.ts). */
-const IBAN_SEPARATOR = new RegExp(`[\\s${ACCOUNT_SIGNS}]`, "u");
-/** Where an IBAN can start: a country's two letters, not inside a word. */
-const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}/gu;
-const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 /** A passkey's fingerprint (src/approve/passkey.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
  *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
 const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
-/** A UUID (a payout's request id, src/payouts/requestId.ts): 8-4-4-4-12 hex digits. One that begins with a country's code
- *  and two digits can pass the mod-97 check by chance (5 Dec, CI on #576); an id in that shape is never an account. */
-const UUID = /(?<![\p{L}\p{N}])[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?![\p{L}\p{N}])/gu;
 
+const BLANK_OR_SIGN = new RegExp(`[\\s${ACCOUNT_SIGNS}]`, "u");
+/** The text as it is read, also where it is JSON or quotes some: a tab, an end of a line, a blank or a sign that is written as an escape is that many blanks, so the text keeps its length. */
+const asRead = (s: string): string => (!s.includes("\\") ? s : s.replace(/\\(?:u[\da-fA-F]{4}|.)/g, (e) => (/^\\[tnrf]$/.test(e) || (e.length === 6 && BLANK_OR_SIGN.test(String.fromCharCode(parseInt(e.slice(2), 16)))) ? " ".repeat(e.length) : e)));
+
+/** Which runs are taken: an account that checks out always; and "capitals": also one in capitals with a wrong check number; "any": also in lower case. */
+export type Taken = "accounts" | "capitals" | "any";
+/** An id of 8, 4, 4, 4 and 12 signs (a payout's, src/payouts/requestId.ts) is never an account, whatever it begins with (5 Dec, CI on #576). */
+const ID = /(?<![\p{L}\p{N}])[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}(?![\p{L}\p{N}])/giu;
+/** How many figures and letters a to f a digest has: in one of those a few signs can be an account's by chance. */
+const DIGESTS = new Set([32, 40, 64, 96, 128]);
+function inDigest(s: string, r: Run): boolean {
+  const hex = (c: string | undefined): boolean => c !== undefined && /[\da-f]/.test(c);
+  let a = r.start, b = r.start;
+  while (r.start - a < 129 && hex(s[a - 1])) a--;
+  while (b - r.start < 129 && hex(s[b])) b++;
+  return DIGESTS.has(b - a) && /[a-f]/.test(s.slice(a, r.start) + s.slice(r.end, b));
+}
+/** Where the text has what is hidden, for hiding: rather a word too many than an account. The runs are src/lib/iban.ts's; they may overlap. */
+function hidden(s: string, which: Taken): Run[] {
+  // No account has fewer figures than six, and each begins with two letters and two figures.
+  if (!/(?:\d\D*){6}/.test(s) || !/[a-z][\W_]*[a-z][\W_]*\d[\W_]*\d/i.test(s)) return [];
+  const ids = s.includes("-") ? [...s.matchAll(ID)] : [];
+  let id = 0;
+  return runsIn(s, true).filter((r) => {
+    while (id < ids.length && ids[id]!.index + 36 <= r.start) id++;
+    if (id < ids.length && ids[id]!.index <= r.start) return false;
+    if (isAccount(r)) return !inDigest(s, r);
+    if (which === "accounts" || !standsAlone(s, r) || !/(?:\D*\d){6}/.test(r.flat)) return false;
+    const written = s.slice(r.start, r.end);
+    return ibanValid(r.flat) || (!FINGERPRINT.test(written) && (which === "any" || !/[a-z]/.test(written)));
+  });
+}
+/** A place where a text has something to hide. */
+export interface Place { start: number; end: number }
+/** What a place hides beside the accounts: a pattern of its own (with the flag g), or where it finds something itself. */
+export type Own = RegExp | ((s: string) => Place[]);
+const placesOf = (f: Own, s: string): Place[] => (typeof f === "function" ? f(s) : [...s.matchAll(f)].map((m) => ({ start: m.index, end: m.index + m[0].length })));
+/** As an account was first looked for to hide it: on its own, with a blank, a dot, a dash, an underscore or a stroke between its groups, and none inside another. */
+function asFirst(s: string, runs: readonly Run[]): Place[] {
+  const out: Place[] = [];
+  for (const r of runs) if (r.start >= (out.at(-1)?.end ?? 0) && standsAlone(s, r) && !/[^\sA-Za-z\d._/-]/.test(s.slice(r.start, r.end))) out.push(r);
+  return out;
+}
+/** That, as one of a place's own, where the place had it before another of them. */
+export const ACCOUNTS: Own = (s) => asFirst(s, hidden(s, "capitals"));
 /**
- * Every IBAN in the text, by where it starts and ends (separators inside it included). It is read on a compacted copy:
- * a known country's code, two check digits and as many letters and digits as that country's IBANs have, whatever
- * separators stand between them, and at least six digits in all. One that runs on into more letters or digits is a
- * longer word (a hash, an id), not an account. `strict`: only one written in capitals, as IBANs are printed, or passing
- * the mod-97 check (in lower case); so a hex hash or an id in a log line is not taken for one.
+ * Where a text has what these find one after the other, each in what the one before left: what stands there instead can be the beginning of the next. The
+ * places are those in the text as it was: one that begins in what stands instead takes all of what that stands for.
  */
-function ibanSpans(s: string, strict: boolean): { start: number; end: number; flat: string }[] {
-  const out: { start: number; end: number; flat: string }[] = [];
-  const ids = [...s.matchAll(UUID)].map((u) => [u.index, u.index + u[0].length] as const);
-  for (const m of s.matchAll(IBAN_START)) {
-    const start = m.index;
-    if (out.length && start < out[out.length - 1]!.end) continue;
-    if (ids.some(([a, b]) => start >= a && start < b)) continue;
-    const len = IBAN_LENGTHS[m[0].toUpperCase()];
-    if (!len) continue;
-    let flat = "", i = start, end = start;
-    while (i < s.length && flat.length < len) {
-      const ch = s[i]!;
-      if (/[A-Za-z0-9]/.test(ch)) { flat += ch; end = ++i; }
-      else if (flat.length >= 2 && IBAN_SEPARATOR.test(ch)) i++;
-      else break;
-    }
-    if (flat.length !== len || (end < s.length && LETTER_OR_DIGIT.test(s[end]!))) continue;
-    if (!/^[A-Za-z]{2}\d{2}/.test(flat) || !/(?:\D*\d){6}/.test(flat)) continue;
-    if (strict && /[a-z]/.test(flat) && !ibanValid(flat)) continue;
-    if (FINGERPRINT.test(s.slice(start, end)) && !ibanValid(flat)) continue;
-    out.push({ start, end, flat });
+function inTurn(s: string, all: readonly Own[], to: (written: string) => string): Place[] {
+  const out: Place[] = [];
+  let from: number[] | null = null, upTo: number[] | null = null;
+  for (const f of all) {
+    const got = placesOf(f, s).map((x) => ({ ...x, first: from ? from[x.start]! : x.start, last: upTo ? upTo[x.end - 1]! : x.end }));
+    if (!got.length) continue;
+    let text = "", at = 0;
+    const a: number[] = [], b: number[] = [], keep = (end: number): void => { text += s.slice(at, end); for (; at < end; at++) { a.push(from ? from[at]! : at); b.push(upTo ? upTo[at]! : at + 1); } };
+    for (const x of got) { out.push({ start: x.first, end: x.last }); keep(x.start); const by = to(s.slice(x.start, x.end)); text += by; for (let i = 0; i < by.length; i++) { a.push(x.first); b.push(x.last); } at = x.end; }
+    keep(s.length); s = text; from = a; upTo = b;
   }
   return out;
 }
-
-/** Each IBAN in the text replaced by what `to` makes of it. */
-const replaceIbans = (s: string, strict: boolean, to: (flat: string) => string): string => {
-  let out = "", at = 0;
-  for (const x of ibanSpans(s, strict)) { out += s.slice(at, x.start) + to(x.flat); at = x.end; }
+/**
+ * The text with every account in it replaced by what `to` makes of it. Where accounts, or an account and what a place's own patterns take, overlap, they go
+ * as one: `written` is all of it, and ends as the last account does. `read`: an account of the one reader is in it. `own`: looked for in turn, and
+ * an account as it was first looked for after them, so whatever a place hid it hides. `later`: what the place hides after this (a telephone number); what only may be an account takes no half of one along.
+ */
+export function hideAccounts(s: string, to: (written: string, read: boolean) => string, own: readonly Own[] = [], which: Taken = "capitals", later?: RegExp): string {
+  // A place's own patterns look at the text as it is read, and as it is written: an end of a line that is an escape is no blank to those.
+  const text = asRead(s), found = hidden(text, which), next = later && found.length ? placesOf(later, text) : [], read: Own = (t) => asFirst(t, t === text ? found : hidden(t, which)), turns = own.includes(ACCOUNTS) ? own.map((f) => (f === ACCOUNTS ? read : f)) : [...own, read];
+  let n = 0, out = "", at = 0;
+  const all = [...found.map((r) => {
+    while (n < next.length && next[n]!.end <= r.start) n++;
+    const cut = isAccount(r) ? undefined : next.slice(n, n + 34).find((x) => x.start > r.start && x.start < r.end && x.end > r.end);
+    return { start: r.start, end: cut ? r.start + text.slice(r.start, cut.start).replace(/[^A-Za-z\d]+$/, "").length : r.end, read: true };
+  }), ...[...new Set([s, text])].flatMap((t) => inTurn(t, turns, (w) => to(w, false))).map((x) => ({ ...x, read: false }))].sort((a, b) => a.start - b.start);
+  for (let i = 0; i < all.length;) {
+    const { start } = all[i]!;
+    let end = start, read = false;
+    for (; i < all.length && (all[i]!.start < end || end === start); i++) { end = Math.max(end, all[i]!.end); read ||= all[i]!.read; }
+    out += s.slice(at, start) + to(text.slice(start, end), read); at = end;
+  }
   return out + s.slice(at);
-};
+}
+/** Whether the one reader finds an account in the text. */
+export const holdsAccounts = (s: string, which: Taken = "capitals"): boolean => hidden(asRead(s), which).length > 0;
 
 /** An e-mail address: its @ also written with spaces round it, or as (at) or [at]. */
 const AT = String.raw`(?:\s*@\s*|\s*\(\s*at\s*\)\s*|\s*\[\s*at\s*\]\s*)`;
@@ -64,10 +104,10 @@ const ADDRESS_PART = String.raw`[^\s@()\[\]<>,;]`;
 const EMAIL = new RegExp(String.raw`${ADDRESS_PART}+${AT}${ADDRESS_PART}+\.${ADDRESS_PART}+`, "giu");
 
 /** The text with every IBAN and every e-mail address replaced by a placeholder. */
-export const withoutAccountsOrAddresses = (s: string): string => replaceIbans(s.replace(EMAIL, "[e-mail]"), false, () => "[account]");
+export const withoutAccountsOrAddresses = (s: string): string => hideAccounts(s, (written, read) => (read ? "[account]" : "[e-mail]"), [EMAIL], "any");
 
 /** Whether the text holds an IBAN or an e-mail address. */
-export const holdsAccountOrAddress = (s: string): boolean => new RegExp(EMAIL.source, "iu").test(s) || ibanSpans(s, false).length > 0;
+export const holdsAccountOrAddress = (s: string): boolean => new RegExp(EMAIL.source, "iu").test(s) || holdsAccounts(s, "any");
 
 /**
  * The text with each of these names taken out, whole words only, in any case. Letters outside ASCII count as letters
@@ -85,29 +125,11 @@ export function withoutNames(s: string, names: readonly string[]): string {
 const lastFour = (account: string) => `…${account.replace(/[^A-Za-z0-9]/g, "").slice(-4)}`;
 
 /**
- * The text with every IBAN in it replaced by its last four ("…3000"), however it is written (ibanSpans): written in
+ * The text with every IBAN in it replaced by its last four ("…3000"), however it is written (hideAccounts): written in
  * capitals, as IBANs are printed, or passing the mod-97 check (in lower case). A hash, an id or a VAT number is left as
  * it is.
  */
-export const accountsMasked = (s: string): string => replaceIbans(s, true, lastFour);
-
-/**
- * The text with every account in it replaced by what `to` makes of it: what the one reader finds (as accountsMasked does), and what the patterns of a place's
- * own find beside it (each with the flag g), also with a wrong check number. Where two overlap they go as one. `read`: the one reader found it.
- */
-export function hideAccounts(s: string, to: (written: string, read: boolean) => string, ...own: readonly RegExp[]): string {
-  const all = [...ibanSpans(s, true).map((x) => ({ start: x.start, end: x.end, read: true })), ...own.flatMap((re) => [...s.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length, read: false })))].sort((a, b) => a.start - b.start);
-  let out = "", at = 0;
-  for (let i = 0; i < all.length; i++) {
-    let { end, read } = all[i]!;
-    const { start } = all[i]!;
-    for (; i + 1 < all.length && all[i + 1]!.start < end; i++) { end = Math.max(end, all[i + 1]!.end); read ||= all[i + 1]!.read; }
-    out += s.slice(at, start) + to(s.slice(start, end), read); at = end;
-  }
-  return out + s.slice(at);
-}
-/** Whether the one reader finds an account in the text. */
-export const holdsAccounts = (s: string): boolean => ibanSpans(s, true).length > 0;
+export const accountsMasked = (s: string): string => hideAccounts(s, lastFour);
 
 /** A field that names an account (iban, new_iban, old_iban): its value as the last four, whatever its shape. */
 const ACCOUNT_KEY = /(?:^|_)iban$/i;

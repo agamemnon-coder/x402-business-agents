@@ -42,7 +42,7 @@ const ACCOUNT = /(?<![a-z0-9])[a-z]{2}\d{2}(?: ?[a-z0-9]{4}){2}|[a-z0-9]{21}/i;
  */
 function calm(words: string, most: number): boolean {
   if (/[!?;:=<>{}[\]|"\\_*#~^`]|[.]\s+\p{L}{2}|(?<!\p{L})\p{L}(?:[ .,-]+\p{L}(?!\p{L})){2}/u.test(words.replace(/(?<!\p{L})\p{Lu}\.\s?(?=\p{L})/gu, ""))) return false;
-  if (ACCOUNT.test(accountsSpaced(words))) return false;
+  if (ACCOUNT.test(words)) return false;
   if ((words.match(/(?<![\p{L}\p{N}])\p{L}{2,}/gu) ?? []).length > most) return false;
   const f = fold(words);
   return [f, unleet(f)].every((x) => !ORDER.test(x) && !asksToPay(x) && !CONCEPTS.some((re) => re.test(x)) && !CHECK_NOUN.test(x));

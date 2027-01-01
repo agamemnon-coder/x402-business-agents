@@ -120,8 +120,7 @@ export function redactRequest(req: HttpRequest): HttpRequest {
   let body = req.body;
   if (body instanceof Uint8Array) body = `[${body.length} bytes]`;
   else if (body !== undefined) {
-    // A tab inside a JSON text stands there as two signs: a blank to whoever reads it.
-    body = hideAccounts(body.replace(/(?<!\\)\\t/g, " "), (iban) => { const x = ungrouped(iban); return `${x.slice(0, 4)}…${x.slice(-4)}`; }, /[A-Z]{2}\d{2}[A-Z0-9]{10,30}/g)
+    body = hideAccounts(body, (iban) => { const x = ungrouped(iban); return `${x.slice(0, 4)}…${x.slice(-4)}`; }, [/[A-Z]{2}\d{2}[A-Z0-9]{10,30}/g])
       .replace(/("(?:Attachment|attachmentContent|datas|password|client_secret|refresh_token)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
       .replace(/(<string>)([A-Za-z0-9+/=]{200,})(<\/string>)/g, "$1[base64 redacted]$3")
       .replace(/(client_secret|refresh_token|code)=[^&]*/g, "$1=[redacted]");

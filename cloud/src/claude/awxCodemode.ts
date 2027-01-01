@@ -18,6 +18,8 @@
 //   no balance is given. Airwallex is asked the same fixed question whatever the caller asks: the caller's filters and
 //   pages are applied here, to Purser's rows, because the page a known row lands on would count the others' payments.
 //   Whether rows were left out is said always, never per query. Account numbers leave as their last four.
+import { ungrouped } from "../../../src/lib/iban.js";
+import { hideAccounts } from "../../../src/lib/personalData.js";
 import SPEC from "../../../openapi/airwallex-read.json" with { type: "json" };
 import { isOwnCard, isOwnRecord } from "../../../src/airwallex/ownRecords.js";
 import { GATEWAY_SANDBOX_BASE, type GatewayAnswer, type GatewayRequest } from "../../../src/airwallex/gatewayRules.js";
@@ -201,7 +203,9 @@ function masked(v: unknown, key = ""): unknown {
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).filter(([k]) => !UNSAFE_KEY.has(k)).map(([k, x]) => [k, masked(x, k)]));
   if (typeof v !== "string" && typeof v !== "number") return v;
   const plain = String(v).replace(/[\s-]/g, "");
-  return /iban|account_?(number|no)$/i.test(key) || /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test(plain) ? `•••• ${plain.slice(-4)}` : v;
+  if (/iban|account_?(number|no)$/i.test(key) || /^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/i.test(plain)) return `•••• ${plain.slice(-4)}`;
+  // And one inside other words, in whatever form it is written.
+  return typeof v === "string" ? hideAccounts(v, (x) => `•••• ${ungrouped(x).slice(-4)}`) : v;
 }
 
 /** Runs a plan: every call checked first (one refused, none is made), then each sent over the port in order. */

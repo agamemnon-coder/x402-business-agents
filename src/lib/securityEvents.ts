@@ -116,7 +116,7 @@ export function cleanDetail(detail: Record<string, unknown> = {}): Record<string
   const out: Record<string, string | number | boolean | null> = {};
   for (const [k, v] of Object.entries(detail).slice(0, 12)) {
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(k) || (SECRET_NAME.test(k) && !/_id$/.test(k))) continue;
-    if (typeof v === "string") out[k] = hideAccounts(v.replace(SECRET_TEXT, "[redacted]"), () => "[redacted]", IBAN_TEXT).slice(0, 120);
+    if (typeof v === "string") out[k] = hideAccounts(v, () => "[redacted]", [IBAN_TEXT, SECRET_TEXT]).slice(0, 120);
     else if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     else if (typeof v === "boolean" || v === null) out[k] = v;
   }

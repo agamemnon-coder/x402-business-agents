@@ -8,7 +8,7 @@
 //                    "pay now to a new account" line, is refused
 // The scene's money is test money; the supplier is a seeded test supplier with a published test IBAN.
 import { jcs, type JsonObject } from "@metalntwx/metal-pay/mandates";
-import { accountsSpaced } from "../lib/iban.js";
+import { accountsAt, accountsSpaced } from "../lib/iban.js";
 import { sha256Hex } from "../lib/terms.js";
 
 export const RULES = {
@@ -76,7 +76,7 @@ const realDay = (d: string): boolean => DAY.test(d) && !Number.isNaN(Date.parse(
 
 /** The IBANs a text names that are not the one on file. */
 export function foreignIbans(text: string, onFile: string): string[] {
-  const found = (accountsSpaced(text).match(IBAN_IN_TEXT) ?? []).map(normIban).filter((x) => x.length >= 15 && x.length <= 34);
+  const found = [text, accountsSpaced(text)].flatMap((t) => t.match(IBAN_IN_TEXT) ?? []).map(normIban).filter((x) => x.length >= 15 && x.length <= 34).concat(accountsAt(text, true).map((r) => r.flat));
   return [...new Set(found.filter((x) => x !== onFile))];
 }
 

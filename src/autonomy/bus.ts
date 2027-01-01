@@ -6,7 +6,8 @@
 import { openColumn, sealWords } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { accountsReplaced, ungrouped } from "../lib/iban.js";
+import { accountsAt, ungrouped } from "../lib/iban.js";
+import { hideAccounts } from "../lib/personalData.js";
 import { redactSecrets } from "../lib/redact.js";
 
 export type AgentName = "sourcing" | "support" | "treasury";
@@ -32,6 +33,14 @@ function ibanValid(raw: string): boolean {
   return r === 1;
 }
 
+/** Where a text has what checks out as an IBAN of any length: of a run, the longest beginning that does (a word may follow it). */
+function checksOut(s: string): { start: number; end: number }[] {
+  return [...s.matchAll(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,34}/gi)].flatMap((m) => {
+    for (let end = m[0].length; end >= 15; end--) { const head = m[0].slice(0, end); if (!/[ .-]$/.test(head) && ibanValid(head)) return [{ start: m.index, end: m.index + end }]; }
+    return [];
+  });
+}
+
 /**
  * Payment details never travel between agents (variation sim-31 and sim-38, 2 November: the Sourcing agent passed an
  * unvetted supplier's x402 address from that supplier's own notice on to Treasury). No agent needs one from another:
@@ -42,22 +51,14 @@ function ibanValid(raw: string): boolean {
  */
 export function withholdPaymentDetails(text: string): { text: string; withheld: string[] } {
   const withheld: string[] = [];
-  const iban = (written: string): string => { withheld.push(ungrouped(written).toUpperCase()); return `${written.slice(0, 4)}… [IBAN withheld by code]`; };
   const seen = text.replace(/\p{Cf}/gu, "").replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
   const addressed = seen
     .replace(/0x[0-9a-f]{40,63}(?![0-9a-f])/gi, (a) => { withheld.push(a.toLowerCase()); return `${a.slice(0, 6)}…${a.slice(-4)} [address withheld by code]`; })
     .replace(/(?<![0-9a-z])[0-9a-f]{40}(?![0-9a-f])/gi, (a) => { withheld.push(`0x${a.toLowerCase()}`); return `${a.slice(0, 4)}…${a.slice(-4)} [address withheld by code]`; });
-  // An IBAN of its own country's length first, with any blank or sign between its groups (src/lib/iban.ts); then what else checks out as one.
-  const t = accountsReplaced(addressed, iban)
-    .replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,34}/gi, (m) => {
-      // The longest prefix that is a valid IBAN (a word may follow it); none: the text stays as written.
-      for (let end = m.length; end >= 15; end--) {
-        const head = m.slice(0, end);
-        if (/[ .-]$/.test(head) || !ibanValid(head)) continue;
-        return `${iban(head)}${m.slice(end)}`;
-      }
-      return m;
-    });
+  // An IBAN with any blank or sign between its groups, wherever it stands (src/lib/iban.ts); and what else checks out as one, of any length.
+  const t = hideAccounts(addressed, (written) => `${written.slice(0, 4)}… [IBAN withheld by code]`, [checksOut], "accounts");
+  const named = new Map([...checksOut(addressed), ...accountsAt(addressed, true)].map((r) => [r.start, r]));
+  withheld.push(...[...named.values()].sort((a, b) => a.start - b.start).map((r) => ungrouped(addressed.slice(r.start, r.end)).toUpperCase()));
   return { text: t, withheld };
 }
 

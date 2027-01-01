@@ -295,6 +295,6 @@ export function assertSafeBody(body: HubBody, secrets: string[] = []): void {
   // as that shape, and the patterns run over the body with it set aside (CI, 27 Nov: one world in about 50 tripped them).
   const scanned = JSON.stringify({ ...body, runs: body.runs.map((r) => ({ ...r, id: r.id.replace(WORLD_PREFIX, "w-/") })) });
   // In whatever form it is written: each text on its own, as it is before JSON writes its tabs in two signs.
-  if (body.runs.some((r) => [r.agent, r.what, r.rule].some(holdsAccounts))) throw new Error("hub body: contains what looks like an IBAN");
+  if (body.runs.some((r) => [r.agent, r.what, r.rule].some((t) => holdsAccounts(t)))) throw new Error("hub body: contains what looks like an IBAN");
   for (const [name, re] of FORBIDDEN) if (re.test(scanned)) throw new Error(`hub body: contains what looks like ${name}`);
 }

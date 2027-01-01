@@ -14,6 +14,7 @@
  *   button that opens the app where the owner takes the step; nothing runs from the answer itself.
  */
 import { z } from "zod";
+import { holdsAccounts } from "../../../src/lib/personalData.js";
 import { actionById, type Action } from "./actions.js";
 import type { Role } from "./config.js";
 
@@ -52,6 +53,7 @@ export function privacyOf(question: string, o: { stayLocal: boolean; privateNote
   const reasons: string[] = [];
   if (o.stayLocal) reasons.push("you chose: stays on this machine");
   for (const [re, what] of PATTERNS) if (re.test(question)) reasons.push(`the question holds ${what}`);
+  if (!reasons.some((r) => r.includes("IBAN")) && holdsAccounts(question)) reasons.push("the question holds an account number (IBAN)");
   if ([...question.matchAll(DIGITS)].some((m) => luhn(m[0]))) reasons.push("the question holds a card number");
   if (o.privateNotes.length) reasons.push(`it reads ${o.privateNotes.length === 1 ? "a private note" : `${o.privateNotes.length} private notes`}`);
   return { private: reasons.length > 0, reasons };

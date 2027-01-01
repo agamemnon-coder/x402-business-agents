@@ -8,7 +8,7 @@
 // private key) are cut. Every log line of the cloud goes through here: test/cloud-log-redaction.test.ts reads the code
 // for any other console call.
 import { ungrouped } from "../../src/lib/iban.js";
-import { hideAccounts } from "../../src/lib/personalData.js";
+import { ACCOUNTS, hideAccounts } from "../../src/lib/personalData.js";
 import { withoutSecretForms } from "../../src/lib/secretForms.js";
 
 type Level = "info" | "warn" | "error";
@@ -29,7 +29,7 @@ const last4 = (s: string) => `…${ungrouped(s).slice(-4)}`;
 /** A text with every account number, key, token and e-mail address taken out. */
 export function redact(s: string): string {
   const cut = withoutSecretForms(s.replace(TOKEN, "[redacted]"));
-  return hideAccounts(cut, last4, IBAN).replace(EMAIL, (_m, domain: string) => `…@${domain}`).replace(PHONE, "[phone]");
+  return hideAccounts(cut, (w) => { const mail = [...w.matchAll(EMAIL)].at(-1); return mail && w.endsWith(mail[0]) ? `…@${mail[1]!}` : last4(w); }, [IBAN, ACCOUNTS, EMAIL], "capitals", PHONE).replace(EMAIL, (_m, domain: string) => `…@${domain}`).replace(PHONE, "[phone]");
 }
 
 function clean(v: unknown, name: string, depth: number): unknown {

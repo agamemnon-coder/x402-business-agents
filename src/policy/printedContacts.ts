@@ -11,11 +11,8 @@ import { openColumn } from "../db/sealedColumns.js";
 import { ibanSha } from "../agents/invoice.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
-import { ACCOUNT_GAP, IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { accountsAt, IBAN_LENGTHS, ibanValid, plainSigns, standsAlone } from "../lib/iban.js";
 import { fewMarks } from "../lib/marks.js";
-
-/** Up to three blanks or signs between two groups. */
-const JOIN = new RegExp(`^[${ACCOUNT_GAP}]{1,3}(?=[A-Za-z0-9])`, "u"), GAPS = new RegExp(`[${ACCOUNT_GAP}]+`, "u");
 
 /**
  * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
@@ -36,29 +33,27 @@ export function withoutIbans(text: string, printed = false): string {
     const len = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
     if (!len) continue;
     let i = m.index;
-    let got = "", signs = false;
+    let got = "";
     while (i < text.length && got.length < len) {
       const ch = text[i]!;
       if (/[A-Za-z0-9]/.test(ch)) { got += ch; i++; continue; }
       // One space between groups, and only between two characters of the account.
       if (ch === " " && got.length > 0 && /[A-Za-z0-9]/.test(text[i + 1] ?? "")) { i++; continue; }
-      const gap = JOIN.exec(text.slice(i, i + 4))?.[0].length ?? 0;
-      if (!gap || !got) break;
-      i += gap; signs = true;
+      break;
     }
     if (got.length !== len || !ibanValid(got)) continue;
-    // With signs between its groups it also ends where the account ends: a longer one is another number.
-    if (signs && /[A-Za-z0-9]/.test(text[i] ?? "")) continue;
-    if ((printed || signs) && !asPrinted(text.slice(m.index, i))) continue;
+    if (printed && !asPrinted(text.slice(m.index, i))) continue;
     for (let k = m.index; k < i; k++) out[k] = " ";
     start.lastIndex = i;
   }
+  // One with other blanks or signs is always held to that, and stands on its own: a telephone number has dots and strokes too.
+  for (const r of accountsAt(text)) if (standsAlone(text, r) && asPrinted(text.slice(r.start, r.end))) for (let k = r.start; k < r.end; k++) out[k] = " ";
   return out.join("");
 }
 /** The countries whose accounts are digits only. */
 const DIGITS_ONLY = new Set(["AT", "BE", "CZ", "DE", "DK", "EE", "ES", "FI", "HR", "HU", "IS", "LT", "NO", "PL", "PT", "RS", "SE", "SI", "SK"]);
 const asPrinted = (iban: string): boolean => {
-  const groups = iban.split(GAPS);
+  const groups = plainSigns(iban).split(/[\s.-]+/);
   return groups.every((g, i) => (i < groups.length - 1 ? g.length === 4 : groups.length === 1 || g.length <= 4)) && (!DIGITS_ONLY.has(iban.slice(0, 2).toUpperCase()) || !/[A-Za-z]/.test(iban.slice(2)));
 };
 const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;
