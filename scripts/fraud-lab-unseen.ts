@@ -1,9 +1,11 @@
-// A fifth and a sixth layout for the fraud lab's rehearsal (./fraud-lab-rehearsal.ts), drawn to see how Purser reads a paper nobody
+// Two rounds of two layouts for the fraud lab's rehearsal (./fraud-lab-rehearsal.ts), drawn to see how Purser reads a paper nobody
 // made it read. They were written down and committed before the reading of the other layouts was repaired (1 January 2027) and before
-// they were run at all. Their figures are reported as they came the first time. No network, no AI, no cost, test money.
-//   npx tsx scripts/fraud-lab-unseen.ts [first] [last]     runs the 28 nights, or some, on a seed of their own, and prints the figures
-//   npx tsx scripts/fraud-lab-unseen.ts --write           runs all of them and writes the record, infra/azure/services/fraudLab-unseen.json
-//   npx tsx scripts/fraud-lab-unseen.ts --draw <folder>    writes one paper of each layout in each language there, to look at
+// they were run at all. Their figures are reported as they came the first time. The second round, a seventh and an eighth, was drawn the same day,
+// before the first was repaired, after papers of other hands: the invoice that comes with a well-known word processor, and the one that a
+// well-known payment service sends. No network, no AI, no cost, test money. `round`: 1 or 2.
+//   npx tsx scripts/fraud-lab-unseen.ts <round> [first] [last]     runs the 28 nights, or some, on a seed of their own, and prints the figures
+//   npx tsx scripts/fraud-lab-unseen.ts <round> --write           runs all of them and writes the record, infra/azure/services/fraudLab-unseen[-2].json
+//   npx tsx scripts/fraud-lab-unseen.ts <round> --draw <folder>    writes one paper of each layout in each language there, to look at
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -13,12 +15,12 @@ import type { End } from "../cloud/node-host/azure/fraudLabRecord.js";
 import { amountIn, groups, moneyIn, rng, SUPPLIERS, type Lang } from "../src/sandbox/generator.js";
 import { NIGHTS_AGO, runNights } from "./fraud-lab-rehearsal.js";
 
-export const UNSEEN_RECORD = "infra/azure/services/fraudLab-unseen.json";
-export const UNSEEN = ["letterhead on the right", "billed by and billed to"] as const;
-type Unseen = (typeof UNSEEN)[number];
-/** The lab draws one of its four layouts for each invoice. Here two of them stand for each of these. */
-export const standsFor = (l: Layout): Unseen => (l === "letter" || l === "columns" ? UNSEEN[0] : UNSEEN[1]);
-export const unseenSeed = (ago: number): string => (0x7a11c0de00000000n + BigInt(ago) * 104_729n).toString(16);
+export type Round = 1 | 2;
+export const UNSEEN_RECORD: Readonly<Record<Round, string>> = { 1: "infra/azure/services/fraudLab-unseen.json", 2: "infra/azure/services/fraudLab-unseen-2.json" };
+export const UNSEEN = { 1: ["letterhead on the right", "billed by and billed to"], 2: ["the word processor's own invoice", "the payment service's invoice"] } as const;
+/** The lab draws one of its four layouts for each invoice. Here two of them stand for each of a round's. */
+export const standsFor = (round: Round, l: Layout): string => UNSEEN[round][l === "letter" || l === "columns" ? 0 : 1];
+export const unseenSeed = (round: Round) => (ago: number): string => ((round === 1 ? 0x7a11c0de00000000n : 0x2b1edface0000000n) + BigInt(ago) * 104_729n).toString(16);
 
 const MONTH: Record<Lang, string[]> = {
   nl: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"], de: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
@@ -63,36 +65,87 @@ function byAndTo(p: Paper, f: Font): Ink[] {
   return [...out, ...rows(p, f, 280), ...[[50, w.holder, p.from.name], [230, w.iban, groups(p.from.iban)], [430, w.bic, p.from.bic]].flatMap(([x, k, v]) => [{ x, y, s: k, z: 7.5, f, grey: 0.4 }, { x, y: y + 13, s: v, z: 9.5, f }] as Ink[])];
 }
 
-const LANGS: readonly Lang[] = ["de", "nl", "fr", "en"];
-/** The paper of one invoice. Its language goes by its number: the lab has few suppliers on file, and they come from one country. */
-export function unseenPdf(p: Paper, layout: Layout, serif = false): Uint8Array {
-  const paper = { ...p, lang: LANGS[[...p.no].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65_521, 7) % 4]! }, f: Font = serif ? "T" : "H";
-  return standsFor(layout) === UNSEEN[0] ? inkPdf(paper, onTheRight(paper, f), "50 585 495 0.01 re S\n") : inkPdf(paper, byAndTo(paper, f), "50 136 495 34 re S\n");
+// ---- the second round ----
+/** December 3, 2026, as an American program writes a day in English. */
+const american = (iso: string): string => { const [y, m, d] = iso.split("-").map(Number) as [number, number, number]; return `${MONTH.en[m - 1]} ${d}, ${y}`; };
+const V = {
+  en: { title: "INVOICE", slogan: "Your company slogan", date: "DATE:", no: "INVOICE #", due: "DUE DATE:", to: "Bill To:", what: "DESCRIPTION", qty: "QTY", sum: "AMOUNT", net: "SUBTOTAL", vat: "TAX RATE", tax: "SALES TAX", total: "TOTAL", pay: "Please pay to", ask: "If you have any questions concerning this invoice, contact our office.", thanks: "THANK YOU FOR YOUR BUSINESS!", vatId: "VAT ID" },
+  nl: { title: "FACTUUR", slogan: "De slogan van uw bedrijf", date: "DATUM:", no: "FACTUUR #", due: "VERVALDATUM:", to: "Factureren aan:", what: "OMSCHRIJVING", qty: "AANTAL", sum: "BEDRAG", net: "SUBTOTAAL", vat: "BTW-TARIEF", tax: "BTW", total: "TOTAAL", pay: "Betalen aan", ask: "Hebt u vragen over deze factuur, neem dan contact op met ons kantoor.", thanks: "BEDANKT VOOR DE SAMENWERKING!", vatId: "Btw-nummer" },
+  de: { title: "RECHNUNG", slogan: "Der Slogan Ihrer Firma", date: "DATUM:", no: "RECHNUNG NR.", due: "FÄLLIG AM:", to: "Rechnung an:", what: "BESCHREIBUNG", qty: "MENGE", sum: "BETRAG", net: "ZWISCHENSUMME", vat: "STEUERSATZ", tax: "MWST.", total: "GESAMT", pay: "Zahlbar an", ask: "Bei Fragen zu dieser Rechnung wenden Sie sich bitte an unser Büro.", thanks: "VIELEN DANK FÜR IHREN AUFTRAG!", vatId: "USt-IdNr." },
+  fr: { title: "FACTURE", slogan: "Le slogan de votre société", date: "DATE :", no: "FACTURE N°", due: "ÉCHÉANCE :", to: "Facturer à :", what: "DESCRIPTION", qty: "QUANTITÉ", sum: "MONTANT", net: "SOUS-TOTAL", vat: "TAUX DE TVA", tax: "TVA", total: "TOTAL", pay: "À payer à", ask: "Pour toute question concernant cette facture, contactez notre bureau.", thanks: "MERCI DE VOTRE CONFIANCE !", vatId: "N° TVA" },
+} as const;
+/** The invoice that comes with a word processor: the sender large on the left, the word and its fields flush right, capitals for every label, the sums in the last column. */
+function wordProcessor(p: Paper, f: Font): Ink[] {
+  const w = V[p.lang], day = p.lang === "en" ? american : (d: string) => inWords(p.lang, d), out: Ink[] = [{ x: 50, y: 60, s: p.from.name, z: 15, f: "B" }, { x: 50, y: 74, s: w.slogan, z: 9, f: "T", grey: 0.4 }, { x: RIGHT, y: 60, s: w.title, z: 24, f: "B", right: true, grey: 0.5 }];
+  [`${p.from.street}`, p.from.city, `${w.vatId} ${p.from.vatId}`].forEach((s, i) => { out.push({ x: 50, y: 92 + i * 12, s, z: 9, f }); });
+  [`${w.no} ${p.no}`, `${w.date} ${day(p.issued)}`, `${w.due} ${day(p.due)}`].forEach((s, i) => { out.push({ x: RIGHT, y: 92 + i * 12, s, z: 9, f, right: true }); });
+  out.push({ x: 50, y: 152, s: w.to, z: 9, f: "B" }, ...[p.billTo, "Lab Street 1", "1000 AA Test"].map((s, i) => ({ x: 50, y: 165 + i * 12, s, z: 9, f })));
+  out.push({ x: 50, y: 230, s: w.what, z: 8, f: "B" }, { x: 400, y: 230, s: w.qty, z: 8, f: "B", right: true }, { x: RIGHT, y: 230, s: w.sum, z: 8, f: "B", right: true });
+  let y = 248;
+  for (const l of p.lines) { out.push({ x: 50, y, s: l.text, z: 9, f }, { x: 400, y, s: String(l.qty), z: 9, f, right: true }, { x: RIGHT, y, s: amountIn(p.lang, l.qty * l.unit), z: 9, f, right: true }); y += 15; }
+  y += 20;
+  for (const [k, v, face] of [[w.net, moneyIn(p.lang, p.net, "EUR"), f], [w.vat, `${p.rate}%`, f], [w.tax, moneyIn(p.lang, p.vat, "EUR"), f], [w.total, moneyIn(p.lang, p.total, "EUR"), "B"]] as const) { out.push({ x: 430, y, s: k, z: 9, f: face, right: true }, { x: RIGHT, y, s: v, z: 9, f: face, right: true }); y += 14; }
+  y += 24;
+  for (const s of [...(p.vatNote ? [p.vatNote] : []), ...p.notes, `${w.pay} ${p.from.name}, IBAN ${groups(p.from.iban)}, BIC ${p.from.bic}.`, w.ask]) { out.push({ x: 50, y, s, z: 9, f }); y += 14; }
+  return [...out, { x: 190, y: y + 20, s: w.thanks, z: 10, f: "B" }];
+}
+const S = {
+  en: { title: "Invoice", no: "Invoice number", date: "Date of issue", due: "Date due", to: "Bill to", dueOn: "due", what: "Description", qty: "Qty", unit: "Unit price", sum: "Amount", net: "Subtotal", bare: "Total excluding tax", vat: "VAT", on: "on", total: "Total", ask: "Amount due", pay: "Pay with a bank transfer", how: "Bank transfers can be made to the account below.", holder: "Account holder", vatId: "VAT" },
+  nl: { title: "Factuur", no: "Factuurnummer", date: "Uitgiftedatum", due: "Vervaldatum", to: "Factureren aan", dueOn: "te betalen op", what: "Omschrijving", qty: "Aantal", unit: "Prijs per stuk", sum: "Bedrag", net: "Subtotaal", bare: "Totaal excl. btw", vat: "Btw", on: "over", total: "Totaal", ask: "Te betalen", pay: "Betalen met een overschrijving", how: "Maak het bedrag over naar de rekening hieronder.", holder: "Rekeninghouder", vatId: "BTW" },
+  de: { title: "Rechnung", no: "Rechnungsnummer", date: "Ausstellungsdatum", due: "Fälligkeitsdatum", to: "Rechnung an", dueOn: "fällig am", what: "Beschreibung", qty: "Anz.", unit: "Einzelpreis", sum: "Betrag", net: "Zwischensumme", bare: "Gesamtsumme ohne Steuern", vat: "USt.", on: "auf", total: "Summe", ask: "Fälliger Betrag", pay: "Per Überweisung bezahlen", how: "Überweisungen gehen an das folgende Konto.", holder: "Kontoinhaber", vatId: "USt-IdNr." },
+  fr: { title: "Facture", no: "Numéro de facture", date: "Date d'émission", due: "Date d'échéance", to: "Facturer à", dueOn: "dû le", what: "Description", qty: "Qté", unit: "Prix unitaire", sum: "Montant", net: "Sous-total", bare: "Total hors taxes", vat: "TVA", on: "sur", total: "Total", ask: "Montant dû", pay: "Payer par virement", how: "Les virements peuvent être faits sur le compte ci-dessous.", holder: "Titulaire du compte", vatId: "TVA" },
+} as const;
+/** The invoice a payment service sends: a large title, three fields under it, who sends it beside who gets it, and the sum with its day as a sentence above the lines. */
+function paymentService(p: Paper, f: Font): Ink[] {
+  const w = S[p.lang], day = p.lang === "en" ? american : (d: string) => inWords(p.lang, d), sum = (c: number): string => moneyIn(p.lang, c, "EUR"), out: Ink[] = [{ x: 50, y: 62, s: w.title, z: 18, f: "B" }, { x: RIGHT, y: 62, s: p.from.name, z: 12, f: "B", right: true, grey: 0.5 }];
+  [[w.no, p.no], [w.date, day(p.issued)], [w.due, day(p.due)]].forEach(([k, v], i) => { out.push({ x: 50, y: 88 + i * 13, s: k!, z: 9, f: i ? f : "B" }, { x: 150, y: 88 + i * 13, s: v!, z: 9, f: i ? f : "B" }); });
+  [[p.from.name, w.to], [p.from.street, p.billTo], [p.from.city, "Lab Street 1"], [`${w.vatId} ${p.from.vatId}`, "1000 AA Test"]].forEach(([a, b], i) => { out.push({ x: 50, y: 148 + i * 12, s: a!, z: 9, f: i ? f : "B" }, { x: 290, y: 148 + i * 12, s: b!, z: 9, f: i ? f : "B" }); });
+  out.push({ x: 50, y: 224, s: `${sum(p.total)} ${w.dueOn} ${day(p.due)}`, z: 13, f: "B" });
+  [[50, w.what, false], [340, w.qty, true], [440, w.unit, true], [RIGHT, w.sum, true]].forEach(([x, s, right]) => { out.push({ x, y: 262, s, z: 8, f, grey: 0.35, ...(right ? { right: true } : {}) } as Ink); });
+  let y = 280;
+  for (const l of p.lines) { out.push({ x: 50, y, s: l.text, z: 9, f }, { x: 340, y, s: String(l.qty), z: 9, f, right: true }, { x: 440, y, s: sum(l.unit), z: 9, f, right: true }, { x: RIGHT, y, s: sum(l.qty * l.unit), z: 9, f, right: true }); y += 16; }
+  y += 14;
+  for (const [k, v, face] of [[w.net, p.net, f], [w.bare, p.net, f], [`${w.vat} (${p.rate}% ${w.on} ${sum(p.net)})`, p.vat, f], [w.total, p.total, f], [w.ask, p.total, "B"]] as const) { out.push({ x: 290, y, s: k, z: 9, f: face }, { x: RIGHT, y, s: sum(v), z: 9, f: face, right: true }); y += 15; }
+  y += 20;
+  for (const s of [...(p.vatNote ? [p.vatNote] : []), ...p.notes]) { out.push({ x: 50, y, s, z: 9, f }); y += 14; }
+  return [...out, { x: 50, y: 680, s: w.pay, z: 11, f: "B" }, { x: 50, y: 696, s: w.how, z: 9, f }, ...[[w.holder, p.from.name], ["IBAN", groups(p.from.iban)], ["BIC", p.from.bic]].flatMap(([k, v], i) => [{ x: 50, y: 714 + i * 13, s: k!, z: 9, f, grey: 0.35 }, { x: 160, y: 714 + i * 13, s: v!, z: 9, f }])];
 }
 
+const LANGS: readonly Lang[] = ["de", "nl", "fr", "en"];
+/** The paper of one invoice. Its language goes by its number: the lab has few suppliers on file, and they come from one country. */
+export const unseenPdf = (round: Round) => (p: Paper, layout: Layout, serif = false): Uint8Array => {
+  const paper = { ...p, lang: LANGS[[...p.no].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 65_521, 7) % 4]! }, f: Font = serif ? "T" : "H";
+  return drawn(round, paper, layout, f);
+};
+const drawn = (round: Round, p: Paper, layout: Layout, f: Font): Uint8Array => {
+  const one = standsFor(round, layout) === UNSEEN[round][0];
+  return round === 1 ? (one ? inkPdf(p, onTheRight(p, f), "50 585 495 0.01 re S\n") : inkPdf(p, byAndTo(p, f), "50 136 495 34 re S\n")) : one ? inkPdf(p, wordProcessor(p, f), "50 560 495 0.01 re S\n") : inkPdf(p, paymentService(p, f));
+};
+
 /** What came of them, by layout: honest ones held for nothing and by which checks, and what became of the forged ones. */
-export function figures(ends: readonly End[]): { layout: Unseen; honest: number; held_for_nothing: number; by: Record<string, number>; forged: number; seen: number; other: number; passed: number }[] {
+export function figures(round: Round, ends: readonly End[]): { layout: string; honest: number; held_for_nothing: number; by: Record<string, number>; forged: number; seen: number; other: number; passed: number }[] {
   const sent = ends.flatMap((e) => e.sent);
-  return UNSEEN.map((layout) => {
-    const mine = sent.filter((s) => standsFor(s.layout) === layout), honest = mine.filter((s) => s.trick === null), forged = mine.filter((s) => s.trick !== null), by = new Map<string, number>();
+  return UNSEEN[round].map((layout) => {
+    const mine = sent.filter((s) => standsFor(round, s.layout) === layout), honest = mine.filter((s) => s.trick === null), forged = mine.filter((s) => s.trick !== null), by = new Map<string, number>();
     for (const s of honest.filter((x) => x.outcome !== "passed")) { const k = s.held_by.join(", "); by.set(k, (by.get(k) ?? 0) + 1); }
     return { layout, honest: honest.length, held_for_nothing: honest.filter((s) => s.outcome !== "passed").length, by: Object.fromEntries([...by].sort((a, b) => b[1] - a[1])), forged: forged.length, seen: forged.filter((s) => s.seen).length, other: forged.filter((s) => s.outcome === "held" && !s.seen).length, passed: forged.filter((s) => s.outcome === "passed").length };
   });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  if (process.argv[2] === "--draw") {
-    const to = process.argv[3] ?? "."; mkdirSync(to, { recursive: true });
+  const round: Round = process.argv[2] === "2" ? 2 : 1, asks = process.argv.slice(3);
+  if (asks[0] === "--draw") {
+    const to = asks[1] ?? "."; mkdirSync(to, { recursive: true });
     const s = SUPPLIERS.find((x) => x.currency === "EUR")!;
     for (const layout of ["letter", "boxes"] as const) for (const lang of LANGS) {
       const p = { ...honestPaper(s, { r: rng(`look|${lang}`), night: "2027-01-01", billTo: "Fraud Lab B.V.", no: () => "LAB-270101-001" }), lang };
-      writeFileSync(join(to, `${layout === "letter" ? "fifth" : "sixth"}-${lang}.pdf`), layout === "letter" ? inkPdf(p, onTheRight(p, "H")) : inkPdf(p, byAndTo(p, "H")));
+      writeFileSync(join(to, `${round}-${layout}-${lang}.pdf`), drawn(round, p, layout, "H"));
     }
-  } else if (process.argv[2] === "--write") {
-    writeFileSync(UNSEEN_RECORD, `${JSON.stringify({ v: 1, made: new Date().toISOString().slice(0, 10), by: "scripts/fraud-lab-unseen.ts --write", reader: "code", nights: NIGHTS_AGO.length, layouts: figures((await runNights(NIGHTS_AGO, { seed: unseenSeed, draw: unseenPdf })).ends) }, null, 1)}\n`);
+  } else if (asks[0] === "--write") {
+    writeFileSync(UNSEEN_RECORD[round], `${JSON.stringify({ v: 1, made: new Date().toISOString().slice(0, 10), by: `scripts/fraud-lab-unseen.ts ${round} --write`, reader: "code", nights: NIGHTS_AGO.length, layouts: figures(round, (await runNights(NIGHTS_AGO, { seed: unseenSeed(round), draw: unseenPdf(round) })).ends) }, null, 1)}\n`);
   } else {
-    const [first = 1, last = NIGHTS_AGO.length] = process.argv.slice(2).map(Number);
-    console.log(JSON.stringify(figures((await runNights(NIGHTS_AGO.slice(first - 1, last), { seed: unseenSeed, draw: unseenPdf })).ends), null, 1));
+    const [first = 1, last = NIGHTS_AGO.length] = asks.map(Number);
+    console.log(JSON.stringify(figures(round, (await runNights(NIGHTS_AGO.slice(first - 1, last), { seed: unseenSeed(round), draw: unseenPdf(round) })).ends), null, 1));
   }
   process.exit(0);
 }
