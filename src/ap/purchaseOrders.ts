@@ -239,7 +239,7 @@ export function closedWhileHeld(db: DB, inv: { id: string; vendor: string; curre
   const of = its ?? shut.find((o) => o.po_no === drew) ?? shut[0];
   if (!of) return null;
   const sure = !!its || of.po_no === drew, short = sure && of.currency === inv.currency && AMOUNT.safeParse(inv.total).success ? toCents(inv.total) - Math.max(0, of.received_cents - drawn(db, of.po_no, inv.id)) : 0;
-  return { code: ORDER_CLOSED, level: "review", po_no: of.po_no, detail: `order ${of.po_no} is closed${short > 0 ? `; ${of.currency} ${fromCents(short)} of this bill never came in` : sure ? "; a person looks whether this bill is still right" : ", and nobody said which order this bill is for"}` };
+  return { code: "order_closed", level: "review", po_no: of.po_no, detail: `order ${of.po_no} is closed${short > 0 ? `; ${of.currency} ${fromCents(short)} of this bill never came in` : sure ? "; a person looks whether this bill is still right" : ", and nobody said which order this bill is for"}` };
 }
 
 /** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */
