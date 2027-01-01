@@ -40,7 +40,7 @@ export const PORTAL_BUDGET = {
     // 29 December 2026: Home says to a pilot with nothing in it what to start with, and lays its agents beside what happened: 210 bytes.
     // 1 January 2027 (was 30,300): the card "Connect your mailbox", with the steps for three mailboxes in two languages (../mailboxCard.ts).
     // And the words of the log for how a question for a key ended.
-    overviewView: 50_050, settingsView: 32_900,
+    overviewView: 50_150, settingsView: 32_900,
     pilotView: 29_000, invoicesView: 15_000,
     // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
     // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these
@@ -59,7 +59,7 @@ export const PORTAL_BUDGET = {
     // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
     // overviewView: 1 Jan 2027, was 48,900: one closed line for the questions to suppliers, one for what may be paid already, and the way to the payment day.
     // The same day, 49,900 (was 49,500): what came in last night, and the month that can be closed (../consoleMonthEnd.ts NIGHT_WORDS).
-    // And "This was not Anna" on Home, for whoever asked for a key until they saw it, with the question itself for whoever is asked: 50,050.
+    // And "This was not Anna" on Home, for whoever asked for a key until they saw it, with the question itself for whoever is asked: 50,150 (50,102 bytes).
     // invoiceView: 1 Jan 2027, after the join, was 65,150: the month's end and the company's own bank say theirs of an invoice too (65,187 bytes). Before, was 64,950: three of those sentences say what to do. Before, was 64,100: who paid an invoice that nobody pressed Pay for, or why it waits, in one sentence (../selfPayView.ts). Before: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
     invoiceView: 65_250, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
