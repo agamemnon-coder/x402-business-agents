@@ -295,8 +295,8 @@
         },
         {
           "file": "src/payouts/requestId.ts",
-          "last_commit": "b39eb44c49a723926737177342327897c67ca1f8",
-          "release": "v2.1.0"
+          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "release": null
         },
         {
           "file": "src/policy/approvals.ts",
@@ -418,6 +418,10 @@
           "file": "src/payouts/openBatches.ts"
         },
         {
+          "fn": "heldUnderOwnId",
+          "file": "src/payouts/outside.ts"
+        },
+        {
           "fn": "followPayouts",
           "file": "src/payouts/follow.ts"
         },
@@ -430,6 +434,7 @@
         "test/cloud-engine-reconcile.test.ts",
         "test/payout-never-sent.test.ts",
         "test/airwallex-batch-transfer.test.ts",
+        "test/restored-conversion.test.ts",
         "test/payment-life-random.test.ts"
       ],
       "ci_jobs": [
@@ -454,7 +459,12 @@
         },
         {
           "file": "src/payouts/openBatches.ts",
-          "last_commit": "4fa900cc2a88c1d7b0b44e34fd1d3e53b4f06e15",
+          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "release": null
+        },
+        {
+          "file": "src/payouts/outside.ts",
+          "last_commit": "8e5434c9ace7744104dbcfc5defc02ee0485663c",
           "release": null
         },
         {
@@ -464,8 +474,8 @@
         },
         {
           "file": "src/payouts/requestId.ts",
-          "last_commit": "b39eb44c49a723926737177342327897c67ca1f8",
-          "release": "v2.1.0"
+          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "release": null
         }
       ],
       "shipped": false
@@ -591,7 +601,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "8bd1d917806967c530cb9274ef72aceecfa2169f",
+          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
           "release": null
         },
         {
@@ -1182,7 +1192,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "8bd1d917806967c530cb9274ef72aceecfa2169f",
+          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
           "release": null
         },
         {

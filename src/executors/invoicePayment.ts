@@ -26,7 +26,8 @@ import { stopped } from "../policy/velocity.js";
 import { AIRWALLEX_FEE_CODES, AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, NewTransfer, SandboxSim, Transfer } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
-import { refuseIfLedgerBehind } from "../payouts/requestId.js";
+import { NOT_THIS_THERE, heldUnderOwnId } from "../payouts/outside.js";
+import { recordLedgerBehind, refuseIfLedgerBehind } from "../payouts/requestId.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { beginExecution, finishExecution } from "../policy/approvals.js";
@@ -162,7 +163,16 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     // step, so a retry is judged afresh on the EUR floor, commitments and holds (review of p1-a).
     const putBack = sentBeforeExchange(db, terms);
     await refuseIfLedgerBehind(db, rail, terms.transfer_request_id, sha, terms, putBack ? { again: true } : {});
-    if (terms.conversion) {
+    // And its own request id, where no host's record answers for it (src/payouts/outside.ts heldUnderOwnId): what is there is adopted or held in step 2, never sent again.
+    const there = await heldUnderOwnId(db, rail, terms.transfer_request_id).then((t) => t && withPayee(rail, t));
+    // It left without this payment's own conversion, as after an older copy planned the bill anew: nothing is converted for money that is out. Not this payout, live: a person.
+    const unconverted = there && terms.conversion && !db.prepare("SELECT 1 FROM fx_conversions WHERE request_id = ?").get(terms.conversion.request_id) && !(await rail.findConversionByRequestId(terms.conversion.request_id)) ? terms.conversion.request_id : null;
+    if (there && unconverted && !sameTransfer(there, req(terms, sha), true)) {
+      recordLedgerBehind(db, terms.transfer_request_id, { requestId: terms.transfer_request_id, status: there.status }, sha);
+      throw new Error(NOT_THIS_THERE(there));
+    }
+    if (unconverted) releasePayout(db, unconverted);
+    if (terms.conversion && !unconverted) {
       const c = terms.conversion;
       // Step 1: the conversion. On a retry after a crash, Airwallex may already have converted under this request_id:
       // that conversion is adopted, never a second one made.
@@ -172,7 +182,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
         // Single use in code: Airwallex itself accepts a reused quote under a new request_id.
         db.prepare("UPDATE fx_quotes SET used_by_conversion = ? WHERE quote_id = ? AND (used_by_conversion IS NULL OR used_by_conversion = ?)").run(c.request_id, c.quote_id, c.request_id);
         return convertOnce(db, {
-          proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack, now,
+          proposalId, requestId: c.request_id, validTo: c.valid_to, retry: retry || putBack || !!there, now,
           find: () => rail.findConversionByRequestId(c.request_id),
           first: () => askedFirst(db, rail, "conversion", c.request_id, terms, now),
           before: async (again, kept) => {
@@ -217,7 +227,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
       });
     }
     // Step 2: the payout, under its own request_id (the transfers row is its outbox entry). Step 3: its settlement.
-    const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submitTransfer(db, rail, terms, sha, now, feeRetry), now);
+    const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submitTransfer(db, rail, terms, sha, now, feeRetry, there), now);
     // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
     // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
     if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);
@@ -342,7 +352,22 @@ export async function floorReasonNow(db: DB, rail: AirwallexRail, t: InvoicePaym
     ? "EUR would now drop under its floor, commitments and payouts under way; a new proposal is needed" : null;
 }
 
-async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerms, sha: string, now: () => Date, feeRetry: FeeRetry): Promise<Transfer> {
+/** The payout's row, before anything is sent; its hold goes in the same transaction. */
+function writeRow(db: DB, t: InvoicePaymentTerms, sha: string): void {
+  db.transaction(() => {
+    db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', ?, ?, 'SUBMITTING', ?, ?, ?)")
+      .run(t.transfer_request_id, t.invoice_no, t.amount, t.method ?? "SWIFT", t.fee_max, sha, new Date().toISOString(), originJson());
+    // Purser's fee stays spoken for from here until it is settled, in the write that ends the hold (as a supplier payment's).
+    const fee = (t as PlatformFields).platform_fee;
+    if (fee) {
+      db.prepare(`INSERT OR IGNORE INTO platform_fees (request_id, proposal_id, payout_request_id, amount, currency, destination, fee_transfer_id, status, approval_sha256, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, NULL, 'DUE', ?, ?)`).run(fee.request_id, t.proposal_id, t.transfer_request_id, fee.amount, fee.currency, fee.to_account, sha, new Date().toISOString());
+    }
+    releasePayout(db, t.transfer_request_id);
+  }).immediate();
+}
+
+async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerms, sha: string, now: () => Date, feeRetry: FeeRetry, there?: Transfer): Promise<Transfer> {
   const existing = db.prepare("SELECT transfer_id, status, failure_type FROM transfers WHERE request_id = ?").get(t.transfer_request_id) as { transfer_id: string | null; status: string; failure_type: string | null } | undefined;
   if (existing?.transfer_id) return rail.getTransfer(existing.transfer_id);
   // Closed as refused at create, or as held or never sent: never sent again under this request_id (a re-run of a FAILED proposal would also skip
@@ -358,6 +383,13 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     // Adopted once: a webhook's adoption (src/payouts/webhookAdopt.ts) that wrote the row first is not adopted again here.
     if (recordTransfer(db, t, made, sha)) auditAdopted(db, t, made, sha);
     return made;
+  }
+  // At Airwallex already, and not known here: the row is written as for a first send, and nothing is sent. Adopted only when it is exactly this payout, live.
+  if (there && !existing) {
+    await exclusive(db, () => writeRow(db, t, sha));
+    if (!sameTransfer(there, req(t, sha), true)) { leftNotThis(db, t, there); throw new Error(`Airwallex holds a transfer under ${t.transfer_request_id} that is not this payout, live (${there.id}, ${there.status}); nothing is sent, a person checks it`); }
+    if (recordTransfer(db, t, there, sha)) auditAdopted(db, t, there, sha);
+    return there;
   }
   // Before the checks from here to the create, which its answer may outlast (./beforeCreate.ts). A no holds the payment as they do.
   const kept = await askedFirst(db, rail, "transfer", t.transfer_request_id, t, now);
@@ -381,17 +413,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
     // began (the emergency stop, a pause, a revocation, a blocked payee) stops it before anything is written.
     await exclusive(db, () => {
       refuseIfHeld(db, t, sha, "transfer", false, now());
-      db.transaction(() => {
-        db.prepare("INSERT INTO transfers (request_id, invoice_no, amount, currency, method, fee_estimate, status, approval_sha256, updated_at, origin_json) VALUES (?, ?, ?, 'EUR', ?, ?, 'SUBMITTING', ?, ?, ?)")
-          .run(t.transfer_request_id, t.invoice_no, t.amount, t.method ?? "SWIFT", t.fee_max, sha, new Date().toISOString(), originJson());
-        // Purser's fee stays spoken for from here until it is settled, in the write that ends the hold (as a supplier payment's).
-        const fee = (t as PlatformFields).platform_fee;
-        if (fee) {
-          db.prepare(`INSERT OR IGNORE INTO platform_fees (request_id, proposal_id, payout_request_id, amount, currency, destination, fee_transfer_id, status, approval_sha256, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, NULL, 'DUE', ?, ?)`).run(fee.request_id, t.proposal_id, t.transfer_request_id, fee.amount, fee.currency, fee.to_account, sha, new Date().toISOString());
-        }
-        releasePayout(db, t.transfer_request_id);
-      }).immediate();
+      writeRow(db, t, sha);
     });
   }
   // A crash here: the row is written, nothing was sent. The re-run is a resend (it may never close the row); a row left
@@ -446,10 +468,7 @@ async function submitTransfer(db: DB, rail: AirwallexRail, t: InvoicePaymentTerm
       // this ledger does not know, as after a restore from a backup: nothing is sent, the row stays under way, and why.
       if (err instanceof AirwallexError && DUPLICATE_CODES.has(err.code ?? "")) {
         const held = heldUnderRequestId.get(err);
-        audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, {
-          request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: held?.id ?? null, status: held?.status ?? null,
-          reason: `${held ? `Airwallex already holds transfer ${held.id} under this request_id, ${held.status} (${held.currency} ${fromCents(held.amountCents)})` : "Airwallex answered that this request_id was used, and shows no transfer under it"}: not this payout, live. An attempt to pay this invoice that the ledger does not know (was it restored from a backup?), or other terms under the same id. Nothing is sent; the payout stays under way until a person compares the ledger with Airwallex (npm run reconcile)`,
-        });
+        leftNotThis(db, t, held);
       }
       if (err instanceof DuplicateUnread) leftUnread(db, t, err);
       if (!(err instanceof AirwallexAmbiguous)) throw err;
@@ -688,6 +707,14 @@ class DuplicateUnread extends Error {}
 /** The record of it: the payout stays under way, and why. */
 function leftUnread(db: DB, t: InvoicePaymentTerms, err: DuplicateUnread): void {
   audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, { request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: null, status: null, reason: err.message });
+}
+
+/** The record of a payout that stays under way because Airwallex holds something else under its request id. */
+function leftNotThis(db: DB, t: InvoicePaymentTerms, held: Transfer | undefined): void {
+  audit(db, "awx-executor", "transfer.left_open", t.transfer_request_id, {
+    request_id: t.transfer_request_id, amount: `EUR ${t.amount}`, transfer_id: held?.id ?? null, status: held?.status ?? null,
+    reason: `${held ? `Airwallex already holds transfer ${held.id} under this request_id, ${held.status} (${held.currency} ${fromCents(held.amountCents)})` : "Airwallex answered that this request_id was used, and shows no transfer under it"}: not this payout, live. An attempt to pay this invoice that the ledger does not know (was it restored from a backup?), or other terms under the same id. Nothing is sent; the payout stays under way until a person compares the ledger with Airwallex (npm run reconcile)`,
+  });
 }
 
 /** Airwallex's answers that a request_id already made a transfer. */

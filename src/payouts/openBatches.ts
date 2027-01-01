@@ -64,21 +64,41 @@ export function notedBatches(db: DB, requestIds?: readonly string[]): NotedBatch
   return [...of.values()].filter((n) => !own.get(n.batchId));
 }
 
+/** Each payment that was ever found in such a batch, by its own request id, and whether one still has it: for what is told of a payment that has no payout here (./goesUpAs.ts). */
+export function everInUnknownBatch(db: DB): { of: string; proposalId: string; status: string; at: string; open: boolean }[] {
+  const open = new Set(notedBatches(db).map((n) => n.of)), out = new Map<string, { of: string; proposalId: string; status: string; at: string; open: boolean }>();
+  // Found before this ledger had the payment: the one it got since under that id.
+  const since = db.prepare("SELECT proposal_id AS p FROM proposals WHERE json_extract(terms_json, '$.transfer_request_id') = ? ORDER BY rowid DESC LIMIT 1");
+  for (const r of db.prepare(`SELECT subject, ts, json_extract(payload_json, '$.proposal_id') AS p, json_extract(payload_json, '$.status') AS status FROM audit_log WHERE event = '${IN_UNKNOWN_BATCH}' ORDER BY seq`).all() as { subject: string; ts: string; p: string | null; status: string | null }[]) {
+    const proposalId = r.p ?? (since.get(r.subject) as { p: string } | undefined)?.p;
+    if (proposalId) out.set(r.subject, { of: r.subject, proposalId, status: String(r.status), at: r.ts, open: open.has(r.subject) });
+  }
+  return [...out.values()];
+}
+
 /** The batch that asks (src/executors/airwallexBatch.ts): its request id, and the batch that Airwallex has under it, when it was found. Only that one is this batch itself, and is adopted; never another is made beside one that it does not find. */
 export interface OwnBatch { requestId: string; found: AwxBatch | undefined }
 const isOwn = (own: OwnBatch | undefined, b: AwxBatch): boolean => !!own?.found && b.requestId === own.requestId && b.id === own.found.id && b.status === own.found.status;
 
-/** What a noted batch says of this line when it is read by its own id now: over, this batch itself, or null, which is no end. `itself`: it carries the request id of the batch that asks. */
-async function endOf(batches: BatchTransferRail, n: HeldInBatch, mine: string, own: OwnBatch | undefined): Promise<{ end: "over" | "own" | null; itself?: boolean }> {
+type Item = Awaited<ReturnType<BatchTransferRail["listItems"]>>[number];
+const paidIn = (i: Item): boolean => i.transferId !== null || i.status === "BOOKED";
+/** Whether this batch pays this item, or still may: in a draft a line can still be put right, and what was booked stays so however its batch ended. */
+const holds = (b: AwxBatch, i: Item): boolean => paidIn(i) || !DEAD_BATCH.has(b.status) && (b.status === DRAFT || !DEAD_ITEM.has(i.status));
+
+/** A noted batch as it is read by its own id now, or null, which ends nothing: no answer, or another batch or another company's. `own`: the batch that asks, adopted. `itself`: it carries that one's request id. */
+async function readNoted(batches: BatchTransferRail, batchId: string, mine: string, own: OwnBatch | undefined): Promise<{ b: AwxBatch; items: Item[]; own: boolean; itself: boolean } | null> {
   try {
-    const b = await batches.getBatch(n.batchId);
-    if (b?.id !== n.batchId || (b.metadata.purser_company ?? mine) !== mine) return { end: null };
-    const itself = !!own && b.requestId === own.requestId; if (isOwn(own, b)) return { end: "own" };
-    const items = await batches.listItems(n.batchId), line = items.filter((i) => i.requestId === n.requestId), paid = line.some((i) => i.transferId !== null || i.status === "BOOKED");
-    if (DEAD_BATCH.has(b.status)) return { end: paid ? null : "over", itself };
-    // Not ended as a whole: only its line, read among all of them, as one that is never booked. In a draft a line can still be put right, and a batch that does not say how many it has is not read in full.
-    return { end: b.status !== DRAFT && !paid && line.length > 0 && line.every((i) => DEAD_ITEM.has(i.status)) && b.totalItemCount !== null && items.length >= b.totalItemCount ? "over" : null, itself };
-  } catch { return { end: null }; }
+    const b = await batches.getBatch(batchId);
+    if (b?.id !== batchId || (b.metadata.purser_company ?? mine) !== mine) return null;
+    if (isOwn(own, b)) return { b, items: [], own: true, itself: false };
+    return { b, items: await batches.listItems(batchId), own: false, itself: !!own && b.requestId === own.requestId };
+  } catch { return null; }
+}
+/** Whether a batch that was read is over for a line that was noted in it: ended as a whole with that line not paid, or, read in full, with that line as one that is never booked. */
+function overFor(r: { b: AwxBatch; items: Item[] }, requestId: string): boolean {
+  const line = r.items.filter((i) => i.requestId === requestId);
+  if (line.some((i) => holds(r.b, i))) return false;
+  return DEAD_BATCH.has(r.b.status) || r.b.status !== DRAFT && line.length > 0 && r.b.totalItemCount !== null && r.items.length >= r.b.totalItemCount;
 }
 
 /** A payment that is about to go, or a line of a batch that is: `all`, its bill's request ids (billRequestIds). */
@@ -92,27 +112,45 @@ export interface HeldLine { proposalId: string; requestId: string; held: HeldInB
  * over; and what the list says and what its own read says count as the worse of the two. Each find and each end is written down. A line that nobody
  * noted costs the list and the lines of the unknown batches in it, and nothing more. `own`: the batch that asks; where it was found it is left out. Throws
  * when the list or a batch in it is not read in full. `batches` null: none can be read here, so only what was noted is known.
+ *
+ * What such a batch is seen to hold counts for every bill, not only for the one that was asked after: each line of it that is asked now is held, and each
+ * other one is written down, so that no later payment of this ledger sends what an earlier look has seen.
  */
 export async function heldInUnknownBatches(db: DB, batches: BatchTransferRail | null, lines: readonly AskedLine[], o: { own?: OwnBatch; now?: Date } = {}): Promise<HeldLine[]> {
-  const ids = new Set(lines.flatMap((l) => l.all)), mine = batchCompanyTag(db), listed: (HeldInBatch & { itself: boolean })[] = [];
+  const ids = new Set(lines.flatMap((l) => l.all)), mine = batchCompanyTag(db), listed: Seen[] = [], left: Seen[] = [], before = notedBatches(db);
   const known = new Set((db.prepare("SELECT request_id FROM awx_batches WHERE status <> 'REFUSED'").all() as { request_id: string }[]).map((r) => r.request_id)); if (o.own) known.delete(o.own.requestId);
+  const same = (a: HeldInBatch, b: HeldInBatch) => a.batchId === b.batchId && a.requestId === b.requestId;
+  /** Every line this batch holds: the asked ones to `to`, the others written down. */
+  const see = (b: AwxBatch, items: readonly Item[], to: Seen[]): void => {
+    const itself = b.requestId === o.own?.requestId, rest: HeldInBatch[] = [];
+    for (const i of items) if (holds(b, i)) {
+      const h = { batchId: b.id, status: b.status, requestId: i.requestId };
+      if (!ids.has(i.requestId)) rest.push(h); else if (![...listed, ...left].some((l) => same(l, h))) to.push({ ...h, itself, seen: true });
+    }
+    noteOthers(db, rest.filter((h) => !before.some((n) => same(n, h))), b.metadata.purser_company === mine, o.now);
+  };
   for (const b of batches ? await batches.listBatches() : []) {
     if (DEAD_BATCH.has(b.status) || known.has(b.requestId) || o.own?.found && b.id === o.own.found.id || (b.metadata.purser_company ?? mine) !== mine) continue;
-    for (const i of await batches!.listItems(b.id)) if (ids.has(i.requestId) && (b.status === DRAFT || !DEAD_ITEM.has(i.status))) listed.push({ batchId: b.id, status: b.status, requestId: i.requestId, itself: b.requestId === o.own?.requestId });
+    see(b, await batches!.listItems(b.id), listed);
   }
-  const same = (a: HeldInBatch, b: HeldInBatch) => a.batchId === b.batchId && a.requestId === b.requestId, left: (HeldInBatch & { itself: boolean })[] = [];
-  for (const n of notedBatches(db, [...ids]).filter((x, k, all) => all.findIndex((y) => same(x, y)) === k)) {
-    if (listed.some((l) => same(l, n))) continue;
-    const { end, itself } = batches ? await endOf(batches, n, mine, o.own) : { end: null, itself: false };
-    if (end === "over") audit(db, "awx-executor", UNKNOWN_BATCH_OVER, n.requestId, { request_id: n.requestId, awx_batch_id: n.batchId }, o.now);
-    else if (end !== "own") left.push({ ...n, itself: itself === true });
+  const asked = before.filter((n, k) => ids.has(n.requestId) && before.findIndex((y) => same(n, y)) === k && !listed.some((l) => same(l, n)));
+  for (const batchId of new Set(asked.map((n) => n.batchId))) {
+    const r = batches ? await readNoted(batches, batchId, mine, o.own) : null; if (r?.own) continue;
+    // Each line that was noted in it, asked now or not: it was read once, for all of them.
+    for (const n of before.filter((x, k) => x.batchId === batchId && before.findIndex((y) => same(x, y)) === k)) {
+      if (r && overFor(r, n.requestId)) { if (!listed.some((l) => same(l, n))) audit(db, "awx-executor", UNKNOWN_BATCH_OVER, n.requestId, { request_id: n.requestId, awx_batch_id: n.batchId }, o.now); }
+      else if (asked.includes(n)) left.push({ batchId, status: n.status, requestId: n.requestId, itself: r?.itself === true });
+    }
+    if (r) see(r.b, r.items, left);
   }
   return lines.flatMap(({ proposalId, requestId, all }) => {
-    const now = listed.filter((h) => all.includes(h.requestId)), before = left.filter((h) => all.includes(h.requestId));
-    for (const h of now) noteInUnknownBatch(db, proposalId, requestId, h, o.now);
-    const held = now[0] ?? before[0]; return held ? [{ proposalId, requestId, held, listed: now.length > 0, itself: [...now, ...before].some((h) => h.itself) }] : [];
+    const now = listed.filter((h) => all.includes(h.requestId)), was = left.filter((h) => all.includes(h.requestId));
+    for (const h of [...now, ...was]) if (h.seen) noteInUnknownBatch(db, proposalId, requestId, h, o.now);
+    const held = now[0] ?? was[0]; return held ? [{ proposalId, requestId, held, listed: now.length > 0, itself: [...now, ...was].some((h) => h.itself) }] : [];
   });
 }
+/** A line of a batch: the batch that asks (`itself`), and read in it now, not only noted before (`seen`). */
+type Seen = HeldInBatch & { itself: boolean; seen?: true };
 /** What a person reads of a line that is held. */
 export const heldWords = (h: HeldLine): string => (h.listed ? listedWords : notedWords)(h.held.batchId);
 
@@ -120,6 +158,17 @@ export const heldWords = (h: HeldLine): string => (h.listed ? listedWords : note
 function noteInUnknownBatch(db: DB, proposalId: string, requestId: string, held: HeldInBatch, now?: Date): void {
   if (notedBatches(db, [held.requestId]).some((n) => n.of === requestId && n.batchId === held.batchId && n.status === held.status)) return;
   audit(db, "awx-executor", IN_UNKNOWN_BATCH, requestId, { proposal_id: proposalId, request_id: held.requestId, awx_batch_id: held.batchId, status: held.status }, now);
+}
+
+/** Lines of such a batch that nobody asked after, under the payment that carries the request id; where this ledger has none, as after it was put back to an earlier copy, under the id itself: of a batch that says it is this company's, or an id in the shape that only Purser derives (./requestId.ts). */
+const DERIVED = /^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+function noteOthers(db: DB, held: readonly HeldInBatch[], ours: boolean, now?: Date): void {
+  if (!held.length) return;
+  const of = new Map((db.prepare("SELECT proposal_id AS p, json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals ORDER BY rowid").all() as { p: string; r: string | null }[]).map((x) => [x.r, x.p]));
+  for (const h of held) {
+    const p = of.get(h.requestId); if (!p && !ours && !DERIVED.test(h.requestId)) continue;
+    audit(db, "awx-executor", IN_UNKNOWN_BATCH, h.requestId, { proposal_id: p ?? null, request_id: h.requestId, awx_batch_id: h.batchId, status: h.status }, now);
+  }
 }
 
 /** A bill's request ids: the payment's own, the bill's next attempts, and its payouts this ledger closed, also one whose transfer ended: a batch that waits may hold it all the same. */

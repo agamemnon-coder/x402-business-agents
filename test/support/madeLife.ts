@@ -67,9 +67,7 @@ export class MadeLife {
    *   - a replacement of a failed payout that it does not have: it was sent under the next id without a request of its own. The bill reads as one
    *     whose payout failed. The engine finds it when it looks for later attempts before it sends anything (transfer.ledger_behind).
    */
-  held(): string[] { return [...this.bank].filter(([rid, b]) => b.money && this.known(rid) && !this.answered(rid)).map(([rid]) => rid); }
-  /** Purser said that another payment of the bill was found, and a person closed it as paid another way: that is the answer, and it reads as paid. */
-  private answered(rid: string): boolean { return this.r.status === "paid_elsewhere" && !this.row(rid) && this.r.log.some((l) => l.event === "transfer.in_unknown_batch" && l.payload.request_id === rid); }
+  held(): string[] { return [...this.bank].filter(([rid, b]) => b.money && this.known(rid)).map(([rid]) => rid); }
   /** The bank holds nothing for this bill, and the record was told so of all that it knows of: nothing is left to be uncertain about. */
   settled(): boolean {
     if (![...this.bank.values()].some((b) => b.asked) || [...this.bank.values()].some((b) => b.money) || this.r.status === "paid" || this.r.status === "bank_file" || this.r.lines.length) return false;
@@ -328,7 +326,7 @@ export async function ledgerOf(m: MadeLife): Promise<{ db: DB; bill: string }> {
     for (const b of r.batches) put("awx_batches", { batch_id: b.id, request_id: `req-${b.id}`, awx_batch_id: b.awxId, status: b.status, batch_sha256: sha(b.id), updated_at: at });
     for (const p of r.payouts) {
       const refused = / at create: /.test(p.closed ?? "");
-      put("transfers", { request_id: p.rid, transfer_id: p.transfer_id, invoice_no: no, amount: i.total, currency: "EUR", method: r.requests[p.pid]!.kind === "bank_file_payment" ? "BANK_FILE" : "SWIFT", fee_estimate: "0.00", status: p.status, failure_type: refused ? "invalid_argument" : p.closed, failure_reason: refused ? p.closed : null, replaces_request_id: p.replaces, approval_sha256: sha(p.pid), updated_at: at });
+      put("transfers", { request_id: p.rid, transfer_id: p.transfer_id, invoice_no: no, amount: i.total, currency: "EUR", method: r.requests[p.pid]!.kind === "bank_file_payment" ? "BANK_FILE" : "SWIFT", fee_estimate: "0.00", status: p.status, failure_type: refused ? "invalid_argument" : p.closed, failure_reason: refused ? p.closed : null, replaces_request_id: p.replaces, approval_sha256: sha(p.pid), updated_at: when(r.log.length).toISOString() }); // written since what the log says before it: the cloud takes no older one over a newer
       if (r.requests[p.pid]!.kind === "bank_file_payment") put("bank_files", { proposal_id: p.pid, request_id: p.rid, terms_sha256: sha(p.pid), msg_id: `m-${p.rid}`, xml: "<x/>", xml_sha256: sha(p.rid), filed_at: at });
     }
     for (const l of r.lines) {

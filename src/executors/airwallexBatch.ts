@@ -48,7 +48,7 @@ import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { noteRefusedThere } from "../payouts/atBank.js";
-import { BATCHES_UNREAD, batchCompanyTag, billRequestIds, type HeldInBatch, type HeldLine, heldInUnknownBatches, heldWords, type OwnBatch } from "../payouts/openBatches.js";
+import { BATCHES_UNREAD, batchCompanyTag, billRequestIds, type HeldInBatch, type HeldLine, heldInUnknownBatches, heldWords, notedBatches, type OwnBatch } from "../payouts/openBatches.js";
 import { recordBlocked } from "../policy/blocked.js";
 
 export interface OneBatchResult {
@@ -239,29 +239,50 @@ export class LineSentBefore extends Error {
  * nothing is sent.
  */
 async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, lines: { proposal_id: string; terms: unknown; terms_sha256: string }[], own: OwnBatch, now: Date): Promise<void> {
-  const { rail } = rails;
+  const { rail } = rails, sent: string[] = [];
+  // Every line is asked after, also once one was found: what runs line by line after this knows all of it.
   for (const l of lines) {
     const id = (l.terms as InvoicePaymentTerms).transfer_request_id;
     const there = await rail.findTransferByRequestIdStrict(id);
     if (there) {
       recordLedgerBehind(db, id, { requestId: id, status: there.status }, l.terms_sha256);
-      throw new LineSentBefore(`${l.proposal_id}: Airwallex already holds a payout under its request id (${there.status}), which this ledger does not know, perhaps restored from a backup; no batch is made`);
+      sent.push(`${l.proposal_id}: Airwallex already holds a payout under its request id (${there.status}), which this ledger does not know, perhaps restored from a backup; no batch is made`);
+      continue;
     }
     // A payout of this bill the ledger holds as closed, and that the bank holds after all, is this bill's payment too.
     const closed = await closedButHeld(db, rail, l.terms as InvoicePaymentTerms, now);
-    if (closed) throw new LineSentBefore(`${l.proposal_id}: ${closed}`);
+    if (closed) { sent.push(`${l.proposal_id}: ${closed}`); continue; }
     const later = await laterAttemptHeld(rail, id);
     if (later) {
       recordLedgerBehind(db, id, later, l.terms_sha256);
-      throw new LineSentBefore(`${l.proposal_id}: ${ledgerBehindWords(later)}`);
+      sent.push(`${l.proposal_id}: ${ledgerBehindWords(later)}`);
     }
   }
   let held: HeldLine[];
   try { held = await heldInUnknownBatches(db, rails.batches, lines.map((l) => { const t = l.terms as InvoicePaymentTerms; return { proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }; }), { own, now }); } catch (cause) {
     throw new Error(BATCHES_UNREAD, { cause });
   }
-  const [first] = held, sha = new Map(lines.map((l) => [l.proposal_id, l.terms_sha256]));
-  if (first) throw new LineSentBefore(heldWords(first), held.map((h) => ({ requestId: h.requestId, approvalSha256: sha.get(h.proposalId)!, held: h.held })), held.some((h) => h.itself));
+  const first = held.find((h) => h.itself) ?? held[0], sha = new Map(lines.map((l) => [l.proposal_id, l.terms_sha256]));
+  if (first || sent.length) throw new LineSentBefore(first?.itself ? heldWords(first) : sent[0] ?? heldWords(first!), held.map((h) => ({ requestId: h.requestId, approvalSha256: sha.get(h.proposalId)!, held: h.held })), held.some((h) => h.itself));
+}
+
+/**
+ * Before a batch runs line by line without having asked as one batch: where a line of it was noted in a batch at Airwallex that this ledger does not
+ * know, what that batch holds is read for all its lines first, so that no line goes out before a later one has shown that it is in there. Stops the
+ * whole batch where that one is this very batch. Nothing noted: nothing is asked here, each line asks for itself.
+ */
+export async function askForAllLines(db: DB, batches: BatchTransferRail | null, batchId: string, now = new Date()): Promise<void> {
+  const p = db.prepare("SELECT terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string; terms_sha256: string };
+  const asked = (JSON.parse(p.terms_json) as BatchTerms).lines.flatMap((l) => { const t = l.terms as unknown as InvoicePaymentTerms; return t.transfer_request_id ? [{ proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }] : []; });
+  if (!batches || !notedBatches(db, asked.flatMap((l) => l.all)).length) return;
+  hashFirst(db, batchId);
+  let held: HeldLine[];
+  try { held = await heldInUnknownBatches(db, batches, asked, { own: { requestId: batchRequestId(p.terms_sha256), found: undefined }, now }); } catch (cause) {
+    recordBlocked(db, batchId, BATCHES_UNREAD, now, "payment_unchecked");
+    throw new Error(BATCHES_UNREAD, { cause });
+  }
+  const itself = held.find((h) => h.itself);
+  if (itself) { recordBlocked(db, batchId, heldWords(itself), now, "paid_before_restore"); throw new Error(heldWords(itself)); }
 }
 
 /** Runs an approved batch as one Airwallex batch transfer. Throws when the flag is off or a check refuses it. */

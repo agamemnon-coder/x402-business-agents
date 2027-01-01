@@ -10,7 +10,7 @@
 import type { DB } from "../db/open.js";
 import { FILE_GIVEN_BACK } from "../lib/ownBankWords.js";
 import { refusedThere } from "./atBank.js";
-import { notedBatches } from "./openBatches.js";
+import { everInUnknownBatch, notedBatches } from "./openBatches.js";
 
 export interface PayoutRow { request_id: string; transfer_id: string | null; status: string; method: string | null; failure_type: string | null; failure_reason: string | null }
 
@@ -81,5 +81,12 @@ export function goesUpAs(db: DB): GoesUp {
     return over(row ? as(row, new Set([...seen, r.request_id])) : live(next, null) ? "CONFLICT" : "FAILED") ? r.status : "CONFLICT";
   };
   const unknown = [...found].flatMap(([id, f]): UnknownPayout[] => (rowOf.get(id) ? [] : [{ request_id: id, approval_sha256: f.sha, status: live(id, null) ? "CONFLICT" : "FAILED", at_bank: f.status, at: words.get(id)!.ts }]));
+  // And a payment that a batch there holds which this ledger does not know, and that has no payout here to say it of: also once a person closed its bill
+  // as paid another way. Under the payment's own id, so that its own payout takes this one's place where it gets one.
+  const shaOf = db.prepare("SELECT terms_sha256 AS sha FROM proposals WHERE proposal_id = ?");
+  for (const n of everInUnknownBatch(db)) {
+    const sha = (shaOf.get(n.proposalId) as { sha: string } | undefined)?.sha, have = unknown.find((u) => u.request_id === n.of);
+    if (have) { if (n.open) have.status = "CONFLICT"; } else if (sha && !rowOf.get(n.of)) unknown.push({ request_id: n.of, approval_sha256: sha, status: n.open ? "CONFLICT" : "FAILED", at_bank: n.status, at: n.at });
+  }
   return { as: (r) => as(r), found: (id) => { const w = words.get(id); return w?.transfer ? w.subject : null; }, unknown };
 }

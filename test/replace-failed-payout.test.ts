@@ -96,6 +96,13 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     nothingSent();
   });
 
+  it.each([["exactly this payout", {}, "replaced"], ["another amount", { amountCents: 1 }, "stopped"]] as const)("the replacement's own id is there already, as %s: nothing is sent, by a bank that would take it once more", async (_n, change, outcome) => {
+    const { proposalId, terms } = await sentThenFailed(), id = replacementRequestId(terms.transfer_request_id), find = w.awx.findTransferByRequestIdStrict.bind(w.awx), there = { ...w.awx.transfers[0]!, id: "tr_there", requestId: id, status: "IN_APPROVAL", ...change };
+    w.awx.findTransferByRequestIdStrict = async (r) => (r === id ? there : find(r)); const get = w.awx.getTransfer.bind(w.awx); w.awx.getTransfer = async (t) => (t === "tr_there" ? there : get(t));
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject(outcome === "replaced" ? { outcome, adopted: true, transfer: { id: "tr_there" } } : { outcome, code: "replacement_unknown" });
+    expect(w.awx.transfers).toHaveLength(1);
+  });
+
   it("the batches cannot be read: stopped, nothing is sent; with none that holds the bill it is replaced", async () => {
     const { proposalId } = await sentThenFailed(), batches = await batchHolding("another bill"), list = batches.listBatches.bind(batches);
     batches.listBatches = async () => { throw new Error("503"); };
