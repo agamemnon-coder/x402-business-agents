@@ -44,11 +44,36 @@ describe("where each figure comes from", () => {
   it("an amount that does not read is no nought: it stands there without a figure", async () => { await invoice(c, A.id, "AP-1", { total: "12 or 13" }); expect((await ask()).json.open[0]!.cents).toBeNull(); });
   it("what was paid, as the monthly report reads it; and a quarter of VAT as the books have it", async () => {
     const { buildDigest } = await import("../cloud/src/monthlyDigest.js"), { report } = await import("../cloud/src/read.js"), { TenantDb } = await import("../cloud/src/tenant.js");
-    for (const [id, total] of [["AP-1", "1309.00"], ["AP-2", "0.10"]] as const) await invoice(c, A.id, id, { status: "paid", total, paid: "PAID", body: { paid_at: "2026-11-03T09:00:00.000Z" } } as never);
-    const g = await buildDigest(c.env.sql, A.id, "2026-11"), r = (await ask("paid=2026-11,2026-10&vat=2026Q4")).json, sum = [...g.paid, ...g.practice.paid].reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0);
-    expect(r.paid["2026-11"]!.sums["EUR"]?.cents ?? 0).toBe(sum); expect(r.paid["2026-10"]).toEqual({ sums: {}, whole: true });
-    const v = await report(new TenantDb(c.env.sql, A.id), "vat", new URLSearchParams({ quarter: "2026Q4" }), c.clock.now) as { input_5b_cents: number; balance_5c_cents: number };
-    expect([r.vat["2026Q4"]!.input, r.vat["2026Q4"]!.balance]).toEqual([v.input_5b_cents, v.balance_5c_cents]);
+    for (const [id, total, day] of [["AP-1", "1309.00", "2026-11-03T09:00:00.000Z"], ["AP-2", "0.10", "2026-11-03T09:00:00.000Z"], ["AP-3", "5.00", "2026-10-31T23:30:00.000Z"], ["AP-4", "7.00", "2026-10-31T22:30:00.000Z"]] as const) await invoice(c, A.id, id, { status: "paid", total, paid: "PAID", more: { paid_at: day } });
+    const g = await buildDigest(c.env.sql, A.id, "2026-11"), r = (await ask("paid=2026-11,2026-10")).json, sum = [...g.paid, ...g.practice.paid].reduce((s, p) => s + Math.round(Number(p.amount) * 100), 0);
+    // The day is Amsterdam's: half past midnight on the first is in November, half past eleven the evening before in October.
+    expect([sum, r.paid["2026-11"], r.paid["2026-10"]]).toEqual([131_410, { sums: { EUR: { cents: 131_410, n: 3, practice: 0, own_bank: 0 } }, whole: true }, { sums: { EUR: { cents: 700, n: 1, practice: 0, own_bank: 0 } }, whole: true }]);
+    // VAT: two purchases with a code, one of them charged to us, one line nobody gave a code, one the quarter before and one of another company.
+    const line = async (of: string, n: number, day: string, code: string | null, vat: number, debit = 10_000) => { await c.env.sql.run("INSERT INTO ledger_entries (tenant_id, entry_id, posting_date, doc_date, description, entry_json, prev_hash, entry_hash) VALUES (?, ?, ?, ?, 'x', '{}', 'x', 'x')", [of, n, day, day]); await new TenantDb(c.env.sql, of).apply([new TenantDb(c.env.sql, of).insert("ledger_lines", { entry_id: n, line_no: 1, posting_date: day, account: "4000", debit_cents: debit, credit_cents: 0, currency: "EUR", vat_code: code, vat_cents: vat, party: null, doc_ref: null, due_date: null })]); };
+    await line(A.id, 1, "2026-10-01", "P21", 2_100); await line(A.id, 2, "2026-12-31", "PRC_NL", 4_200, 20_000); await line(A.id, 3, "2026-11-01", null, 0); await line(A.id, 4, "2026-09-30", "P21", 9_900); await line(B.id, 1, "2026-11-01", "P21", 7_700);
+    const v = await report(new TenantDb(c.env.sql, A.id), "vat", new URLSearchParams({ quarter: "2026Q4" }), c.clock.now) as { input_5b_cents: number; owed_5a_cents: number; balance_5c_cents: number }, x = (await ask("vat=2026Q4,2026Q3")).json.vat;
+    expect([x["2026Q4"]!.input, x["2026Q4"]!.owed, x["2026Q4"]!.balance]).toEqual([v.input_5b_cents, v.owed_5a_cents, v.balance_5c_cents]); expect(x["2026Q4"]).toMatchObject({ input: 6_300, owed: 4_200, balance: -2_100, uncoded: 1 }); expect(x["2026Q3"]!.input).toBe(9_900);
+  });
+  /** One that went in a file for the company's own bank, and what that bank said of it since. */
+  const own = (id: string, state: string, total: string, o: object = {}) => invoice(c, A.id, id, { status: "bank_file", total, proposal: `P-${id}`, more: { own_bank: { state, on: "2026-11-05", ...o } } });
+  it("what the company's own bank paid is paid, and not due; what nobody is sure of is neither, and is named", async () => {
+    await own("AP-1", "booked", "100.00"); await own("AP-2", "confirmed", "20.00"); await own("AP-3", "filed", "3.00"); await own("AP-4", "pending", "0.40"); await own("AP-5", "check", "5000.00"); await own("AP-6", "unpaid", "6000.00"); await own("AP-7", "returned", "7000.00");
+    await invoice(c, A.id, "AP-8", { status: "ready", total: "8000.00", more: { unmatched_lines: [{ key: "x" }] } }); await invoice(c, A.id, "AP-9", { total: "9000.00", more: { unmatched_lines: [{ key: "x" }] } });
+    const r = (await ask("paid=2026-11&invoices=AP-1")).json; expect(r.open.map((x) => [x.id, x.state, x.counts]).sort()).toEqual([["AP-3", "signed", true], ["AP-4", "signed", true], ["AP-5", "unsure", false], ["AP-6", "unsure", false], ["AP-7", "stopped", false], ["AP-8", "unsure", false], ["AP-9", "unsure", false]]);
+    expect(r.paid["2026-11"]).toEqual({ sums: { EUR: { cents: 12_000, n: 2, practice: 0, own_bank: 2 } }, whole: true }); expect(r.others["AP-1"]).toMatchObject({ state: "paid", says: "Je eigen bank betaalde hem." });
+  });
+  it("more invoices than the report reads: the same sums, from the database, and a figure for each", async () => {
+    for (const [id, total, day] of [["AP-1", "1309.00", "2026-11-03T09:00:00.000Z"], ["AP-3", "5.00", "2026-10-31T23:30:00.000Z"], ["AP-4", "7.00", "2026-10-31T22:30:00.000Z"]] as const) await invoice(c, A.id, id, { status: "paid", total, paid: "PAID", more: { paid_at: day } });
+    await invoice(c, B.id, "AP-1", { status: "paid", total: "999.00", paid: "PAID", more: { paid_at: "2026-11-03T09:00:00.000Z" } }); await own("AP-5", "booked", "100.00"); await own("AP-6", "check", "50.00"); await invoice(c, A.id, "AP-7"); await invoice(c, A.id, "AP-8", { status: "paid", total: "x", paid: "PAID", more: { paid_at: "2026-09-03T09:00:00.000Z" } });
+    const { paidByMonth } = await import("../cloud/src/monthlyDigest.js"), months = ["2026-11", "2026-10", "2026-09"], all = await paidByMonth(c.env.sql, A.id, months), few = await paidByMonth(c.env.sql, A.id, months, 2), bare = (x: typeof all) => months.map((m) => [x.months[m]!.own, x.months[m]!.bank].map((l) => l.map((p) => [p.invoice, p.amount, p.currency]).sort()));
+    expect([all.partial, few.partial]).toEqual([false, false]); expect(bare(few)).toEqual(bare(all)); expect(bare(all)[0]).toEqual([[["AP-1", "1309.00", "EUR"], ["AP-3", "5.00", "EUR"]], [["AP-5", "100.00", "EUR"]]]);
+  });
+  it("what was paid is read once in a minute for a company, whoever asks; a minute later anew, and never another company's", async () => {
+    const paid = async (x: TestTenant, id: string) => invoice(c, x.id, id, { status: "paid", total: "1.00", paid: "PAID", more: { paid_at: "2026-11-03T09:00:00.000Z" } }), n = async (tk?: string) => (await ask("paid=2026-11", tk)).json.paid["2026-11"]!.sums["EUR"]?.n ?? 0;
+    await paid(A, "AP-1"); expect(await n()).toBe(1); await paid(A, "AP-2"); expect(await n()).toBe(1); await tie(c, ms, B, BORIS); expect(await n(await token(BORIS))).toBe(0); c.clock.now = new Date(c.clock.now.getTime() + 60_000); expect(await n()).toBe(2);
+  });
+  it("many that were paid lately do not hide what is open: only what is open and cut makes no sum", async () => {
+    for (let i = 0; i < 205; i++) await invoice(c, A.id, `OLD-${i}`, { status: "paid", total: "1.00", paid: "PAID" }); await invoice(c, A.id, "AP-1"); const r = (await ask()).json; expect([r.whole, r.open.length]).toEqual([true, 1]);
   });
   it("one invoice of another company is not there, as one that never was", async () => { await invoice(c, B.id, "AP-9"); expect((await ask("invoices=AP-9,AP-77")).json.others).toEqual({ "AP-9": null, "AP-77": null }); });
   it("reading changes nothing", async () => { await invoice(c, A.id, "AP-1"); const all = async () => JSON.stringify(await c.env.sql.all("SELECT * FROM invoices", [])), was = await all(); await ask("paid=2026-11&vat=2026Q4"); expect(await all()).toBe(was); });
@@ -98,7 +123,7 @@ describe("what a cell never shows", () => {
   it("a sum that leaves something out: not all could be read, or an amount does not read", async () => {
     const base = excel().state.data() as unknown as CellsAnswer;
     for (const [data, word] of [[{ ...base, whole: false }, /more open than can be added up/], [{ ...base, open: [...base.open, row("AP-5", null)] }, /no amount that can be read/]] as const) { const x = excel({ data: () => data }), a = x.cell("DUE"); await x.pass(500); expect(err(a.now())).toMatchObject({ code: "#N/A", message: expect.stringMatching(word) as string }); }
-    const y = excel({ data: () => ({ ...base, paid: { "2026-11": { sums: { EUR: { cents: 1, n: 1, practice: 0 } }, whole: false } } }) }), p = y.cell("PAID"); await y.pass(500); expect(err(p.now()).code).toBe("#N/A");
+    const y = excel({ data: () => ({ ...base, paid: { "2026-11": { sums: { EUR: { cents: 1, n: 1, practice: 0, own_bank: 0 } }, whole: false } } }) }), p = y.cell("PAID"); await y.pass(500); expect(err(p.now()).code).toBe("#N/A");
   });
   it("two currencies as one number: it asks which", async () => {
     const x = excel({ data: () => ({ as_of: "", currency: "EUR", open: [row("AP-1", 100), row("AP-2", 200, { currency: "USD" })], whole: true, paid: {}, vat: {}, others: {} }) }), a = x.cell("DUE"), b = x.cell("DUE", "usd"); await x.pass(500);
@@ -121,11 +146,11 @@ describe("what a cell shows", () => {
   });
   it("in Dutch where Excel is", async () => { const x = excel({ lang: "nl-NL" }), a = x.cell("DUE"); await x.pass(500); expect(card(a.now())).toMatchObject({ Facturen: 2, Grootste: "S AP-1 € 1.309,00; S AP-2 € 0,10", "Niet meegeteld": "één tegengehouden" }); });
   it("what was paid in a month, a quarter and a year, and the VAT of a quarter and a year", async () => {
-    const of = (q: URLSearchParams) => ({ as_of: "", currency: "EUR", open: [], whole: true, others: {}, paid: Object.fromEntries((q.get("paid") ?? "").split(",").filter(Boolean).map((m) => [m, { whole: true, sums: m.startsWith("2026") ? { EUR: { cents: 100, n: 1, practice: 1 } } : {} }])), vat: Object.fromEntries((q.get("vat") ?? "").split(",").filter(Boolean).map((k) => [k, { input: 2100, owed: 5000, balance: 2900, abroad: 0, uncoded: 3, other_currency: 0 }])) });
+    const of = (q: URLSearchParams) => ({ as_of: "", currency: "EUR", open: [], whole: true, others: {}, paid: Object.fromEntries((q.get("paid") ?? "").split(",").filter(Boolean).map((m) => [m, { whole: true, sums: m.startsWith("2026") ? { EUR: { cents: 100, n: 1, practice: 1, own_bank: m === "2026-02" ? 1 : 0 } } : {} }])), vat: Object.fromEntries((q.get("vat") ?? "").split(",").filter(Boolean).map((k) => [k, { input: 2100, owed: 5000, balance: 2900, abroad: 0, uncoded: 3, other_currency: 0 }])) });
     const x = excel(); x.state.data = () => of(x.asked.at(-1)!.searchParams);
     const cells = [x.cell("PAID"), x.cell("PAID", "2026Q4"), x.cell("PAID", 2026), x.cell("PAID", "2025-12"), x.cell("VAT"), x.cell("VAT", 2026), x.cell("VAT", "2026-Q4", "balance")]; await x.pass(500);
     expect(cells.map((a) => num(a.now()).basicValue)).toEqual([1, 3, 12, 0, 21, 84, 29]); expect(x.asked).toHaveLength(1);
-    expect(card(cells[4]!.now())).toMatchObject({ "VAT owed": "EUR 50.00", Balance: "EUR 29.00", "Lines without a VAT code, not in it": 3, "Comes from": "The books in Purser. An overview, not a return" }); expect(card(cells[2]!.now())).toMatchObject({ Invoices: 12, "Of these, practice": 12 });
+    expect(card(cells[4]!.now())).toMatchObject({ "VAT owed": "EUR 50.00", Balance: "EUR 29.00", "Lines without a VAT code, not in it": 3, "Comes from": "The books in Purser. An overview, not a return" }); expect(card(cells[2]!.now())).toMatchObject({ Invoices: 12, "Of these, practice": 12, "Of these, by your own bank": 1, "Not in it": "what you closed as paid another way" });
   });
   it("one invoice, and all that is open as a list: a supplier's words are words, a day is a day of Excel's", async () => {
     const evil = '=HYPERLINK("x")', x = excel({ data: () => ({ as_of: "", currency: "EUR", open: [row("AP-1", 130900, { supplier: evil })], whole: true, paid: {}, vat: {}, others: { "AP-77": null } }) });

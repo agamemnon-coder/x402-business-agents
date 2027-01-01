@@ -151,7 +151,7 @@ export function teams(d: TeamsDeps): Teams {
     if (!h.action.startsWith("add") || !h.person || h.from.startsWith("28:") || !(await withinRate(sql, `teams-ask:${h.person}`, c.now, { windowSec: 60, max: ASKS_A_MINUTE }))) return;
     const t = await ties.of({ directory: settings.tenant, person: h.person });
     if (t) { c.audit.tenant = t.tenant_id; c.audit.actor = t.user_id; }
-    await only(h, !t ? strangerAnswer(langOf(h.locale), origin) : t.role === "owner" && await rooms?.offer(t.tenant_id, t.user_id, h.chat) ? offerMessage(t.lang, origin) : helpAnswer(t.lang, origin));
+    await only(h, !t ? strangerAnswer(langOf(h.locale), origin) : t.role === "owner" && await rooms?.offer(t.tenant_id, t.user_id, h.chat, h.name) ? offerMessage(t.lang, origin) : helpAnswer(t.lang, origin));
   };
   /** One question, answered to whoever asked it and to nobody else. */
   const asked = async (c: Ctx, h: Heard): Promise<void> => {
@@ -170,8 +170,8 @@ export function teams(d: TeamsDeps): Teams {
     { method: "GET", path: "/v1/teams/mine", summary: "What waits for the person whose Microsoft account this is: supplier, amount, due date, what the checks said and the state, in words. Authorization: Bearer <the token Teams, Outlook or Microsoft 365 gives the tab>, for an owner or CFO who tied that account in Purser. It only reads.", need: "public", run: async (c) => {
       const t = await tiedOf(c, TAB_CLIENTS);
       if (t instanceof Response) return t;
-      const { items, cut } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
-      return json(200, tabAnswer(items, { now: c.now, origin, cut, lang: lang ? langOf(lang) : t.lang }));
+      const { items, cut, cut_paid } = await paymentsOf(sql, { tenantId: t.tenant_id, role: t.role }, c.now), lang = c.url.searchParams.get("lang");
+      return json(200, tabAnswer(items, { now: c.now, origin, cut: cut || cut_paid, lang: lang ? langOf(lang) : t.lang }));
     } },
     { method: "GET", path: "/v1/teams/mine/{id}", summary: "One invoice for the person whose Microsoft account this is, as its page in Purser has it and less: what Purser read of it (of an account the last four), what the checks said, and why it is held: the two accounts, sums or copies side by side, or the sentence that was found, as quoted text. Authorization as on /v1/teams/mine. It only reads.", need: "public", run: async (c) => {
       const t = await tiedOf(c, TAB_CLIENTS, EACH);
@@ -220,8 +220,10 @@ export function teams(d: TeamsDeps): Teams {
     } },
     { method: "POST", path: "/v1/teams/finish", summary: "Finish tying: { code, state } by the person who started it. Kept is which account it is, no token. Every owner is told.", need: "read", run: async (c) => {
       const p = person(c), b = await body(c, z.object({ code: z.string().regex(CODE), state: z.string().regex(STATE) }).strict());
-      // Another account than before: what was sent to the old one is not this one's. The same one again goes on as it was.
+      // Another account than before: what was sent to the old one is not this one's, and a card it said yes to goes from its chat. The same one again goes on as it was.
+      const cards = await rooms?.of(p.tenantId, p.user) ?? [];
       await ties.finish(p.tenantId, p.user, b.code, b.state, forgetting(p.tenantId, p.user));
+      await rooms?.left(cards);
       await event(p.tenantId, "teams.tied", p.user, p.user);
       return json(201, await view(p));
     } },
@@ -229,7 +231,9 @@ export function teams(d: TeamsDeps): Teams {
       const p = person(c), user = c.params[0]!;
       if (!USER.test(user) || (user !== p.user && !p.owner)) throw new AuthError(403, "only an owner unties somebody else's account");
       if (!(await ties.end(p.tenantId, user))) throw new ConnectRefused(404, say("no_tie"));
+      const cards = await rooms?.of(p.tenantId, user) ?? [];
       await sql.batch(forgetting(p.tenantId, user));
+      await rooms?.left(cards);
       await event(p.tenantId, "teams.untied", p.user, user);
       return json(200, await view(p));
     } },

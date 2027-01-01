@@ -6,6 +6,7 @@
 import { plain } from "../../src/alertWords.js";
 import { approvalsWait, companyHasCfo, raisesTo } from "../../src/auth.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../../src/consoleToday.js";
+import { hasBankLine } from "../../src/billState.js";
 import { localDay } from "../../src/localDay.js";
 import { paidTwice, paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
 import type { Sql } from "../../src/store.js";
@@ -37,7 +38,7 @@ export const stillToPay = (p: Payment): boolean => (p.state === "waits" || p.sta
 const OPEN = ["waiting_cfo", "blocked", "needs_review", "needs_vendor", "ready", "bank_file"], HELD: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 const MOST = 2_000, PAID_DAYS = 7, DAY = 86_400_000;
 interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; updated_at: string; body_json: string }
-interface Body extends HeldInvoice { credit_note?: unknown; proposal_id?: unknown; paid_at?: unknown }
+interface Body extends HeldInvoice { own_bank?: { state?: unknown; on?: unknown } | null; unmatched_lines?: unknown; credit_note?: unknown; proposal_id?: unknown; paid_at?: unknown }
 
 /** An id of Purser's, as it goes into an address: AP-1001. */
 export const INVOICE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -75,14 +76,29 @@ function decided(s: Standing, may: boolean, owner: boolean): Pick<Payment, "stat
   }
 }
 
+/**
+ * What the company's own bank said of a file it got, or a line on its statement that looks like a payment of the bill (../../../src/payouts/ownBank.ts,
+ * unmatchedLines.ts). booked and confirmed: that bank paid it. Flagged, still on another line, or a line nobody matched: it may have been paid, and
+ * nobody knows. Null: it says nothing that changes where the payment stands.
+ */
+function bankSaid(i: Inv, b: Body, may: boolean, owner: boolean): Pick<Payment, "state" | "label" | "why" | "mine"> | null {
+  if (i.status === "paid" || i.status === "paid_elsewhere" || i.status === "rejected") return null;
+  const said = b.own_bank?.state;
+  if (said === "booked" || said === "confirmed") return { state: "paid", label: "paid", why: { own: "was_paid_own" }, mine: false };
+  if (said === "check" || said === "unpaid" || hasBankLine(b)) return unsure(may || owner);
+  return said === "returned" ? { state: "stopped", label: "stopped", why: { own: "came_back" }, mine: owner } : null;
+}
+
 /** One company's payments as this person sees them: those that are open, those paid in the last days, and those of `also` whatever they are; `only`: those of `also` alone. */
-export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly string[] = [], only = false): Promise<{ items: Payment[]; cut: boolean }> {
+export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly string[] = [], only = false): Promise<{ items: Payment[]; /** Not everything that is open: no sum may be made of it. */ cut: boolean; /** Not everything that was paid lately. */ cut_paid: boolean }> {
   const db = new TenantDb(sql, p.tenantId), since = new Date(now.getTime() - PAID_DAYS * DAY).toISOString();
   const none = { rows: [] as Inv[], cut: false }, [open, paid, may] = [only ? none : await db.upTo<Inv>("invoices", { status: { in: OPEN } }, { order: ["due_date", "id"], max: MOST }), only ? none : await db.upTo<Inv>("invoices", { status: "paid", updated_at: { op: ">=", v: since } }, { order: ["updated_at", "id"], desc: true, max: 200 }), await signs(sql, p, now)];
   const rows = new Map([...open.rows, ...paid.rows].map((r) => [r.id, r]));
   const rest = also.filter((id) => !rows.has(id));
   for (let i = 0; i < rest.length; i += 60) for (const r of await db.select<Inv>("invoices", { id: { in: rest.slice(i, i + 60) } })) rows.set(r.id, r);
-  const all = [...rows.values()].filter((r) => INVOICE_ID.test(r.id)).map((i) => ({ i, b: bodyOf(i.body_json) })), owner = p.role === "owner";
+  // What the own bank paid keeps the status of its file: after the same days it goes from the list as any other that was paid.
+  const old = (i: Inv, b: Body): boolean => bankSaid(i, b, false, false)?.state === "paid" && !also.includes(i.id) && (typeof b.own_bank?.on === "string" && /^\d{4}-\d{2}-\d{2}/.test(b.own_bank.on) ? b.own_bank.on.slice(0, 10) < since.slice(0, 10) : i.updated_at < since);
+  const all = [...rows.values()].filter((r) => INVOICE_ID.test(r.id)).map((i) => ({ i, b: bodyOf(i.body_json) })).filter(({ i, b }) => !old(i, b)), owner = p.role === "owner";
   // `half`: those one of two people signed. Nobody decided on them yet, and they wait for the other.
   const half = new Set<string>(), waiting = all.filter(({ i }) => i.status === "waiting_cfo"), others = all.filter(({ i }) => i.status !== "waiting_cfo");
   const stands = new Map([...await paymentStands(db, waiting.map(({ i }) => i), half), ...await standsOf(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })))]);
@@ -93,7 +109,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   for (let i = 0; i < done.length; i += 60) for (const r of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: done.slice(i, i + 60) } })) bank.set(r.invoice_id, [...(bank.get(r.invoice_id) ?? []), r.status.toLowerCase()]);
 
   const items = all.map(({ i, b }): Payment => {
-    const s = stands.get(i.id), at = ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
+    const s = stands.get(i.id), own = bankSaid(i, b, may, owner), at = own ?? ((): Pick<Payment, "state" | "label" | "why" | "mine"> => {
       if (i.status === "paid") {
         const said = bank.get(i.id) ?? [];
         // A payout that is out and not at its end is not paid yet, whatever the invoice says (../../src/portalHome.ts `settled`).
@@ -114,7 +130,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
     })();
     return { id: i.id, supplier: plain(i.vendor), number: plain(i.invoice_no, 40), ...(b.doc_kind === "credit_note" || b.credit_note ? { credit: true as const } : {}), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at, ...(at.state === "stopped" && at.why.today?.startsWith("w_") ? { reason: (l: Lang) => reasonOf(heldOf(i, b as Record<string, unknown>), l) } : {}) };
   });
-  return { items, cut: open.cut || paid.cut };
+  return { items, cut: open.cut, cut_paid: paid.cut };
 }
 
 export const whyWords = (w: Why, l: Lang): string => (w.today ? TODAY_WORDS[l][w.today] as string : word(l, w.own ?? "unknown")).replace("{id}", w.of ?? "").replace("{why}", "").replace(/[.\s]+$/, "");

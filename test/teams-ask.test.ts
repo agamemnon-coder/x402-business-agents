@@ -115,6 +115,11 @@ describe("the three answers", () => {
     const cells = (await c.req("GET", "/v1/teams/outlook/cells", { headers: { authorization: `Bearer ${await ms.tabToken(ANNA, { azp: "93d53678-613d-4013-afc1-62e9e444a0a5" })}` } })).json as unknown as { open: { cents: number; counts: boolean }[] };
     expect(cells.open.filter((x) => x.counts).reduce((s, x) => s + x.cents, 0)).toBe(130_910);
   });
+  it("/due: what the company's own bank paid is not in it, and what may have been paid is named", async () => {
+    const own = (id: string, state: string) => invoice(c, A.id, id, { status: "bank_file", proposal: `P-${id}`, more: { own_bank: { state, on: "2026-11-05" } } });
+    await own("AP-1", "booked"); await own("AP-2", "check"); await invoice(c, A.id, "AP-3", { status: "ready", more: { unmatched_lines: [{ key: "x" }] } }); await invoice(c, A.id, "AP-4", { total: "5.00" });
+    const said = await words("/due"); expect(said).toMatch(/^EUR 5\.00\nOne invoice still to pay\./); expect(said).toContain("Not counted: 2 that may have been paid."); expect(await words("/why AP-1")).toContain("Your own bank paid it.");
+  });
   it("/stopped: each with why, four of them, and how many more", async () => {
     for (let i = 1; i <= 6; i++) await invoice(c, A.id, `AP-${i}`, { status: "blocked", findings: [{ code: "duplicate" }] });
     const said = await words("/stopped"); expect(said).toMatch(/^EUR 7,854\.00\n6 invoices stopped\.\nBergtex Textil GmbH, EUR 1,309\.00\n/); expect(said).toContain("And 2 more in Purser"); expect(said.match(/Bergtex/g)).toHaveLength(4);
