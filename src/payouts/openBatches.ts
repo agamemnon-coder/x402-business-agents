@@ -122,14 +122,19 @@ async function whole(batches: BatchTransferRail, mine: string, own: AwxBatch, li
 }
 /** What one run of a signed batch has read of the batches in the list: one that was submitted is read once for all its lines, while each fresh list shows it exactly as it did then. */
 export type Looks = Map<string, { b: AwxBatch; items: Item[] }>;
-/** A batch of the list, read by its own id too. null: it ended there (`listed`), and is not found any more, or is one that this ledger refused itself (`refused`) and that its own read says ended too: nothing that it shows or leaves out can stop another payment. */
+/** A batch of the list, read by its own id too. null: it ended there (`listed`), and is not found any more, or is one that this ledger refused itself (`refused`), that its own read says ended too, and that shows no line at all. Where it shows any, it is read as every other: what was booked stays booked. */
 async function wholeListed(batches: BatchTransferRail, mine: string, listed: AwxBatch, refused: boolean, looks: Looks | undefined): Promise<{ b: AwxBatch; items: Item[] } | null> {
   const unread = (why: string, cause?: unknown) => new BatchesUnread(batchUnreadWords(listed.shortReference ?? listed.id, why), { cause }), as = JSON.stringify(listed), seen = looks?.get(as);
   if (seen) return seen;
   let own: AwxBatch;
   try { own = await batches.getBatch(listed.id); } catch (e) { if (isDead(listed) && notFoundThere(e)) return null; throw unread(whyUnread(e), e); }
   if (own?.id !== listed.id || own.requestId && listed.requestId && own.requestId !== listed.requestId) throw unread("Airwallex answered with another batch");
-  if (refused && isDead(listed) && isDead(own)) return null;
+  // What is left: one that says it has lines and shows none at all is passed over, as it may be every batch that this ledger ever refused.
+  if (refused && isDead(listed) && isDead(own)) {
+    let shown: Item[];
+    try { shown = await batches.listItems(own.id); } catch (e) { throw unread(whyUnread(e), e); }
+    if (!shown.length) return null;
+  }
   const r = await whole(batches, mine, own, listed);
   // A draft can still get a line, and the list may not say so: it is read anew for each.
   if (pastDraft(own) && pastDraft(listed)) looks?.set(as, r);
