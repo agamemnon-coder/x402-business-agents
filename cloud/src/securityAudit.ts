@@ -96,6 +96,8 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   "POST /v1/close": "access.change",
   "POST /v1/offboarding": "access.change",
   "DELETE /v1/sessions/{id}": "access.change",
+  // 31 Dec 2026: who can be paid. A supplier that takes a signature is in the approval's own row (signed_for, payees).
+  "POST /v1/engine/invoices/{id}/practice-supplier": "access.change",
   "POST /v1/webhook": "policy.change",
   "DELETE /v1/webhook": "policy.change",
   "POST /v1/webhook/secret": "policy.change",

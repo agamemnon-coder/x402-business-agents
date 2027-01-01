@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:6148ca9e-ee0d-553b-8289-27460da8f07e",
+  "serialNumber": "urn:uuid:0584b72a-d55e-542a-8a22-dc1a2bdbdbad",
   "version": 1,
   "metadata": {
     "component": {
@@ -4316,6 +4316,9 @@
           },
           {
             "location": "src/evals/askAnswers.ts"
+          },
+          {
+            "location": "src/evals/azureAsk.ts"
           },
           {
             "location": "src/evals/heldout/seal.ts"

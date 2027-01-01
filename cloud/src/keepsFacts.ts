@@ -27,6 +27,9 @@
 //
 // Days are Amsterdam's (localDay); the portal and the exports count in UTC, and the report's annex says so.
 //
+// A payment that was sent and got no answer may have been paid: `unsure`, by the first screen's own rule (./pilotFigures.ts mayBePaid), whatever the
+// checks say of the invoice. It is in no line that says it waits, was stopped or was not paid.
+//
 // Each invoice is in exactly one of them, so the lines add up to what came in. The company's own invoices only; when it
 // sent none, the practice ones Purser made, and the pages say so. Reads only, through the tenant-scoped data layer
 // (./tenant.ts; invariant 4). What a supplier or a model wrote is data, parsed with zod (invariant 6).
@@ -40,7 +43,7 @@ import { readTold, type TimeTold } from "./savings.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
-export const HOWS = ["alone", "signed", "cleared", "unsaid", "bank", "elsewhere", "failed", "way", "stopped", "refused", "aside", "waiting", "checked", "open"] as const;
+export const HOWS = ["alone", "signed", "cleared", "unsaid", "bank", "elsewhere", "failed", "unsure", "way", "stopped", "refused", "aside", "waiting", "checked", "open"] as const;
 export type How = (typeof HOWS)[number];
 /** Paid, whatever came before. */
 export const PAID: ReadonlySet<How> = new Set(["alone", "signed", "cleared", "unsaid"]);
@@ -70,7 +73,7 @@ export interface KeepRow {
   /** Its payment was within the limit to pay alone. */ alone: boolean;
   /** A payment of it asked for a person's signature, whatever the answer. */ signature: boolean;
   /** It went in a file for the company's own bank: no test account was paid. */ own_bank: boolean;
-  /** Decided, and where its payment stands since (how "way" or "waiting"). */ stand: Stand | "bank_check" | null;
+  /** Decided, and where its payment stands since (how "way", "waiting" or "unsure"). */ stand: Stand | "bank_check" | null;
   /** A payment of it failed after it was sent, or came back after it was paid; also when a later one was paid. */
   bounced: { kind: "failed" | "returned"; at: string | null } | null;
   /** The practice copy that was paid in its place; null for an invoice of its own. */
@@ -164,10 +167,12 @@ export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: 
     const bounced = [seen, ...made.filter((x) => x !== seen)].map(bouncedOf).find((x) => x !== null) ?? null, failed = log.failedNow(seen);
     // A let-go answers only the codes it was about, and it is over once something holds the invoice again.
     const holds = !paid && !away && (failed ? holdingFindings(seen).length > 0 : heldByChecks(seen)), goes = letGoes(ids), go = holds ? null : goes.at(-1) ?? null, answered = new Set(goes.flatMap(answeredBy)), left = stopsLeft(at, answered);
-    const rejected = seen.status === "rejected", down = rejected && byPerson(id), stand = seen.status === "waiting_cfo" && !bank ? stands.get(id)?.stand ?? null : null;
+    const rejected = seen.status === "rejected", down = rejected && byPerson(id), own = seen.status === "waiting_cfo" && !bank ? stands.get(id)?.stand ?? null : null;
+    // Its own payment, or its copy's: one of them may be out (./pilotFigures.ts mayBePaid).
+    const lost = !paid && !away && (!!seen.unsure || !!i.unsure), stand: Stand | null = lost ? "unfinished" : own === "unfinished" ? null : own;
     const why = Why.safeParse(parseJson(of("payment.rationale", p)?.payload_json ?? "")).data?.approval ?? null, approved = Boolean(of("proposal.approved", p));
     const how: How = paid ? (go || heldByChecks(seen) ? "cleared" : limitRow ? "alone" : log.decided(p) ?? "unsaid")
-      : away ? "elsewhere" : failed ? "failed" : bank === "booked" || bank === "confirmed" ? "bank" : bank === "check" ? "waiting" : bank ? "way" : stand && ON_ITS_WAY.has(stand) ? "way"
+      : away ? "elsewhere" : lost ? "unsure" : failed ? "failed" : bank === "booked" || bank === "confirmed" ? "bank" : bank === "check" ? "waiting" : bank ? "way" : stand && ON_ITS_WAY.has(stand) ? "way"
       : holds && left.length ? "stopped" : rejected ? (down ? "refused" : "aside") : holds || seen.status === "waiting_cfo" ? "waiting" : real ? "checked" : "open";
     const found = (at?.findings ?? []).filter((x) => go || (!x.cleared && !(answered.has(x.code) && !HOLDS.has(x.level ?? "")))), signal = found.flatMap((x) => x.signals ?? []).find((s) => four(s.asked) && four(s.on_file));
     const code = go ? (DOUBLE.every((x) => answeredBy(go).includes(x)) ? "possible_duplicate" : gravest(answeredBy(go))) : signal ? "bank_details_changed" : gravest([...left, ...holdingFindings(seen).map((x) => x.code)]);
@@ -180,7 +185,7 @@ export async function keepRows(db: TenantDb, all: readonly Invoice[], invoices: 
       paid_at: PAID.has(how) || how === "failed" ? at?.paid_at ?? null : null, how, code: how === "failed" || away ? null : code, account: signal ? { asked: four(signal.asked)!, on_file: four(signal.on_file)! } : null,
       copy_of: twin ? { invoice_no: twin.row.invoice_no, paid_at: twin.status === "paid" ? bodies.get(twin.row.id)?.paid_at ?? null : null } : null,
       let_go_at: go?.ts ?? null, let_go_by: go ? By.safeParse(parseJson(go.payload_json)).data?.by ?? null : null, turned_down: down, held_now: holds && seen.status !== "waiting_cfo" && seen.status !== "rejected", changed_at: seen.row.updated_at ?? null, held: holds || goes.length > 0 || ((paid || away) && heldByChecks(seen)),
-      alone: Boolean(limitRow), signature: approved || [p, ...asked].some((x) => x && of("proposal.created", x) && !of("proposal.within_limit", x)), own_bank: bank !== undefined && bank !== null, stand: bank === "check" ? "bank_check" : stand, bounced,
+      alone: Boolean(limitRow), signature: approved || [p, ...asked].some((x) => x && of("proposal.created", x) && !of("proposal.within_limit", x)), own_bank: bank !== undefined && bank !== null, stand: bank === "check" ? "bank_check" : how === "unsure" ? "unfinished" : stand, bounced,
       copy: copy ? { id: copy.row.id, invoice_no: copy.row.invoice_no } : null, proposal: p, asked_at: of("proposal.created", p)?.ts ?? null,
       decided: said ? { by: said.method === "policy" ? "code" : "person", name: said.by, method: said.method, at: said.at, limit: said.method === "policy" && limitRow ? Limit.safeParse(parseJson(limitRow.payload_json)).data?.limit ?? null : null } : null,
       terms_sha256: said?.terms_sha256 ?? null,
@@ -276,6 +281,7 @@ export interface Shelf {
   /** Paid, and one of the two is not there. */ short: Sum;
   /** The bill only, and still owed. */ unpaid: Sum;
   /** The bill, while the company's own bank paid it: that payment is not in this ledger. */ bank: Sum;
+  /** Sent, and no answer: it may have been paid, booked or not. In none of the others. */ unsure: Sum;
   /** Paid, and it came back: owed again. */ back: Sum;
   /** Booked once and taken back: turned down, or set aside. */ reversed: Sum;
   /** Never booked, not paid; how many of those a person turned down, and whether Purser's checks are why for all. */ unbooked: Sum & { down: number; held: boolean };
@@ -294,11 +300,11 @@ export async function bookedExample(db: TenantDb, f: KeepFacts): Promise<Books> 
   for (const e of ledger) { const m = /^ap-accrual\|(.+?)(?:@v\d+)?$/.exec(e.source_key ?? ""); if (m) billed.set(m[1]!, [...(billed.get(m[1]!) ?? []), { id: e.id, stands: !undone.has(e.id) }]); }
   const bill = (r: KeepRow) => billed.get(r.copy?.id ?? r.id) ?? [], booked = await bookingsOf(db);
   const two = (r: KeepRow): number[] => { const b = bill(r).filter((x) => x.stands).at(-1)?.id, all = new Set(bill(r).map((x) => x.id)), pay = (booked[r.copy?.id ?? r.id] ?? []).find((x) => !all.has(x) && kept.has(x)); return b === undefined ? [] : pay === undefined ? [b] : [b, pay]; };
-  const on = (keep: (r: KeepRow, n: number) => boolean) => f.rows.filter((r) => keep(r, two(r).length)), out = (r: KeepRow) => r.how === "failed" && r.bounced?.kind === "returned";
+  const on = (keep: (r: KeepRow, n: number) => boolean) => f.rows.filter((r) => r.how !== "unsure" && keep(r, two(r).length)), out = (r: KeepRow) => r.how === "failed" && r.bounced?.kind === "returned";
   const never = on((r) => !PAID.has(r.how) && !bill(r).length);
   const shelf: Shelf | null = entries > PAGE ? null : {
     settled: sumOf(on((r, n) => (PAID.has(r.how) || r.how === "elsewhere") && n === 2)), short: sumOf(on((r, n) => PAID.has(r.how) && n < 2)),
-    unpaid: sumOf(on((r, n) => !PAID.has(r.how) && r.how !== "bank" && !out(r) && n > 0 && !(r.how === "elsewhere" && n === 2))), bank: sumOf(on((r, n) => r.how === "bank" && n > 0)), back: sumOf(on((r, n) => out(r) && n > 0)),
+    unpaid: sumOf(on((r, n) => !PAID.has(r.how) && r.how !== "bank" && !out(r) && n > 0 && !(r.how === "elsewhere" && n === 2))), bank: sumOf(on((r, n) => r.how === "bank" && n > 0)), back: sumOf(on((r, n) => out(r) && n > 0)), unsure: sumOf(f.rows.filter((r) => r.how === "unsure")),
     reversed: sumOf(on((r, n) => !PAID.has(r.how) && n === 0 && bill(r).length > 0)),
     unbooked: { ...sumOf(never), down: never.filter((r) => r.turned_down).length, held: never.every((r) => r.held || r.how === "checked") },
   };

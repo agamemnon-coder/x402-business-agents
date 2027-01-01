@@ -1,11 +1,13 @@
 // The parts of Azure's on the Node host as one (cloud/node-host/azure/parts.ts): a part half set keeps the server from starting, and
 // everything that is wrong is said at once and never a value; a part that does not start leaves the others and the server as they
 // are; without the notices the mailboxes get their own clock; and Copilot is not left out quietly. No network.
+import { readFileSync } from "node:fs";
 import Database from "better-sqlite3";
+import { fallbackRecorded } from "../src/compliance/recordedServices.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { COPILOT_NAME } from "../cloud/node-host/azure/copilotSettings.js";
 import { M365_NAMES } from "../cloud/node-host/azure/m365Settings.js";
-import { azureParts, readAll, readParts, type PartsStart } from "../cloud/node-host/azure/parts.js";
+import { azureParts, BESIDES, readAll, readParts, type PartsStart } from "../cloud/node-host/azure/parts.js";
 import { TEAMS_NAMES } from "../cloud/node-host/azure/teamsSettings.js";
 import { fileD1 } from "../cloud/node-host/d1.js";
 import { keepOnly, MADE_UP, SettingsRefusedHere } from "../cloud/node-host/settings.js";
@@ -13,6 +15,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { MORE_IN_CONSOLE } from "../cloud/src/console.js";
 import { d1Sql, type D1Like } from "../cloud/src/store.js";
 import { SETTINGS_TEXT } from "./fakes/azure.js";
+import { ASK_SETTINGS } from "./fakes/azureAsk.js";
 import { BACKUP } from "./support/fakeBlobs.js";
 import { SETTINGS } from "./support/nodeHttpHost.js";
 
@@ -20,6 +23,8 @@ const ID = "11111111-2222-4333-8444-555555555555", SECRET = "hunter2-hunter2-hun
 /** Each part's settings, whole. */
 const WHOLE = {
   readers: { AZURE_READERS: SETTINGS_TEXT, AZURE_READERS_IDENTITY: ID },
+  ask: { AZURE_ASK: JSON.stringify(ASK_SETTINGS), AZURE_ASK_IDENTITY: ID },
+  speech: { AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${ID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: ID, AZURE_SPEECH_DAY_CENTS: "100" },
   monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
   backup: BACKUP,
   copilot: { [COPILOT_NAME]: "on" },
@@ -39,15 +44,22 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, shield: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
-    expect(Object.entries(parts!).filter(([, v]) => !v)).toEqual([]);
+    // One may not be on yet: its row in the register is not whole (test/azure-translate.test.ts has its settings).
+    expect(Object.entries(parts!).filter(([, v]) => !v).map(([k]) => k)).toEqual(fallbackRecorded("azure-translator") ? [] : ["translate"]);
     expect(parts!.madeUp).toEqual(["bakery-test", "garage-test"]);
     // Half of what Container Apps tells its containers is not that platform.
     expect(readAll({ ...SETTINGS, CONTAINER_APP_NAME: "purser" }, { serves: true }).parts!.onAzure).toBe(false);
     // The first start answers nobody and reads none of them.
     expect(readAll({ ...SETTINGS, AZURE_MAIL_BUS: "x" }, { serves: false }).parts).toBeNull();
   });
+  it("what stands beside the server is only named, by the names there are and each once", () => {
+    expect(readParts({ AZURE_BESIDE: "sentinel load" }).beside).toEqual(["sentinel", "load"]);
+    for (const v of ["sentinel sentinel", "hunter2", "Sentinel"]) { let said = ""; try { readParts({ AZURE_BESIDE: v }); } catch (e) { said = (e as { problems: string[] }).problems.join(); } expect(said, v).toContain("AZURE_BESIDE names something else than sentinel or load"); expect(said).not.toContain("hunter2"); }
+    const bicep = readFileSync("infra/azure/parts.bicep", "utf8"); expect(bicep).toContain(`['${BESIDES.join("', '")}']`);
+  });
+
 
   it.each(Object.entries(WHOLE).filter(([, s]) => Object.keys(s).length > 1).flatMap(([part, s]) => Object.keys(s).filter((n) => n !== TEAMS_NAMES.notices).map((n) => [part, n] as const)))("%s without %s: refused, and that one is named", (part, name) => {
     const env = { ...SETTINGS, ...WHOLE.m365, ...WHOLE[part as keyof typeof WHOLE], [name]: "" }, said = problems(() => readAll(env, { serves: true }));
@@ -65,6 +77,11 @@ describe("the settings of all of them", () => {
     expect(readParts(SHIELD).shield).toEqual({ endpoint: SHIELD.AZURE_SHIELD_ENDPOINT, identity: ID });
     for (const n of Object.keys(SHIELD)) expect(problems(() => readParts({ ...SHIELD, [n]: "" })), n).toEqual([expect.stringContaining(`${n} is not set`) as string]);
     expect(problems(() => readParts({ ...WHOLE.fraudlab, AZURE_FRAUDLAB_KEY: SECRET }))).toEqual(["AZURE_FRAUDLAB_KEY is no setting of the fraud lab here"]);
+  });
+
+  it("the translator, whole, is refused for as long as its row in the register is not", () => {
+    const whole = { AZURE_TRANSLATE_RESOURCE: `/subscriptions/${ID}/resourceGroups/x/providers/Microsoft.CognitiveServices/accounts/purser-translate-x`, AZURE_TRANSLATE_IDENTITY: ID, AZURE_TRANSLATE_CHARACTERS: "200000", AZURE_TRANSLATE_CENTS: "200" };
+    expect(problems(() => readParts(whole))).toEqual(fallbackRecorded("azure-translator") ? [] : [expect.stringContaining("azure-translator") as string]);
   });
 
   it("notices of mailboxes there are none of; readers that would never be asked", () => {
@@ -106,6 +123,14 @@ describe("as the server runs them", () => {
     await run.stop();
     expect(Date.now() - t).toBeLessThan(5_000);
     expect(ROUTES.filter((r) => r.path === "/v1/fraud-lab")).toHaveLength(0);
+  }, 30_000);
+
+  it("the monitor hears the name of each part that is on, of those beside the server too, and of none that is named and may not be asked", async () => {
+    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, [MADE_UP]: "bakery-test", AZURE_BESIDE: "sentinel load" })).start(world());
+    await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
+    // No evaluation measured a model yet, and Microsoft's row is not whole: readers, ask and speech do nothing.
+    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live sentinel load");
+    await run.stop();
   }, 30_000);
 
   it("one that does not start is said, with the others running and the server going on", async () => {
@@ -166,6 +191,22 @@ describe("as the server runs them", () => {
     expect(a.opinion).toBeNull();
     // One function, asked twice: the Worker and the engines are given the same one (../cloud/src/aiReader.ts refuses two).
     expect(a.elsewhere).toBe(a.elsewhere);
+  });
+
+  it("a model for Ask and a voice that may not be asked yet: code answers, nobody's voice goes anywhere, the log says why, and the screen to ask on is there", async () => {
+    const a = only("ask", "speech");
+    expect(events("azure_ask_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
+    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("not recorded in full") as string }]);
+    const there = a.elsewhere();
+    expect([there.ask, there.speaks, there.connect]).toEqual([undefined, undefined, undefined]);
+    expect(there.named("If Claude is on for your company, your question and the records needed to answer it go to Claude (Anthropic) in the United States. If it is off, Purser's code answers and nothing is sent.")).toBe("Purser's code answers, and nothing is sent to an AI.");
+    const run = await a.start(world()), paths = ROUTES.map((r) => r.path);
+    expect(paths.filter((p) => p.startsWith("/v1/speech"))).toEqual(["/v1/speech/today", "/v1/speech/company/today"]);
+    const page = await ROUTES.find((r) => r.path === "/v1/azure/ask")!.run({ url: new URL("https://x.invalid/v1/azure/ask") } as never), html = await page.text();
+    expect(page.headers.get("permissions-policy")).toContain("microphone=()");
+    expect(html).not.toContain("stand-in-asks"); expect(html).toContain('"voice":false');
+    await run.stop();
+    expect(ROUTES.filter((r) => r.path.startsWith("/v1/speech") || r.path === "/v1/azure/ask")).toEqual([]);
   });
 
   it("the copy of the audit logs is the engines', and asks nobody before one of them does; without its settings there is none", () => {

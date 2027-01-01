@@ -150,7 +150,7 @@ function firstPasskey(){if(wlPk)return wlPk;
     b.onclick=async()=>{b.disabled=true;status.replaceChildren(note(t('cs.follow_device')));
       try{const m=await me(),e=await api('/v1/users/'+encodeURIComponent(m.user.id)+'/enrolment',{method:'POST',stepped:true});
         const r=await (api.swap=enrolPasskey({slug:S.slug,name:(m.user.display_name||t('cs.owner'))+' · '+S.slug,enrolment_id:e.enrolment_id,token:e.token,first:e.first,phone:how.phone,kept:how,session:true}));
-        S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;${/* The language they read this in is theirs from now on, on their next device too. */""}await api('/v1/me/language',{method:'POST',body:{language:L.lang}}).catch(()=>{});await me().catch(()=>{});done();d.close()}
+        S={token:r.session,exp:Date.now()+r.expires_in*1000-5000,slug:S.slug};save(S);ME=null;made=true;${/* It may sign payments too (./firstKey.ts): a page that was open no longer asks for a key. */""}engineStale();${/* The language they read this in is theirs from now on, on their next device too. */""}await api('/v1/me/language',{method:'POST',body:{language:L.lang}}).catch(()=>{});await me().catch(()=>{});done();d.close()}
       catch(e){b.disabled=false;if(e instanceof Expired){d.close();return}status.replaceChildren(...passkeyFail(e,b,how));not.scrollIntoView({block:'nearest'})}};
     document.body.append(d);d.showModal()})}
 

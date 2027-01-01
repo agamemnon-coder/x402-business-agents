@@ -65,7 +65,10 @@ export type AskModel = ((req: AskRequest) => AskStream) & {
   countTokens?: (req: AskRequest) => Promise<number>;
   /** Claude alone, when this model also has another maker's model behind it (./fallback.ts): what a company's records may go to. */
   claudeOnly?: AskModel;
+  /** Another maker's model in Claude's place, where a host gives one (the sandbox on Azure: src/azure/ask.ts): its name, and the dearest price of a token in micro-dollars. Absent: Claude, at ASK_PRICE. */
+  own?: OwnModel;
 };
+export interface OwnModel { name: string; input: number; output: number }
 
 const HEADERS = (apiKey: string) => ({ "x-api-key": apiKey, "anthropic-version": "2023-06-01", "content-type": "application/json" });
 

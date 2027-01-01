@@ -8,6 +8,7 @@
 // The button is a module any page of this origin (or of the site, which passes /ask through, worker/src/tryEngine.ts)
 // includes with <script type="module" src="/ask/button.js" nonce="…">: a floating "Ask Purser" button that opens the
 // chat in a dialog (a same-origin frame), closed with Escape or its close button, focus returned to the button.
+import { elsewhere, named } from "../aiReader.js";
 import { escapeHtml as esc } from "../../../src/lib/escapeHtml.js";
 import { header, TOKENS } from "../../../src/redesign/ui.js";
 import { ICON_LINKS } from "../brand.js";
@@ -536,12 +537,12 @@ function money(cur, v) { const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(v || ''
 function day(iso) { const d = new Date(String(iso || '').slice(0, 10) + 'T12:00:00Z'); return isNaN(d) ? String(iso || '') : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }); }
 ${/* How far an invoice got, from its own record: read, checked, approved (the CFO's Face ID), paid (the demo's simulated bank). */""}
 function stepsOf(r) {
-  const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo';
+  const S2 = C.stepSub, paid = !!r.paid_at || r.status === 'paid', waits = r.status === 'waiting_cfo' && !r.payment, lost = r.payment === 'unfinished';
   return [
     { k: C.steps.read, sub: /^claude(-scan)?(:|$)/.test(r.read_by || '') ? S2.readAgent : S2.readCode, st: 'done' },
     { k: C.steps.check, sub: r.findings ? S2.checkFlag : S2.check, st: r.findings ? 'warn' : 'done' },
-    { k: C.steps.approve, sub: paid ? S2.approveDone : waits ? S2.approveNow : S2.approveBlocked, st: paid ? 'done' : waits ? 'now' : 'blocked' },
-    { k: C.steps.pay, sub: paid ? S2.payDone + ' ' + day(r.paid_at) : S2.pay, st: paid ? 'done' : 'todo' },
+    { k: C.steps.approve, sub: paid ? S2.approveDone : waits ? S2.approveNow : r.payment ? r.status_words : S2.approveBlocked, st: paid || r.payment && !lost ? 'done' : waits ? 'now' : 'blocked' },
+    { k: C.steps.pay, sub: paid ? S2.payDone + ' ' + day(r.paid_at) : lost ? '' : S2.pay, st: paid ? 'done' : 'todo' },
   ];
 }
 function tracker(r) {
@@ -567,7 +568,7 @@ function renderCard(card) {
     ul.append(li);
   }
   box.append(ul); wrap.append(box);
-  const first = card.items.find((x) => x.status === 'waiting_cfo') || (card.items.length === 1 ? card.items[0] : null);
+  const first = card.items.find((x) => x.status === 'waiting_cfo' && !x.payment) || (card.items.length === 1 ? card.items[0] : null);
   if (first) {
     wrap.append(tracker(first));
     const f = el('ul', 'fups');
@@ -599,7 +600,7 @@ function openDetail(r, evidenceFirst) {
   parts.push(dl, mk('section', null, [el('h3', null, C.verification), vs]));
   const evs = el('section'); evs.append(el('h3', null, C.evidence), ev);
   if (evidenceFirst) parts.splice(2, 0, evs); else parts.push(evs);
-  if (r.status === 'waiting_cfo') {
+  if (r.status === 'waiting_cfo' && !r.payment) {
     ${/* Only the CFO approves, on the invoice's own page in Purser Cloud, with a passkey: this opens that page, never acts. */""}
     const a = el('a', 'approve'); a.href = '/#/invoices/' + encodeURIComponent(r.id); a.append(ico('face'), C.approve);
     parts.push(a, el('p', 'anote', C.approveNote));
@@ -910,7 +911,7 @@ export function askPage(n: string, o: { embed: boolean; live?: boolean; context?
   const live = o.live ?? false;
   const ctx = o.context ?? null;
   const app = !o.embed;
-  const script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__LINKS__", () => `const linkAllowed = ${linkAllowed.toString()};`).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: LINK_HOSTS }));
+  const talk = elsewhere()?.speaks ? { talk: "/v1/azure/ask" } : {}, script = SCRIPT.replace("__CONTEXT__", () => contextJs(lang)).replace("__LINKS__", () => `const linkAllowed = ${linkAllowed.toString()};`).replace("__COPY__", () => json(C)).replace("__CFG__", () => json({ ...talk, embed: o.embed, ctx, site: SITE_ORIGIN, nav: ASK_NAV.source, ticons: TOOL_ICON, max: QUESTION_MAX, maxBytes: ATTACH_MAX_BYTES, types: ATTACH_TYPES, hosts: LINK_HOSTS }));
   // The status: "Claude connected · live" only when Claude answers here now; else docs-only mode, said as plainly.
   const bar = `<header class="bar">${app ? `<button class="ib menu-b" id="menu-b" type="button" aria-label="${esc(C.menu)}" aria-controls="side" aria-expanded="false">${icon("menu")}</button>` : ""}<span class="logo" aria-hidden="true">${icon("feather", 18)}</span><div class="grow"><h1>${esc(C.title)}</h1><p class="status"><span class="dot${live ? "" : " docs"}" id="sdot" aria-hidden="true"></span><span id="stext">${esc(live ? C.statusLive : C.statusDocs)}</span></p></div>`
     + `<button class="ib" id="tterm" type="button" aria-pressed="false" aria-controls="term" aria-label="${esc(C.termLabel)}" title="${esc(C.term)}">${icon("term", 18)}</button>`
@@ -1145,7 +1146,7 @@ export function askPageResponse(url: URL, live = false, waiting: number | null =
   // The console's page, from the button's address (?ctx=invoice&id=…&demo=1): checked, or none.
   const context = parseContext({ kind: p.get("ctx"), id: p.get("id") ?? undefined, demo: p.get("demo") === "1" });
   // The person's language, as the console's button passes it (?lang=nl); English otherwise.
-  return new Response(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin }), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
+  return new Response(named(askPage(n, { embed: p.get("embed") === "1", live, context, waiting, lang: p.get("lang") === "nl" ? "nl" : "en", origin })), { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": askCsp(n) } });
 }
 
 /** GET /ask/button.js: the module, cached an hour, loadable by this origin's pages. */

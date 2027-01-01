@@ -1210,7 +1210,7 @@ let HOME_AT={stands:{},terms:{},half:[]};
 const readStands=async(items)=>{const h=items.some((i)=>i.status==='waiting_cfo')?await api('/v1/home').catch((e)=>{if(e instanceof Expired)throw e;return null}):null;HOME_AT={stands:h&&h.stands||{},terms:h&&h.terms||{},half:h&&h.half||[]}};
 const goesOn=(i)=>(i.unsettled||[]).length>0&&i.unsettled.every((q)=>q.why==='out'&&q.proposal_id===i.proposal_id)&&['signed','alone','running'].includes(HOME_AT.stands[i.id]);
 const waitsAt=(i)=>billOpen(i)&&!goesOn(i)?'unknown':HOME_AT.stands[i.id]||(ENG.down||!HOME_AT.terms[i.id]?'unknown':HOME_AT.half.includes(i.id)?'half':'');
-const standChip=(s)=>el('span','st',[ic(['blocked','unfinished','refused_there'].includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
+const standChip=(s)=>el('span','st',[ic(TD_OFF.includes(s)?'triangle-alert':'clock'),td('ls_'+s)]);
 const waitChip=(i)=>{const s=waitsAt(i);return !s?chip(i.status,i.status_words):s==='unknown'||s==='half'?el('span','st',[ic('clock'),thw()[s]]):standChip(s)};
 function invoiceRow(i){
   const a=el('a','row s-'+String(i.status||'').replace(/[^a-z_]/g,''));a.href='#/invoices/'+encodeURIComponent(i.id);
@@ -1218,7 +1218,7 @@ function invoiceRow(i){
   const no=el('span','no',[i.invoice_no||t('no_number'),el('span','sub',[el('code','idc',i.id)])]);no.title=i.invoice_no||'';
   const late=i.due_date&&i.due_date<today&&!['paid','paid_elsewhere','rejected'].includes(i.status)&&!obDone(i.own_bank);
   ${/* Why it is not paid, and what a person does about it; nothing where nothing is left to do. */""}
-  const w=rowWhy(i);const st=i.status,open=!['paid','rejected'].includes(st)&&billOpen(i),[y,nxt]=open||cnIn(i)?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
+  const w=rowWhy(i);const st=i.status,open=!/^(paid|rejected)/.test(st)&&billOpen(i),[y,nxt]=open||cnIn(i)?['','']:st==='ready'?[readyWhy(i),td('n_pay')]:st==='waiting_cfo'?['',i.own_bank||!['','half'].includes(waitsAt(i))||!(ME&&ME.scopes||[]).includes('approve')?'':td('n_sign')]:['paid','paid_elsewhere','bank_file'].includes(st)?['','']:ownPay(i)?['',ouw('n_pay')]:newSup(i)?['',td('new_b')]:['needs_review','needs_vendor','blocked'].includes(st)?[heldWhy(i),heldNext(i)]:[w[1],''];const wy=el('span','why',[y?el('span','',y):null,nxt?el('b','',nxt):null]);wy.title=w[2]||w[1];
   if(ownChip(i))a.classList.add('own');a.append(sup,no,el('span','due num'+(late?' late':''),i.due_date?day(i.due_date):'–'),el('span','amt',[isCn(i)&&i.total?'-':null,el('span','c',cur(i.currency)),gap(i.currency)+(amount(i.total)||'–')]),el('span','stc',[open||i.status==='waiting_cfo'&&!i.own_bank?waitChip(i):ownChip(i)||newChip(i)||cnChip(i)||chip(i.status,i.own_bank?obState(i.own_bank):i.status_words)]),wy);
   const g=ic('chevron-right');g.className='go';a.append(g);return a}
 ${/* Which invoices the ledger books (GET /v1/books/bookings), for the Booked filter; read with the list. */""}
@@ -1470,6 +1470,8 @@ ${/* The approval passkey of the signed-in person, made on this device for the e
    The algorithms in order of preference: ML-DSA-87, -65, -44 (post-quantum, RFC 9964; the highest level first) first, then ES256 and RS256; a
    device skips any it does not support, so today's pick ES256 (src/passkey/mlDsa.ts PASSKEY_ALGORITHMS). */""}
 async function approvalPasskey(add){
+  ${/* Looking around with the pilot key: the one passkey is made first, and it signs payments too (./firstKey.ts). Then no second one is asked of this device, which would refuse it. */""}
+  if(S.via==='starter'){await stepUp();if(!add&&(await engineStatus()||{}).my_passkey)return {}}
   const s=await engineCall('/v1/engine/passkey/start',add?{method:'POST',body:{add:true}}:{method:'POST'});
   ${/* SPC (cloud/src/consoleSpc.ts): where the browser can confirm payments itself, a passkey it can use for that; with the
      PRF extension (./pqHybridUi.ts), so the key can hold its post-quantum leg. */""}
@@ -1530,19 +1532,21 @@ function payCard(o){
   ${/* A payment on the bank's statement that may be this bill (./consoleOwnBank.ts): before any button. While it waits for a signature the terms say it. */""}
   o.strays=obStrays().fill(i.unmatched_lines);
   ${/* It may be the same bill as another one of its supplier (./sameBill.ts): before any button too, also while it waits for its signature. */""}
-  const two=()=>i.status==='ready'||i.status==='waiting_cfo'?askTwo(i.id,o.two&&o.two(),o.ap,route):null;
-  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...[two(),...kids].filter(Boolean));
+  const dbl=()=>o.double&&o.double();
+  let head=t('cs.eng.pay_h'),supplies=false;const draw=(kids,tools)=>box.replaceChildren(tools?el('div','ev-head',[el('h2','',head),tools]):el('h2','',head),o.strays,...[o.two&&o.two(),...kids].filter(Boolean));
   ${/* A payment from the company's own bank (./consoleOwnBank.ts): the same card and signature; its bank is a file, and what became of it stands first. */""}
   const own=(p)=>p.kind===OB_KIND,bankLine=(p)=>own(p)?obHow():awxBankNote(i.id),fileOf=(p)=>own(p)&&p.status==='EXECUTED'?obFile(o,p):null;
   ${/* The Face ID window was closed: that nothing was paid, in one line; what may help is one tap away. In view, wherever the page stood. */""}
   const notSigned=()=>{const k=myKey(),n=el('div','',[note(t('cs.eng.not_signed'),'bad'),el('details','',[el('summary','',t('cs.eng.help_q')),el('p','',t('cs.eng.help')+(k?' '+t('cs.eng.other_device',{name:k.label}):''))])]);setTimeout(()=>n.scrollIntoView({block:'center'}),0);return n};
+  ${/* Asked for: the card shows what is to be signed, with the keys as they are now (the press may have made the first one). */""}
+  const filed=async(p)=>{eng=await engineStatus()||eng;head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p)};
   const act=(b,run)=>{const kids=[...b.childNodes];b.onclick=async()=>{if(b.disabled)return;b.disabled=true;b.textContent=t('cs.eng.working');said.replaceChildren();
     try{await run()}catch(e){if(!(e instanceof Expired))said.replaceChildren(e&&(e.name==='NotAllowedError'||e.name==='AbortError')?notSigned():answerLost(e)?note(t('cs.eng.no_answer'),'warn'):note(e.message,'bad'))}
     finally{if(b.isConnected){b.disabled=false;b.replaceChildren(...kids)}}}};
   ${/* The terms as the engine gives them (the phone page's facts): the first four in view and the rest in a fold, as the
      phone page shows first and details; the stand-in bank beside them; the fingerprint (hash and request id) last. */""}
   const factsDl=(fs)=>{const d=dl(fs);d.classList.add('facts');return d};
-  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,p.one_browser?note(pmw('one_browser'),'warn'):null,...warningsOf(p).filter((w)=>!(o.two&&o.two()&&o.two().says[NL?'nl':'en']===w)).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
+  const terms=(p)=>{const f=factsIn(p),fs=f.facts||[];return [p.read_by_ai?aiLine(t('av.ai')):null,p.one_browser?note(pmw('one_browser'),'warn'):null,...warningsOf(p).filter((w)=>!(dbl()&&dbl().says[NL?'nl':'en']===w)).map((w)=>note(w,'warn')),p.second_key?note(keyWords(p,myIds()),'warn'):null,...(f.batch_card?[batchView(p)]:[factsDl(fs.slice(0,4)),
     fs.length>4?el('details','',[el('summary','',t('cs.eng.more_terms',{n:fs.length-4})),factsDl(fs.slice(4))]):null])]};
   const print=(p)=>el('details','',[el('summary','',t('cs.eng.terms_fold')),dl([[t('cs.eng.terms_hash'),p.terms_sha256,'mono'],[t('cs.eng.proposal_id'),p.id,'mono']])]);
   ${/* Decided already, and not on its way by itself: told, held or stopped (cloud/src/consoleHeld.ts). A line of a signed batch shows its batch. */""}
@@ -1658,15 +1662,15 @@ function payCard(o){
   else if(i.payable&&earlier(null)==='out')draw([earlierNote(null,'out'),said]);
   else if(i.payable&&inSandbox(ME)&&ME.sandbox.max_cents&&i.currency==='EUR'&&toCents(i.total)>ME.sandbox.max_cents)draw([note(pmw('over_cap',{max:mc('EUR',ME.sandbox.max_cents)}),'info'),said]);
   else if(i.payable){
-    const asks=(pl)=>askWhy({...i,double:o.two&&o.two()},pl),why=asks(eng&&eng.practice_limit),b=o.write?btn(why.alone?pmw('n_pay'):o.approve?t('cs.eng.pay'):pmw('n_send'),'primary',why.alone?null:'scan-face'):null;box.classList.add('next');head=pmw(why.alone?'n_alone_h':'n_h');
+    const asks=(pl)=>askWhy({...i,double:dbl()},pl),why=asks(eng&&eng.practice_limit),b=o.write?btn(why.alone?pmw('n_pay'):o.approve?t('cs.eng.pay'):pmw('n_send'),'primary',why.alone?null:'scan-face'):null;box.classList.add('next');head=pmw(why.alone?'n_alone_h':'n_h');
     ${/* Filed: the proposal shows; the engine then feeds the read model, so the head says what the engine says.
        The limit may have been switched on or off since this was drawn: a button that asks to sign never pays, and
        the other way round. The page is drawn again then; with no answer nothing is asked. */""}
     ${/* With the pilot key alone nothing is sent before there is a passkey: its window opens on the press itself, not after two answers. */""}
     if(b)act(b,async()=>{if(S.via==='starter')await stepUp();engineStale();const now=await engineStatus();if(!now)throw new Error(t('cs.no_answer'));if(asks(now.practice_limit).alone!==why.alone){await route();return}
-      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
+      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     ${/* Or as a file for the company's own bank: the same request with from, the same card after it. */""}
-    const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});head=t('cs.eng.pay_h');box.classList.remove('next');proposal(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
+    const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
     draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),earlier(null)&&(b||other)?note(bcw().pay_unknown,'warn'):null,b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}
   ${/* Not ready: the checks further down say why (the pay route's 409 is never asked just to learn it); where the reason is
      not a check, the rule the engine's payable comes from (src/ap/detail.ts actionsFor) says it. */""}
@@ -1675,7 +1679,7 @@ function payCard(o){
        A request that waits already is the card, for whoever signs next. on: go on to the passkey on this same press: the card's own
        button is pressed, once it is awake, so what it reads and shows before a signature is the same. */""}
     const N=i.new_supplier,lone=!!(eng&&eng.continuity&&eng.continuity.checks&&eng.continuity.checks.two_approvers===false);
-    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{head=t('cs.eng.pay_h');box.classList.remove('next');proposal(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone,signs:!!o.approve,pay:()=>paysNext(true)}):null;
+    const sup=o.write&&i.status==='needs_vendor'?awxSupplier(i,async(p,checked,on)=>{await filed(p);if(checked)box.insertBefore(checked,box.children[1]);if(on&&o.approve)await signOn(p)},{lone,signs:!!o.approve,pay:()=>paysNext(true)}):null;
     if(N&&N.proposal){supplies=true;proposal(N.proposal);return box}
     if(sup&&newSup(i)){supplies=true;head=aw('sup_h');box.classList.add('next');box.told=()=>{box.dataset.idle='false'};box.told();draw([sup]);return box}supplies=!!sup;
     ${/* Money that came back is the thread's to know (./consoleTrace.ts); told() says it again once the thread was read. */""}
@@ -3235,7 +3239,7 @@ export interface ConsoleConfig { /** The version this page came with: a tab left
  * What a host of its own puts under the Connections page: the script of a function moreConnections(m,q) that gives one card
  * (cloud/node-host/azure/m365Card.ts). Set before the first page is asked for. The Worker sets none, and its page is as it was.
  */
-export const MORE_IN_CONSOLE: { connections: string; /** The words of what those parts write among the security events. */ events: EventWords } = { connections: "", events: {} };
+export const MORE_IN_CONSOLE: { connections: string; /** On an invoice's page: the script of a function moreInvoice(i,at), given the invoice and the card its paper stands in. */ invoice: string; /** What those parts want in the page's stylesheet. */ css: string; /** The words of what those parts write among the security events. */ events: EventWords } = { connections: "", invoice: "", css: "", events: {} };
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
 export function consolePage(n: string, cfg: ConsoleConfig): string {
@@ -3245,7 +3249,8 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__CONNECT_CARD__", () => connectPiece("card")).replace("__CONNECT_TOKEN__", () => connectPiece("token")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + eventsJs(MORE_IN_CONSOLE.events) + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__CONNECT_CARD__", () => connectPiece("card")).replace("__CONNECT_TOKEN__", () => connectPiece("token")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + eventsJs(MORE_IN_CONSOLE.events) + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + MORE_IN_CONSOLE.invoice + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
+    .replace("__MORE_INVOICE__", () => (MORE_IN_CONSOLE.invoice ? "moreInvoice(i,doc,split);" : ""))
     // The tables of words of the first file that say Face ID go through fid() above, each right after it stands. One's own invoice loads later and asks for itself (./consoleOwn.ts owi).
     .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W|HO_W|BLC_W|BO_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
   return `<!doctype html>
@@ -3253,7 +3258,7 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
 <meta name="color-scheme" content="light dark"><meta name="robots" content="noindex, follow">
 <meta name="purser-cloud" content="${escAttr(JSON.stringify({ ...cfg, t0Close: T0_CLOSE, pilot: DESIGN_PARTNER_URL, privacyNotice: PRIVACY_NOTICE.version, privacyUrl: `${SITE_ORIGIN}${PRIVACY_NOTICE.path}`, privacyUrlNl: `${SITE_ORIGIN}${PRIVACY_NOTICE.pathNl}`, terms: PILOT_TERMS.version, site: SITE_ORIGIN }))}">
 <title>Purser Cloud</title><meta name="description" content="${escAttr(tr("en", "cs.what_cloud"))}">
-<style nonce="${n}">${pageCss()}</style></head><body class="signed-out">
+<style nonce="${n}">${pageCss()}${MORE_IN_CONSOLE.css}</style></head><body class="signed-out">
 ${BODY}
 ${CARD_ART_DEFS}
 <script type="module" nonce="${n}">${ttDefaultJs(["/sw.js", PQ_WORKER_PATH])}${named(script)}${connectPiece("page")}

@@ -115,7 +115,7 @@ async function askView(v,o,box,Q0,lead){const R=v.hold?v.hold.reasons:[],first=l
       k.push(Q.draft&&!came?lay(head,mail(Q)):el('div','sq-head',[...head,go?el('div','acts',go):null]));
       if(Q.others.length){const at=el('div','');const d=el('details','sq-more',[el('summary','',askw('others')),el('ul','',Q.others.map((x)=>{const b=el('button','sq-q',askw('beside',{no:x.invoice_no||x.id}));b.type='button';b.onclick=()=>at.replaceChildren(two(x,Q,false));${/* One that goes on may be the corrected one: while nobody says that it is not, nobody waits for the supplier. */""}
         const no=o.may&&!x.other_bill&&['ready','waiting_cfo','bank_file','paid','paid_elsewhere'].includes(x.status)?el('button','sq-q',askw('not_same')):null;if(no){no.type='button';no.dataset.act='not_same';no.setAttribute('aria-label',askw('not_same')+': '+(x.invoice_no||x.id));no.onclick=()=>send({act:'not_same',other:x.id},no)}
-        return el('li','',[b,el('span','',ma(x.currency,x.total)+', '+(x.unsure?askw('maybe'):statusWords(x.status))+(x.other_bill?', '+askw('other_bill'):'')),no])})),at]);d.open=went;k.push(d)}
+        return el('li','',[b,el('span','',ma(x.currency,x.total)+', '+(x.unsure?x.status==='paid_elsewhere'?pmw('outside_two'):askw('maybe'):statusWords(x.status))+(x.other_bill?', '+askw('other_bill'):'')),no])})),at]);d.open=went;k.push(d)}
       if(o.may){const b=el('button','sq-q',askw('shut'));b.type='button';b.dataset.act='close';b.onclick=()=>send({act:'close'},b);k.push(b)}}
     else if(Q.draft){
       ${/* A field that is missing: correcting what was read comes first, and the mail waits in a closed line under it. */""}

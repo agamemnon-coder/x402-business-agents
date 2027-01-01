@@ -338,7 +338,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch','at_bank'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;if(cur0.status==='paid'||!pay)(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   ${/* o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO). */""}
   const who=await me();if(!live())return;
-  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled,two:()=>cur0.double,ap:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin'))}):null;
+  const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled,double:()=>cur0.double,two:()=>['ready','waiting_cfo'].includes(mine.status)?askTwo(id,cur0.double,who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),route):null}):null;
   ${/* Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
      While nobody knows whether it was paid, "Why it was not paid" stays away. */""}
   const whyEl=whyCard(i),stuck=mine&&pay?payAgain({write:who.scopes.includes('admin'),fresh:async()=>{engineStale();await route()}}):null;
@@ -385,7 +385,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));
+  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}

@@ -329,7 +329,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(NO_DECISION, "De controle-agent gaf geen duidelijk antwoord. Jij beslist.");
   add(NO_PROPOSAL, "De agent stelde deze betaling niet voor. Jij beslist.");
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
-  add(PERSON_UNREAD, "er kon niet worden gelezen of een andere factuur van deze leverancier dezelfde is, dus een mens kijkt er eerst naar");
+  add(PERSON_UNREAD, "Purser kon niet lezen of dit dubbel betaald kan worden, dus een mens kijkt er eerst naar");
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
   // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.

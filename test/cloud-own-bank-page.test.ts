@@ -48,8 +48,8 @@ describe("where a bank file stands, in one sentence", () => {
         expect(s, o.state).not.toMatch(new RegExp(`^${w}`));
       }
     }
-    expect(EN.obState({ state: "filed" })).toBe("File ready, not paid yet");
-    expect(NL.obState({ state: "filed" })).toBe("Bestand klaar, nog niet betaald");
+    expect(EN.obState({ state: "filed" })).toBe("File ready, not confirmed yet");
+    expect(NL.obState({ state: "filed" })).toBe("Bestand klaar, nog niet bevestigd");
     expect(EN.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Your bank booked it on /);
     expect(NL.obState({ state: "booked", on: "2026-12-03" })).toMatch(/^Je bank boekte hem op /);
   });

@@ -14,11 +14,11 @@ import { bump, withinRate } from "../auth.js";
 import { randomToken } from "../crypto.js";
 import { TenantDb } from "../tenant.js";
 import { ALL_SHARE, expireStale, underCeiling, visitorsTurns, type Ceiling } from "../engine/spend.js";
-import { addressKey, addressPrefix48 } from "../try/start.js";
+import { addressKey, addressPrefix, addressPrefix48 } from "../try/start.js";
 import { num, on, readSwitches, type Switches } from "../try/switches.js";
 import type { Sql } from "../store.js";
 import { HISTORY_TURN_MAX, HISTORY_TURNS, QUESTION_MAX, SYSTEM, TOP_K } from "./core.js";
-import { ASK_LONG_PROMPT, ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, askCostMicros } from "./model.js";
+import { ASK_LONG_PROMPT, ASK_MAX_ROUNDS, ASK_MAX_ROUNDS_FILE, ASK_MAX_TOKENS, askCostMicros, type OwnModel } from "./model.js";
 import { ASK_TOOLS, TOOL_RESULT_MAX, TOOLS_PER_QUESTION } from "./tools.js";
 
 export const ASK_PER_MINUTE = 6;
@@ -31,15 +31,20 @@ export const ASK_FILE_TOKENS_MAX = 40_000;
  */
 export const ASK_PROMPT_MAX_TOKENS = Math.ceil((SYSTEM.length + JSON.stringify(ASK_TOOLS).length + HISTORY_TURNS * HISTORY_TURN_MAX + TOP_K * 1_300 + QUESTION_MAX + TOOLS_PER_QUESTION * (TOOL_RESULT_MAX + 200)) / 3) + ASK_MAX_ROUNDS * ASK_MAX_TOKENS;
 /** One round's worst case: its whole prompt written to the cache (the dearest input) and its full output. */
-export const roundWorstMicros = (promptTokens: number) => askCostMicros({ input: 0, cache_read: 0, cache_write: promptTokens, output: ASK_MAX_TOKENS });
+export const roundWorstMicros = (promptTokens: number, own?: OwnModel) => (own ? Math.ceil(promptTokens * own.input + ASK_MAX_TOKENS * own.output) : askCostMicros({ input: 0, cache_read: 0, cache_write: promptTokens, output: ASK_MAX_TOKENS }));
+/** What one question to another maker's model may cost at most (USD 0.10). A round whose worst case is more than is left of it is not begun (./routes.ts), so a dear model answers in fewer rounds and never for more. */
+export const OWN_QUESTION_MICROS = 100_000;
 /** A question's worst case: every round at its longest. `fileTokens`: a file's tokens on top. */
-export const questionWorstMicros = (fileTokens = 0) => (fileTokens ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS) * roundWorstMicros(ASK_PROMPT_MAX_TOKENS + fileTokens);
+export const questionWorstMicros = (fileTokens = 0, own?: OwnModel) => (own ? Math.min(OWN_QUESTION_MICROS, ASK_MAX_ROUNDS * roundWorstMicros(ASK_PROMPT_MAX_TOKENS + fileTokens, own)) : (fileTokens ? ASK_MAX_ROUNDS_FILE : ASK_MAX_ROUNDS) * roundWorstMicros(ASK_PROMPT_MAX_TOKENS + fileTokens));
 /** The most one live answer without a file may cost (micro-USD at list price), reserved before it starts. */
 export const ASK_ACTION_MICROS = questionWorstMicros(0);
 // Every prompt stays under the price step for long prompts, so the worst case above holds.
 if (ASK_PROMPT_MAX_TOKENS + ASK_FILE_TOKENS_MAX >= ASK_LONG_PROMPT) throw new Error("Ask Purser's prompt could pass the long-prompt price");
 /** The tenant id an answer's reservation is held under in try_resv (no company is involved). */
 export const ASK_RESV = "ask";
+
+/** Whom an answer was said to, for the seal it is read out loud under (../aiReader.ts Speaks): a company, or a visitor by the network they ask from. */
+export const saidTo = (headers: Headers, tenantId: string | null): string => tenantId ?? `visitor ${addressPrefix(headers.get("cf-connecting-ip") ?? "unknown")}`;
 
 export type LimitRefusal = { limited: true; message: string };
 

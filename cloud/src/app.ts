@@ -672,6 +672,11 @@ async function mailPerson(c: Ctx): Promise<string> {
   await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
   return c.caller!.user;
 }
+/** The role a person has before this request changes it, for the security log: an owner who leaves is more than a person who leaves. */
+async function roleBefore(c: Ctx, id: string): Promise<{ was?: string }> {
+  const r = await c.env.sql.first<{ role: string }>("SELECT role FROM users WHERE tenant_id = ? AND id = ?", [c.caller!.tenantId, id]);
+  return r ? { was: r.role } : {};
+}
 /** A signed-in person (not a key): their own sign-in identities. */
 function personOnly(c: Ctx): void {
   if (c.caller!.kind !== "session" || !c.caller!.user || isDemoTenant(c.caller!.tenantId)) throw new AuthError(403, "only a signed-in person links their own sign-in accounts");
@@ -2805,7 +2810,7 @@ export const ROUTES: Route[] = [
   { method: "POST", path: "/v1/users/{id}/deactivate", summary: "Deactivate a person (a signed-in owner, with a fresh passkey assertion). First their approval keys are revoked and what they signed that has not run goes back for a new signature (502 and nothing changed when the engine cannot be reached); then their sessions end, every API key behind them is revoked, their open invites are cancelled and their own e-mail address leaves the alert targets (alert_targets_left: who else hears, masked, for the owner to look at); they cannot sign in until an owner reactivates them. A deactivated CFO still counts as the company's CFO: no owner gains the approval. Never the company's last owner who can sign in, the caller included.", need: "admin", run: async (c) => {
     ownerPersonOnly(c, "deactivates a person");
     const id = c.params[0]!;
-    c.audit.detail = { ...(c.audit.detail ?? {}), person: id };
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id, ...(await roleBefore(c, id)) };
     // Checked first, then the engine revokes the person's approval keys (and sends back what they signed that has not
     // run), and only then is the deactivation written (money-path review, 12 Dec 2026, as offboarding does): an engine
     // that cannot be reached leaves nothing changed, never a deactivated person whose approval keys still sign.
@@ -2832,7 +2837,7 @@ export const ROUTES: Route[] = [
     ownerPersonOnly(c, "changes a person's role");
     const b = await body(c, RoleBody, 200);
     const id = c.params[0]!;
-    c.audit.detail = { ...(c.audit.detail ?? {}), person: id, role: b.role };
+    c.audit.detail = { ...(c.audit.detail ?? {}), person: id, role: b.role, ...(await roleBefore(c, id)) };
     await precheckPersonChange(c.env.sql, { tenantId: c.caller!.tenantId, userId: id, change: { role: b.role } });
     // A CFO leaves the role this way only while another CFO signs: one an owner just added is not enough (./cfoGone.ts).
     const say = b.role === "cfo" ? null : await cfoSay(c.env.sql, c.env.engine, c.caller!.tenantId, id);

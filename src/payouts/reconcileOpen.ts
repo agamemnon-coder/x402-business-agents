@@ -68,7 +68,9 @@ export function openPayouts(db: DB, now: Date, include: PayoutFilter): PayoutRow
 
 export async function reconcileOpenPayouts(db: DB, rail: AdoptRail, now: Date, include: PayoutFilter): Promise<OpenReconciliation> {
   const closed: string[] = [], found_after_close: string[] = [];
-  for (const r of closedLately(db, now).filter(include)) {
+  // The lines of a refused batch were at Airwallex or nowhere. They are looked up when this runs, and are no open payout for which it has to run
+  // (openPayouts): a company's sandbox is not kept from a new start by them.
+  for (const r of [...closedLately(db, now).filter(include), ...closedLately(db, now, "READ_BACK_DIFFERS")]) {
     // A look-up that fails says nothing: asked again in an hour.
     const tr = await rail.findTransferByRequestIdStrict(r.request_id).catch(() => undefined);
     if (tr) { recordFoundAfterClose(db, r, tr, now); found_after_close.push(r.request_id); }

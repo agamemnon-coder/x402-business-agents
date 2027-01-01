@@ -22,7 +22,7 @@ import { isNoted, isStopped, paydayList, paydayOf, paydayOnOrBefore, type Payday
 import { dispatchTold, liveTargetsOf, type AlertProviders } from "./alerts.js";
 import { AuthError, type Caller } from "./auth.js";
 import { pendingUntil, type ActivationId } from "./activation.js";
-import { mayBeOut, ofMany, unsettledOf } from "./billState.js";
+import { ofMany } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import type { EngineApi } from "./engine/api.js";
 import { raisesEvents } from "./engine/events.js";
@@ -30,6 +30,7 @@ import { logEvent } from "./log.js";
 import type { Outbound } from "./monitor.js";
 import { askedTurns } from "./questions.js";
 import { doublesOf } from "./sameBill.js";
+import { mayBeOut, unsure } from "./stands.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
@@ -220,8 +221,8 @@ async function ranOut(db: TenantDb, asked: readonly Asked[]): Promise<{ lapsed: 
   const over = asked.filter((a) => { const s = said.get(a.proposal); return s?.size === 1 && s.has("proposal.expired"); });
   const is = new Map((await ofMany([...new Set(over.map((a) => a.invoice))], (id) => db.select<{ id: string; status: string; body_json: string }>("invoices", { id }))).map((i) => [i.id, i]));
   const mine = over.flatMap((a) => { const i = is.get(a.invoice), p = i && body(i.body_json).proposal_id; return i && !SINCE_THEN.has(i.status) && !(i.status === "waiting_cfo" && p !== a.proposal) ? [{ ...a, status: i.status, proposal_id: typeof p === "string" ? p : null }] : []; });
-  const out = await unsettledOf(db, [...new Map(mine.map((a) => [a.invoice, { id: a.invoice, status: a.status, proposal_id: a.proposal_id }])).values()]);
-  return { open: asked.filter((a) => !said.has(a.proposal)), lapsed: mine.map((a) => ({ ...a, unsure: !!out.get(a.invoice)?.length })) };
+  const out = await unsure(db, [...new Map(mine.map((a) => [a.invoice, { id: a.invoice, status: a.status, proposal_id: a.proposal_id }])).values()]);
+  return { open: asked.filter((a) => !said.has(a.proposal)), lapsed: mine.map((a) => ({ ...a, unsure: out.has(a.invoice) })) };
 }
 const once = <T extends Asked>(xs: readonly T[]): T[] => [...new Map(xs.map((x) => [x.invoice, x])).values()];
 

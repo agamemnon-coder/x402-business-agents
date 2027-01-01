@@ -6,8 +6,9 @@
 // nothing. All of it comes from the company's own copy of the record and the rows of supplier_questions; every query names the company.
 import type { EngineApi } from "./engine/api.js";
 import { goesOn, mayCorrect, sameWords, type AskView, type Peer, type Same } from "../../src/ap/supplierQuestion.js";
-import { maybePaid, ofMany, type Signable } from "./billState.js";
+import { ofMany, type Signable } from "./billState.js";
 import { logEvent } from "./log.js";
+import { paidTwice, unsure } from "./stands.js";
 import type { TenantDb } from "./tenant.js";
 
 export interface QuestionRow { invoice_id: string; n: 1 | 2; codes: string; lang: "nl" | "en"; asked_by: string; asked_at: string; ask_again_on: string; closed_at: string | null; closed_by: string | null; closed_why: "released" | "not_paid" | "paid" | "by_person" | null; answer_invoice_id: string | null; not_same: string | null }
@@ -71,12 +72,12 @@ export async function withKin(db: TenantDb, ids: readonly string[], engine?: Bil
 }
 
 /** here: in the very batch that waits. */
-type State = "here" | "ready" | "waiting_cfo" | "bank_file" | "paid" | "paid_elsewhere" | "maybe";
+type State = "here" | "ready" | "waiting_cfo" | "bank_file" | "paid" | "paid_elsewhere" | "twice" | "maybe";
 /** `id`: the other one. `asked`: the one of the two of which a corrected one was asked for: its question is where a person says that they are two bills. `other_bill`: a person said that they are two bills, so nothing is asked any more; who signs still reads it. */
 export interface Double { id: string; asked: string; state: State; other_bill: boolean; says: { en: string; nl: string } }
 const IS: Record<"en" | "nl", Record<State, string>> = {
-  en: { here: "is in this batch too", ready: "is ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "is in a file for your bank", paid: "is paid", paid_elsewhere: "was paid another way", maybe: "may have been paid already" },
-  nl: { here: "zit ook in deze batch", ready: "staat klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "zit in een bestand voor je bank", paid: "is betaald", paid_elsewhere: "is op een andere manier betaald", maybe: "kan al betaald zijn" },
+  en: { here: "is in this batch too", ready: "is ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "is in a file for your bank", paid: "is paid", paid_elsewhere: "was paid another way", twice: "was paid another way, and may have been paid by Purser as well: look at your bank", maybe: "may have been paid already" },
+  nl: { here: "zit ook in deze batch", ready: "staat klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "zit in een bestand voor je bank", paid: "is betaald", paid_elsewhere: "is op een andere manier betaald", twice: "is op een andere manier betaald, en misschien ook door Purser: kijk bij je bank", maybe: "kan al betaald zijn" },
 };
 /**
  * The one sentence. `side`: which of the two it is said of. "new": one that may be the corrected one, about the one that was asked about.
@@ -125,11 +126,12 @@ export async function doublesOf(db: TenantDb, now: Date, o: Look = {}): Promise<
     // Of two that were both said to be another bill there is nothing left to say.
     if (open.length) for (const x of may) { const said = no.has(x.id), other = open.find((y) => y.id !== x.id) ?? (said ? undefined : may.find((y) => y.id !== x.id)); if (other) say(x.id, { other, asked: id, side: "both", no: said || no.has(other.id) }); }
   }
-  const others = [...new Map([...best.values()].map((s) => [s.other.id, s.other])).values()].filter((v) => v.status === "ready"), unsure = others.length ? await maybePaid(db, await billsOf(db, others)) : new Set<string>();
-  for (const [id, s] of best) { const state = (unsure.has(s.other.id) ? "maybe" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(id, { id: s.other.id, asked: s.asked, state, other_bill: s.no, says: saying(s.other.id, s.asked, state, s.side, s.no) }); }
+  // Where the other one is in doubt that goes before its state: nobody reads "is ready" of one that may have been paid (./stands.ts).
+  const others = await billsOf(db, [...new Set([...best.values()].map((s) => s.other).filter((v) => v.status !== "paid"))]), doubt = await unsure(db, others), twice = await paidTwice(db, others);
+  for (const [id, s] of best) { const state = (doubt.has(s.other.id) ? "maybe" : twice.has(s.other.id) ? "twice" : o.batch && o.ids?.includes(s.other.id) ? "here" : s.other.status) as State; out.set(id, { id: s.other.id, asked: s.asked, state, other_bill: s.no, says: saying(s.other.id, s.asked, state, s.side, s.no) }); }
   return out;
 }
-/** The request each of these was last filed under, by the copy: what maybePaid asks for. */
+/** The request each of these was last filed under, by the copy: what ./stands.ts asks for. */
 const billsOf = async (db: TenantDb, views: readonly Peer[]): Promise<{ id: string; status: string; proposal_id: string | null }[]> =>
   (await ofMany(views.map((v) => v.id), (id) => db.select<CopyRow>("invoices", { id }))).map((r) => { let p: unknown; try { p = (JSON.parse(r.body_json) as { proposal_id?: unknown }).proposal_id; } catch { /* unread: no request is known */ } return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null }; });
 
@@ -143,7 +145,7 @@ export async function withDoubles<T>(db: TenantDb, items: readonly T[], now: Dat
 const NOT_READ = { en: "Purser could not read whether another invoice of this supplier is the same bill. Look at the other invoices first, or try again in a moment.", nl: "Purser kon niet lezen of een andere factuur van deze leverancier dezelfde is. Kijk eerst naar de andere facturen, of probeer het zo nog eens." } as const;
 /** Why code does not pay such an invoice alone (src/ap/pay.ts payAlone); in Dutch: ./consoleNl.ts. */
 export const personFirst = (d: Double | undefined): string | undefined => (d && !d.other_bill ? `another invoice of this supplier, ${d.id}, may be the same bill, so a person checks it first` : undefined);
-export const PERSON_UNREAD = "it could not be read whether another invoice of this supplier is the same bill, so a person checks it first";
+export const PERSON_UNREAD = "Purser could not read whether this may be paid twice, so a person checks it first";
 
 interface Told extends Signable { warnings: string[]; other_language?: { lang: "en" | "nl"; warnings: string[] } }
 /**

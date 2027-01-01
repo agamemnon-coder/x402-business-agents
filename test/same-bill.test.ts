@@ -61,7 +61,7 @@ describe("code never pays alone what may be paid twice", { timeout: 60_000 }, ()
   });
   it("when it cannot be read whether there is another one: not alone either", async () => {
     const { x, pay } = await small(); x.w.later(9); const a = await put(x, "NK-77-B", "119.00"), sql = x.c.env.sql; x.c.env.sql = broken(x);
-    const r = await pay(a); x.c.env.sql = sql; expect(r.json.alone, JSON.stringify(r.json)).toBeUndefined(); expect(r.json.alone_declined).toMatchObject({ by: "code", why: expect.stringMatching(/could not be read/) }); await settle(x); expect(await transfers(x)).toEqual([]);
+    const r = await pay(a); x.c.env.sql = sql; expect(r.json.alone, JSON.stringify(r.json)).toBeUndefined(); expect(r.json.alone_declined).toMatchObject({ by: "code", why: expect.stringMatching(/could not read whether this may be paid twice/) }); await settle(x); expect(await transfers(x)).toEqual([]);
   });
 });
 
@@ -98,4 +98,14 @@ it("two different answers at the same moment: both are kept, each with its row",
   const r = await Promise.all(ids.map((id) => notSame(x, old, id))); x.c.env.sql = sql; expect(waits).toHaveLength(3); expect(r.map((v) => v.status)).toEqual([200, 200, 200]);
   expect((await x.card(old)).others.map((o) => (o as unknown as { other_bill: boolean }).other_bill)).toEqual([true, true, true]); expect((await x.said(old)).ball.who).toBe("supplier");
   expect(await sql.all("SELECT 1 FROM security_events WHERE tenant_id = ? AND kind = 'question.not_same'", [x.A.id])).toHaveLength(3);
+});
+
+it("of the other one in doubt is said that it may have been paid, and of one closed as paid another way that Purser may have paid it as well", { timeout: 60_000 }, async () => {
+  const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old); x.w.later(9); const a = await put(x, "NK-77-B", "595.00"), b = await put(x, "NK-78-B", "560.00"); await x.replace(old, a); await x.sync();
+  const doubt = (id: string, no: string) => x.c.env.sql.run("INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, 'SUBMITTED', '2026-12-18T00:00:00.000Z', 1, '{}', '')", [x.A.id, no, id]);
+  await doubt(b, "pay-b"); expect(await double(x, a)).toMatchObject({ id: b, state: "maybe", says: { en: expect.stringContaining("may have been paid already"), nl: expect.stringContaining("kan al betaald zijn") } });
+  // Nobody reads "ready" of it, nor in the batch of the other one.
+  const p = (await x.batch([a])).json.proposal as Proposal; expect(JSON.stringify(p)).toMatch(/may have been paid already/); expect(JSON.stringify(p)).not.toMatch(/is ready to pay/);
+  await x.c.env.sql.run("UPDATE invoices SET status = 'paid_elsewhere' WHERE tenant_id = ? AND id = ?", [x.A.id, b]);
+  expect(await double(x, a)).toMatchObject({ id: b, state: "twice", says: { en: expect.stringMatching(/was paid another way, and may have been paid by Purser as well: look at your bank/), nl: expect.stringMatching(/ook door Purser: kijk bij je bank/) } });
 });

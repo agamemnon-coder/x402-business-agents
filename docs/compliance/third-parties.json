@@ -181,6 +181,23 @@
       "code": ["cloud/node-host/azure/shield.ts", "src/ap/textOpinion.ts"]
     },
     {
+      "id": "azure-translator",
+      "name": "Microsoft (Azure AI Translator)",
+      "service": "Only in the separate sandbox on Azure, for made-up companies and test money: translates the words of an invoice when a signed-in person asks to read it in Dutch or English. The live product has no way to it",
+      "functions": ["Shows an invoice beside itself in the reader's language; no check, amount, account or signature uses it"],
+      "criticality": "optional",
+      "hosts": [],
+      "configured_hosts": "api-eur.cognitive.microsofttranslator.com, with the owner's own Azure resource named in the request, only when its settings are on that sandbox (infra/azure/services/translate.md)",
+      "data_shared": [
+        { "level": "Restricted", "what": "The words of an invoice of a made-up company, line by line, when somebody asks to read it: of an account its last four characters, no e-mail address or phone number, not the supplier's or the company's name where they stand alone, not the amounts beside the lines, not the file" }
+      ],
+      "location": "France Central or West Europe, by Microsoft's page about the European address; the resource is planned in France Central, and none has been made yet. Microsoft writes that text sent for translation is not stored",
+      "contract": "none: Azure's standard terms on the owner's subscription, nothing negotiated",
+      "substitutes": "Leave it off: the invoice stands on its page as it came",
+      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
+      "code": ["cloud/node-host/azure/translate.ts", "cloud/node-host/azure/translateText.ts"]
+    },
+    {
       "id": "cloudflare",
       "name": "Cloudflare",
       "service": "Workers, Workers AI, D1, R2, Durable Objects, Queues, Email Routing and Email Sending, Workers Logs, Turnstile: the approval relay and Purser Cloud",

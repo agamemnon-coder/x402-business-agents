@@ -15,10 +15,10 @@ import { answersTo, ASKABLE, askable, askAgainOn, draftOf, everyOther, fits, gap
 import { businessDay } from "../../src/lib/businessDay.js";
 import { fromCents } from "../../src/lib/money.js";
 import { correctionViews } from "./a2aCorrections.js";
-import { maybePaid } from "./billState.js";
 import { randomToken } from "./crypto.js";
 import { notSame, sameSupplier, withKin, type QuestionRow as Row } from "./sameBill.js";
 import type { Sql } from "./store.js";
+import { paidTwice, unsure } from "./stands.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
 const Question = z.object({ act: z.enum(["asked", "close", "not_same"]), other: z.string().min(1).max(64).optional(), lang: z.enum(["nl", "en"]).optional(), ask_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "is a day like 2026-12-31").optional() }).strict().refine((b) => (b.act === "not_same") === (b.other !== undefined), { message: "other goes with act not_same, and only with that", path: ["other"] });
@@ -103,6 +103,11 @@ export async function withAsked<T>(db: TenantDb, items: readonly T[], now: Date)
   return items.map((i): T & { asked?: Turn } => { const a = at.get((i as { id: string }).id); return a ? { ...i, asked: a } : i as T & { asked?: Turn }; });
 }
 
+/** Of these invoices as the engine has them, those of which a payment may be out and nobody knows, also one that was closed as paid another way (./stands.ts). */
+async function outOf(db: TenantDb, views: readonly AskView[]): Promise<Set<string>> {
+  const bills = views.filter((x) => x.status !== "paid").map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null }));
+  return new Set([...await unsure(db, bills), ...await paidTwice(db, bills)]);
+}
 /** An amount as it may stand in a sentence before a passkey: a plain amount in a currency of three letters, else nothing. */
 const plainSum = (v: AskView, l: Lang): string => (/^\d{1,12}\.\d{2}$/.test(v.total) && /^[A-Z]{3}$/.test(v.currency) ? `${v.currency} ${l === "nl" ? v.total.replace(".", ",") : v.total}, ` : "");
 /**
@@ -112,14 +117,14 @@ const plainSum = (v: AskView, l: Lang): string => (/^\d{1,12}\.\d{2}$/.test(v.to
 export async function sentSince(db: TenantDb, engine: Pick<EngineApi, "invoices" | "peers">, v: InvoiceView): Promise<{ en: string; nl: string } | null> {
   if (!(await rowsOf(db, v.id)).length && !v.findings.some((f) => ASKABLE.has(f.code))) return null;
   const all = await withKin(db, [v.id], engine), me = all.find((x) => x.id === v.id) ?? v, some = [...othersOf(me, all, await sameSupplier()), ...answersTo(v, all)]; if (!some.length) return null;
-  const out = await maybePaid(db, some.map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
-  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${plainSum(x, l)}${STATES[l][x.status === "ready" && out.has(x.id) ? "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
+  const out = await outOf(db, some);
+  const list = (l: Lang) => some.slice(0, 3).map((x) => `${x.id} (${plainSum(x, l)}${STATES[l][out.has(x.id) ? x.status === "paid_elsewhere" ? "twice" : "maybe" : x.status] ?? STATES[l].other})`).join(", ") + (some.length > 3 ? (l === "nl" ? ` en nog ${some.length - 3}` : ` and ${some.length - 3} more`) : "");
   return { en: `There is another invoice of this supplier: ${list("en")}. If it is for the same thing, do not carry on with this one: it would be paid twice.`,
     nl: `Er is nog een factuur van deze leverancier: ${list("nl")}. Is die voor hetzelfde, ga dan niet door met deze: dan wordt het twee keer betaald.` };
 }
 const STATES: Record<Lang, Record<string, string>> = {
-  en: { ready: "ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "in a file for your bank", paid: "paid", paid_elsewhere: "paid another way", maybe: "may have been paid already: look at your bank first", other: "stopped" },
-  nl: { ready: "klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "in een bestand voor je bank", paid: "betaald", paid_elsewhere: "op een andere manier betaald", maybe: "kan al betaald zijn: kijk eerst bij je bank", other: "tegengehouden" },
+  en: { ready: "ready to pay", waiting_cfo: "waits for a signature or is on its way", bank_file: "in a file for your bank", paid: "paid", paid_elsewhere: "paid another way", twice: "paid another way, and a payment by Purser may be out as well: look at your bank", maybe: "may have been paid already: look at your bank first", other: "stopped" },
+  nl: { ready: "klaar om te betalen", waiting_cfo: "wacht op een handtekening of is onderweg", bank_file: "in een bestand voor je bank", paid: "betaald", paid_elsewhere: "op een andere manier betaald", twice: "op een andere manier betaald, en er kan ook een betaling van Purser weg zijn: kijk bij je bank", maybe: "kan al betaald zijn: kijk eerst bij je bank", other: "tegengehouden" },
 };
 
 /** Why "I asked it" is refused now; null: it may be said. */
@@ -141,7 +146,7 @@ async function answer(c: QuestionCtx, had?: Seen) {
   const company = why ? "" : (await c.env.sql.first<{ name: string }>("SELECT name FROM tenants WHERE id = ?", [c.db!.tenantId]))?.name ?? "";
   const mail = (l: Lang): Mail => draftOf(v, company, l, first ? businessDay(first.asked_at) : null)!;
   const codes = [...new Set(rows.flatMap(codesOf))], live = !!first && !first.closed_at && !ended, gap = gapCents(v);
-  const no = notSame(rows), others = live ? othersOf(v, all ?? [], s.same) : [], answers = live ? answersTo(v, all ?? []).slice(0, 10) : [], out = await maybePaid(c.db!, others.filter((x) => x.status !== "paid").map((x) => ({ id: x.id, status: x.status, proposal_id: (x as unknown as InvoiceView).proposal?.id ?? null })));
+  const no = notSame(rows), others = live ? othersOf(v, all ?? [], s.same) : [], answers = live ? answersTo(v, all ?? []).slice(0, 10) : [], out = await outOf(c.db!, [...others, ...answers]);
   // Without its parts (the subtotal and the tax, as the engine read them) no amount is said to fit.
   const side = (x: AskView) => ({ id: x.id, invoice_no: x.invoice_no, currency: x.currency, total: x.total, received_at: x.received_at ?? null, status: x.status, unsure: out.has(x.id), other_bill: no.has(x.id), points: (pointable(x) ? codes : []).map((code) => ({ code, fits: fits(code, x, v) })) });
   return {

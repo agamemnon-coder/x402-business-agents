@@ -39,7 +39,7 @@ import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind,
 import type { AirwallexRail } from "../airwallex/port.js";
 import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
-import { closeRefusedBatch, notDeleted, notFoundThere } from "./batchDrafts.js";
+import { closeRefusedBatch, noteClosedWithBatch, notDeleted, notFoundThere } from "./batchDrafts.js";
 import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -499,7 +499,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
         audit(db, "awx-executor", "awx_batch.submitted_differs", batch.id, { batch_id: batchId, status: batch.status, differences: differences.slice(0, 20) });
         db.transaction(() => {
           setAwx(db, batchId, { status: batch.status, detail: { differences } });
-          for (const l of lines) db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(rowStatus(batch.status), now().toISOString(), l.terms.transfer_request_id);
+          for (const l of lines) moveLine(db, batchId, l.terms.transfer_request_id, batch.status, now());
         }).immediate();
         finishAll("NEEDS_REAPPROVAL", { awx_batch_id: batch.id, status: batch.status, error: `at Airwallex past DRAFTING and not as signed: ${differences.join("; ").slice(0, 260)}` });
         noteLines(batch.status);
@@ -509,7 +509,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     const status = batch.status;
     db.transaction(() => {
       setAwx(db, batchId, { status });
-      for (const l of lines) db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(rowStatus(status), now().toISOString(), l.terms.transfer_request_id);
+      for (const l of lines) moveLine(db, batchId, l.terms.transfer_request_id, status, now());
     }).immediate();
     audit(db, "awx-executor", "awx_batch.submitted", batch.id, { batch_id: batchId, status, in_words: describeBatchStatus(status), approval_sha256: sha });
     const final = await rails.batches.listItems(batch.id).catch(() => read);
@@ -557,6 +557,13 @@ function rowStatus(batchStatus: string): string {
   return "SCHEDULED";
 }
 
+/** A line's payout as its batch is at Airwallex now. Where that closes it, it is written down under its own id, with it. */
+function moveLine(db: DB, batchId: string, requestId: string, batchStatus: string, now: Date): void {
+  const to = rowStatus(batchStatus), was = (db.prepare("SELECT status FROM transfers WHERE request_id = ? AND transfer_id IS NULL").get(requestId) as { status: string } | undefined)?.status;
+  const moved = db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(to, now.toISOString(), requestId).changes === 1;
+  if (moved && to === "CANCELLED" && was !== "CANCELLED") noteClosedWithBatch(db, batchId, requestId, batchStatus, now);
+}
+
 export function describeBatchStatus(status: string): string {
   switch (status) {
     case "DRAFTING": return "being drafted at Airwallex; nothing submitted";
@@ -595,9 +602,9 @@ export async function followAirwallexBatch(db: DB, rail: BatchTransferRail, batc
           .run(i.transferId, now.toISOString(), i.requestId);
       } else if (i.status === "BOOKING_FAILED" || i.status === "VALIDATION_FAILED") {
         // This item will never be booked: its payout row is closed, so the invoice can be paid again (a new proposal).
-        db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status <> 'CANCELLED'").run(i.status, now.toISOString(), i.requestId);
+        if (db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL AND status <> 'CANCELLED'").run(i.status, now.toISOString(), i.requestId).changes === 1) noteClosedWithBatch(db, batchId, i.requestId, i.status, now);
       } else if (changed) {
-        db.prepare("UPDATE transfers SET status = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(rowStatus(b.status), now.toISOString(), i.requestId);
+        moveLine(db, batchId, i.requestId, b.status, now);
         noteRefusedThere(db, { proposal_id: signed.get(i.requestId)!, request_id: i.requestId, transfer_id: null }, b.status, now);
       }
     }

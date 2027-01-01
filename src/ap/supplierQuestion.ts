@@ -201,15 +201,20 @@ export function askAgainOn(today: string, due: string): string {
 const clean = (v: AskView): boolean => !v.credit_note && !v.correction && !v.debit_hold && !v.same_invoice && !v.findings.some((f) => doubt(f) || (stops(f) && !ASKABLE.has(f.code) && !COPY.has(f.code)));
 /** What is read of an invoice to say whether two belong together: an AskView holds it, and so does the short row of each invoice (cloud/src/sameBill.ts). */
 export interface Peer { id: string; status: string; vendor: string; received_at?: string; issue_date?: string; account?: string; credit_note?: unknown }
+/** When an invoice came in and its own day (null: none that can be read), worked out once: it is set beside many others. */
+const WHEN = new WeakMap<Peer, { at: number; day: string | null }>();
+function when(p: Peer): { at: number; day: string | null } {
+  let w = WHEN.get(p); if (!w) WHEN.set(p, w = { at: Date.parse(p.received_at ?? ""), day: realDate(p.issue_date) ? p.issue_date : null }); return w;
+}
 /** Whether `v` came in after the other one, or at that very moment and was filed after it. */
-const cameAfter = (v: Peer, first: Peer): boolean => !!v.received_at && !!first.received_at && ((d) => d > 0 || d === 0 && v.id.localeCompare(first.id, "en", { numeric: true }) > 0)(Date.parse(v.received_at) - Date.parse(first.received_at));
+const cameAfter = (v: Peer, first: Peer): boolean => { const d = when(v).at - when(first).at; return d > 0 || d === 0 && v.id.localeCompare(first.id, "en", { numeric: true }) > 0; };
 /**
  * Whether an invoice of the same supplier may be the corrected one of `first`. The one answer, for the question, for what an owner reads
  * before they carry on and for what is said where somebody signs. Every one that came in later may be. One that was here already may be
  * when its own date is not before the date of `first`: a supplier sends the right one first, or the mail was read in another order.
  * Without a date of one of the two that is not known, and then it counts: said too often costs a look, not said costs a payment.
  */
-export const mayCorrect = (v: Peer, first: Peer): boolean => v.id !== first.id && !v.credit_note && (cameAfter(v, first) || !realDate(v.issue_date) || !realDate(first.issue_date) || v.issue_date >= first.issue_date);
+export const mayCorrect = (v: Peer, first: Peer): boolean => v.id !== first.id && !v.credit_note && (cameAfter(v, first) || ((mine, its) => mine === null || its === null || mine >= its)(when(v).day, when(first).day));
 
 /**
  * The later invoices that look like the answer: received after this one, whenever it was asked, and stopped by the engine as

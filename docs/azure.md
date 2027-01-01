@@ -32,40 +32,44 @@ Azure keeps the public addresses and the load balancer of the environment in a r
 
 ## The parts
 
-Beside the server there are fifteen parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
+Beside the server there are twenty parts. **All are off.** The first start then makes the smallest and cheapest sandbox. Each one is on when its name is in one list, and only there.
 
 | | Part | What it is for | Euro a month | By hand |
 |---|---|---|---|---|
 | 1 | [`vault`](../infra/azure/services/vault.md) | The server's six keys lie wrapped by a key in an HSM | 4.6 | Nothing. But decide before the first start: later it is worth less |
 | 2 | [`monitor`](../infra/azure/services/monitor.md) | E-mail when a payment hangs, a ledger is refused, or the server is down; the security log kept outside it; and a picture in the portal of how Purser stands | 16 | Nothing. Choose who gets the e-mails and the month's budget |
-| 3 | [`backup`](../infra/azure/services/backup.md) | Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out | 0 to 2 | Nothing. Read once what a person does [after a loss](../infra/azure/services/backup.md#after-a-loss): no command does it |
-| 4 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | First a small role on the whole subscription, with the commands on its page. |
-| 5 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
-| 6 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
-| 7 | [`teams`](../infra/azure/services/teams.md) | In Teams, Outlook and Microsoft 365: what waits for you, one message for each payment, and beside a mail a button that hands in its invoice. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
-| 8 | [`copilot`](../infra/azure/services/copilot.md) | Ask Microsoft 365 Copilot how the invoices stand. It only reads | 0, and perhaps a Copilot licence at Microsoft, 18.20 a user | Nothing in Azure. After the run, a client at Purser, a registration at Microsoft, the package |
-| 9 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
-| 10 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | Nothing. Name the made-up companies first: of any other nothing is sent, and the invoice waits. No person read Microsoft's terms for it, software did ([what stays open](../infra/azure/services/shield.md#what-was-read-and-where)) |
-| 11 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
-| 12 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
-| 13 | [`live`](../infra/azure/services/live.md) | On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it | 0 to 1 | A company made for it alone, named as made up, with room for its invoices in a month. It needs `about` |
-| 14 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
-| 15 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
-
-Prices for Sweden Central before VAT, read on 29 December 2026 from Microsoft's [retail price list](https://prices.azure.com/api/retail/prices), 730 hours a month. The server itself is
-53 to 100 ([below](#what-it-costs-a-month)). With all but the last one on, 92 to 166; with all fifteen, 199 to 274. Each page has how its price is made up.
+| 3 | [`sentinel`](../infra/azure/services/sentinel.md) | Microsoft Sentinel reads that security log for what no single line says, and makes one incident of it with what to do. It tells and stops nothing | 0 to 26 | Nothing. Needs `monitor`. The first 31 days cost nothing |
+| 4 | [`backup`](../infra/azure/services/backup.md) | Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out | 0 to 2 | Nothing. Read once what a person does [after a loss](../infra/azure/services/backup.md#after-a-loss): no command does it |
+| 5 | [`mail`](../infra/azure/services/mail.md) | Invoices from a mail put in a container, after a virus scan | 18 to 22 | First a small role on the whole subscription, with the commands on its page. |
+| 6 | [`m365`](../infra/azure/services/m365.md) | Invoices from an Outlook folder; paid ones with their proof, and the month in Excel, in OneDrive or SharePoint | 0, and a Microsoft 365 licence at Microsoft, 7.00 US dollars a user | A Microsoft 365 directory of Purser's own, a registration in Entra, and its secret in the vault. For SharePoint, the site's permission |
+| 7 | [`events`](../infra/azure/services/events.md) | Hears of a new Outlook mail within minutes instead of asking for it | 0 to 1 | A secret word in the vault. After the run, put the function's package in place |
+| 8 | [`teams`](../infra/azure/services/teams.md) | In Teams, Outlook and Microsoft 365: what waits for you, one message for each payment, and beside a mail a button that hands in its invoice. It approves nothing | 0, and the same Microsoft 365 licence | A second registration in Entra and its secret in the vault. After the run, make the package and upload it in Teams |
+| 9 | [`copilot`](../infra/azure/services/copilot.md) | Ask Microsoft 365 Copilot how the invoices stand. It only reads | 0, and perhaps a Copilot licence at Microsoft, 18.20 a user | Nothing in Azure. After the run, a client at Purser, a registration at Microsoft, the package |
+| 10 | [`readers`](../infra/azure/services/readers.md) | Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan | 0, and by use: 0.01 a scanned page, and what each model asks for its tokens | Choose two models. **It asks none of them yet**: an evaluation and a completed register come first |
+| 11 | [`ask`](../infra/azure/services/ask.md) | A person asks Purser about the books, and a model of Azure looks it up. It can only read | 0, and by use: about 0.02 a question, and never more than the day's most that you choose | Choose a model. **It asks none yet**: an evaluation and a completed register come first. Until then code answers |
+| 12 | [`speech`](../infra/azure/services/speech.md) | A person holds a button and asks out loud, or has read out what waits today. No voice approves anything | 0, and by use: 0.33 for an hour of speech and 0.01 for a minute read out, and never more than the day's most | Nothing. **No voice goes there yet**: a completed register comes first |
+| 13 | [`shield`](../infra/azure/services/shield.md) | A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice | 0, and by use: 0.34 for 1,000 records of 1,000 characters | Nothing. Name the made-up companies first: of any other nothing is sent, and the invoice waits. No person read Microsoft's terms for it, software did ([what stays open](../infra/azure/services/shield.md#what-was-read-and-where)) |
+| 14 | [`translate`](../infra/azure/services/translate.md) | An invoice in Finnish, Polish or Greek beside itself in the reader's own language. To read, and for nothing else | 0, and by use: 9.12 for a million characters, and never more in a day than you say | **Cannot be switched on yet**: the owner first accepts [what Microsoft's pages leave open](../infra/azure/services/translate.md#what-stands-in-the-way). Then nothing |
+| 15 | [`fraudlab`](../infra/azure/services/fraudLab.md) | Every night made-up forged invoices attack the sandbox, and a page says how many got through | 0 to 1 | A company made for it alone, and that company's key in the vault |
+| 16 | [`about`](../infra/azure/services/about.md) | A public page that says what runs here, and when each part last gave a sign of life | 0 | Nothing. It is for whoever has the address: `/v1/azure`, and `/v1/azure?lang=nl` in Dutch |
+| 17 | [`live`](../infra/azure/services/live.md) | On that page a visitor sends a made-up invoice, forged or honest, through this very sandbox and sees what stops it | 0 to 1 | A company made for it alone, named as made up, with room for its invoices in a month. It needs `about` |
+| 18 | [`load`](../infra/azure/services/load.md) | Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it | 9.12 | A company made for it alone and that company's key in the vault: `bash owner.sh load` says how, and is also what starts it |
+| 19 | [`auditCopy`](../infra/azure/services/auditCopy.md) | A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid | 0 to 17.66 | Before the run a small role, with `bash owner.sh ready`. Nothing for a database, but that costs 17.66 and Azure may have none left. Know first what it does when it is away ([below](#what-a-part-cannot-do)) |
+| 20 | [`evidence`](../infra/azure/services/evidence.md) | A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together | 107 to 108 | **117.68 US dollars a month, also with nothing in it: so it is the last.** [What you have without it](#without-the-ledger-of-proofs). A person or a group in Entra that administers it. Perhaps an owner of the subscription has to make it, not the run |
 The backup's was read on 30 December, and so was that of the copy's files. The ledger's was too, in dollars alone. In euro it is worked out here, at the rate that the same list has for the copy's database (17.66 euro, 19.41 dollars).
 
 **The order** is the order of the table. The vault first, since it is best on before any key exists. Then the monitor, so that whatever goes wrong with the next one is heard of. Then the backup, before there is much to lose. Then one at a time, each tried
-before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes); no other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
+before the next. `events` needs `mail` (its queues) and `m365` (its mailboxes), and `sentinel` needs `monitor` (its table); no other needs another. The readers and the shield late: they change who reads every invoice, and what is held. The fraud lab measures
 the sandbox as it is in that night, so it is also right to have it on before those two, and to look at its page after each.
 The page about the sandbox needs none of the others and can be on from the first day: it says what is on, and what is off.
 What a visitor can send from it comes after the lab: that one has shown by then what the checks do here.
 The copy of the audit logs late, since from then on nobody is paid while it is away: first everything that pays should run. The ledger of proofs last, for its price.
 
+**Purser itself sends no e-mail from this sandbox.** A way out through Azure Communication Services was looked at and left: Microsoft ends that service on 30 September 2028 ([its guide](https://learn.microsoft.com/azure/communication-services/acs-retirement-and-breaking-changes-guide), page of 9 December 2026, read on 31 December 2026).
+
 ### Without the ledger of proofs
 
-It costs more than the fourteen others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
+It costs more than the nineteen others together. Leave it off until somebody outside, an auditor for example, asks for a proof that does not rest on Purser's word. Without it you have:
 
 - the passkey's signature over the exact terms of each payment above the limit, and a [dossier](dossier.md) of each payment that carries the company's signature and that anyone with the company's key checks on a computer of their own;
 - the audit log as a chain of hashes, with signed checkpoints;
@@ -88,7 +92,7 @@ In GitHub: Settings, Environments, `azure`.
    ```
 
    `look` changes nothing and says what this subscription may have. `ready` switches on the kinds of service, makes the role with which the server may add to the files of `auditCopy` and nothing more, and gives the deployment the one right that `mail` needs. `values` asks a few things and prints the whole of `AZURE_PARTS_VALUES`: what the server was given before stays, and for `readers` it chooses two models that this subscription may have inside the EU, with Microsoft's own prices. Give it again after each step below.
-   `bash owner.sh stage` is for `fraudlab` and `live`: it says what to press for their two made-up companies and puts the lab's key in the vault. `bash owner.sh measure`, once `readers` is on, has its two models read made-up invoices for no more than you say. That one spends your own money, after a typed yes, and leaves a record to download ([readers.md](../infra/azure/services/readers.md#what-stands-in-the-way)). `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
+   `bash owner.sh stage` is for `fraudlab` and `live`: it says what to press for their two made-up companies and puts the lab's key in the vault. `bash owner.sh measure`, once `readers` is on, has its two models read made-up invoices for no more than you say, and once `ask` is on its model answer questions about a made-up company. That one spends your own money, after a typed yes, and leaves a record to download ([readers.md](../infra/azure/services/readers.md#what-stands-in-the-way)). `bash owner.sh register m365` and `register teams` make the two registrations in the subscription's own directory; `register copilot` prints what to fill in at Microsoft for that one.
    `bash owner.sh package teams` and `package copilot <id>` make the files to put in Teams (the first one also has the button for Outlook, Word, Excel and PowerPoint), and `package events` puts the code of `events` on its function; for these it fetches this repository and installs its packages by the lock file. `bash owner.sh word` makes the
    word of `events`, and `bash owner.sh secret <name>` puts one of the other secrets below in the vault. Each may be given again. Tried on a stand-in for Azure only (`test/azure-owner.test.ts`).
 2. Environment **variable** `AZURE_PARTS`: the names, with a space between them, such as `vault monitor`. Not there, or empty: none is on.
@@ -97,7 +101,7 @@ In GitHub: Settings, Environments, `azure`.
 
    ```json
    {
-     "companies": ["bakery-test", "fraud-lab", "live-stage"],
+     "companies": ["bakery-test", "fraud-lab", "live-stage", "load-test"],
      "vault": { "keys": ["settings-1"] },
      "monitor": { "tell": "owner@example.test", "budgetAMonth": 300, "budgetFrom": "2027-01-01" },
      "mail": { "droppers": ["<object id>"], "dropFrom": ["203.0.113.7"], "domain": "mail.invalid" },
@@ -105,6 +109,9 @@ In GitHub: Settings, Environments, `azure`.
      "events": { "stateDigests": ["<SHA-256 of the word>"], "alwaysReady": 0 },
      "teams": { "directory": "<tenant id>", "clientId": "<application id>", "proof": "secret", "messages": true },
      "readers": { "read": { "...": "" }, "review": { "...": "" }, "usdPer1000Pages": 10, "deploymentType": "DataZoneStandard", "from": [], "evaluator": "" },
+     "translate": { "characters": 200000, "costCents": 200 },
+     "ask": { "model": { "...": "" }, "dayUsd": 1, "deploymentType": "DataZoneStandard" },
+     "speech": { "region": "swedencentral", "dayCents": 100, "openNetwork": false },
      "fraudlab": { "company": "fraud-lab", "invoices": 20, "costCents": 0 },
      "live": { "company": "live-stage", "day": 40 },
      "auditCopy": { "store": "file" },
@@ -128,8 +135,8 @@ spend. So **before the server that runs is stopped, the new one looks at its set
 set or wrong it ends there, the run is red, and the old server goes on. What was wrong is in the log a few minutes later, by name and never by value (`ContainerAppConsoleLogs | where JobName == "purser-settings-check"`). It cannot see
 whether Microsoft still takes a secret that has the right form, and it does not look at `fraud-lab-key`, which only the lab's own job is given.
 
-**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`. The vault answers one subnet only. `owner.sh` lets the Cloud Shell in for the moment that takes, and shuts it again. Or in the portal: at the vault under Networking, let your own
-address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these four parts cannot be on at the very first start, when there is no vault yet.
+**A secret goes into the vault by hand**, and nowhere else: `m365-client-secret`, `teams-client-secret`, `azure-events-state`, `fraud-lab-key`, `load-test-key`. The vault answers one subnet only. `owner.sh` lets the Cloud Shell in for the moment that takes, and shuts it again. Or in the portal: at the vault under Networking, let your own
+address in; under Access control give yourself Key Vault Secrets Officer; add the secret; take both away again. The next deployment closes the network again in any case. So these five parts cannot be on at the very first start, when there is no vault yet.
 
 **Several at once.** A part that Azure does not make is left out, with those that need it: the others go on, the new server starts without it, and the run ends red and names it. Two things still stop the run before the old server is
 touched: a part that is on in the server there is now, since that server may be guarded by it, and a failure for which Azure does not name the part. Tried on a stand-in only (`test/azure-parts.test.ts`).
@@ -181,7 +188,7 @@ Once, before the first run, in Azure. Only the owner of the subscription can do 
 1. **The kinds of service it uses are switched on**, those of every part too, with one command in the Cloud Shell of the portal. It costs nothing, may be run again, and takes some minutes:
 
    ```sh
-   for p in App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault ManagedIdentity Network OperationalInsights Security ServiceBus Storage Web; do az provider register --namespace "Microsoft.$p" --wait; done
+   for p in App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights Security SecurityInsights ServiceBus Storage Web; do az provider register --namespace "Microsoft.$p" --wait; done
    ```
 
    `Microsoft.ContainerService` is easily missed: no template names it, but Microsoft's own steps for an environment in a network of one's own
@@ -347,12 +354,15 @@ What the parts leave outside that group, and nothing above takes away:
 | `mail` | The role `Purser mail scanner` of `purser-github` on the whole subscription. [mail.md](../infra/azure/services/mail.md#switching-it-on) has the two commands that take it away |
 | `m365`, `teams` | Each one's registration in Entra, with its secret: delete them there. The Teams app in the Teams admin centre. **The Microsoft 365 licences go on costing 7.00 US dollars a user a month** until they are cancelled at Microsoft |
 | `copilot` | The registration in the Teams developer portal, the app in the admin centre, and a Copilot licence, which also goes on costing |
-| `shield` | The name of its account, for the same 48 hours |
+| `shield`, `translate` | The name of its account, for the same 48 hours |
 | `fraudlab` | Nothing outside the group. Inside it, Azure may refuse to delete the storage account while a night's record is kept: [fraudLab.md](../infra/azure/services/fraudLab.md#switching-it-off) says how |
 | `backup` | Nothing outside the group. Inside it, Azure may refuse to delete the storage account while a backup or a drill's record is kept, 14 days, but **do not count on it: that rule is not locked, and then Microsoft promises no protection against deleting the account**: [backup.md](../infra/azure/services/backup.md#switching-it-off) says how |
 | `readers` | The names of its two accounts, for [48 hours](https://learn.microsoft.com/azure/ai-services/recover-purge-resources): a new `readers` within that time is refused. Wait, or purge them in the portal |
+| `ask`, `speech` | The names of their accounts, for the same 48 hours. `ask` has none of its own while `readers` is on |
 | `auditCopy` | The role `Purser audit copy`, which nobody has any more: `az role definition delete --name "Purser audit copy"`. Inside the group, Azure may refuse to delete the storage account while the files are there: [auditCopy.md](../infra/azure/services/auditCopy.md#switching-it-off) says how. With the files or the database the copy is gone; made anew, it begins with the ledgers as they are then |
 | `evidence` | Nothing. **With the ledger every proof in it is gone for good**: take the companies' files out first. When an owner set the lock against deleting, that one goes first |
+| `sentinel` | Nothing, once the workspace is gone. Until then it counts what comes in: [sentinel.md](../infra/azure/services/sentinel.md#switching-it-off) |
+| `load` | Nothing |
 | `monitor`, `events`, `vault`, `about`, `live` | Nothing but what is said above of the second vault |
 
 ## Not proven until it has run

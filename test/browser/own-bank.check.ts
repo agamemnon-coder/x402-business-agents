@@ -46,7 +46,7 @@ const statement = (id: string, over: { AMOUNT?: string } = {}): string => {
 
 const asset = c.env.asset!;
 c.env.asset = async (p) => (p === "/assets/pdfjs.mjs" ? new Response(readFileSync(fileURLToPath(import.meta.resolve("unpdf/pdfjs")))) : asset(p));
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const clerk = await addPerson(c, "veldhoven-bikes", t.session, "clerk", "Clara");
 let signs = 1000, first = true;
 
@@ -116,11 +116,11 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await p.click("#pay .acts .btn.sign");
   await p.waitForSelector('#own-bank-file[data-state="filed"]').catch(async () => { console.log("     ", (await text("#pay")).slice(0, 600)); throw new Error("no file"); });
   await p.waitForTimeout(900);
-  ok(/^File ready, not paid yet/.test(await text("#own-bank-file")) && /Do not upload it to a real bank/.test(await text("#own-bank-file")), `${at}: signed, the card says the file is ready, not paid yet, and is a test file`);
+  ok(/^File ready, not confirmed yet/.test(await text("#own-bank-file")) && /Do not upload it to a real bank/.test(await text("#own-bank-file")), `${at}: signed, the card says the file is ready, not paid yet, and is a test file`);
   await shot("filed-now", "#own-bank-file"); await narrow("the card once signed");
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
-  ok(/^File ready, not paid yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
+  ok(/^File ready, not confirmed yet\./.test(await text(".dhead .dst")) && !/Paid on|Sent, waiting for the bank|Waits for a signature/.test(await text("#view")), `${at}: the page's head says it too, and nothing says paid, sent or waiting for a signature`);
   await p.waitForSelector("#happened li", { state: "attached" });
   await p.click("details.inv-rest > summary"); // everything on record: closed until asked for
   ok(/The test file was made, not paid yet/.test(await text("#happened")), `${at}: what happened names the file`);
@@ -142,10 +142,10 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   await q.close();
 
   await open("", "#td-file");
-  ok(/File ready, not paid yet/.test(await text("#td-file")) && !(await p.$$eval("#td-need a", (l) => l.map((a) => a.getAttribute("href")))).includes(`#/invoices/${id}`), `${at}: Home lists it as not paid yet, and not as something to sign`);
+  ok(/File ready, not confirmed yet/.test(await text("#td-file")) && !(await p.$$eval("#td-need a", (l) => l.map((a) => a.getAttribute("href")))).includes(`#/invoices/${id}`), `${at}: Home lists it as not paid yet, and not as something to sign`);
   await narrow("Home"); await shot("home", "#td-file");
   await open("invoices?f=bank_file", "a.row.s-bank_file");
-  ok(/File ready, not paid yet/.test(await text("a.row.s-bank_file")), `${at}: the list says so too`);
+  ok(/File ready, not confirmed yet/.test(await text("a.row.s-bank_file")), `${at}: the list says so too`);
   await narrow("the list"); await shot("list");
 
   await open(`invoices/${id}`, '#own-bank-file[data-state="filed"]');
@@ -154,7 +154,9 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
   ok(/Nothing was recorded/.test(await text("#own-bank-file [role=status]")) && (await p.getAttribute("#own-bank-file", "data-state")) === "filed", `${at}: a file that is no statement changes nothing (${await text("#own-bank-file [role=status]")})`);
   const taps = small ? await smallTaps(p, ["#own-bank-file"]) : [];
   ok(!taps.length, `${at}: its controls are high enough to tap${taps.length ? ` (${JSON.stringify(taps)})` : ""}`);
-  const wrong = { AMOUNT: "1850.01" };
+  // One cent more than was signed. Less would be a part the bank paid, and then the file stays closed (partPaidCents).
+  const signed = (ledger.prepare("SELECT total FROM ap_invoices WHERE id = ?").get(id) as { total: string }).total;
+  const more = (Math.round(Number(signed) * 100) + 1) / 100, wrong = { AMOUNT: more.toFixed(2) };
   await give(statement(id, scheme === "dark" ? wrong : {}));
   const state = await p.getAttribute("#own-bank-file", "data-state"), say = await text("#own-bank-file");
   if (scheme === "dark") ok(state === "check" && /not the amount that was signed/.test(say) && !/Your bank booked it/.test(await text("#view")), `${at}: one cent more on the statement is said as such, never as booked`);
@@ -168,7 +170,7 @@ for (const w of [1440, 390]) for (const scheme of ["light", "dark"] as const) {
     await p.click(`#own-bank-file [data-act=clear_check][data-answer=${said}]`); await p.fill("#ho-text", "I called the bank about this line."); await p.locator("#own-bank-file .ho-form .btn.primary").click();
     await p.waitForSelector("#own-bank-file .ho-form .btn.sign");
     const step = await text("#own-bank-file .ho-form");
-    ok((await p.locator("#own-bank-file .ho-frees li").count()) === 1 && /1,850\.01 on .*not the amount that was signed/.test(step) && (said === "paid" ? /your bank paid/ : /did not pay.*pays it twice/).test(step), `${at}: before Face ID it shows the line and what is recorded`);
+    ok((await p.locator("#own-bank-file .ho-frees li").count()) === 1 && step.includes(`${more.toLocaleString("en-US", { minimumFractionDigits: 2 })} on `) && /not the amount that was signed/.test(step) && (said === "paid" ? /your bank paid/ : /did not pay.*pays it twice/).test(step), `${at}: before Face ID it shows the line and what is recorded`);
     await narrow("the answer to sign"); await shot("clear", "#own-bank-file"); await p.locator("#own-bank-file .ho-form .btn.sign").click();
     await p.waitForSelector('#own-bank-file:not([data-state="check"])');
     const now = await p.getAttribute("#own-bank-file", "data-state"), card2 = await text("#own-bank-file"), offered = await p.locator("#own-bank-file [data-act=file]").count();

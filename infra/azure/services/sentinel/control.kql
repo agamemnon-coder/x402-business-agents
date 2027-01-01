@@ -1,0 +1,17 @@
+// An owner or the CFO was taken out, or lost that role, and a limit went up, within one day at one company, whichever came first.
+let log = PurserSecurity_CL
+| where TimeGenerated > ago(26h) and Source == 'purser-azure' and Kind in ('access.change', 'passkey.success', 'admin.action') and Status < 300
+| extend here = ingestion_time(), company = iff(isempty(Company), tostring(Detail.company), Company), was = tostring(Detail.was), role = tostring(Detail.role), purpose = tostring(Detail.signed_for), loosens = tobool(Detail.loosens) == true, raised = tostring(Detail.raised), act = tostring(Detail.what), waits = tostring(Detail.act_waits), person = tostring(Detail.person)
+| summarize here = min(here) by RowId, At, Kind, Route, company, Actor, Ip, was, role, purpose, loosens, raised, act, waits, person;
+let out = log
+| where Kind == 'access.change' and Route in ('POST /v1/users/{id}/deactivate', 'POST /v1/users/{id}/role') and was in ('owner', 'cfo') and role != was
+| project company, out_at = At, out_here = here, person, was, out_by = Actor;
+log
+| where (purpose == 'policy_change' and loosens) or (Kind == 'admin.action' and isnotempty(raised) and raised != 'invoice_quota') or (Kind == 'admin.action' and act == 'pilot_limits' and isnotempty(waits))
+| project company, up_at = At, up_here = here, Who = Actor, Ip
+| join kind=inner out on company
+| where up_at > out_at - 1d and up_at < out_at + 1d and (up_here > ago(20m) or out_here > ago(20m))
+| summarize when = max(up_at), person = take_any(person), was = take_any(was), Ip = take_any(Ip) by Company = company, Who
+| project Company, Who, Ip, when,
+    en = strcat('Within a day at company ', Company, ', ', person, ' lost the role of ', was, ' and a limit went up, by ', Who, '. Ask the person who left and another owner, by phone. Until you know: stop payments (Settings, Emergency stop).'),
+    nl = strcat('Binnen een dag bij bedrijf ', Company, ': ', person, ' is geen ', was, ' meer en een grens ging omhoog, door ', Who, '. Vraag het de persoon die weg is en een andere eigenaar, telefonisch. Zolang je het niet weet: stop de betalingen (Instellingen, Noodstop).')

@@ -242,10 +242,12 @@ const riseIn=(root)=>requestAnimationFrame(()=>{for(const n of (root||view()).qu
 ${/* A card's link to the page its figures come from, in its header. */""}
 function cardLink(card,href,label){const a=el('a','dlink',[label,ic('chevron-right')]);a.href=href;const h=card.querySelector('.dh');if(h){h.classList.add('withlink');h.append(a)}return card}
 
-function payFlow(items,booked,dups,cur0){
+${/* Sent, and no answer: a payment of it may be out (./stands.ts). The first screen says so of one that waits, its own list of requests of any other, and of that one too when the first screen does not answer. */""}
+const mayBeOut=(i,at,w=i.status==='waiting_cfo')=>!!i.may_be_out||(w&&at?at[i.id]==='unfinished':!/^paid/.test(i.status)&&(i.unsettled||[]).some((q)=>q.proposal_id!==i.proposal_id||!i.own_bank&&(!w||q.why!=='unread')));
+function payFlow(items,booked,dups,cur0,at){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+inC(i);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};
-  const is=(ss)=>items.filter((i)=>ss.includes(i.status));
+  const is=(ss)=>items.filter((i)=>ss.includes(i.status)&&!mayBeOut(i,at));
   const known=['waiting_cfo','bank_file','paid','paid_elsewhere','blocked','rejected'];const review=items.filter((i)=>!known.includes(i.status));
   const paid=is(['paid']),nb=paid.filter((i)=>booked[i.id]&&booked[i.id].length).length;
   const stage=(k,icon,label,xs,href,extra)=>{const a=el('a','pf-st pf-'+k+(xs.length?'':' zero'),[el('span','pf-dot',ic(icon)),el('b','pf-n num',String(xs.length)),el('span','pf-l',label),el('span','pf-a num',xs.length?sum(xs):'—'),extra||null]);a.href=href;return el('li','',a)};

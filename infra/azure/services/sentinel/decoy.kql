@@ -1,0 +1,15 @@
+// Somebody used what is there only to be found: a key that was laid out as bait, a login phrase that only a decoy page gives out, or an
+// account number that belongs to no supplier. That a robot was served decoy pages is no sign by itself, nor is a made-up key of that form.
+PurserSecurity_CL
+| where TimeGenerated > ago(3h) and Source == 'purser-azure' and Kind in ('honeytoken.used', 'decoy.tried', 'tamper.alarm')
+| extend here = ingestion_time(), planted = tobool(Detail.planted) == true, what = tostring(Detail.what), expected = tostring(Detail.alarm) startswith 'no:'
+| where (Kind == 'honeytoken.used' and planted) or Kind == 'decoy.tried' or (Kind == 'tamper.alarm' and what == 'canary_tripped' and not(expected))
+| summarize here = min(here) by RowId, At, Kind, Company, Ip
+| where here > ago(20m)
+| summarize times = count(), when = min(At) by Kind, Company, Ip
+| extend en_what = case(Kind == 'honeytoken.used', 'a key that was laid out as bait', Kind == 'decoy.tried', 'a login phrase that only a decoy page gives out', 'an account number that belongs to no supplier'),
+    nl_what = case(Kind == 'honeytoken.used', 'een sleutel die als lokaas was neergelegd', Kind == 'decoy.tried', 'een inlogwoord dat alleen een lokpagina geeft', 'een rekeningnummer dat van geen leverancier is')
+| extend en_where = iff(isempty(Company), '', strcat(' at company ', Company)), nl_where = iff(isempty(Company), '', strcat(' bij bedrijf ', Company)), en_from = iff(Ip == 'unknown', '', strcat(' from the network ', Ip)), nl_from = iff(Ip == 'unknown', '', strcat(' vanaf het netwerk ', Ip))
+| project Company, Who = '', Ip, when,
+    en = strcat('Somebody used ', en_what, en_where, en_from, ', ', times, ' times. Nobody has an honest reason to. Look at what else came from there, and find out where the bait lay.'),
+    nl = strcat('Iemand gebruikte ', nl_what, nl_where, nl_from, ', ', times, ' keer. Daar is geen eerlijke reden voor. Kijk wat er nog meer vandaan kwam, en zoek uit waar het lokaas lag.')

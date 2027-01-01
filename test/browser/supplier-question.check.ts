@@ -7,10 +7,11 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FakeAuthenticator } from "../../src/redteam/authenticator.js";
 import { chromium } from "playwright";
 import { handle } from "../../cloud/src/app.js";
 import { pdfOf } from "../fakes/pdf.js";
-import { listedSession, testCloud } from "../support/cloud.js";
+import { listedSession, testCloud, ORIGIN as TEST_ORIGIN, RP, stepUpHeaders } from "../support/cloud.js";
 
 const shots = process.argv[2] ?? "", only = process.argv[3] ?? "";
 if (shots) mkdirSync(shots, { recursive: true });
@@ -172,6 +173,15 @@ for (const [w, scheme, lang] of [[1280, "light", "nl"], [390, "light", "nl"], [1
   const went = await upload(bill(`BTX-2026-${n + 900}`, net * 2)); await c.env.sql.run("UPDATE supplier_questions SET ask_again_on = '2026-01-05' WHERE tenant_id = ? AND invoice_id = ?", [t.id, first.id]); await open(`invoices/${first.id}`, "#ask .sq-h");
   const more = await words("#ask .sq-more[open]"); ok(went.status === "ready" && (await words("#ask .sq-h")) === say("Er is nog een factuur van deze leverancier.", "There is another invoice of this supplier.") && !(await p.$("#ask .sq-t")) && more.includes(`BTX-2026-${n + 900}`) && more.includes(say("Klaar om te betalen", "Ready to pay")), `${at}: another number, ${went.status}: ${await words("#ask .sq-head")} | ${more}`);
   await p.waitForSelector(".who-b"); ok((await words(".who-b")) === say("Nu ben jij aan zet.", "It is your turn."), `${at}: ${await words(".who-b")}`); await narrow("another number"); await fits("another number"); await shot("7-another", "#ask");
+  // Two that may each be it, in a company where nobody made an approval key yet: the sentence stands above the first passkey, and still when that was made and the button signs.
+  if (w === 390 && lang === "en") {
+    const twin = await upload(bill(`BTX-2026-${n + 950}`, net * 3));
+    const both = async (when: string) => { const t = (await p.$("#two-bills")) ? await words("#two-bills") : "", above = await p.evaluate(() => { const x = document.querySelector("#two-bills"), y = [...document.querySelectorAll("#pay .btn")].find((b) => !x?.contains(b)); return !!x && (!y || !!(x.compareDocumentPosition(y) & 4)); }); ok(t.includes(twin.id) && /corrected AP-\d+/.test(t) && above, `${at}: ${when}: ${t}`); };
+    await open(`invoices/${went.id}`, "#two-bills"); await both("before any passkey"); await shot("8-two", "#pay"); await p.locator("#pay .acts .btn.primary").first().click(); await p.waitForSelector("#pay .btn.sign"); await p.waitForTimeout(700); await both("asked for, the first passkey is next"); await narrow("the first passkey");
+    // The key is made on this program's own address, which a browser at localhost cannot sign for: by the test, as the person's phone would.
+    { const here = [c.env.origin, c.env.rpId] as const, phone = new FakeAuthenticator("platform"); c.env.origin = TEST_ORIGIN; c.env.rpId = RP; const s = await c.req("POST", "/v1/engine/passkey/start", { key, headers: await stepUpHeaders(c, key, t.ownerPasskey) }), f = await c.req("POST", "/v1/engine/passkey/finish", { key, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: TEST_ORIGIN, rpId: RP }) } }); [c.env.origin, c.env.rpId] = here; ok(f.status < 300, `${at}: the first passkey was made (${f.status})`); }
+    await open(`invoices/${went.id}`, "#pay .btn.sign"); ok(!/Set up/.test(await words("#pay .btn.sign")), `${at}: the button signs: ${await words("#pay .btn.sign")}`); await both("the passkey is there, and the button signs"); await shot("8-signs", "#pay");
+  }
   ok(!errors.length, `${at}: no error in the browser (${errors.join(" | ").slice(0, 300)})`);
   await ctx.close();
 }

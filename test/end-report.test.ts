@@ -36,7 +36,7 @@ describe("five practice invoices, counted by hand", () => {
 
   it("how many, and how each ended; every one is in exactly one of them", () => {
     expect(f.invoices).toEqual({ total: 5, own: 0, practice: 5, credits: 0, partial: false }); expect(f.pilot).toBe(false);
-    expect(f.ended).toEqual({ alone: 3, signed: 1, stopped: 1, waiting: 0, ready: 0, other: 0 });
+    expect(f.ended).toEqual({ alone: 3, signed: 1, stopped: 1, waiting: 0, ready: 0, unsure: 0, other: 0 });
     expect(Object.values(f.ended).reduce((a, b) => a + b, 0)).toBe(f.invoices.total);
   });
   it("amounts per currency, never added together", () => {
@@ -76,7 +76,7 @@ describe("five practice invoices, counted by hand", () => {
 describe("other months", () => {
   it("nothing came in: every figure is none or null, and nothing is divided by it", async () => {
     const f = await get(await firm([]));
-    expect(f).toMatchObject({ from: null, invoices: { total: 0 }, ended: { alone: 0, signed: 0, stopped: 0, waiting: 0, ready: 0, other: 0 }, time: { checked: null, paid: null, waited: null, unknown: 0 }, claude: { calls: 0, cost_usd_micros: 0, invoices: 0, each_usd_micros: null }, rows: [], more: 0 });
+    expect(f).toMatchObject({ from: null, invoices: { total: 0 }, ended: { alone: 0, signed: 0, stopped: 0, waiting: 0, ready: 0, unsure: 0, other: 0 }, time: { checked: null, paid: null, waited: null, unknown: 0 }, claude: { calls: 0, cost_usd_micros: 0, invoices: 0, each_usd_micros: null }, rows: [], more: 0 });
   });
   it("only stopped ones: checked has a time, paid has none", async () => {
     const f = await get(await firm([FIVE[3]!, { ...FIVE[3]!, id: "AP-9", checked: 8 }]));
@@ -84,7 +84,7 @@ describe("other months", () => {
   });
   it("own and practice are counted apart, a credit note is no invoice, one that waits is not stopped", async () => {
     const f = await get(await firm([{ ...FIVE[0]!, own: true }, FIVE[1]!, { id: "AP-7", supplier: "Zadelmakerij Ibers", cents: 5_000, end: "credit", checked: 3, calls: [{ what: "read", input: 10, output: 5, micros: 7, ms: 100, at: 1 }] }, { id: "AP-8", supplier: "Nieuw B.V.", cents: 7_000, end: "waiting", checked: 3, own: true, finding: { code: "new_supplier", level: "wait" } }, { id: "AP-6", supplier: "Klaar B.V.", cents: 7_000, end: "ready", checked: 2 }]));
-    expect(f.invoices).toMatchObject({ total: 4, own: 2, practice: 2, credits: 1 }); expect(f.ended).toEqual({ alone: 2, signed: 0, stopped: 0, waiting: 1, ready: 1, other: 0 }); expect(row(f, "AP-8")).toMatchObject({ why: "w_new", own: true });
+    expect(f.invoices).toMatchObject({ total: 4, own: 2, practice: 2, credits: 1 }); expect(f.ended).toEqual({ alone: 2, signed: 0, stopped: 0, waiting: 1, ready: 1, unsure: 0, other: 0 }); expect(row(f, "AP-8")).toMatchObject({ why: "w_new", own: true });
     // What Claude read of the credit note is in the total, and under no invoice.
     expect(f.claude.rest).toEqual({ calls: 1, input: 10, output: 5, cost_usd_micros: 7 });
   });
@@ -101,7 +101,7 @@ describe("other months", () => {
       if (made) await copy();
       // AP-9 has a practice copy then, ready to be paid with test money: the copy speaks for it, on both.
       const f = await get(t), h = await home();
-      expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: made ? 4 : 5, waiting: 1, ready: 2, other: 0 });
+      expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: made ? 4 : 5, waiting: 1, ready: 2, unsure: 0, other: 0 });
       expect({ stopped: h.held.length, ready: h.ready.length, fresh: h.fresh.length }).toEqual({ stopped: f.ended.stopped, ready: 2, fresh: f.ended.waiting });
       expect(Object.values(f.ended).reduce((a, b) => a + b, 0)).toBe(f.invoices.total); expect(row(f, "AP-8")).toMatchObject({ how: "stopped", why: "w_not_checked" });
       expect(saysOf(f, "en")).toBe(`9 invoices. You signed 1, ${made ? 4 : 5} were stopped, 1 waits for you and 2 are ready to pay.`.replace("9 ", made ? "8 " : "9 ")); expect(saysOf(f, "nl")).toContain("2 zijn klaar om te betalen");
@@ -110,7 +110,7 @@ describe("other months", () => {
     await set({ findings: [{ code: "sandbox_real_iban", level: "review", detail: "made up" }, { code: "duplicate", level: "review", detail: "the same bill as AP-8" }] });
     const f = await get(t), h = await home();
     expect(h.held.map((i) => (i as { id: string }).id)).toContain("AP-9"); expect(row(f, "AP-9").how).toBe("stopped"); expect(row(f, "AP-11").how).toBe("ready");
-    expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: 5, waiting: 1, ready: 2, other: 0 }); expect({ stopped: h.held.length, ready: h.ready.length }).toEqual({ stopped: 5, ready: 2 }); expect(f.invoices.total).toBe(9);
+    expect(f.ended).toEqual({ alone: 0, signed: 1, stopped: 5, waiting: 1, ready: 2, unsure: 0, other: 0 }); expect({ stopped: h.held.length, ready: h.ready.length }).toEqual({ stopped: 5, ready: 2 }); expect(f.invoices.total).toBe(9);
   });
   it("a company with more than a hundred practice copies: asked for in parts, as D1 takes 100 values a statement", async () => {
     const own = (id: string): EndBill => ({ id, supplier: `Leverancier ${id}`, cents: 7_000, end: "stopped", checked: 2, own: true, finding: { code: "sandbox_real_iban", level: "review" } }), n = 205;

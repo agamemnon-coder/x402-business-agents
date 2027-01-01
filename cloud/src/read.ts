@@ -1,6 +1,7 @@
 // The read API: everything the company's apps, its accountant and its ERP connectors ask for, as JSON. Reports are
 // computed by the same functions the runner uses (src/ledger/reports.ts), over the cloud's copy of the ledger.
 
+import { unsureOf } from "./stands.js";
 import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
@@ -129,7 +130,9 @@ export async function report(db: TenantDb, name: string, q: URLSearchParams, now
 
 /** The payables picture from the cloud's invoices: open per currency, due soon, overdue, blocked, spend per supplier. */
 export async function insights(db: TenantDb, now: Date): Promise<unknown> {
-  const rows = (await db.select<{ body_json: string; status: string; currency: string; total: string; due_date: string; vendor: string; updated_at: string }>("invoices", {}, { order: ["id"] }));
+  const rows = (await db.select<{ id: string; body_json: string; status: string; currency: string; total: string; due_date: string; vendor: string; updated_at: string }>("invoices", {}, { order: ["id"] }));
+  // A payment of it may already be out, so it may have been paid, so it is not open, not due, and waits for no signature. Said apart, where there is one.
+  const lost = await unsureOf(db, rows.filter((r) => r.status !== "paid" && r.status !== "paid_elsewhere")), unsure = rows.filter((r) => lost.has(r.id));
   const today = now.toISOString().slice(0, 10);
   const plus = (d: number) => new Date(now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
   const cents = (t: string) => (/^\d+\.\d{2}$/.test(t) ? Math.round(Number(t) * 100) : 0);
@@ -139,7 +142,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   // Only a credit note a person accepted on the runner counts (red team round 4: an unverified one zeroed what was open).
   const accepted = (r: (typeof rows)[number]) => !!(JSON.parse(r.body_json) as { credit_accepted_at?: unknown }).credit_accepted_at;
   // Only bills are owed: a receipt or a reminder that waits for a look is under waiting (src/lib/isBill.ts).
-  const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status));
+  const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status) && !lost.has(r.id));
   const sum = (rs: typeof rows) => rs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.currency]: (m[r.currency] ?? 0) + cents(r.total) }), {});
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
@@ -149,7 +152,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   for (const [k, c] of credit) { const used = Math.min(c, owed.get(k) ?? 0); const cur = k.slice(k.lastIndexOf("|") + 1); if (used > 0) credits[cur] = (credits[cur] ?? 0) + used; }
   const openNet = Object.fromEntries(Object.entries(sum(open)).map(([cur, v]) => [cur, v - (credits[cur] ?? 0)]));
   const blocked: Record<string, number> = {};
-  for (const r of rows.filter((x) => x.status === "blocked")) {
+  for (const r of rows.filter((x) => x.status === "blocked" && !lost.has(x.id))) {
     const findings = (JSON.parse(r.body_json) as { findings?: { code: string; level: string }[] }).findings ?? [];
     for (const f of findings.filter((x) => x.level === "block")) blocked[f.code] = (blocked[f.code] ?? 0) + 1;
   }
@@ -167,7 +170,8 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
     due_7_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(7))),
     due_30_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(30))),
     overdue_cents: sum(open.filter((r) => r.due_date && r.due_date < today)),
-    waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo").length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor").length, for_a_person: rows.filter((r) => r.status === "needs_review" && !(isCredit(r) && accepted(r))).length },
+    waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo" && !lost.has(r.id)).length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor" && !lost.has(r.id)).length, for_a_person: rows.filter((r) => r.status === "needs_review" && !lost.has(r.id) && !(isCredit(r) && accepted(r))).length },
+    ...(unsure.length ? { may_be_paid: { count: unsure.length, cents: sum(unsure), say: "A payment of these may already be out: look at the bank first, and do not pay them again." } } : {}),
     blocked_by_reason: blocked,
     spend_90_days_cents: spend,
   };

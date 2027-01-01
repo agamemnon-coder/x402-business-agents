@@ -159,7 +159,7 @@ describe("I paid this at my own bank", () => {
   it("a closed bill never reads as paid by Purser", () => {
     for (const nl of [false, true]) {
       const box = page(nl, none).outsideCard({ id: "AP-0001", status: "paid_elsewhere", findings: [], outside: { closed: { how: "direct_debit", paid_on: null, at: "2026-12-21T09:00:00Z" }, can_close: false } }, may)!;
-      expect(words(box)).toContain(nl ? "Purser heeft hem niet betaald." : "Purser did not pay it.");
+      expect(words(box)).toContain(nl ? "Purser betaalt hem niet." : "Purser does not pay it.");
       expect(words(box)).toContain(nl ? "de dag is niet bekend" : "the day is not known");
     }
   });

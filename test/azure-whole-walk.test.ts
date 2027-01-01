@@ -29,6 +29,7 @@ import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ALL } from "./fakes/azure.js";
+import { ASKS } from "./fakes/azureAsk.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
 import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
 import { IDENTITY } from "./fakes/azureVault.js";
@@ -50,8 +51,8 @@ import { outsideScripts } from "./support/outsideScripts.js";
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
-    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace('"microsoft-azure": false', '"microsoft-azure": true'); if (t.match(/azure[a-z-]*": true/g)?.length !== 2) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });
@@ -143,7 +144,7 @@ afterAll(async () => { for (const s of started) s.child.kill("SIGKILL"); await w
 
 describe("the whole of it", { timeout: 180_000 }, () => {
   it("starts with every part on, and says so", async () => {
-    for (const e of ["vault_settings_opened", "copilot_on", "m365_on", "teams_on", "evidence_on", "events_on"]) expect(at.events(e), e).toHaveLength(1);
+    for (const e of ["vault_settings_opened", "copilot_on", "m365_on", "teams_on", "evidence_on", "events_on", "azure_ask_on", "azure_speech_on"]) expect(at.events(e), e).toHaveLength(1);
     expect(at.events("node_host_ready")).toMatchObject([{ audit_copy: true }]);
     expect(at.said).not.toMatch(/azure_part_not_started|azure_readers_off/);
     await at.until("azure_monitor_beat");
@@ -476,6 +477,14 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
   });
 });
 
+describe("an invoice in one's own language", () => {
+  it("the owner reads an invoice in Dutch beside itself, with no account but its last four, and it is asked once", async () => {
+    const id = String((await items("/v1/engine/invoices"))[0]!.id), read = () => post(`/v1/translate/invoices/${id}`, { to: "nl" }), r = await read(), said = JSON.stringify(r.json), account = KNOWN.replace(/ /g, "");
+    expect(r.status, said).toBe(200); expect(said).toContain("Vertaald: "); expect(said).toContain(`…${account.slice(-4)}`); expect(said.replace(/\s/g, "")).not.toContain(account);
+    const asked = w.asked.translate; expect((await read()).json).toEqual(r.json); expect(w.asked.translate).toBe(asked);
+  });
+});
+
 describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () => {
   it("says that every part is on, when the ones with a clock last gave a sign of life, and nothing of the company that was at work all the while", async () => {
     type State = { running_since: string; parts: { name: string; on: boolean; started: boolean; life: Record<string, unknown> | string | null }[] };
@@ -483,7 +492,7 @@ describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () =
     // Looked up once in half a minute: the first look into the drop may not have ended at the first.
     const { s, life } = await until("a look into the drop", async () => { const r = await read(); return (r.life.mail as { last_look_at: string | null }).last_look_at ? r : null; }, 70_000, 2_000);
     expect(s.parts.filter((p) => !p.on || !p.started)).toEqual([]);
-    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
+    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, ask: { asked: true }, speech: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
     for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
       // Without its script: the example in it has one of the sandbox's own made-up suppliers on it, whoever has that one on file.
       const { status, text: whole } = await at.ask(p), text = outsideScripts(whole);
@@ -532,6 +541,8 @@ describe("one of them away at a time, in one server", { timeout: 240_000 }, () =
       // What asks these two is not due for hours or days: Microsoft takes the token no more, and wants the subscription renewed.
       if (s === "entra") w.ms.access.clear();
       if (s === "notices") await w.subs.life(sub, "reauthorizationRequired");
+      // And this one only when somebody reads an invoice.
+      if (s === "translate") expect(await post(`/v1/translate/invoices/${String((await items("/v1/engine/invoices")).at(-1)!.id)}`, { to: "nl" })).toMatchObject({ status: 503, json: { code: "away" } });
       await notice();
       // Long enough for every part to have met it: their minutes are seconds here.
       await new Promise((ok) => setTimeout(ok, 6_000));

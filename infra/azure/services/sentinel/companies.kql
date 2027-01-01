@@ -1,0 +1,12 @@
+// One network that was refused at three companies or more within an hour, six times or more in all. Somebody who works for several companies
+// and is refused at one of them is not said.
+PurserSecurity_CL
+| where TimeGenerated > ago(3h) and Source == 'purser-azure' and Kind in ('auth.failure', 'passkey.failure', 'access.denied') and isnotempty(Company) and Ip != 'unknown'
+| extend here = ingestion_time()
+| summarize here = min(here) by RowId, At, Company, Ip
+| where At > ago(80m)
+| summarize times = count(), companies = dcount(Company), which = make_set(Company, 10), when = min(At), here = max(here) by Ip
+| where companies >= 3 and times >= 6 and here > ago(20m)
+| project Company = '', Who = '', Ip, when,
+    en = strcat('The network ', Ip, ' was refused ', times, ' times at ', companies, ' companies within an hour: ', strcat_array(which, ', '), '. Somebody tries doors. Look whether one opened: search the security log for this network and a passkey that was right.'),
+    nl = strcat('Het netwerk ', Ip, ' is binnen een uur ', times, ' keer geweigerd bij ', companies, ' bedrijven: ', strcat_array(which, ', '), '. Iemand probeert deuren. Kijk of er een openging: zoek in het beveiligingslogboek naar dit netwerk en een passkey die klopte.')

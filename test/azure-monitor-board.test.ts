@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BESIDES } from "../cloud/node-host/azure/parts.js";
 import { startBackup } from "../cloud/node-host/azure/backup.js";
 import { backupDrillJob } from "../cloud/node-host/azure/backupDrill.js";
 import { readBackupSettings } from "../cloud/node-host/azure/backupSettings.js";
@@ -214,6 +215,12 @@ describe("what is on", () => {
     expect(Object.keys(of({}))).toEqual(PARTS);
     expect(of(now([...beat, ...lines("azure_part_not_started")]))).toMatchObject({ vault: "on", monitor: "on", mail: "needs a look", backup: "off", m365: "off", auditCopy: "off" });
     expect(new Set(Object.values(of({})))).toEqual(new Set(["not known"]));
+    // Two stand beside the server: it knows that they were put there with it, and not whether they work. So never "on", nor "needs a look".
+    const near = now(await round({ on: ["monitor", "ask", "sentinel", "load"] }));
+    expect(of(near)).toMatchObject({ ask: "on", speech: "off", sentinel: "beside it", load: "beside it" });
+    expect(Object.fromEntries(asks("parts", near, NOW, "nl").map((r) => [r.part, r.sign]))).toMatchObject({ sentinel: "ernaast", load: "ernaast" });
+    expect(of(now(await round({ on: ["monitor"] })))).toMatchObject({ sentinel: "off", load: "off" });
+    for (const l of ["en", "nl"] as const) for (const n of BESIDES) expect(WORDS[l][`p_${n}`]).toMatch(l === "en" ? /Purser only knows that it is there$/ : /Purser weet alleen dat het er is$/);
     // "mail" is not "email", and "events" is not a part of another word.
     expect(of(now(await round({ on: ["monitorx"] }))).monitor).toBe("off");
   });
@@ -324,8 +331,8 @@ describe("what is drawn", () => {
       for (const f of formatters) for (const s of f.formatOptions?.thresholdsGrid ?? []) if (s.thresholdValue) signs.add(s.thresholdValue);
     }
     const says = [...new Set(Object.values(QUERIES).join().match(/@@[sl]_\w+@@/g)!.map((x) => WORDS.en[x.slice(2, -2)]!))];
-    // What is only kept is no state: it has no sign.
-    expect([...signs].sort()).toEqual(says.filter((s) => s !== WORDS.en.s_kept).sort());
+    // What is only kept, or stands beside the server, is no state it knows: it has no sign.
+    expect([...signs].sort()).toEqual(says.filter((s) => s !== WORDS.en.s_kept && s !== WORDS.en.s_beside).sort());
   });
   it("in colours of the portal's own by their names, and red only for who was refused and for a forged invoice that got through", () => {
     const series = all(board("en").items).flatMap((i: Item) => (i.content.chartSettings?.seriesLabelSettings ?? []).map((s) => ({ of: i.name, ...s })));
