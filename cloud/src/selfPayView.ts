@@ -12,18 +12,18 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const SELF_PAY_WORDS = {
   en: {
-    lab: "Paid by itself", h: "Invoices that come by mail", p: "From a supplier you paid before: paid at once, and nobody has to press Pay. At any doubt it waits for you.", off: "Off: somebody presses Pay for every invoice.",
+    lab: "Paid by itself",
     on: "Up to {each} for one invoice, {n} a day and {day} a day.", used: "Signed on {at}. Today {k} of {n}, together {sum}.", used0: "Signed on {at}. None yet today.",
-    dead: "It stands still: no valid signature is behind this rule any more. Set it up again and sign it.", nolimit: "Nothing is paid by itself yet: first say up to which amount Purser may pay without a signature. That is under Limits for agents and cards.", low: "Above {amt} you still sign: that is your limit for paying without a signature.",
+    dead: "It stands still: this rule has no valid signature any more. Set it up again.", nolimit: "Nothing is paid by itself yet: first set what Purser may pay without a signature, under Limits for agents and cards.", low: "Above {amt} you still sign: that is your limit for paying without a signature.",
     set: "Set up", change: "Change", stop: "Switch off", go: "Save", each: "Most for one invoice, in euros", n: "Most invoices a day", day: "Most in one day, in euros",
-    err: "For one invoice 1 to 10,000 euros, 1 to 50 invoices a day, and for a day at least the amount of one and at most 100,000.",
+    err: "1 to 10,000 euros for one, 1 to 50 invoices a day, and for a day the amount of one to 100,000.",
   },
   nl: {
-    lab: "Vanzelf betaald", h: "Facturen die per mail komen", p: "Van een leverancier die je al eerder betaalde: meteen betaald, en niemand hoeft op Betaal te drukken. Bij elke twijfel wacht hij op jou.", off: "Uit: bij elke factuur drukt iemand op Betaal.",
+    lab: "Vanzelf betaald",
     on: "Tot {each} per factuur, {n} per dag en {day} per dag.", used: "Getekend op {at}. Vandaag {k} van de {n}, samen {sum}.", used0: "Getekend op {at}. Vandaag nog geen.",
-    dead: "Het staat stil: achter deze regel staat geen geldige handtekening meer. Stel hem opnieuw in en teken hem.", nolimit: "Er wordt nog niets vanzelf betaald: zeg eerst tot welk bedrag Purser zonder handtekening mag betalen. Dat staat bij Limieten voor agents en kaarten.", low: "Boven {amt} teken je nog steeds: dat is je limiet voor betalen zonder handtekening.",
+    dead: "Het staat stil: deze regel heeft geen geldige handtekening meer. Stel hem opnieuw in.", nolimit: "Er wordt nog niets vanzelf betaald: stel eerst in wat Purser zonder handtekening mag betalen, bij Limieten voor agents en kaarten.", low: "Boven {amt} teken je nog steeds: dat is je limiet voor betalen zonder handtekening.",
     set: "Instellen", change: "Wijzig", stop: "Zet uit", go: "Opslaan", each: "Hoogstens per factuur, in euro's", n: "Hoogstens zoveel facturen per dag", day: "Hoogstens op één dag, in euro's",
-    err: "Per factuur 1 tot 10.000 euro, 1 tot 50 facturen per dag, en per dag minstens het bedrag van één factuur en hoogstens 100.000.",
+    err: "1 tot 10.000 euro per factuur, 1 tot 50 facturen per dag, en per dag het bedrag van één factuur tot 100.000.",
   },
 } as const;
 
@@ -50,11 +50,11 @@ ${/* --- Paid by itself (./selfPayView.ts) -------------------------------------
 const SP_W=` + json(SELF_PAY_WORDS) + String.raw`;
 function ssSelf(area,eng,V,may,m){const s=(area.groups.find((g)=>g.id==='self_pay')||{settings:[]}).settings[0];if(!s)return null;
   const w=(k,v)=>{let x=SP_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))x=x.split('{'+a+'}').join(String(b));return x},eur=(c)=>ma('EUR',(c/100).toFixed(2)),round=(a)=>ma('EUR',a).replace(/[.,]00$/,'');
-  let S=area.self_pay||{},now=s.value;const set=btn('',''),off=btn(w('stop'),''),row=ssRow(w('h'),'\u00a0',[set,off],{id:'ss-self',off:w('off')}),desc=row.querySelector('.set-rd'),used=el('span','sp-used'),hint=el('p','sp-hint'),box=el('form','ss-form');
+  let S=area.self_pay||{},now=s.value;const set=btn('',''),off=btn(w('stop'),''),T=ssText(s.key),row=ssRow(T[0],'\u00a0',[set,off],{id:'ss-self',off:T[2]}),desc=row.querySelector('.set-rd'),used=el('span','sp-used'),hint=el('p','sp-hint'),box=el('form','ss-form');
   box.hidden=true;box.noValidate=true;row.append(hint,box);
   const parts=()=>/^EUR (\S+) each, (\d+) a day, EUR (\S+) a day$/.exec(now),signed=(at)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(at));
   const say=()=>{const r=parts(),lim=V['ap.alone_eur'],top=lim?Number(lim):eng&&eng.practice_limit?Number(eng.practice_limit.amount):0;set.textContent=w(r?'change':'set');set.hidden=off.hidden=!may;if(!r)off.hidden=true;
-    desc.replaceChildren(r?w('on',{each:round(r[1]),n:r[2],day:round(r[3])}):w('p'),used);row.classList.toggle('on',!!r);
+    desc.replaceChildren(r?w('on',{each:round(r[1]),n:r[2],day:round(r[3])}):T[1],used);row.classList.toggle('on',!!r);
     used.textContent=r&&S.signed?w(S.today?'used':'used0',{at:signed(S.signed),k:S.today,n:r[2],sum:eur(S.today_cents||0)}):'';
     hint.textContent=!r?(S.unsigned?w('dead'):''):!top?w('nolimit'):top<Number(r[1])?w('low',{amt:round(top.toFixed(2))}):'';hint.hidden=!hint.textContent;row.say(!r&&!S.unsigned)};
   const send=async(to,b)=>{b.disabled=true;row.said();

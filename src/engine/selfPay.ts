@@ -92,7 +92,7 @@ function refusal(a: SelfPayAsk, f: SelfPayInForce, id: string, started: boolean)
   if (from !== "ok") return from;
 
   // Any word of a check, also one that only warns: a person reads it first. So is a page that was read as a picture.
-  if (inv.findings.some((x) => x.level !== "info") || db.prepare("SELECT 1 FROM ap_scan_readings WHERE invoice_id = ? LIMIT 1").get(id)) return "finding";
+  if (inv.findings.length || db.prepare("SELECT 1 FROM ap_scan_readings WHERE invoice_id = ? LIMIT 1").get(id)) return "finding";
   if (a.maybeTwice(inv)) return "same_bill";
   if (!onFile(db, inv) || !a.mayPay(inv)) return "supplier";
 

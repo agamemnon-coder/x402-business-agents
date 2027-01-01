@@ -53,8 +53,8 @@ export const PORTAL_BUDGET = {
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
     // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
     // overviewView: 1 Jan 2027, was 48,900: one closed line for the questions to suppliers, one for what may be paid already, and the way to the payment day.
-    // invoiceView: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
-    invoiceView: 64_100, suppliersView: 17_000, payeeView: 16_000,
+    // invoiceView: 1 Jan 2027, last, was 64,100: who paid an invoice that nobody pressed Pay for, or why it waits, in one sentence (../selfPayView.ts). Before: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
+    invoiceView: 64_950, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same

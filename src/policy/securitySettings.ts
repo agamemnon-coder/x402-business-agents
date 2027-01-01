@@ -53,7 +53,7 @@ import { policyValue, ruleFor, validateChange } from "./rules.js";
 import { selfPayInForce } from "./selfPayInForce.js";
 import { SELF_PAY_KEY } from "./selfPayRule.js";
 
-export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "cosigners", "self_pay"] as const;
+export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "self_pay", "cosigners"] as const;
 export type SecurityGroup = (typeof SECURITY_GROUPS)[number];
 
 /** The keys of each group, in the order the page shows them: existing policy keys only. */
