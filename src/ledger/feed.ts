@@ -77,6 +77,21 @@ const hasAp = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type =
 const changedByHand = (db: DB): Set<string> => new Set(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_booking_changes'").get()
   ? (db.prepare("SELECT DISTINCT invoice_id AS id FROM ap_booking_changes").all() as { id: string }[]).map((r) => r.id) : []);
 
+/**
+ * The keys a person took out of the books by approving the Controller's proposal that a bill came twice
+ * (src/agents/controllerAgent.ts decideProposal): their source still shows them, and they are not posted again. A person who corrects that
+ * bill or books it otherwise later has the last word, and it is posted as any other.
+ */
+function takenOut(db: DB): Set<string> {
+  const has = (t: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  if (!has("controller_proposals")) return new Set();
+  const rows = db.prepare(`SELECT e.source_key, p.decided_at FROM controller_proposals p JOIN ledger_entries e ON e.entry_id = p.entry_id
+    WHERE p.status = 'approved' AND json_extract(p.correction_json, '$.action') = 'reverse_entry' AND e.created_by = ? AND e.source_key IS NOT NULL`).all(FEED_ACTOR) as { source_key: string; decided_at: string }[];
+  const later = [...(has("ap_booking_changes") ? ["SELECT 1 FROM ap_booking_changes WHERE invoice_id = @id AND changed_at > @at"] : []), ...(has("ap_corrections") ? ["SELECT 1 FROM ap_corrections WHERE invoice_id = @id AND at > @at"] : [])];
+  const changed = later.length ? db.prepare(later.join(" UNION ALL ")) : null;
+  return new Set(rows.map((r) => ({ key: r.source_key.replace(VERSION, ""), at: r.decided_at })).filter(({ key, at }) => !changed?.get({ id: key.slice(key.indexOf("|") + 1), at })).map((r) => r.key));
+}
+
 export interface LedgerSync {
   posted: number;
   already: number;
@@ -166,6 +181,7 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
 
   // What a person booked at a month's end, for as long as its reason stands (src/accounting/monthEndPosts.ts).
   for (const [key, w] of monthEndPosts(db, bills)) want.set(key, w);
+  for (const key of takenOut(db)) want.delete(key);
 
   const standing = new Map<string, Active>();
   const extra: Active[] = [];

@@ -160,7 +160,8 @@ function store(db: DB, month: string, proposals: Proposal[], source: "claude" | 
 
 /**
  * A person decides on a proposal. Approving posts code's correction: a duplicate is reversed, a VAT difference is moved
- * between the expense account and input VAT; an unusual amount posts nothing (the person asks the supplier). Rejecting
+ * between the expense account and input VAT, in the VAT overview too; an unusual amount posts nothing (the person asks the
+ * supplier). A reversed duplicate stays out of the books at every later sync (src/ledger/feed.ts takenOut). Rejecting
  * posts nothing. The agent has no path here: `by` must name a person, and the CLI asks for it.
  */
 export function decideProposal(db: DB, id: string, decision: "approve" | "reject", by: string, now = new Date()): StoredProposal {
@@ -183,12 +184,16 @@ export function decideProposal(db: DB, id: string, decision: "approve" | "reject
       const over = k.difference_cents > 0;
       // A foreign code's VAT sits on 1515 (src/ap/books.ts), so its correction moves 1515, never Dutch input VAT.
       const vatAccount = VAT_CODES[k.vat_code]?.foreign ? FOREIGN_VAT : INPUT_VAT;
+      // The VAT overview adds up what the coded lines say (src/ledger/reports.ts), so this entry says how far the bill's own lines are off:
+      // not always what its VAT account is off by. Both lines carry the code, so the net under that VAT stays what it was.
+      const carried = (db.prepare("SELECT COALESCE(SUM(vat_cents), 0) AS n FROM ledger_lines WHERE entry_id = ? AND vat_code = ?").get(k.entry_id, k.vat_code) as { n: number }).n;
+      const cost = { vat_code: k.vat_code, vat_cents: k.expected_vat_cents - carried }, vat = { vat_code: k.vat_code, vat_cents: 0 };
       posted = postEntry(db, {
         date: now.toISOString().slice(0, 10), description: `VAT correction on entry ${k.entry_id}: ${k.vat_code} is ${fromCents(k.expected_vat_cents)}, posted ${fromCents(k.posted_vat_cents)} (controller proposal ${id}, approved by ${by})`,
         created_by: by, source_key: `controller:${id}`,
         lines: [
-          { account: over ? k.account : vatAccount, debit: d, currency: k.currency, memo: `controller ${id}` },
-          { account: over ? vatAccount : k.account, credit: d, currency: k.currency, memo: `controller ${id}` },
+          { account: over ? k.account : vatAccount, debit: d, currency: k.currency, memo: `controller ${id}`, ...(over ? cost : vat) },
+          { account: over ? vatAccount : k.account, credit: d, currency: k.currency, memo: `controller ${id}`, ...(over ? vat : cost) },
         ],
       }, now).entry_id;
     }
