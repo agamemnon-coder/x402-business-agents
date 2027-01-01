@@ -425,7 +425,7 @@ prices() { # <region>
   return 1
 }
 # Whether a model may be the first, or read again: the most that a question to it can cost has to fit in the half dollar that one action may spend
-# (src/azure/openai.ts tooDear, src/azure/settings.ts roomOf; test/azure-owner.test.ts holds the two to each other).
+# (src/azure/openai.ts tooDear, src/azure/settings.ts roomOf; test/azure-owner-values.test.ts holds the two to each other).
 ROOM='def answer: .max_output_tokens // (if .reasoning then 10000 else 4000 end); def again: 20000 * .input_usd_per_million + answer * .output_usd_per_million <= 500000; def reads: 2 * (20000 * .input_usd_per_million + answer * .output_usd_per_million) <= 500000 and 33334 * .input_usd_per_million + answer * .output_usd_per_million <= 500000;'
 # Which of them this subscription may have, with the dearest price that applies: also a write to the cache and the tier for long questions. Left out: one
 # that Azure ends within half a year, one with too little room (readers.bicep asks for 30,000 tokens a minute), one without a price, and one of which a question
