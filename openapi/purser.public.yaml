@@ -11346,11 +11346,12 @@ paths:
       operationId: getKeyCheckPeople
       tags:
         - Company
-      summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; anything else gets 404."
+      summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; no key may call it."
       security:
-        - bearer:
+        - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -11368,7 +11369,7 @@ paths:
       operationId: askForKey
       tags:
         - Company
-      summary: "Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; 3 an hour from the same asker, 6 from everybody, and 6 by one asker in all. It approves and pays nothing. A signed-in person of any role; anything else gets 404."
+      summary: "Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; 3 an hour from the same asker, 6 from everybody, and 6 by one asker in all. It approves and pays nothing. A signed-in person of any role; no key may call it."
       requestBody:
         required: true
         content:
@@ -11391,9 +11392,10 @@ paths:
                 - currency
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -11420,9 +11422,10 @@ paths:
           schema:
             type: string
       security:
-        - bearer:
+        - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -11463,9 +11466,10 @@ paths:
                 - do
               additionalProperties: false
       security:
-        - bearer:
+        - session:
             - read
       x-purser-needs: read
+      x-purser-session-only: true
       responses:
         "200":
           description: OK

@@ -130,7 +130,7 @@ export async function keyCheckClock(sql: Sql, now: Date): Promise<void> {
 }
 
 /** What the records say of a payment of this amount: nothing of whoever asks is taken for true. Only read, and never a reason to pay. */
-export type Records = "nothing" | "waits" | "on_its_way" | "paid" | "look" | "stopped" | "rejected" | "unsure";
+export type Records = "nothing" | "waits" | "on_its_way" | "paid" | "look" | "stopped" | "rejected" | "sent_back" | "unsure";
 /** What is still open goes before what is done with: a company that paid this sum many times still hears that one waits. */
 const OPEN_BILLS = ["waiting_cfo", "ready", "bank_file", "needs_review", "needs_vendor", "blocked"], PAID_BILLS = ["paid", "paid_elsewhere"];
 /** `rejected`: one of exactly this sum was rejected, whatever `says` says of another: who tries a refused invoice again, by phone, asks for the same sum. */
@@ -144,10 +144,10 @@ export async function recordsOf(db: TenantDb, amount: string, currency: string):
     const s = stands.get(r.id)?.stand;
     if (r.status === "paid" || r.status === "paid_elsewhere" || bankSaid({ ...bodies.get(r.id)!, status: r.status }) === "paid") return "paid";
     if (r.status === "rejected") return s === "unfinished" ? "unsure" : "rejected";
-    if (s) return ON_ITS_WAY.has(s) ? "on_its_way" : s === "unfinished" ? "unsure" : s === "no_channel" || s === "nothing_out" ? "look" : "stopped";
+    if (s) return ON_ITS_WAY.has(s) ? "on_its_way" : s === "unfinished" ? "unsure" : s === "sent_back" ? "sent_back" : s === "no_channel" || s === "nothing_out" ? "look" : "stopped";
     return r.status === "bank_file" ? "on_its_way" : r.status === "waiting_cfo" || r.status === "ready" ? "waits" : r.status === "blocked" ? "stopped" : "look";
   });
-  const order: Records[] = ["unsure", "on_its_way", "waits", "look", "stopped", "rejected", "paid"], says = order.find((k) => said.includes(k))!;
+  const order: Records[] = ["unsure", "sent_back", "on_its_way", "waits", "look", "stopped", "rejected", "paid"], says = order.find((k) => said.includes(k))!;
   return { says, n: said.filter((x) => x === says).length, rejected: said.includes("rejected") };
 }
 
