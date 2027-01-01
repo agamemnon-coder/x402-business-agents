@@ -10,7 +10,7 @@ import { tryPage } from "../cloud/src/tryPage.js";
 import { trySignPage } from "../src/try/sign.js";
 import { scriptBlocks, scriptBody } from "./support/scriptBlocks.js";
 
-const RULES = { "no-undef": "error", "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }], "no-dupe-keys": "error", "no-unreachable": "error", "no-const-assign": "error" } as const;
+const RULES: Linter.RulesRecord = { "no-undef": "error", "no-unused-vars": ["error", { args: "none", caughtErrors: "none" }], "no-dupe-keys": "error", "no-unreachable": "error", "no-const-assign": "error" };
 /** What a script does wrong, each as "rule name", once. A script that cannot be read at all throws. */
 function faults(script: string): string[] {
   const found = new Linter().verify(script, [{ languageOptions: { ecmaVersion: 2024, sourceType: "module" }, linterOptions: { noInlineConfig: true }, rules: RULES }]);
