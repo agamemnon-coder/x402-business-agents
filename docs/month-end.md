@@ -22,7 +22,7 @@ Code makes the list and works out every amount (`src/accounting/monthEnd.ts`). T
 | Money a supplier owes you | More credit than bills | Nothing |
 | Paid, but open in the books | Marked as paid, and the books know of no payment | Nothing |
 | VAT reverse-charged without a number that fits | Within the Netherlands a Dutch VAT number, from another EU country one of that country. Its shape is looked at; it is not asked at VIES | Nothing |
-| Odd | The same supplier and amount within seven days, or the same number; an amount over three times the usual; VAT that differs over five cents from its rate | Nothing |
+| Odd | The same supplier and amount within seven days, the same number as it is written, or the same amount and a number that looks the same without its dashes; an amount over three times the usual; VAT that differs over five cents from its rate | Nothing |
 
 - At most five lines stand open on the page; the rest waits behind one.
 - "Leave it" is an answer too, with who and when. When the line says something else later, it is open again.
