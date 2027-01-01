@@ -1,4 +1,4 @@
-// The patterns that read a text from outside read a long one in one pass (1 Jan 2027): a text of twice the length takes about twice as long, and what is found is
+// The patterns that read a text from outside read a long one in one pass (1 Jan 2027): a text of eight times the length takes about eight times as long, and what is found is
 // what was found. Each is held to the pattern it was, over made-up texts, and to its time on long texts without what it looks for.
 import { describe, expect, it } from "vitest";
 import { accountsPrinted } from "../src/ap/accountPrinted.js";
@@ -85,7 +85,22 @@ describe("the invoices a payment's reference names", () => {
   }, 60_000);
 });
 
+/**
+ * Whether a text of eight times the length takes about eight times the time: at most `floor` ms, or less than 24 times the short one's. What
+ * grows with the square takes 64 times as long. Eight and not two: between two near lengths stands the point where a machine starts to
+ * collect garbage, and that alone makes a step of four. The least of up to three readings, because what runs beside it only ever adds.
+ */
+const keepsPace = (short: () => number, long: () => number, floor: number): { ok: boolean; long: number } => {
+  let a = short(), b = long(); for (let i = 0; i < 2 && b > floor && b >= a * 24; i++) { a = Math.min(a, short()); b = Math.min(b, long()); } return { ok: b <= floor || b < a * 24, long: b };
+};
+
 describe("patterns that read a text from outside", () => {
+  it("the measure itself: eight times and one noisy reading pass, the square does not", () => {
+    const of = (...ms: number[]) => () => ms.shift()!, ok = (a: number[], b: number[]) => keepsPace(of(...a), of(...b), 240).ok;
+    expect([ok([50], [400]), ok([15, 15], [900, 250]), ok([30, 30, 30], [1_920, 1_921, 1_925]), ok([1], [239])]).toEqual([true, true, false, true]);
+    const square = (n: number): number => { const a = process.cpuUsage(); let x = 0; for (let k = 0; k < n; k++) for (let m = 0; m < n; m++) x = (x + m) | 0; const u = process.cpuUsage(a); expect(x).toBeTypeOf("number"); return (u.user + u.system) / 1000; };
+    square(4_000); expect(keepsPace(() => square(4_000), () => square(32_000), 240).ok).toBe(false);
+  });
   it.each(Object.keys(SAME))("%s: finds what it found, over 15,000 made-up texts", (name) => {
     seed = 20270101; const [now, was] = SAME[name]!, other: [string, unknown, unknown][] = [];
     for (let i = 0; i < 15_000; i++) { const s = text(), a = now(s), b = was(s); if (JSON.stringify(a) !== JSON.stringify(b)) other.push([s, a, b]); }
@@ -95,12 +110,12 @@ describe("patterns that read a text from outside", () => {
   const LONG: Record<string, (s: string) => unknown> = { "a breach's note": personalIn, "a payer's text": withoutAccountsOrAddresses, "a snapshot": holdsAccountOrAddress, "the cloud's log": (s) => redact(`${s} a@b`), "a security event": (s) => cleanDetail({ note: s }), "the trail of a checkout": scrubText,
     "a message's words": noLinks, "a message's words, in one line": inert, "a path": withoutLink, "an invoice number": invoiceKey, "a bill's accounts": ibansIn, "the account a bill prints": accountsPrinted, "a payment's words": (s) => [namedInvoiceNos(s, ON_FILE), unknownInvoiceWord(s, ON_FILE)], "the same, with nothing on file like it": (s) => unknownInvoiceWord(s, ["QQ-1"]), "an idea for the site": (s) => ideaRefusal(s, []), "a question by mail": questionsIn };
   const BAD = ["a", "1", "a.", "1.", "a-", "-", ".", " ", "\t", "a@", "@", "a@b", "€", "汉", "é", "[", "[](", "[a]", "(", "a b", "_", "%", "a ", "\"", "a.b-", "1.1.1", "a1234567.", "( at ", "a/", "NW/", "NW/7/", "1/", "a-/", "/", "//a", "-/", "NW-10/", "DE 44 5001 0517 5407 3249 31 ", "BE0776.091.951 - 9000 ", "VAT DE445001051 - 75407324931 "];
-  it.each(Object.keys(LONG))("%s: a text of twice the length takes about twice as long", (name) => {
+  it.each(Object.keys(LONG))("%s: a text of eight times the length takes about eight times as long", (name) => {
     const read = LONG[name]!, time = (s: string): number => { const a = process.cpuUsage(); read(s); const u = process.cpuUsage(a); return (u.user + u.system) / 1000; }; read("warm up a@b.co");
-    for (const p of BAD) { const of = (n: number): string => p.repeat(Math.ceil(n / p.length)); let one = time(of(50_000)), two = time(of(100_000)); if (two > 60 && two > one * 3) { one = time(of(50_000)); two = time(of(100_000)); } expect([p, two <= 60 || two <= one * 3, two < 5_000]).toEqual([p, true, true]); }
+    for (const p of BAD) { const of = (n: number): string => p.repeat(Math.ceil(n / p.length)); const m = keepsPace(() => time(of(25_000)), () => time(of(200_000)), 240); expect([p, m.ok, m.long < 5_000]).toEqual([p, true, true]); }
   }, 120_000);
   it("accounts below a long line, which is read once for all of them", () => {
     const time = (n: number): number => { const s = `${"word ".repeat(n / 10)}\n${"DE 44 5001 0517 5407 3249 31 ".repeat(n / 58)}`, a = process.cpuUsage(); ibansIn(s); accountsPrinted(s); const u = process.cpuUsage(a); return (u.user + u.system) / 1000; };
-    time(10_000); let one = time(100_000), two = time(200_000); if (two > 100 && two > one * 3) { one = time(100_000); two = time(200_000); } expect([two <= 100 || two <= one * 3, two < 2_000]).toEqual([true, true]);
+    time(10_000); const m = keepsPace(() => time(25_000), () => time(200_000), 240); expect([m.ok, m.long < 2_000]).toEqual([true, true]);
   }, 60_000);
 });
