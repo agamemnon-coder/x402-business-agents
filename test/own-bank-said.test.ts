@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ownAnswer } from "../cloud/src/ask/own.js";
 import type { Caller } from "../cloud/src/auth.js";
 import { bankSaid } from "../cloud/src/billState.js";
+import { flowOpen } from "../cloud/src/flow.js";
 import { mcpAnswer } from "../cloud/src/claude/mcp.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
@@ -38,3 +39,11 @@ for (const [name, more, o] of [["a file whose line asks for a look", { own_bank:
   const p = await tool("pending_approvals", {}); expect(p.structuredContent.invoices).toEqual([]); expect(p.content.map((x) => x.text).join("\n")).toMatch(/held: AP-2 .*may have been paid already/);
 });
 it("one that the own bank sent back: not paid, and nothing of it is out", async () => { await put("AP-3", { own_bank: { state: "returned", on: "2026-11-06" } }); expect(await ask("Is AP-3 paid?")).toMatch(/not paid: the payment did not go through/); expect((await tool("route_money_out", { invoice_id: "AP-3" })).content[0]!.text).toMatch(/Not paid: the payment did not go through/); });
+describe("a flow in Power Automate, and who has to do something now", () => {
+  const open = async () => (await flowOpen(new TenantDb(c.env.sql, A.id), { lang: "en", origin: "https://app.example" })).items.map((i) => [i.id, i.state, i.says]), ball = async (id: string) => ((await c.req("GET", `/v1/invoices/${id}/who-said?lang=en`, { key: A.session })).json as { ball: object }).ball;
+  it("the same: paid is not open and waits for nobody; what asks for a look is \"unsure\" and a person's; pending is at that bank", async () => {
+    await put("AP-1", { own_bank: { state: "booked", on: "2026-11-05" } }); await put("AP-2", { own_bank: { state: "check" } }); await put("AP-3", { own_bank: { state: "pending" } }); await put("AP-4", { own_bank: { state: "filed" } }); await put("AP-5", { unmatched_lines: [{ key: "x" }] }, { status: "waiting_cfo", proposal: "P-5" }); await put("AP-6", { own_bank: { state: "returned" } }); await put("AP-7", { own_bank: { state: "confirmed" } }, { status: "needs_review" });
+    expect((await open()).map(([id, state]) => [id, state])).toEqual([["AP-2", "unsure"], ["AP-3", "on_its_way"], ["AP-4", "to_upload"], ["AP-5", "unsure"], ["AP-6", "held"]]);
+    expect(await ball("AP-1")).toEqual({ who: "nobody" }); expect(await ball("AP-7")).toEqual({ who: "nobody" }); expect(await ball("AP-2")).toEqual({ who: "person" }); expect(await ball("AP-3")).toEqual({ who: "nobody", at: "bank" }); expect(await ball("AP-5")).toEqual({ who: "person" });
+  });
+});

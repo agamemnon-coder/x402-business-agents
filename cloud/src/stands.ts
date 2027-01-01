@@ -100,6 +100,10 @@ export async function standsOf(db: TenantDb, items: readonly { id: string; statu
   for (const [id, u] of await unsettledOf(db, rest.map((i) => ({ id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null })))) {
     if (leftOpen(at.get(id)!, u)) out.set(id, { stand: "unfinished" });
   }
+  return withBank(out, items);
+}
+/** What the company's own bank said goes before what Purser's own log says of a payment: one it paid stands nowhere any more, as any other that is paid. */
+export function withBank(out: Map<string, Standing>, items: readonly { id: string; status?: string; own_bank?: unknown; unmatched_lines?: unknown }[]): Map<string, Standing> {
   for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s) out.set(i.id, { stand: s === "unsure" ? "unfinished" : "nothing_out" }); }
   return out;
 }
