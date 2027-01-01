@@ -48,7 +48,6 @@ docs/**/*.webp export-ignore
 docs/assets/readme/** -export-ignore
 docs/assets/media/** -export-ignore
 docs/assets/screens/** -export-ignore
-docs/assets/try-walk/** -export-ignore
 docs/assets/social-preview.png -export-ignore
 docs/submission/screens/form/** -export-ignore
 docs/assets/cloud/cloud-agents-card-1440.png -export-ignore

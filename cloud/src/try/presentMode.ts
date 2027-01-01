@@ -295,7 +295,7 @@ export const PRESENT_OUTCOME = {
   steps: "Steps the engine recorded",
   claude: "of them by Claude (it reads the invoices when the switch is on)",
   /**
-   * 20 Nov 2026: what paid, as the pay answer says (src/try/partners.ts, the pay line): the simulated bank always; the
+   * 20 Nov 2026: what paid, as the pay answer says: the simulated bank always; the
    * Airwallex sandbox as well only when the answer's airwallex_payout says it made a transfer (the switch awx_payout).
    */
   paid: "Paid on the simulated bank (test money)",
