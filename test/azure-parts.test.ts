@@ -467,6 +467,20 @@ describe("Microsoft's own security, one word", { timeout: 60_000 }, () => {
     const alone = rig(there(), { fresh: true }).run("what_if", all({}, "defence"));
     expect([alone.status, alone.said]).toEqual([1, expect.stringContaining("defence is on and needs monitor, which is not")]);
   });
+  it("dropped, or without its copy, while there still is one: refused before anything is changed, with the order of the steps, since a company is told how long its data stays there", () => {
+    const INSTANCE = [{ name: "the-backups", properties: { currentProtectionState: "ProtectionStopped" } }], REPLICATES = [{ name: "x" }];
+    for (const [on, values] of [["monitor backup", {}], ["monitor defence", {}], ["monitor backup defence", { defence: { outside: false } }]] as const) for (const more of [{ apart: INSTANCE }, { apart: [], replicates: REPLICATES }]) for (const step of ["what_if", "foundation"]) {
+      const r = ready(on, values, more), o = r.run(step, all(values, on));
+      expect([o.status, o.said], step).toEqual([1, expect.stringMatching(/there is still a copy of the backups at Azure Backup[\s\S]*Immutable vault[\s\S]*Stop backup[\s\S]*Object replication/)]);
+      expect(r.calls()).not.toMatch(/deployment group (?:create|what-if)/);
+      expect(visible(o.said)).not.toMatch(SECRETLY);
+    }
+    // Not known is no "there is none".
+    const dumb = ready("monitor", {}, { apart: INSTANCE, down: "backupInstances" }).run("foundation");
+    expect([dumb.status, dumb.said]).toEqual([1, expect.stringContaining("did not answer as expected about the copy of the backups")]);
+    // Kept on, taken down in the right order, or never there: it goes on.
+    for (const [on, more] of [["monitor backup defence", { apart: INSTANCE, replicates: REPLICATES }], ["monitor backup", { apart: [] }], ["monitor", {}]] as const) expect([on, ready(on, {}, more).run("foundation").status]).toEqual([on, 0]);
+  });
   it("the copy of the backups apart only where there are backups, and not where it was left out", () => {
     for (const [on, values, is] of [["monitor defence", {}, false], ["monitor backup", {}, false], ["monitor backup defence", {}, true], ["monitor backup defence", { defence: { outside: true } }, true], ["monitor backup defence", { defence: { outside: false } }, false]] as const) {
       const r = ready(on, values);

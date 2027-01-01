@@ -172,7 +172,7 @@ touched: a part that is on in the server there is now, since that server may be 
 Take its name out of `AZURE_PARTS` and run `new version`. The new server is not given its settings, so it asks nothing of it any more, and the run takes the server's rights for it away. **What was made for it stays, and goes on
 costing money**: Azure deletes nothing by itself, and this deployment does not either, with one exception: the lab's nightly job, which would go on attacking the sandbox, and what its own identity may do. The next what-if names what is left.
 **Two rights stay, because the service itself keeps them and no role of Azure's changes them:** the server's to read and add rows in the database of `auditCopy`, where it was kept in one (in its files the right is taken away), and its right to add entries in the ledger of `evidence`. The server is not given their
-addresses any more and asks neither; the rights end when the service is deleted. For `evidence` that also deletes every proof, for good: read [its page](../infra/azure/services/evidence.md#switching-it-off) first. Each part's page says under "Switching it off" what to delete in the portal. The vault is the exception: take the wrapping off
+addresses any more and asks neither; the rights end when the service is deleted. For `evidence` that also deletes every proof, for good: read [its page](../infra/azure/services/evidence.md#switching-it-off) first. Each part's page says under "Switching it off" what to delete in the portal. **`defence` is not dropped while there is a copy of the backups at Azure Backup**: the run refuses, and says [what comes first](../infra/azure/services/defence.md#switching-it-off). The vault is the exception: take the wrapping off
 first, as [its page](../infra/azure/services/vault.md) says, or no server starts again.
 
 ### What a part cannot do
@@ -364,7 +364,7 @@ another machine out, for as long as both machines and the network work. What it 
 
 `stop the server` in the workflow stops the container's costs; the share, the addresses, the balancer and the registry go on, about 33 euro a month, and so do the parts that are on: with `evidence` that alone is over 100.
 
-To remove everything: with `defence` on first `bash owner.sh defence off`, or Azure refuses to delete the vaults, the stores and the environment. Then in the portal open `purser-azure`, and delete each resource in it, the Container App and the jobs first, then the
+To remove everything: with `defence` on first end the copy of the backups, and then `bash owner.sh defence off` ([the order](../infra/azure/services/defence.md#switching-it-off)), or Azure refuses to delete the vaults, the stores and the environment. Then in the portal open `purser-azure`, and delete each resource in it, the Container App and the jobs first, then the
 environment, then the rest. Keep the group itself: the deployment's rights are given on it, and are gone with it. Then:
 
 - the group whose name begins with `ME_` disappears with the environment; look that it did, since it costs money;

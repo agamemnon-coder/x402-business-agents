@@ -157,16 +157,17 @@ ready() {
 # asked, then made. The rules begin by saying what breaks them; given again once Azure found nothing, this asks whether they should refuse it from now on.
 DEFENCE=(Arm KeyVaults Containers)
 defence() { # [off]
-  local app region here at=${PURSER_TOOLS:-$HOME/purser-tools} refuses=Audit now broken mails=false yes k p
+  local app region here name at=${PURSER_TOOLS:-$HOME/purser-tools} refuses=Audit now broken mails=false yes k p
   here=$(group)
   case ${1:-} in "") ;; off) defence_off "$here"; return 0 ;; *) stop "defence, or: defence off" ;; esac
+  name=$(az account show --query name -o tsv) && [ -n "$name" ] || stop "Azure did not say which subscription this is. Nothing was made"
   app=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
   [[ "$app" =~ ^[0-9a-f-]{36}$ ]] || stop "there is not exactly one app called purser-github"
   region=$(az group show --name "$GROUP" --query location -o tsv)
   az monitor action-group show --resource-group "$GROUP" --name purser-owner -o none 2> /dev/null || stop "the part \`monitor\` is not there yet: its list of who is told is used here. Switch that on first (docs/azure.md, The parts)"
-  for k in DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none; done
+  for k in DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none || stop "Azure did not switch on the kind of service $k. Are you the owner of the subscription $name? Nothing was made"; done
   # The template is in the repository. It needs no package of it, so none is installed.
-  if [ -z "${PURSER_TOOLS:-}" ]; then if [ -d "$at/.git" ]; then git -C "$at" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$at"; fi; fi
+  if [ -z "${PURSER_TOOLS:-}" ]; then if [ -d "$at/.git" ]; then git -C "$at" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$at"; fi || stop "the templates could not be fetched from GitHub into $at. Is that folder another one's, or changed? Take it away and try again. Nothing was made"; fi
   # A mail of Defender's own that somebody set up already is not written over.
   az security contact list -o json > "$WORK/contacts" 2> /dev/null && [ "$(jq length "$WORK/contacts")" = 0 ] && mails=true
   now=$(az policy assignment show --name purser-defence --scope "$here" --query parameters.effect.value -o tsv 2> /dev/null || true)
@@ -184,11 +185,12 @@ defence() { # [off]
     else say "The rules only say what breaks them. Breaking them now: $broken (portal, Policy, Compliance). They can refuse it once that is 0. Azure looks once a day, and within half an hour of a change."; fi
   fi
   p=(--location "$region" --template-file "$at/infra/azure/defence/owner.bicep" --parameters "deployment=$app" "refuses=$refuses" "mails=$mails")
-  say "What would change. Nothing is made yet:"
+  say "What would change in the subscription $name. Until now only five kinds of service were switched on there, which costs nothing, and the templates were fetched to this shell:"
   az deployment sub what-if "${p[@]}" --exclude-change-types Ignore NoChange >&2 || stop "Azure did not say what would change, so nothing was made"
-  say "What it costs: 4.75 euro a month for Azure's management, 0.22 for each vault, 0.27 for each image that is scanned; the first 30 days of each are free. The rest of this is free."
+  say "What it costs in a month, in euro: 4.75 for the watch on Azure's management, 0.22 for each vault, 0.27 for each image that is scanned; the first 30 days of those are free."
+  say "With the word defence in GitHub, after this, also: about 12 for the copy of the backups at Azure Backup, where the part backup is on, and 0 to 26 for the part sentinel, which comes along (its first 31 days are free). Together at most about 50 euro a month."
   say "From then on nobody can delete a vault, a store, the logs or the environment, you neither, until: bash owner.sh defence off"
-  read -rp "Make it? Type yes: " yes
+  read -rp "Make it in $name? Type yes: " yes
   [ "$yes" = yes ] || stop "nothing was made"
   az deployment sub create --name purser-defence "${p[@]}" -o none || stop "it was not made, or not whole. What is there stays; give this again. The whole answer: portal, your subscription, Deployments, purser-defence"
   say "Done. Now add the word defence to AZURE_PARTS in GitHub, and run azure-deploy, new version. Two days later give this once more: then the rules can begin to refuse."

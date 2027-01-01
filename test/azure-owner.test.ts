@@ -49,6 +49,12 @@ describe("the owner's steps for Azure's parts", { timeout: 150_000 }, () => {
     expect([r.status, r.world.given], r.said).toEqual([0, { deployment: APP, refuses: "Audit", mails: "true" }]);
     expect(r.calls.indexOf("deployment sub what-if")).toBeLessThan(r.calls.indexOf("deployment sub create"));
     expect(r.said).toMatch(/add the word defence to AZURE_PARTS/);
+    // Before the yes: in which subscription, all that it costs with what comes along, and what was done already.
+    const before = r.said.split("What is there stays")[0]!;
+    for (const x of ["in the subscription Made-up money", "Azure Backup", "about 12", "sentinel", "0 to 26", "at most about 50 euro a month", "five kinds of service were switched on"]) expect(before, x).toContain(x);
+    expect(before.indexOf("at most about 50")).toBeLessThan(before.indexOf("Done."));
+    expect(before).not.toMatch(/Nothing is made yet:/);
+    for (const [more, words] of [[{ noKinds: true }, /did not switch on .*Nothing was made/], [{ noName: true }, /did not say which subscription this is/]] as const) { const x = owner({ tell: "x@y.example", ...more }, ["defence"], "yes\n"); expect([x.status, x.said]).toEqual([1, expect.stringMatching(words)]); expect(x.calls).not.toContain("deployment sub create"); }
     for (const [more, typed, is] of [
       [{ broken: 2 }, "yes\n", "Audit"], [{ broken: 0, looked: 0 }, "yes\n", "Audit"], [{ broken: 0 }, "\nyes\n", "Audit"], [{ broken: 0 }, "yes\nyes\n", "Deny"], [{ rules: "Deny", broken: 1 }, "yes\n", "Deny"],
     ] as const) { const x = owner({ tell: "x@y.example", rules: "Audit", contacts: [{}], ...more }, ["defence"], typed); expect([more, x.status, x.world.given], x.said).toEqual([more, 0, { deployment: APP, refuses: is, mails: "false" }]); }

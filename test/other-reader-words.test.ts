@@ -31,7 +31,7 @@ import { azureParts, readParts } from "../cloud/node-host/azure/parts.js";
 import { azureElsewhere } from "../src/azure/elsewhere.js";
 import { azureAsker } from "../src/azure/readers.js";
 import { fallbackRecorded } from "../src/compliance/recordedServices.js";
-import { transferGaps, type TransferRow } from "../src/compliance/transferRecord.js";
+import type { TransferRow } from "../src/compliance/transferRecord.js";
 import { parseReview } from "../src/dashboard/snapshot.js";
 import { openDb } from "../src/db/open.js";
 import { actionBudget } from "../src/engine/budget.js";

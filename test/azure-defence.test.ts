@@ -210,6 +210,11 @@ describe("the card, as a person reads it", () => {
     expect(en).toContain("a rule is broken: the doors stay shut"); expect(en).toContain("an API key does what it never did"); expect(en).toContain("medium · a store for files (Microsoft.Storage/storageAccounts) · our own rules (Azure Policy) · since 2027-01-05");
     expect(en.join(" ")).not.toMatch(/deuren|bevinding|sinds|sleutel doet/);
   });
+  it("when one of the three said nothing the number is at least that, in both languages", async () => {
+    const some = { ...answer, open: { ...answer.open, sentinel: null }, findings: [] };
+    expect((await read("nl", some))[1]).toBe("Microsoft ziet minstens 3 open bevindingen, gekeken op 2027-01-05.");
+    expect((await read("en", { ...some, open: { defender: 0, policy: 0, sentinel: null } }))[1]).toBe("Microsoft sees at least 0 open findings, looked at 2027-01-05.");
+  });
   it("every kind of thing that a template of ours makes and a finding can be about has its plain words", () => {
     const made = new Set(["foundation.bicep", "app.bicep", ...readdirSync(`${AT}/services`).filter((f) => f.endsWith(".bicep")).map((f) => `services/${f}`)].flatMap((f) => [...text(f).matchAll(/'(Microsoft\.(?:Storage|KeyVault|ContainerRegistry|App|Network|OperationalInsights|CognitiveServices|ServiceBus|EventGrid|DataProtection|ConfidentialLedger|BotService|ManagedIdentity|DBforPostgreSQL)\/[A-Za-z]+)@/g)].map((m) => m[1]!)));
     expect([...made].filter((t) => !THINGS[t.toLowerCase()] && !/privateDnsZones$/.test(t))).toEqual([]);
@@ -240,6 +245,7 @@ function meets(c: Cond, x: Thing): boolean {
   if ("notEquals" in c) return !same(got, read(c.notEquals));
   if ("in" in c) return (read(c.in) as unknown[] | string[]).some((v) => same(got, v));
   if ("notIn" in c) return !(read(c.notIn) as unknown[]).some((v) => same(got, v));
+  if ("notLike" in c) { const [head, tail] = String(c.notLike).split("*"); return !(String(got).startsWith(head!) && String(got).endsWith(tail!)); }
   throw new Error(`not known here: ${JSON.stringify(c)}`);
 }
 /** Indexed: a rule of that kind is asked only of what has a place of its own, so not of a right. */
@@ -255,7 +261,8 @@ describe("the five rules of Azure Policy", () => {
     for (const [x, rule] of [
       [{ ...store, [`${S}/allowSharedKeyAccess`]: true }, "noKeys"], [{ ...store, [`${S}/allowSharedKeyAccess`]: undefined }, "noKeys"], [{ type: "Microsoft.CognitiveServices/accounts", location: "swedencentral" }, "noKeys"],
       [{ type: "Microsoft.ContainerRegistry/registries", location: "swedencentral", "Microsoft.ContainerRegistry/registries/adminUserEnabled": true }, "noKeys"],
-      [{ ...store, tags: {}, [`${S}/networkAcls.defaultAction`]: "Allow" }, "shut"], [{ ...store, tags: {}, [`${S}/networkAcls.defaultAction`]: undefined }, "shut"], [{ ...store, tags: { part: "events" }, [`${S}/allowBlobPublicAccess`]: true }, "shut"],
+      [{ ...store, tags: {}, [`${S}/networkAcls.defaultAction`]: "Allow" }, "shut"], [{ ...store, tags: {}, [`${S}/networkAcls.defaultAction`]: undefined }, "shut"], [{ ...store, name: "purserfunctail", [`${S}/allowBlobPublicAccess`]: true }, "shut"],
+      [{ type: "Microsoft.OperationalInsights/workspaces", location: "swedencentral" }, "noKeys"],
       [{ ...vault, tags: {}, [`${V}/networkAcls.defaultAction`]: "Allow" }, "shut"], [{ ...vault, tags: {}, [`${V}/enablePurgeProtection`]: undefined }, "shut"],
       [{ type: "Microsoft.App/containerApps", location: "swedencentral", "Microsoft.App/containerApps/configuration.ingress.allowInsecure": true }, "shut"],
       [{ type: "Microsoft.App/jobs", location: "eastus" }, "inEurope"],
@@ -268,7 +275,15 @@ describe("the five rules of Azure Policy", () => {
     const deletes = [...text("deploy.sh").matchAll(/ask delete (Microsoft\.[\w./]+?)\/purser/g)].map((m) => m[1]!);
     expect(deletes).toEqual(["Microsoft.App/jobs"]);
     for (const type of [...deletes, R, "Microsoft.App/containerApps"]) expect(meets(RULES_FILE.stays!.if, { type, tags: ours }), type).toBe(false);
-    expect(meets(RULES_FILE.stays!.if, { type: S, tags: { app: "another" } })).toBe(false);
+  });
+
+  it("a tag decides nothing: taken off, changed or put on another thing, each is refused as before; only the store of the events function is let be, by its name", () => {
+    for (const type of [S, V, "Microsoft.App/managedEnvironments", "Microsoft.OperationalInsights/workspaces", "Microsoft.DataProtection/backupVaults"]) for (const tags of [undefined, {}, { app: "another" }] as (Record<string, string> | undefined)[]) expect(meets(RULES_FILE.stays!.if, { type, ...(tags ? { tags } : {}) }), type).toBe(true);
+    const open = { ...store, [`${S}/networkAcls.defaultAction`]: "Allow" };
+    for (const name of ["purserblobstail", "purserfilestail", "pursermailtail", "xpurserfunctail"]) for (const part of ["events", "defence"]) expect(breaks({ ...open, name, tags: { part } }), name).toContain("shut");
+    expect(breaks({ ...open, name: "purserfunctail", tags: {} })).not.toContain("shut");
+    expect(text("services/events.bicep")).toContain("name: 'purserfunc${tail}'");
+    expect(JSON.stringify(RULES_FILE)).not.toContain("tags");
   });
 
   it("our own stay within them: a store, a vault, the two rights the deployment has, and every role that a template or owner.sh gives", () => {
@@ -327,21 +342,34 @@ describe("the copy of the backups out of reach", () => {
 });
 
 describe("the three rules of Microsoft Sentinel", () => {
-  const clock = NOW.getTime(), ME = "owner@made-up.example", EYES = JSON.parse(text("services/defence/rules.json")) as Record<string, { title: string; back: string; every: string }>;
-  const ask = (name: string, tables: Record<string, Row[]>): Row[] => kql(text(`services/defence/${name}.kql`).replaceAll("@@deployment@@", DEPLOYS), tables, clock);
+  const COPIES = "22222222-2222-4222-8222-222222222222", clock = NOW.getTime(), ME = "owner@made-up.example", EYES = JSON.parse(text("services/defence/rules.json")) as Record<string, { title: string; back: string; every: string }>;
+  const ask = (name: string, tables: Record<string, Row[]>): Row[] => kql(text(`services/defence/${name}.kql`).replaceAll("@@deployment@@", DEPLOYS).replaceAll("@@copies@@", COPIES), tables, clock);
   const ago = (min: number) => new Date(clock - min * MIN);
   const act = (op: string, more: Row = {}): Row => ({ TimeGenerated: ago(12), $here: ago(4), CategoryValue: "Administrative", ActivityStatusValue: "Success", OperationNameValue: op, Caller: ME, Claims: "{}", CallerIpAddress: "203.0.113.9", ...more });
   const mgmt = (...rows: Row[]) => ask("management", { AzureActivity: rows }).map((r) => [r.Who, r.What]);
 
   it("management: the server's keys asked for, somebody in the container, a guard taken away, a right given by hand", () => {
     for (const op of ["MICROSOFT.APP/CONTAINERAPPS/LISTSECRETS/ACTION", "Microsoft.App/containerApps/getAuthToken/action", "Microsoft.Authorization/policyAssignments/delete", "Microsoft.Security/pricings/write", "Microsoft.Insights/diagnosticSettings/delete", "Microsoft.Authorization/roleAssignments/write", "Microsoft.KeyVault/vaults/write"]) expect(mgmt(act(op))).toEqual([[ME, op.toLowerCase()]]);
+    for (const op of ["Microsoft.Storage/storageAccounts/write", "Microsoft.Storage/storageAccounts/blobServices/write", "Microsoft.Storage/storageAccounts/objectReplicationPolicies/write", "Microsoft.Storage/storageAccounts/fileServices/shares/delete", "Microsoft.DataProtection/backupVaults/backupInstances/delete", "Microsoft.DataProtection/backupVaults/write", "Microsoft.Resources/tags/write",
+      "Microsoft.Authorization/policyDefinitions/write", "Microsoft.Authorization/policySetDefinitions/write", "Microsoft.Authorization/roleDefinitions/write", "Microsoft.Insights/diagnosticSettings/write", "Microsoft.Insights/actionGroups/write", "Microsoft.Insights/scheduledQueryRules/delete", "Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies/delete"]) expect(mgmt(act(op)), op).toEqual([[ME, op.toLowerCase()]]);
+    // A copy to elsewhere is made by Azure Backup alone: by the deployment it rings too.
+    expect(mgmt(act("Microsoft.Storage/storageAccounts/objectReplicationPolicies/write", { Caller: DEPLOYS }))).toHaveLength(1);
+    expect(mgmt(act("Microsoft.Storage/storageAccounts/objectReplicationPolicies/write", { Caller: COPIES }))).toEqual([]);
     // The deployment's own sign-in, in other hands: what it never does itself rings for it too.
     expect(mgmt(act("Microsoft.App/containerApps/listSecrets/action", { Caller: DEPLOYS }))).toHaveLength(1);
     expect(ask("management", { AzureActivity: [act("Microsoft.App/containerApps/listSecrets/action")] })[0]!.nl).toMatch(/door owner@made-up\.example, 1 keer\. Was jij dat/);
   });
 
+  it("management: what the same account did this morning hides nothing of what it does now, and another address is another one", () => {
+    const op = "Microsoft.App/containerApps/listSecrets/action", early = act(op, { $here: ago(360), TimeGenerated: ago(366) });
+    expect(mgmt(early)).toEqual([]);
+    expect(ask("management", { AzureActivity: [early, act(op, { CallerIpAddress: "198.51.100.7" }), act(op)] }).map((r) => String(r.Address)).sort()).toEqual(["198.51.100.7", "203.0.113.9"]);
+    expect(text("services/defence.bicep")).toContain("groupByEntities: ['Account', 'IP']");
+  });
+
   it("management: an honest day stays silent: a run of the deployment, a refusal, somebody who only reads, and yesterday's", () => {
     expect(mgmt(act("Microsoft.Authorization/roleAssignments/write", { Caller: DEPLOYS }), act("Microsoft.KeyVault/vaults/write", { Caller: "an-app-id", Claims: `{"objectidentifier":"${DEPLOYS}"}` }), act("Microsoft.App/containerApps/write", { Caller: DEPLOYS }),
+      ...["Storage/storageAccounts/write", "Storage/storageAccounts/blobServices/write", "Storage/storageAccounts/fileServices/shares/write", "Insights/diagnosticSettings/write", "DataProtection/backupVaults/write", "Insights/scheduledQueryRules/write", "Insights/actionGroups/write", "SecurityInsights/alertRules/write"].map((x) => act(`Microsoft.${x}`, { Caller: DEPLOYS })),
       act("Microsoft.App/containerApps/listSecrets/action", { ActivityStatusValue: "Failure" }), act("Microsoft.Storage/storageAccounts/read"), act("Microsoft.App/containerApps/listSecrets/action", { $here: ago(400), TimeGenerated: ago(410) }), act("Microsoft.Authorization/policies/audit/action", { CategoryValue: "Policy" }))).toEqual([]);
   });
 

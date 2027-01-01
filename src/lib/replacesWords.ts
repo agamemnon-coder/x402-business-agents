@@ -61,6 +61,10 @@ const OVER = phrases(`cancelled|canceled|voided|void|withdrawn|revoked|supersede
   |stornata|accreditata|annullata|annullate|sostituita|sostituite|non e piu valida|non piu valida|anulowana|anulowane|niewazna|zastapiona`);
 /** "BTX-1 was replaced by BTX-2", and not "old battery replaced by new one". */
 const BY = phrases("replaced by|vervangen door|ersetzt durch|remplacee par|sustituida por|sostituita da|zastapiona przez");
+/** What came with the mail: "replaced by attached". */
+const ATTACHED = words("attached enclosed bijgevoegde bijgevoegd bijgaande bijlage beigefugte beigefugten beiliegende beiliegenden anbei ci-joint ci-jointe jointe adjunta adjunto allegata allegato zalaczona zalaczonej");
+/** Before bills in the plural: certain ones, as in "all invoices of October", and not bills in general. */
+const THOSE = words("all our the these previous earlier alle onze de vorige eerdere unsere die vorherigen fruheren toutes nos les precedentes todas las nuestras anteriores tutte le nostre precedenti wszystkie nasze poprzednie");
 /** That a bill named in the sentence was not right, or is not to be paid. Only where the sentence makes no condition and is not about this very bill. */
 const WRONG = phrases(`wrong|incorrect|erroneous|mistaken|mistake|mistakes|error|errors|faulty|not be paid|not to be paid|need not be paid|should not have been sent|incorrectly|wrongly|erroneously|mistakenly|not correct|not right|not valid|invalid|but this
   |onjuist|onjuiste|fout|fouten|foutief|foutieve|verkeerd|verkeerde|vergissing|per abuis|abusievelijk|ten onrechte|weggooien|klopt niet|klopte niet|niet correct|niet juist|niet te betalen|niet betalen|niet betaald te worden|maar deze
@@ -163,10 +167,10 @@ function says(text: string): boolean {
     // "Pay invoice BTX-1 not": Dutch and German put it behind.
     if (next && AND_NOT.has(next.w) && is && pays(i) && !condition(i)) return true;
     // "Invoice BTX-1 is hereby cancelled", "the previous one was wrong": within the sentence, a few words on.
-    const itself = THIS.has(before(i)) || ANY.has(before(i)) || MANY.has(w), iffy = { is: itself || condition(i) };
+    const itself = MANY.has(w) ? !THOSE.has(before(i)) : THIS.has(before(i)) || ANY.has(before(i)), iffy = { is: itself || condition(i) };
     for (let k = i + Math.max(1, other); k <= i + FAR && t[k]; k++) {
       if (!NOT.has(t[k - 1]!.w) && (at(k, OVER) || (!iffy.is && at(k, WRONG)))) return true;
-      if ((n = at(k, BY)) && (bill(k + n) || THIS.has(t[k + n]?.w ?? ""))) return true;
+      if ((n = at(k, BY)) && (bill(k + n) || THIS.has(t[k + n]?.w ?? "") || ATTACHED.has(t[k + n]?.w ?? "") || (BETWEEN.has(t[k + n]?.w ?? "") && ATTACHED.has(t[k + n + 1]?.w ?? "")))) return true;
       // "The invoice, if incorrect, ...": a condition in between.
       if (IF.has(t[k]!.w)) iffy.is = true;
       if (t[k]!.ends) break;

@@ -192,6 +192,21 @@ parts_read() {
   parts_parameters
   if has_job; then setup_image "$(not_pushed)"; fi
 }
+# The copy of the backups at Azure Backup (services/defence-outside.bicep) ends by hand, and before the word that asks for it goes. With one still there the foundation is refused
+# halfway: a store that copies elsewhere cannot be told that it may not. And a server without that word tells each company that its data is gone sooner than it is.
+copy_apart() {
+  local vault store left=0
+  jq -e '.parameters.outsideCopy.value == false' "$WORK/foundation.parameters.json" > /dev/null || return 0
+  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[].name" -o tsv 2> "$WORK/error") || unclear "the copy of the backups" "Nothing was changed"
+  [ -n "$vault" ] || return 0
+  ask_all Microsoft.DataProtection/backupVaults/purser-outside/backupInstances 2025-07-01 "$WORK/apart.json" || unclear "the copy of the backups" "Nothing was changed"
+  left=$(jq '.value | length' "$WORK/apart.json")
+  store=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.Storage/storageAccounts --query "[?starts_with(name, 'purserblobs')].name" -o tsv 2> "$WORK/error") || unclear "the store of the backups" "Nothing was changed"
+  hide "$store"
+  if [ -n "$store" ]; then ask_all "Microsoft.Storage/storageAccounts/$store/objectReplicationPolicies" 2025-06-01 "$WORK/apart.json" || unclear "the store of the backups" "Nothing was changed"; left=$((left + $(jq '.value | length' "$WORK/apart.json"))); fi
+  [ "$left" != 0 ] || return 0
+  stop "there is still a copy of the backups at Azure Backup, and \`defence\` with its copy is not on in this run. Nothing was changed. Put it back in AZURE_PARTS, or end the copy first, in the portal and in this order: the vault purser-outside, Properties, Immutable vault, off; there, Backup instances, the-backups, Stop backup, with its data deleted; the storage account purserblobs..., Object replication, delete the rule that is left. Then run this again (infra/azure/services/defence.md, Switching it off)"
+}
 # What parts.bicep is given, for the parts that are on.
 parts_parameters() {
   # Who gets the e-mails is a parameter of its own, which no deployment shows. While nobody does it is still an address: the template asks for one.
@@ -412,7 +427,7 @@ what_if() {
   parts_read
   echo "parts=$(parts_sum)" >> "$GITHUB_OUTPUT"
   no_parts
-  if [ "$WHAT" != "check the share" ]; then parts_shown; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
+  if [ "$WHAT" != "check the share" ]; then parts_shown; copy_apart; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
   if [ "$WHAT" != "new version" ]; then
     if [ "$WHAT" = "first start" ]; then keys_fit; fi
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
@@ -449,6 +464,7 @@ what_if() {
 
 foundation() {
   [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  copy_apart
   local n
   for ((n = 1; ; n++)); do
     deploy foundation "$WORK/foundation.parameters.json" && break
