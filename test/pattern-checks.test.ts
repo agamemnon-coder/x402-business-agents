@@ -29,6 +29,11 @@ describe("VAT that was never charged, or cannot be right", () => {
   it("waits for a person: a supplier that never charged it, at home and abroad", () => {
     for (const vatId of ["DE123456789", "NL001234567B01", ""]) { const f = check({ no: "B-9", date: "2026-10-01", rate: 19, vatId }, none); expect([vatId, f.filter((x) => x.level !== "warn").map((x) => x.code)]).toEqual([vatId, ["vat_not_expected"]]); expect(statusOf(f)).toBe("needs_review"); const says = f.find((x) => x.code === "vat_not_expected")!.detail; expect(says).toContain("charges EUR 190.00 VAT"); expect(says).toContain("none on its 3 earlier bills"); }
   });
+  it("says nothing of a first bill where the company is not known to be Dutch: a German company with ordinary German bills, and one whose country nobody recorded", () => {
+    const german = [1, 2, 3].map((n) => earlier({ no: `B-${n}`, date: on("2026-06-01", n * 31), rate: 19, lines: [["Linen fabric", n, 10_000]] }));
+    for (const country of ["DE", "BE", "US", ""]) for (const before of [[], german, german.map((x) => ({ ...x, state: "ready" as const }))]) expect([country, before.length, check({ no: "B-9", date: "2026-10-01", rate: 19, lines: [["Linen fabric", 2, 10_000]] }, before, country).map((f) => f.code).filter((x) => x === "vat_not_expected")]).toEqual([country, before.length, []]);
+    for (const country of ["DE", "BE"]) expect(check({ no: "B-9", date: "2026-10-01", rate: 21, vatId: "NL001234567B01" }, [], country)).toEqual([]);
+  });
   it("is said of a first bill with VAT from a supplier of another member state, which may have delivered there: a warning, and never paid by itself", () => { for (const rate of [19, 21]) expect(check({ no: "B-9", date: "2026-10-01", rate }).map((f) => [f.code, f.level])).toEqual([["vat_not_expected", "warn"]]); });
   it("does not wait: a Dutch supplier, one outside the EU, one that charged it before, and where it is not known what was charged or where the company is", () => {
     expect(held({ no: "B-9", date: "2026-10-01", rate: 21, ...DUTCH })).toEqual([]); expect(held({ no: "B-9", date: "2026-10-01", rate: 20, vatId: "GB123456789" })).toEqual([]); expect(held({ no: "B-9", date: "2026-10-01", rate: 19, vatId: "" })).toEqual([]);

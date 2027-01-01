@@ -4,7 +4,7 @@ import { toCents } from "../lib/money.js";
 import type { Finding, HistoryInvoice, InvoiceCase } from "./checkerCore.js";
 import { counts, settled } from "./patternChecks.js";
 import { cleanText } from "./reading.js";
-import { EU_COUNTRIES, vatIdCountry } from "./vatCountry.js";
+import { COMPANY_COUNTRY, EU_COUNTRIES, vatIdCountry } from "./vatCountry.js";
 
 const MONEY = /^\d+\.\d{2}$/;
 
@@ -22,7 +22,8 @@ export const vatOf = (r: { subtotal: string; tax: string; total: string }): "cha
  * member state are exempt (Directive 2006/112/EC, article 138) and a service is taxed where the customer is, with the customer as who owes it (articles 44 and
  * 196). So a supplier with a VAT number of another member state prints none to this company, but for what is taxed where it happens (TAXED_THERE), and but for
  * one that charged it before on a bill that was paid: one that only came in may be the forged one. A supplier that never charged it holds the bill; a first bill is said and not held, since a supplier can have
- * delivered in its own country: it is never paid without a signature then. What was paid in error the tax office does not give back: it is to be had from the supplier.
+ * delivered in its own country: it is never paid without a signature then. That note is for a company known to be Dutch (its identity check, cloud/src/pilotKyb.ts):
+ * for one elsewhere an ordinary bill at home would get it, so there, and where nobody recorded a country, nothing is said. What was paid in error the tax office does not give back: it is to be had from the supplier.
  */
 export function vatNotExpected(c: InvoiceCase, same: readonly HistoryInvoice[]): Finding | null {
   const r = c.invoice.reading;
@@ -31,6 +32,6 @@ export function vatNotExpected(c: InvoiceCase, same: readonly HistoryInvoice[]):
   if (charged) return null;
   if (before.length) return { code: "vat_not_expected", level: "review", of: before.at(-1)!.id, detail: `This bill charges ${asks} VAT. ${who} charged none on ${before.length === 1 ? "its earlier bill" : `its ${before.length} earlier bills`}. Ask the supplier why before you pay: VAT that was not due is not paid back by the tax office.` };
   const country = vatIdCountry(r.vat_id), home = c.company.country;
-  if (!home || !country || country === home || !EU_COUNTRIES.includes(country) || !EU_COUNTRIES.includes(home) || TAXED_THERE.test(c.invoice.text)) return null;
+  if (home !== COMPANY_COUNTRY || !country || country === home || !EU_COUNTRIES.includes(country) || TAXED_THERE.test(c.invoice.text)) return null;
   return { code: "vat_not_expected", level: "warn", detail: `This bill charges ${asks} VAT, and ${who} has a VAT number of another EU country (${country}). Between businesses there is mostly no VAT on such a bill: you account for it yourself. Ask the supplier before you pay.` };
 }

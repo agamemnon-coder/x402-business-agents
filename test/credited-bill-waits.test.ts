@@ -21,7 +21,7 @@ import { approveWithinLimit, beginExecution, cancelApproved, closeAsStale } from
 import { signerStopped } from "../src/policy/signedApproval.js";
 import type { FakeElement } from "./support/fakeDom.js";
 import { no, openConsole } from "./support/consoleRun.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { addPerson, boundProof, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 

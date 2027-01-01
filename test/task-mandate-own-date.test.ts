@@ -21,7 +21,7 @@ import { grantChange, mandateCheck } from "../src/policy/taskMandates.js";
 import type { TaskMandate } from "../src/policy/taskMandateCore.js";
 import { TERMS_SCHEMA, type Terms } from "../src/lib/terms.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 const NOW = new Date("2026-12-10T10:00:00Z");

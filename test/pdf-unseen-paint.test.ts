@@ -17,7 +17,7 @@ import { processPdfReader } from "../src/ap/pdfTextProcess.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 
 type Doc = PDFKit.PDFDocument;
 interface Raw { ref(d: object): { end(b?: string | Buffer): void }; page: { xobjects: Record<string, unknown>; ext_gstates: Record<string, unknown> } }
