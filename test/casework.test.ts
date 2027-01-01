@@ -127,7 +127,7 @@ describe("what is shown", () => {
   it("each order and invoice is looked up again: one of another supplier, a closed one or one that is gone is not shown, whatever the log says", async () => {
     const w = caseWorld(); w.order("PO-118", "hout", "500.00", "400.00"); w.order("PO-7", "staal", "500.00", "500.00"); w.order("PO-20", "hout", "500.00"); w.close("PO-20");
     const id = await w.file({ who: "hout", no: "HL-30", total: "450.00", more: ["Your order: PO-118"] }), sha = w.rows("ap.case_made").at(-1)!.payload["case_sha256"] as string; expect(w.view(id).case).toBeDefined();
-    for (const [step, why, about] of [["link_order", "model", "PO-7"], ["link_order", "model", "PO-20"], ["link_order", "model", "PO-999"], ["same_bill", "model", "AP-9999"], ["same_bill", "model", id], ["pay", "model", "PO-118"]]) {
+    for (const [step, why, about] of [["link_order", "model", "PO-7"], ["link_order", "model", "PO-20"], ["link_order", "model", "PO-999"], ["same_bill", "model", "AP-9999"], ["same_bill", "model", id], ["pay", "model", "PO-118"]] as const) {
       audit(w.db, "caseworker", "ap.case_made", id, { invoice_id: id, step, why, about, by: "model", model: null, reasons: [], case_sha256: sha }, CASE_DAY);
       expect(w.view(id).case, `${step} ${about}`).toBeUndefined();
     }
