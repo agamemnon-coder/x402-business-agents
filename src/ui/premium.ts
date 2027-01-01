@@ -12,7 +12,6 @@
  *
  * - PREMIUM_TOKENS: the tokens (CONSOLE_TOKENS adds the typeface).
  * - LOOK_CSS: the last word: the type's weights.
- * - CONSOLE_PREMIUM_CSS: Purser Cloud's console, after its own view styles.
  */
 
 import { versioned } from "./assetVersions.js";
@@ -65,18 +64,4 @@ export const LOOK_CSS = String.raw`
 /* A link inside a sentence says so with a line, not with the accent. */
 :root main :is(p, dd, td, figcaption, blockquote) > a:not([class]), :root main a.pf { text-decoration-line: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 :root :is(.eyebrow, .pill, .tag) { font-family: Inter, system-ui, sans-serif; font-weight: 400; letter-spacing: 0; text-transform: none; }
-`;
-
-/** Purser Cloud's console, after all its own view styles (cloud/src/console.ts). No change to data or permissions. */
-export const CONSOLE_PREMIUM_CSS = String.raw`
-.signed-in main { position:relative; min-height:80vh; overflow-x:clip; }
-.signed-out .card, .auth, .signed-in .card { border-radius:var(--r); border:1px solid var(--line); background:var(--card); }
-.kpi { padding:18px 22px; gap:6px; }
-.kpi b { font-size:clamp(20px,1.8vw,26px); letter-spacing:-.02em; line-height:1.15; font-variant-numeric:tabular-nums; }
-@media (max-width:520px) { .kpi { padding:16px; } .kpi b { font-size:20px; } }
-.dcard .dh h2 { font-size:16px; letter-spacing:0; }
-svg.chart .line { stroke-width:2; }
-svg.ring .seg.c0 { color:var(--c0); } svg.ring .seg.c1 { color:var(--c1); } svg.ring .seg.c2 { color:var(--c2); } svg.ring .seg.c3 { color:var(--c3); } svg.ring .seg.c4 { color:var(--c4); }
-.sbars .strk { height:6px; }
-body:has(#demo:not([hidden])) .appbar #who .we { display:none; }
 `;

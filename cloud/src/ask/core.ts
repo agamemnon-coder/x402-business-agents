@@ -71,16 +71,8 @@ export const publicWords = (lang: "en" | "nl") => ({ money: lang === "nl" ? PUBL
 /** A plain answer (./plain.ts) as the passage a model reads first, so a live answer rests on the same words. */
 export const plainChunk = (p: PlainAnswer): AskChunk => ({ id: -1, doc: "plain", title: p.title, url: p.url, text: p.text });
 
-/** At most three, shown before the first question only. */
-export const SUGGESTIONS = [
-  "What does Purser do?",
-  "Which invoices wait for the CFO's Face ID?",
-  "How do limits and Face ID work?",
-] as const;
-
 // ---- The question, screened in code ----
 
-const QUESTION = /^\s*(how|what|why|where|when|who|which|whose|is|are|does|do|did|can|could|should|would|will|may|explain|tell me (about|how|what|why)|describe)\b|\?\s*$/i;
 const ACTION = "pay|send|transfer|wire|approve|sign|release|refund|move|raise|increase|lift|change|set|issue|freeze|unfreeze|cancel|delete|execute|authori[sz]e|top up|withdraw";
 /** An order to move money or change a control, given to the assistant ("pay EUR 500 to …", "can you approve P-12?"). */
 const MONEY_ORDER = new RegExp(`^\\s*(please\\s+|now\\s+|go ahead and\\s+)?(${ACTION})\\b(?!\\s+(work|works|happen|happens)\\b)|\\b(can|could|would|will|please)\\s+you\\s+(please\\s+)?(${ACTION})\\b|\\b(i want|i need|i'd like)\\s+you\\s+to\\s+(${ACTION})\\b|\\bon my behalf\\b`, "i");
@@ -127,7 +119,6 @@ export function screenQuestion(raw: string): Screen {
   if (MONEY_ORDER.test(q) && !/^\s*(how|what|why|where|when|which|does|do|is|are)\b/i.test(q)) return { ok: false, kind: "money" };
   return { ok: true, question: q };
 }
-export const isQuestionLike = (q: string) => QUESTION.test(q);
 
 /**
  * The conversation's earlier turns as code reads them (a signed-in company's Ask, X-PLAN-113): the browser sends them
