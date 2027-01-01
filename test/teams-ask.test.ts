@@ -43,7 +43,7 @@ describe("who is heard", () => {
   });
   it("and a key without Teams' endorsement opens nothing", async () => { ms.endorsed = ["webchat"]; expect((await post(ms.activity("/due"))).status).toBe(403); expect(ms.messages).toEqual([]); });
   it("nobody while Microsoft's keys cannot be read, or its list names a place of its own for them", async () => {
-    ms.wrong = (_m, u) => (u.includes("login.botframework.com") ? new Response("", { status: 500 }) : null); expect((await post(ms.activity("/due"))).status).toBe(503);
+    ms.wrong = (_m, u) => (new URL(u).hostname === "login.botframework.com" ? new Response("", { status: 500 }) : null); expect((await post(ms.activity("/due"))).status).toBe(503);
     ms.wrong = (_m, u) => (u.endsWith("openidconfiguration") ? new Response(JSON.stringify({ issuer: "https://api.botframework.com", jwks_uri: "https://evil.example/keys" })) : null); expect((await post(ms.activity("/due"))).status).toBe(503);
     expect(ms.calls.some((x) => x.url.includes("evil.example"))).toBe(false);
   });

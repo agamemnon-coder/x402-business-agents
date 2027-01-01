@@ -158,7 +158,7 @@ describe("in the server", () => {
   it("the public page has the number and the time, and never which; not known is not nought", async () => {
     const page = async (w: ReturnType<Defence["watched"]> | null, lang: "en" | "nl" = "en") => {
       const s = await aboutState({ settings: readParts(SERVER), vault: false, readersAsked: false, notStarted: new Set(), since: NOW.getTime(), sql: c.env.sql, nights: null, mailLooked: null, watched: w && (() => w), now: () => new Date(t) });
-      return { life: s.parts.find((p) => p.name === "defence")!.life, html: aboutPage({ state: s, lang, nonce: "n", live: null }).replace(/<[^>]+>/g, "").replace(/\s+/g, " ") };
+      return { life: s.parts.find((p) => p.name === "defence")!.life, html: aboutPage({ state: s, lang, nonce: "n", live: null }).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/ (?=[,.;:)])/g, "") };
     };
     const at = (open: LookRecord["open"], more = {}) => ({ look: LookRecord.parse({ v: 1, at: NOW.toISOString(), open, findings: open.defender ? [one] : [] }), late: false, unread: false, ...more });
     const none = await page(at({ defender: 0, policy: 0, sentinel: 0 })), some = await page(at({ defender: 2, policy: 1, sentinel: null }), "nl"), dumb = await page(at({ defender: null, policy: null, sentinel: null }));

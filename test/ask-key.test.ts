@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ASKS_BY_ONE, ASKS_IN_ALL, ASKS_OF_ONE, KEY_CHANNELS, KEY_CHECK_MS, keyCheckClock, keyStatement, KEY_TRIES, recordsOf } from "../cloud/src/askKey.js";
+import { ASKS_BY_ONE, ASKS_IN_ALL, ASKS_OF_ONE, KEY_CHANNELS, KEY_CHECK_MS, keyCheckClock, keyStatement, KEY_TRIES, recordsOf, twoDigits } from "../cloud/src/askKey.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { accessReviewChallengeOf, approvalChallengeOf, cfoStopChallengeOf, itsMeChallengeOf, ITS_ME_TAG, secondPersonChallengeOf, signInChallengeOf } from "../src/lib/challengeDomain.js";
 import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
@@ -42,6 +42,12 @@ const events = async (kind = "key_check.%") => (await c.env.sql.all<{ kind: stri
 const other = (code: string) => (code === "55" ? "56" : "55");
 
 describe("a key that says \"I am here\", and nothing else", () => {
+  it("its two digits are 10 to 99, each from as many bytes as the other; a byte above the ninetieth is drawn again", () => {
+    const of = new Map<string, number>(); let again = 0;
+    for (let b = 0; b < 256; b++) { const draws = [b, 0]; let n = 0; const d = twoDigits(() => draws[n++]!); if (n === 2) again++; else of.set(d, (of.get(d) ?? 0) + 1); }
+    expect([of.size, [...of.keys()].sort().at(0), [...of.keys()].sort().at(-1), [...new Set(of.values())], again]).toEqual([90, "10", "99", [2], 76]);
+    expect(twoDigits()).toMatch(/^[1-9]\d$/);
+  });
   it("its tag is its own: what it signs is no approval, sign-in, second person, access review or CFO's no", async () => {
     const t = "a".repeat(64), all = await Promise.all([itsMeChallengeOf(t), approvalChallengeOf(t), signInChallengeOf(t), secondPersonChallengeOf(t), accessReviewChallengeOf(t), cfoStopChallengeOf(t)]);
     expect(new Set(all).size).toBe(all.length); expect(ITS_ME_TAG).toBe("purser/its-me/v1");

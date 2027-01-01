@@ -31,7 +31,7 @@ const buttons = (n: FakeElement) => n.descendants().filter((e) => e.tagName === 
 describe("the console", () => {
   const card = (inv: object) => {
     const l = listen((p) => (p === "/v1/engine" ? ok({ my_passkeys: [] }) : undefined));
-    const box = runPage<FakeElement>(consolePage("n", { ...CFG, mailDomain: "", engine: true, trial: false, idps: [], guest: false } as never), `(()=>{ME={kind:'session',scopes:['read','propose','approve'],user:{},tenant:{}};return payCard({inv:${JSON.stringify(inv)},eng:{my_passkeys:[]},write:true,approve:true,moved:async()=>{}})})()`, {
+    const box = runPage<FakeElement>(consolePage("n", { ...CFG, mailDomain: "", engine: true, trial: false, idps: [], guest: false } as never), `(()=>{ME={kind:'session',scopes:['read','propose','approve'],user:{},tenant:{}};return payCard({inv:${JSON.stringify(inv).replace(/</g, "\\u003c")},eng:{my_passkeys:[]},write:true,approve:true,moved:async()=>{}})})()`, {
       origin: ORIGIN, meta: "purser-cloud", stored: { "purser.cloud.language": "en", "purser.cloud.session": JSON.stringify({ token: "t", exp: Date.now() + 3_600_000, slug: "acme" }) }, answer: l.answer });
     return { said: l.said, box };
   };
@@ -48,7 +48,7 @@ describe("the console", () => {
 describe("the demo", () => {
   const work = (inv: object) => {
     const l = listen((p) => (p === "/v1/engine/invoices" ? ok({ items: [] }) : undefined));
-    const box = runPage<FakeElement>(tryPage("n", CFG), `(()=>{S.session='s';S.expires_at='2099-01-01T00:00:00Z';S.screen='work';const b=el('div','');document.body.append(b);drawResult(b,{status:200,json:{invoice:${JSON.stringify(inv)}}},5);return b})()`, { origin: ORIGIN, meta: "purser-try", timers: [], answer: l.answer });
+    const box = runPage<FakeElement>(tryPage("n", CFG), `(()=>{S.session='s';S.expires_at='2099-01-01T00:00:00Z';S.screen='work';const b=el('div','');document.body.append(b);drawResult(b,{status:200,json:{invoice:${JSON.stringify(inv).replace(/</g, "\\u003c")}}},5);return b})()`, { origin: ORIGIN, meta: "purser-try", timers: [], answer: l.answer });
     return { said: l.said, box };
   };
   it("the ready screen files as soon as it is drawn, and does not say that anybody pressed", async () => {

@@ -300,8 +300,8 @@ describe("what anybody can read", () => {
     for (const l of ["en", "nl"] as const) {
       const v = viewOf(k, { still: null, next: "2027-01-26T13:20:00.000Z" }, l), state = { looked_at: k.looked_at, running_since: k.looked_at, commit: null, test_money_only: true, made_up_companies_only: true, on_azure: true, parts: PART_NAMES.map((name) => ({ name, on: false, started: null, life: null })) } as AboutState;
       const page = aboutPage({ state, lang: l, nonce: "n0", live: { no: null, today: null }, open: { view: v, at: null } }), body = page.slice(page.indexOf("<body>"));
-      expect(body.replace(/<svg[\s\S]*?<\/svg>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toMatch(new RegExp(`^Purser ${OPEN[l].test.replace(/\./g, "\\.")}`));
-      expect([outsideScripts(page).match(/<h1/g)?.length, [...page.matchAll(/<script[^>]*>/g)].map((m) => m[0])]).toEqual([1, ['<script nonce="n0">', '<script nonce="n0">']]);
+      expect(body.replace(/<svg[\s\S]*?<\/svg>/, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()).toMatch(new RegExp(`^Purser ${OPEN[l].test.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+      expect([outsideScripts(page).match(/<h1/g)?.length, [...page.matchAll(/<script[^>]*>/gi)].map((m) => m[0])]).toEqual([1, ['<script nonce="n0">', '<script nonce="n0">']]);
       expect(outsideScripts(page)).not.toMatch(/(?:src|href)="(?!\/|#|https:\/\/github\.com\/)/);
       expect(page).not.toMatch(/ style="| on[a-z]+="/);
       for (const m of body.matchAll(/<a class="r r-([a-z]+)"[^>]*>/g)) { expect(m[0]).toContain(`, ${OPEN[l].is[m[1] as never] as string}"`); expect(m[0].includes("data-sha")).toBe(m[1] === "signed"); }

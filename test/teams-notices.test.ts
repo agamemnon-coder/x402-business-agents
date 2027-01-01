@@ -536,7 +536,7 @@ describe("when Teams does not do as asked", () => {
   });
   it("it asks Microsoft Graph nothing, and Entra for the bot's own scope only", async () => {
     await on(); await invoice(c, A.id, "AP-1"); await round();
-    expect(ms.calls.some((x) => x.url.includes("graph.microsoft.com"))).toBe(false);
+    expect(ms.calls.some((x) => new URL(x.url).hostname === "graph.microsoft.com")).toBe(false);
     expect([...new Set(ms.calls.flatMap((x) => (x.form.scope ? [x.form.scope] : [])))]).toEqual(["https://api.botframework.com/.default"]);
   });
 });

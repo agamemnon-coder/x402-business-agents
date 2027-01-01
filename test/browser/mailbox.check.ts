@@ -42,7 +42,7 @@ const open = async (lang: "en" | "nl", scheme: "light" | "dark", width: number) 
   const ctx = await b.newContext({ viewport: { width, height: width < 700 ? 844 : 900 }, colorScheme: scheme, reducedMotion: "reduce", timezoneId: "Europe/Amsterdam", serviceWorkers: "block" });
   const p = await ctx.newPage(), errors: string[] = []; p.setDefaultTimeout(15_000);
   p.on("pageerror", (e) => errors.push(e.message));
-  await ctx.addInitScript({ content: `window.__name=(f)=>f;try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(session))});` });
+  await ctx.addInitScript({ content: `window.__name=(f)=>f;try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${JSON.stringify(JSON.stringify(session)).replace(/</g, "\\u003c")});` });
   await p.goto(`${origin}/#/settings?at=mailbox`); await p.waitForSelector("#mailbox h2", { timeout: 30_000 });
   return { ctx, p, errors, card: p.locator("#mailbox") };
 };

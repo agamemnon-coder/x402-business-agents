@@ -87,6 +87,10 @@ export const keyStatement = (s: { company: string; check: string; asked_by: stri
 
 export interface KeyCtx { db: TenantDb | null; now: Date; req: Request; params: string[]; caller: Caller | null; audit: Audit; env: { sql: Sql; origin: string; rpId: string; sessionSecret: string; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined; headless?: { vapid?: PushEnv["vapid"] } | undefined } }
 /** The one answer for what is not there, and for what is another person's or another company's. */
+/** 10 to 99, each as likely as the other: a byte's seven bits, and drawn again above the ninetieth. */
+export function twoDigits(byte: () => number = () => crypto.getRandomValues(new Uint8Array(1))[0]!): string {
+  for (;;) { const n = byte() & 127; if (n < 90) return String(10 + n); }
+}
 const GONE = { error: "there is no such question" };
 
 async function people(sql: Sql, tenantId: string): Promise<Person[]> {
@@ -229,8 +233,8 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
         // One's own counts first, so that whoever asks too often takes nobody else's turn.
         if (!(await withinRate(sql, `its-me-all:${p.tenantId}:${p.user}`, c.now, { windowSec: 3_600, max: ASKS_IN_ALL }))) return kit.json(429, { error: "you asked often enough this hour: call a number you already had", code: "often_you" });
         if (!(await withinRate(sql, `its-me:${p.tenantId}:${p.user}:${to.id}`, c.now, { windowSec: 3_600, max: ASKS_BY_ONE })) || !(await withinRate(sql, `its-me-of:${p.tenantId}:${to.id}`, c.now, { windowSec: 3_600, max: ASKS_OF_ONE }))) return kit.json(429, { error: "this person was asked often enough this hour: call a number you already had", code: "often" });
-        const db = new TenantDb(sql, p.tenantId), id = randomToken(16), amount = bare(c) ? null : b.amount ?? null, [d] = crypto.getRandomValues(new Uint32Array(1));
-        const row = { id, answer_id: await addressOf(c.env.sessionSecret, p.tenantId), stage_id: await addressOf(c.env.sessionSecret, p.tenantId), asked_by: p.user, asked_of: to.id, code: String(10 + d! % 90), amount, currency: amount ? b.currency : null, asked_at: c.now.toISOString(), ends_at: new Date(c.now.getTime() + KEY_CHECK_MS).toISOString(), tries: 0, state: "open", ended_at: null, why: null, key_made: null, warned: null, seen_at: null, told: "" };
+        const db = new TenantDb(sql, p.tenantId), id = randomToken(16), amount = bare(c) ? null : b.amount ?? null;
+        const row = { id, answer_id: await addressOf(c.env.sessionSecret, p.tenantId), stage_id: await addressOf(c.env.sessionSecret, p.tenantId), asked_by: p.user, asked_of: to.id, code: twoDigits(), amount, currency: amount ? b.currency : null, asked_at: c.now.toISOString(), ends_at: new Date(c.now.getTime() + KEY_CHECK_MS).toISOString(), tries: 0, state: "open", ended_at: null, why: null, key_made: null, warned: null, seen_at: null, told: "" };
         try { await db.apply([db.insert("key_checks", row), db.insert("security_events", { ...await noticeEvent(sql, p.tenantId, { kind: "key_check.asked", actor: p.user, detail: { person: to.id, check: id } }, c.now) })]); } catch (e) {
           // Two at the same moment: the table takes one.
           if (e instanceof WriteConflict || /UNIQUE/i.test(e instanceof Error ? e.message : "")) return kit.json(409, { error: "this person is being asked now: wait until that ends", code: "busy" });
