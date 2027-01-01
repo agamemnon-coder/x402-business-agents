@@ -44,7 +44,8 @@ set while there is one maintainer: a required review from CODEOWNERS. What it ho
 secret scanning, push protection, Dependabot, both rulesets, which actions may run, the environments and what guards them,
 and how many deploy keys, webhooks and apps can reach the repository (counts, never a title or an address). It says what is
 new since the last record. Renew it once a month: `github-settings.yml` turns red when it is older than 45 days, when a
-ruleset is no longer the recorded one, or when it does not say that each environment below exists and is guarded. The secrets the workflows are given, each with its purpose, place and how often it
+ruleset is no longer the recorded one, or when an environment below is missing or not guarded (as GitHub says that day,
+else as the record does). The secrets the workflows are given, each with its purpose, place and how often it
 changes, are in [security/key-management.md](security/key-management.md); a workflow that names one that is not listed
 there fails the tests.
 

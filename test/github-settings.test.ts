@@ -72,6 +72,15 @@ describe("GitHub's settings as evidence (P16-033)", () => {
     expect(staleProblems({ ...rec, environments: GUARDED }, live, at)).toEqual([]);
   });
 
+  // 1 Jan 2027: the record of 11 December could not read them, and GitHub shows them to anyone.
+  it("the environments of today go before the record's; an answer that could not be read never does", () => {
+    const at = new Date(Date.parse(rec.taken_at) + 1000), live = (environments: GithubSettings["environments"]) => ({ main: rec.main, tags: rec.tags, environments });
+    expect(staleProblems({ ...rec, environments: GUARDED }, live(GUARDED.slice(1)), at)).toEqual([`the environment ${GUARDED[0]!.name} does not exist`]);
+    expect(staleProblems({ ...rec, environments: GUARDED.slice(1) }, live({ unreadable: "HTTP 403" }), at)).toEqual([`the environment ${GUARDED[0]!.name} does not exist`]);
+    expect(staleProblems({ ...rec, environments: undefined }, live({ unreadable: "HTTP 403" }), at)).toEqual([expect.stringMatching(/^the record does not say/)]);
+    expect(staleProblems({ ...rec, environments: undefined }, live(GUARDED), at)).toEqual([]);
+  });
+
   it("the record is counts: no address of a webhook, no title of a key, no name of another's app, no value", () => {
     const text = JSON.stringify([
       summary.hooks([{ active: true, config: { url: "https://hooks.example/T0/secret-path", insecure_ssl: "0", secret: "********" } }, { active: true, config: { url: "http://plain.example" } }, { active: false, config: {} }]),
