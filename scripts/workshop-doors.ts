@@ -32,7 +32,8 @@ export const STEERS: Readonly<Record<string, string>> = {
 };
 
 const FOLDERS = new Set([".claude", ".claude-plugin", ".vscode", ".cursor", ".windsurf", ".gemini", ".codex", ".kiro", ".junie", ".amazonq", ".augment", ".continue", ".roo", ".opencode", ".zed", ".idea", ".fleet", ".devcontainer", ".husky", ".githooks"]);
-const NAMES = new Set(["claude.md", "claude.local.md", "agents.md", "agents.override.md", "gemini.md", "copilot-instructions.md", ".mcp.json", ".lsp.json", ".claude.json", "hooks.json", ".cursorrules", ".windsurfrules", ".clinerules", ".envrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs", "pnpm-workspace.yaml", "bunfig.toml", ".gitmodules", ".pre-commit-config.yaml", "lefthook.yml", "binding.gyp"]);
+// The last ones are other lockfiles than the one every check here reads; npm takes npm-shrinkwrap.json before it.
+const NAMES = new Set(["claude.md", "claude.local.md", "agents.md", "agents.override.md", "gemini.md", "copilot-instructions.md", ".mcp.json", ".lsp.json", ".claude.json", "hooks.json", ".cursorrules", ".windsurfrules", ".clinerules", ".envrc", ".npmrc", ".yarnrc", ".yarnrc.yml", ".pnpmfile.cjs", "pnpm-workspace.yaml", "bunfig.toml", ".gitmodules", ".pre-commit-config.yaml", "lefthook.yml", "binding.gyp", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb"]);
 /** Pages about agents and about Claude, which no tool loads: the tools read these two names in capitals only. */
 const PAGES = new Set(["docs/agents.md", "docs/claude.md"]);
 

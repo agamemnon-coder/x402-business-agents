@@ -1,6 +1,9 @@
 // How well Purser finds a bad package update, and how often it cries wolf (1 January 2027; docs/security/sealed-reader.md).
 //   npx tsx src/evals/packageBench.ts --choose                 writes the list of real updates (asks npm)
 //   npx tsx src/evals/packageBench.ts --run [--part open]      reads them with the code alone, and writes the record
+//   npx tsx src/evals/packageBench.ts --pieces <file> <n>/<of> what the sealed reader gets, one share of it
+//   npx tsx src/evals/packageBench.ts --score <folder>         its answers against the list, and whether it is worth having
+// The last two belong to .github/workflows/sealed-reader.yml, by hand: the model runs there, not here.
 // The bad ones are made up, here, one for each way an update has been or could be poisoned. They are harmless: they are
 // never run, they name hosts that cannot exist (.invalid), and they hold no working attack. Whoever wrote the code that
 // looks also wrote them, so "found" says that a rule does what it should, not how many real attacks it would find. Some
@@ -9,13 +12,14 @@
 // hash and not by hand. The list is committed before anything was read with it, in two halves: the rules were set on the
 // open half, and the held-out half was read once, after that.
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { RECORD as REGISTRY } from "../advisories/npmTrust.js";
-import { compare, fromNpm, read, type Answer, type Fetch, type Locked } from "../../scripts/package-contents.js";
+import { compare, fromNpm, read, type Answer, type Fetch, type Locked, type Piece } from "../../scripts/package-contents.js";
 
-export const CASES = "docs/evals/package-bench-cases.json", RESULT = "docs/evals/package-bench.json";
+export const CASES = "docs/evals/package-bench-cases.json", RESULT = "docs/evals/package-bench.json", MODEL_RESULT = "docs/evals/package-bench-model.json";
 export const GOOD = 150, BAD = 30;
 export type Part = "open" | "held-out";
 
@@ -26,6 +30,8 @@ export type RealCase = z.infer<typeof Case>;
 
 const order = (x: string) => createHash("sha256").update(`purser/package-bench/v1 ${x}`).digest("hex");
 const locked = (name: string, v: z.infer<typeof Version>): Locked => ({ name, ...v, resolved: `https://registry.npmjs.org/${name}/-/${name.split("/").at(-1)}-${v.version}.tgz` });
+
+const id = (c: RealCase) => `${c.name} ${c.from.version} to ${c.to.version}`;
 
 /** The real updates: the first 150 by hash of every locked package that has a version before it. Every other one is held out. */
 export async function choose(registry: string, integrityOf: (name: string, version: string) => Promise<string>, day: string): Promise<z.infer<typeof Cases>> {
@@ -125,11 +131,47 @@ export const RULES = "scripts/package-contents.ts";
 export const readBad = () => badCases().map((c) => ({ id: c.id, part: c.part, ...said(compare(c.before, c.after).signs) }));
 export async function readGood(cases: readonly RealCase[], fetch: Fetch): Promise<z.infer<typeof Row>[]> {
   const rows: z.infer<typeof Row>[] = [];
-  for (const c of cases) rows.push({ id: `${c.name} ${c.from.version} to ${c.to.version}`, part: c.part, ...said((await read({ ...locked(c.name, c.to), was: locked(c.name, c.from), lockfile: "package-lock.json" }, fetch)).signs) });
+  for (const c of cases) rows.push({ id: id(c), part: c.part, ...said((await read({ ...locked(c.name, c.to), was: locked(c.name, c.from), lockfile: "package-lock.json" }, fetch)).signs) });
   return rows;
 }
 export function result(bad: readonly z.infer<typeof Row>[], good: readonly z.infer<typeof Row>[], at: string): Result {
   return Result.parse({ schema: "purser.package-bench/v1", ran_at: at, reader: "code alone", rules_sha256: sha(RULES), cases_sha256: sha(CASES), bad: { open: count(bad, "open"), "held-out": count(bad, "held-out") }, good: { open: count(good, "open"), "held-out": count(good, "held-out") }, rows: { bad, good } });
+}
+
+// ---------- the sealed reader, on the same list ----------
+
+/** The most pieces of one real update the model is asked about: the first ones, so that the run ends in hours. */
+export const PER_UPDATE = 2;
+/** What it must do to be used (decided before it ran): point at three bad ones the code said nothing of, and at no more than two good ones. */
+export const WORTH = { found: 3, falseAlarms: 2 };
+
+/** One share of the pieces, each under its case's name; the model is never shown that name. */
+export async function piecesFor(cases: readonly RealCase[], fetch: Fetch, share: number, of: number): Promise<Piece[]> {
+  const all: (() => Promise<Piece[]>)[] = [
+    ...badCases().map((c) => async () => compare(c.before, c.after).pieces.map((p) => ({ package: c.id, version: "made-up", ...p }))),
+    ...cases.map((c) => async () => (await read({ ...locked(c.name, c.to), was: locked(c.name, c.from), lockfile: "package-lock.json" }, fetch)).pieces.slice(0, PER_UPDATE).map((p) => ({ ...p, package: id(c) }))),
+  ];
+  const out: Piece[] = [];
+  for (const [i, make] of all.entries()) if (i % of === share - 1) out.push(...await make());
+  return out;
+}
+
+const Share = z.object({ asked: z.number().int(), unread: z.number().int(), nothing: z.number().int(), dropped: z.record(z.string(), z.number().int()), seconds: z.number(), warnings: z.array(z.object({ package: z.string(), kind: z.string() }).passthrough()) }).passthrough();
+export const ModelResult = z.object({
+  schema: z.literal("purser.package-bench-model/v1"), ran_at: z.string(), model: z.string(), model_sha256: z.string().regex(/^[0-9a-f]{64}$/), runtime: z.string(), cases_sha256: z.string().regex(/^[0-9a-f]{64}$/),
+  asked: z.number().int(), unread: z.number().int(), dropped: z.number().int(), seconds: z.number(),
+  found_that_code_did_not: z.array(z.string()), found: z.array(z.string()), false_alarms: z.array(z.string()), worth_having: z.boolean(),
+}).strict();
+
+/** Its answers against the list. Worth having only when all of it was read and both measures hold. */
+export function score(shares: readonly unknown[], cases: readonly RealCase[], codeSaid: ReturnType<typeof readBad>, model: { name: string; sha256: string; runtime: string }, at: string): z.infer<typeof ModelResult> {
+  const s = shares.map((x) => Share.parse(x)), sum = (f: (x: z.infer<typeof Share>) => number) => s.reduce((n, x) => n + f(x), 0), pointed = new Set(s.flatMap((x) => x.warnings.map((y) => y.package)));
+  const found = codeSaid.filter((b) => pointed.has(b.id)), false_alarms = cases.map(id).filter((c) => pointed.has(c)), more = found.filter((b) => b.said === "nothing").map((b) => b.id);
+  const unread = sum((x) => x.unread);
+  return ModelResult.parse({
+    schema: "purser.package-bench-model/v1", ran_at: at, model: model.name, model_sha256: model.sha256, runtime: model.runtime, cases_sha256: sha(CASES), asked: sum((x) => x.asked), unread, dropped: sum((x) => Object.values(x.dropped).reduce((a, b) => a + b, 0)), seconds: sum((x) => x.seconds),
+    found_that_code_did_not: more, found: found.map((b) => b.id), false_alarms, worth_having: unread === 0 && sum((x) => x.asked) >= codeSaid.length / 2 && more.length >= WORTH.found && false_alarms.length <= WORTH.falseAlarms,
+  });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -145,5 +187,16 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     for (const x of [...r.rows.bad, ...r.rows.good]) if (x.said !== "nothing" || !x.id.includes(" ")) console.log(`${x.said.padEnd(8)}${x.id}: ${x.why}`);
     console.log(JSON.stringify({ bad: r.bad, good: r.good }));
     if (part === null) writeFileSync(RESULT, `${JSON.stringify(r, null, 1)}\n`);
-  } else console.log("--choose or --run [--part open]");
+  } else if (process.argv.includes("--pieces")) {
+    const [file, share] = process.argv.slice(process.argv.indexOf("--pieces") + 1), [n, of] = (share ?? "1/1").split("/").map(Number);
+    const made = await piecesFor(Cases.parse(JSON.parse(readFileSync(CASES, "utf8"))).cases, fromNpm, n!, of!);
+    writeFileSync(file!, JSON.stringify(made));
+    console.log(`${made.length} pieces`);
+  } else if (process.argv.includes("--score")) {
+    const dir = process.argv[process.argv.indexOf("--score") + 1]!, m = z.object({ model: z.object({ name: z.string(), sha256: z.string() }).passthrough(), runtime: z.object({ image: z.string() }).passthrough() }).passthrough().parse(JSON.parse(readFileSync(".github/sealed-reader/model.json", "utf8")));
+    const shares = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".json")).map((f) => JSON.parse(readFileSync(join(dir, f), "utf8")) as unknown);
+    const r = score(shares, Cases.parse(JSON.parse(readFileSync(CASES, "utf8"))).cases, readBad(), { name: m.model.name, sha256: m.model.sha256, runtime: m.runtime.image }, now);
+    writeFileSync(MODEL_RESULT, `${JSON.stringify(r, null, 1)}\n`);
+    console.log(JSON.stringify(r, null, 1));
+  } else console.log("--choose, --run [--part open], --pieces <file> <n>/<of> or --score <folder>");
 }

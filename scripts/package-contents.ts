@@ -125,7 +125,8 @@ export function unpack(archive: Buffer, limits = LIMITS): Map<string, Buffer> {
 
 export type Level = "stop" | "look";
 export interface Sign { level: Level; kind: string; words: string; file: string; line: number; text: string }
-export interface Piece { package: string; version: string; file: string; line: number; kind: string; text: string }
+/** New lines for a reader that understands, each with its number in the file (docs/security/sealed-reader.md). */
+export interface Piece { package: string; version: string; file: string; lines: [number, string][] }
 
 const CODE = /\.(?:[cm]?[jt]sx?|node\.js|sh|bash|ps1|bat|cmd|py|rb|pl)$/i;
 const isCode = (path: string, b: Buffer) => (CODE.test(path) && !/\.d\.[cm]?ts$/.test(path)) || (!/\.[a-z0-9]+$/i.test(path) && b.subarray(0, 2).toString("latin1") === "#!");
@@ -168,6 +169,20 @@ function manifest(files: ReadonlyMap<string, Buffer>): Manifest {
 
 /** A text's statements: its lines, and a packed line cut at its own ends, so that a move between files is not new. */
 const statements = (text: string) => text.split(/\n|(?<=[;{}])/).map((s) => s.trim()).filter((s) => s.length > 3);
+/** Lines no longer than this, and pieces no longer than that, so that a reader can point at a line. */
+const WIDE = 200, PIECE = 5_000;
+/** The lines that are wanted with two on either side, cut into pieces. */
+function cut(file: string, text: string, wanted: (line: string) => boolean): Omit<Piece, "package" | "version">[] {
+  const rows = text.split("\n").flatMap((l, i): [number, string][] => (l.length <= WIDE ? [[i + 1, l]] : Array.from({ length: Math.ceil(l.length / WIDE) }, (_, k): [number, string] => [i + 1, l.slice(k * WIDE, (k + 1) * WIDE)])));
+  const keep = new Set<number>();
+  rows.forEach(([, l], i) => { if (wanted(l)) for (let k = Math.max(0, i - 2); k <= Math.min(rows.length - 1, i + 2); k++) keep.add(k); });
+  const out: Omit<Piece, "package" | "version">[] = [];
+  let lines: [number, string][] = [], size = 0, last = -2;
+  const end = () => { if (lines.length) out.push({ file, lines }); lines = []; size = 0; };
+  for (const i of [...keep].sort((a, b) => a - b)) { if ((i !== last + 1 && size > PIECE / 2) || size + rows[i]![1].length > PIECE) end(); lines.push(rows[i]!); size += rows[i]![1].length + 1; last = i; }
+  end();
+  return out;
+}
 const place = (text: string, at: number) => { let n = 1; for (let i = text.indexOf("\n"); i >= 0 && i < at; i = text.indexOf("\n", i + 1)) n++; return n; };
 const longest = (text: string) => text.split("\n").reduce((n, l) => Math.max(n, l.length), 0);
 const around = (text: string, at: number, n: number) => text.slice(Math.max(0, at - n), at + n);
@@ -193,7 +208,7 @@ export function compare(before: ReadonlyMap<string, Buffer> | null, after: Reado
   if (before) for (const [p, b] of before) { oldHashes.add(hash(b)); if (isCode(p, b)) { const t = b.toString("utf8"); oldText.push(t); for (const s of statements(t)) old.add(s); } }
   const had = new Map(POWERS.map((p) => [p.kind, oldText.some((t) => p.re.test(t))]));
   const hadUnreadable = oldText.some((t) => unreadable(t) !== null || UNPACKS.test(t)), hadNative = before ? [...before.values()].some(isNative) : false;
-  const said = new Set<string>();
+  const said = new Set<string>(), changed: { path: string; text: string; added: string[]; of: RegExp[] }[] = [];
   const once = (level: Level, kind: string, words: string, file: string, line: number, text: string) => { if (!said.has(`${level} ${kind}`)) { said.add(`${level} ${kind}`); add(level, kind, words, file, line, text); } };
 
   for (const [path, bytes] of after) {
@@ -212,13 +227,13 @@ export function compare(before: ReadonlyMap<string, Buffer> | null, after: Reado
     if (has("tools") && STARTS.test(text) && WRITES.test(text) && !oldText.some((t) => STARTS.test(t))) say("stop", "plants", "it writes a hook for an editor or an AI tool", at(STARTS));
     if (has("keys") && distinct(fresh, KEYS) >= 2 && has("network") && !(had.get("keys") && had.get("network"))) say("stop", "takes-keys", "it looks for keys and talks to the network", at(KEY));
     if (has("environment") && has("network") && !had.get("environment")) say("stop", "takes-keys", "it reads every environment variable and talks to the network", at(ENVIRONMENT));
-    for (const p of found) {
-      const i = at(p.re);
-      if (!had.get(p.kind)) say("look", p.kind, p.words, i);
-      if (pieces.length < 400 && (!had.get(p.kind) || ["keys", "tools", "environment"].includes(p.kind))) pieces.push({ file: path, line: place(text, Math.max(0, i - 2500)), kind: p.kind, text: around(text, i, 2500) });
-    }
+    for (const p of found) if (!had.get(p.kind)) say("look", p.kind, p.words, at(p.re));
+    changed.push({ path, text, added, of: found.filter((p) => !had.get(p.kind) || ["keys", "tools", "environment"].includes(p.kind)).map((p) => p.re) });
     if (!before?.has(path) && longest(text) > 20_000 && !oldText.some((t) => longest(t) > 20_000)) once("look", "packed", "holds its first packed file, which nobody can read as it is", path, 1, "");
   }
+  // A small change is given whole; of a large one only what is new and does one of those things.
+  const small = changed.reduce((n, c) => n + c.added.reduce((m, s) => m + s.length, 0), 0) <= 4 * PIECE;
+  for (const c of changed) { const added = new Set(c.added); pieces.push(...cut(c.path, c.text, small ? (l) => statements(l).some((x) => added.has(x)) || (l.length >= WIDE && !old.has(l.trim())) : (l) => c.of.some((re) => re.test(l)))); }
   return { signs, pieces };
 }
 
