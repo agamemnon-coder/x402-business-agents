@@ -69,6 +69,9 @@ describe("what the payment's page says of an approved payment that did not go th
     expect(EN.opsAgain(a, true)).toMatchObject({ by: "It was signed with a passkey.", go: "retry", who: null });
     expect(NL.opsAgain(a, true)).toMatchObject({ by: "Er is getekend met een passkey.", go: "retry" });
     expect(EN.opsAgain(a, false)).toMatchObject({ go: null, who: OPS_WORDS.en.again_who });
+    // A look-up without an answer: no reason beside it, but the batch at the bank that could not be read, which a person can open.
+    const u = { state: "stopped", check: "payment_unchecked" } as const; expect(EN.opsAgain({ ...u, why: "no answer" }, true)).toMatchObject({ b: OPS_WORDS.en.unchecked_b, why: null, go: "retry" });
+    expect(EN.opsAgain({ ...u, why: "batch B1 at Airwallex could not be read in full (it shows no lines), so" }, true)).toMatchObject({ why: expect.stringContaining("batch B1 at Airwallex") as string, go: "retry" });
   });
   it("not started, approved by code within the limit: never says that anybody signed it", () => {
     const a = { state: "not_started", by: "code" };

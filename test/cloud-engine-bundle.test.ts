@@ -189,7 +189,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // languages (src/engine/selfPay.ts, cloud/src/selfPayRun.ts, selfPayView.ts): 4,956,265 bytes gzipped, 7 KB over 4.72. The limit in MB stays.
   // And 4.74 MiB: the card "Connect your mailbox" with the steps for three mailboxes, and what Microsoft wrote of a sender (cloud/src/mailboxCard.ts,
   // mailboxState.ts, src/lib/exchangeSays.ts): 4,963,205 bytes gzipped, 3.4 KB over 4.73.
-  // With both joined: 14.6 MB and 4.8 MiB.
+  // And 4.73 MiB: a batch at the bank that could not be read in full says which, why and what then, in two languages (src/payouts/openBatches.ts, cloud/src/afterSign.ts):
+  // 4,949,660 bytes gzipped, 382 over 4.72.
+  // With all of it joined: 14.6 MB and 4.8 MiB.
   it("stays under 14.6 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(14.6 * 1024 * 1024);

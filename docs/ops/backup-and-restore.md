@@ -139,7 +139,10 @@ that batch itself says that it ended unpaid. What to do:
    cancel: a payment that may be at the bank stays as it is. Its bill can be closed like that once its signed time is over and nothing of it runs. An owner or a clerk does it, and it
    pays nothing.
 4. **You cannot find the batch:** Purser does not pay this bill any more, also not in a file for your own bank. Pay it yourself if it is still owed, after you are sure that it was not
-   paid, and close it in the same way. This is also so for a draft that somebody deleted at Airwallex: Airwallex then answers that there is no such batch.
+   paid, and close it in the same way. This is also so for a draft that somebody deleted at Airwallex: Airwallex then answers that there is no such batch. Everything that was signed
+   together with a bill of that batch waits too, because nobody can see what else was in it: cancel that payment, pay those bills yourself if they are still owed, and close them in the same way.
+5. **Purser says that the batch "could not be read in full":** it names the batch and why: Airwallex showed fewer lines than the batch has, did not say how many it has, gave an error, or did not let Purser see
+   it. Nothing is sent. Try again in a few minutes. If it stays like this, open that batch at Airwallex. Is the bill in it? Do not pay it again. Is it not? Cancel the payment and pay the bill from your own bank.
 
 Good to know:
 

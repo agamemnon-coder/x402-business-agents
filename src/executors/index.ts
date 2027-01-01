@@ -10,7 +10,7 @@ import { executeRefundBatch } from "./refundBatch.js";
 import { executeInvoicePayment } from "./invoicePayment.js";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { audit } from "../audit/log.js";
-import { refuseIfInUnknownBatch } from "../payouts/openBatches.js";
+import { type Looks, refuseIfInUnknownBatch } from "../payouts/openBatches.js";
 import { filedLineRefusal, outsideOf, refuseIfFiled, type OutsidePayouts } from "../payouts/outside.js";
 import { executeDevTest } from "./devTest.js";
 import { executePolicyChange, touchesPause, type PolicyChangeTerms } from "./policyChange.js";
@@ -135,7 +135,7 @@ export async function execute(db: DB, proposalId: string, read?: DecisionsRead, 
   void t0SinkFor(db).afterMoney();
 }
 
-async function executeApproved(db: DB, proposalId: string, rails: Rails | undefined, outside: OutsidePayouts | null): Promise<void> {
+async function executeApproved(db: DB, proposalId: string, rails: Rails | undefined, outside: OutsidePayouts | null, looks?: Looks): Promise<void> {
   const row = db.prepare("SELECT kind FROM proposals WHERE proposal_id = ?").get(proposalId) as { kind: string } | undefined;
   if (!row) throw new Error(`no proposal ${proposalId}`);
   if (row.kind === "dev_test") return executeDevTest(db, proposalId);
@@ -254,7 +254,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
     }
     case "invoice_payment":
       if (!awx) throw new Error("Airwallex sandbox keys are not set; the payment cannot run");
-      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId);
+      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId, looks);
       await executeInvoicePayment(db, awx.rail, awx.sim, proposalId);
       if (!rails) await reconcileAfterPayout(db, proposalId);
       return;
@@ -270,7 +270,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       // Payables: a supplier paid in the invoice's own currency on its route (src/payouts/plan.ts).
       if (!awx) throw new Error("Airwallex sandbox keys are not set; the payment cannot run");
       const { executeSupplierPayment } = await import("./supplierPayment.js");
-      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId);
+      await refuseIfInUnknownBatch(db, await batchesFor(rails), proposalId, looks);
       await executeSupplierPayment(db, awx.rail, awx.sim, proposalId);
       if (!rails) await reconcileAfterPayout(db, proposalId);
       return;
@@ -282,28 +282,28 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
       const { batchTransferOn } = await import("../airwallex/batchTransfers.js");
       const { askForAllLines, executeAsOneAirwallexBatch, LineSentBefore, oneBatchRefusal } = await import("./airwallexBatch.js");
       const { awxBatchOf } = await import("../policy/awxBatchLink.js");
-      const batches = awx ? await batchesFor(rails) : null; let asked = false;
+      const batches = awx ? await batchesFor(rails) : null, seen: Looks = new Map(); let asked = false;
       // Once at Airwallex (a resume, or a refusal), always this path: a batch is never also run line by line.
       const atAirwallex = !!awxBatchOf(db, proposalId);
       // A line a file was made for before (src/payouts/outside.ts) never goes in the one batch: run line by line, it alone is refused.
       let notFit = atAirwallex ? null : oneBatchRefusal(db, proposalId) ?? await filedLine(db, outside, proposalId);
       if (batchTransferOn() && awx && batches && (atAirwallex || !notFit)) {
         try {
-          const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx.rail }, proposalId);
+          const r = await executeAsOneAirwallexBatch(db, { batches, rail: awx.rail }, proposalId, { looks: seen });
           if (r.outcome !== "SUBMITTED") throw new Error(`the Airwallex batch was refused at the read-back and deleted: ${r.differences.join("; ").slice(0, 280)}`);
           return;
         } catch (e) {
           // A line was sent before and nothing of the batch was begun: line by line, that line alone is adopted or held.
-          // Not when it was sent in this very batch: that one has the other lines too, so the whole batch waits for a person.
-          if (!(e instanceof LineSentBefore) || e.itself || atAirwallex) throw e;
+          // Not when it was sent in this very batch, or in one that is not found any more: that one has the other lines too, or may have, so the whole batch waits for a person.
+          if (!(e instanceof LineSentBefore) || e.whole || atAirwallex) throw e;
           notFit = e.message; asked = true;
         }
       }
       if (batchTransferOn() && awx && notFit) audit(db, "system", "awx_batch.line_by_line", proposalId, { why: notFit });
-      if (!asked && !atAirwallex) await askForAllLines(db, batches, proposalId);
+      if (!asked && !atAirwallex) await askForAllLines(db, batches, proposalId, seen);
       // One Face ID for many payments: each line runs as its own payment, with its own checks and idempotency.
       const { executePaymentBatch } = await import("./paymentBatch.js");
-      const r = await executePaymentBatch(db, proposalId, (id) => executeApproved(db, id, rails, outside));
+      const r = await executePaymentBatch(db, proposalId, (id) => executeApproved(db, id, rails, outside, seen));
       const unpaid = r.lines.filter((l) => l.outcome !== "paid");
       if (unpaid.length) throw new Error(`${unpaid.length} of ${r.lines.length} lines not paid: ${unpaid.map((l) => `${l.proposal_id} ${l.detail ?? l.status}`).join("; ").slice(0, 280)}`);
       return;
