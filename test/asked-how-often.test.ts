@@ -41,6 +41,6 @@ async function year(ending: Ending, pressed: boolean): Promise<{ asked: number; 
 }
 describe("how many of twelve good bills somebody is asked about", { timeout: 110_000 }, () => {
   it("the corrected one takes the place of the wrong one, under its own number or the same: the next bill after each of the four, and no more", async () => { expect([await year("the corrected one takes its place", false), await year("the same, under the same number", false)]).toEqual([{ asked: 4, told: 0 }, { asked: 4, told: 0 }]); });
-  it("the wrong one is refused and nobody is named: eleven, and four with one press each", async () => { expect([await year("refused, and nobody named", false), await year("refused, and nobody named", true)]).toEqual([{ asked: 11, told: 0 }, { asked: 4, told: 0 }]); });
+  it("the wrong one is refused and nobody is named: eleven, and four with one press each; of the four after the press a sentence tells, and asks nothing", async () => { expect([await year("refused, and nobody named", false), await year("refused, and nobody named", true)]).toEqual([{ asked: 11, told: 0 }, { asked: 4, told: 4 }]); });
   it("the wrong one is let go and paid, and nothing corrected comes: all eight that come, and four with one press each; of the four after the press a sentence tells, and asks nothing", async () => { expect([await year("let go and paid", false), await year("let go and paid", true)]).toEqual([{ asked: 8, told: 0 }, { asked: 4, told: 4 }]); });
 });

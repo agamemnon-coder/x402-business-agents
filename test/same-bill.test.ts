@@ -120,7 +120,7 @@ describe("no other one is coming", { timeout: 60_000 }, () => {
     x.w.later(9); expect((await Promise.all([none(x, old), none(x, old)])).map((r) => r.status)).toEqual([200, 200]); expect((await none(x, old)).status).toBe(200); expect(await logged(x)).toEqual([{ invoice: old }]);
     // The question is over; its invoice stays held by the checks, and no hold moved.
     expect((await x.card(old)).asked.at(-1)).toMatchObject({ closed_why: "by_person" }); expect(await status(x, old)).toBe("needs_review");
-    expect([(await double(x, a))?.answered, (await double(x, b))?.answered, (await row(x, a)).note]).toEqual(["no_other", "no_other", null]); x.w.later(9); const next = await put(x, "NK-95", "119.00"); expect(await double(x, next)).toBeUndefined();
+    expect([(await double(x, a))?.answered, (await double(x, b))?.answered, (await row(x, a)).note]).toEqual(["no_other", "no_other", null]); x.w.later(9); const next = await put(x, "NK-95", "119.00"); expect((await double(x, next))?.answered, "told, and not asked").toBe("no_other");
     const p = (await x.batch([a, b])).json.proposal as Proposal; for (const l of p.batch_card!.lines) expect(l.warnings.join(" ")).toMatch(/no other one is coming|geen andere meer komt/);
   });
   // Pressed first, and then the corrected one comes after all: whichever of the two is signed last, who signs reads of the other one. No question, and the tick stays.
@@ -149,6 +149,26 @@ describe("no other one is coming", { timeout: 60_000 }, () => {
     const says = async (set: string, v: string) => { await x.c.env.sql.run(`UPDATE users SET ${set} = ? WHERE tenant_id = ? AND id = ?`, [v, x.A.id, by]); return (await double(x, soon))!.says.en; };
     expect(await says("display_name", `Ann\nMade${"-Up".repeat(40)}`)).toMatch(/ came after Ann Made[-Up]{1,54} said that no corrected AP-\d+ is coming\. /);
     expect(await says("erased_at", "2027-01-14T00:00:00.000Z")).toMatch(/ came after somebody said /);
+  });
+  // The old one is refused and nobody named another in its place. One corrected one was there at the press, and a second comes after it.
+  const two = async (total: string) => {
+    const x = await company(START), due = (t: string) => t.replace("15 January 2027", "18 December 2026"), bring = (no: string, t: string) => x.bill("", "", "", { text: due(lined(no, t, t)) }), old = await x.bill("", "", "", { text: due(WRONG) }); x.w.later(9); await x.ask(old); x.w.later(9);
+    const a = await bring("NK-77-B", "595.00"); x.w.later(9); expect((await none(x, old)).status).toBe(200); expect((await x.c.req("POST", `/v1/engine/invoices/${old}/do-not-pay`, { key: x.keys["owner"]!, body: { reason: "the total is wrong" } })).status).toBe(200); await x.sync(); x.w.later(9); return { x, old, a, b: await bring("NK-78-B", total) };
+  };
+  it("two corrected ones for the same amount, the second after the press: the check for a second copy holds it, so nobody pays both without a look", async () => {
+    const { x, a, b } = await two("595.00"); expect([await status(x, a), await status(x, b)]).toEqual(["ready", "needs_review"]);
+    expect((await x.list()).find((i) => i.id === b)!.findings).toMatchObject([{ code: "possible_duplicate", level: "review", twin_of: a }]); expect((await x.batch([a, b])).json.not_planned).toMatchObject([{ id: b }]);
+  });
+  it("two corrected ones for another amount each, which no check holds: who signs either of them reads of the other, and who had said that no other one is coming", async () => {
+    const { x, old, a, b } = await two("560.00"); expect([await status(x, a), await status(x, b)]).toEqual(["ready", "ready"]);
+    const reads = async (id: string, other: string, state: string) => { const d = await double(x, id); expect(d, id).toMatchObject({ id: other, asked: old, state, answered: "no_other" }); expect(d!.says.en).toContain(`${b} came after Owner said that no other corrected ${old} is coming. ${other} is ${state === "paid" ? "paid" : "ready to pay"}. If ${a} and ${b} are the same bill, pay only one.`); expect(d!.says.nl).toContain(`Als ${a} en ${b} dezelfde factuur zijn, betaal er dan maar één.`); expect(await row(x, id)).toMatchObject({ tick: true, note: null }); };
+    await reads(a, b, "ready"); await reads(b, a, "ready");
+    const p = (await x.batch([a, b])).json.proposal as Proposal; for (const l of p.batch_card!.lines) expect(l.warnings.join(" ")).toMatch(/pay only one|maar één/);
+  });
+  it("one of the two is paid: who signs the other one reads that", async () => {
+    const { x, a, b } = await two("560.00"); await pay(x, a); expect(await double(x, b)).toMatchObject({ id: a, state: "paid", answered: "no_other" });
+    // Said to be another bill, there is nothing left to say of it.
+    expect((await notSame(x, (await double(x, b))!.asked, b)).status).toBe(200); expect(await double(x, b)).toBeUndefined();
   });
   it("the wrong one itself, let go, is still named beside what was there, without a tick", async () => {
     const x = await company(START), old = await x.bill("", "", "", { text: WRONG }); x.w.later(9); await x.ask(old); x.w.later(9); const a = await put(x, "NK-77-B", "595.00"); x.w.later(9); await none(x, old); await x.carryOn(old);
