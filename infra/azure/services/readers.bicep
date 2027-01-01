@@ -10,6 +10,9 @@ param location string = resourceGroup().location
 param read object
 @description('Another model, for a reading that was refused by the code\'s checks. The same fields.')
 param review object
+@description('Who of the two reads a scan, and who reads it again: "read" or "review" twice. The one that did not read it first looks at the lines cut out of it.')
+@allowed(['read read', 'read review', 'review read', 'review review'])
+param scan string = 'review review'
 @description('What Document Intelligence costs for 1,000 pages of its invoice model, in US dollars: the server counts it against the company\'s limit.')
 param usdPer1000Pages int
 @description('Where the two models may run. DataZoneStandard: anywhere in the EU. Standard: in this region alone, and not every model has it.')
@@ -123,7 +126,7 @@ output settings array = [
   {
     name: 'AZURE_READERS'
     value: string({
-      openai: { endpoint: 'https://${openai.name}.openai.azure.com', read: read, review: review }
+      openai: { endpoint: 'https://${openai.name}.openai.azure.com', read: read, review: review, scan: { first: split(scan, ' ')[0], again: split(scan, ' ')[1] } }
       document_intelligence: { endpoint: 'https://${documents.name}.cognitiveservices.azure.com', usd_per_1000_pages: usdPer1000Pages }
     })
   }

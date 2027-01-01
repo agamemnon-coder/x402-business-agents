@@ -18,11 +18,14 @@ const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
 interface Azure { mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
-  env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number } }
+  env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number }; breakAt?: number; calls?: number; costs?: object; noUsd?: boolean }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
 fs.appendFileSync(process.env.CALLS, a.join(" ") + "\n");
 const keep = () => fs.writeFileSync(file, JSON.stringify(w)), out = (x) => { if (x && !(a.includes("-o") && of("-o") === "none")) console.log(x); process.exit(0); }, no = (x) => { console.error(x); process.exit(1); };
+// One call in the middle that fails without a word, as the real one can.
+if (w.breakAt) { w.calls = (w.calls ?? 0) + 1; keep(); if (w.calls === w.breakAt) process.exit(1); }
+if (is("rest") && of("--url").includes("Microsoft.CostManagement/query")) { const q = JSON.parse(fs.readFileSync(of("--body").slice(1), "utf8")); if (!w.costs || (w.noUsd && q.dataset.aggregation.sum.name === "CostUSD")) no("(BadRequest) CostUSD 99999999-9999-4999-8999-999999999999"); out(JSON.stringify({ properties: { columns: [{ name: q.dataset.aggregation.sum.name }, { name: "ServiceName" }, { name: "Currency" }], rows: w.costs.map(([c, n]) => [c, n, w.noUsd ? "EUR" : "USD"]) } })); }
 const vault = "/subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.KeyVault/vaults/purser-tail";
 if (is("group", "show") && a.includes("location")) out("swedencentral");
 if (is("group", "show")) w.group === false ? no("(ResourceGroupNotFound)") : out("/subscriptions/s/resourceGroups/purser-azure");
@@ -140,7 +143,7 @@ if (!a.includes("--yes")) process.exit(require("node:child_process").spawnSync($
 const w = JSON.parse(fs.readFileSync(process.env.WORLD, "utf8")); w.asked = a.join(" ") + " | " + (w.readersOpen ?? []).length + " open, " + w.rights.length + " rights"; fs.writeFileSync(process.env.WORLD, JSON.stringify(w));
 const stat = (p) => fs.readFileSync("/proc/" + p + "/stat", "utf8").split(") ")[1].split(" ")[1], named = (p) => fs.readFileSync("/proc/" + p + "/cmdline", "utf8").includes("infra/azure/owner.sh");
 if (w.evalStops) { let p = process.ppid; while (named(stat(p))) p = stat(p); process.kill(Number(p), "SIGHUP"); setTimeout(() => process.exit(1), 200); }
-else if (w.evalFails) process.exit(2); else fs.writeFileSync(a.includes("src/cli/azureAskEval.ts") ? "docs/evals/azure-ask.json" : "docs/evals/azure-readers.json", '{"made":"up"}');
+else if (w.evalFails) process.exit(2); else fs.writeFileSync({ Ask: "docs/evals/azure-ask.json", Readers: "docs/evals/azure-readers.json", Scans: "docs/evals/azure-scans.json", Agents: "docs/evals/azure-agents.json" }[/azure(\w+)Eval/.exec(a[1])[1]], '{"made":"up"}');
 `); chmodSync(join(dir, "bin/npx"), 0o755);
 writeFileSync(join(dir, "bin/az"), AZ); chmodSync(join(dir, "bin/az"), 0o755);
 let n = 0;
@@ -156,7 +159,7 @@ function owner(more: Partial<Azure>, args: string[], typed = "", tools = process
 // In the shape Entra gives one, put together here so that no scanner takes it for a real one.
 const SECRET = ["Abc8Q", "made-up-value-of-a-secret-1234567"].join("~");
 
-describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
+describe("the owner's steps for Azure's parts", { timeout: 150_000 }, () => {
   it("ready: asks for every kind of service the parts name, and gives the deployment the one small right, also when the role is not known at once", () => {
     const r = owner({ slow: 2 }, ["ready"]);
     expect([r.status, r.said]).toEqual([0, expect.stringContaining("nothing else on the subscription")]);
@@ -334,17 +337,19 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   it("values: two different models with the dearest price that applies, by themselves or by number, and the server and the deployment take them", () => {
     const r = owner(MAY, ["values"], FIRST), v = JSON.parse(r.out) as { readers: { read: Record<string, unknown>; review: Record<string, unknown>; usdPer1000Pages: number }; live: object; companies: string[]; fraudlab: object };
     expect([r.status, v.readers]).toEqual([0, { read: { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 },
-      review: { model: "gpt-5.1", version: "2025-11-13", reasoning: true, input_usd_per_million: 1.375, output_usd_per_million: 11 }, usdPer1000Pages: 10 }]);
+      review: { model: "gpt-5.1", version: "2025-11-13", reasoning: true, input_usd_per_million: 1.375, output_usd_per_million: 11 }, usdPer1000Pages: 10, scan: "review review" }]);
     expect(v).toMatchObject({ companies: ["proef", "fraud-lab", "live-stage"], live: { company: "live-stage", day: 40 }, fraudlab: { company: "fraud-lab", costCents: 100 } });
     expect(taken(r.out, "vault monitor mail shield fraudlab auditCopy evidence readers live")).not.toMatch(/is not right|was not given/);
     const s = azureSettings({ AZURE_READERS: JSON.stringify({ openai: { endpoint: "https://a.openai.azure.com", read: v.readers.read, review: v.readers.review }, document_intelligence: { endpoint: "https://b.cognitiveservices.azure.com", usd_per_1000_pages: v.readers.usdPer1000Pages } }) })!;
     expect(tooDear(s, 500_000)).toBeNull();
-    // The other way round the first would be too dear, and the server would never ask it.
-    expect(tooDear({ ...s, openai: { ...s.openai, read: s.openai.review } }, 500_000)).toContain("gpt-5.1");
+    // With prices at which one could cost more than an action may spend, the server would never ask it as the first, and it is not offered as that.
+    const dear = [[...PRICES[0]!.filter((m) => !/^GPT 5\.1 opt Dz/.test(m.meterName)), meter("GPT 5.1 opt Dz 1M Tokens", 40)], PRICES[1]!], d = owner({ ...MAY, prices: dear }, ["values"], `${FIRST}3 1\n`);
+    expect([d.status, d.said.includes("(only as the second)")]).toEqual([1, true]);
+    expect(tooDear({ ...s, openai: { ...s.openai, read: { ...s.openai.review, output_usd_per_million: 40 }, scan: { first: "review", again: "review" } } }, 500_000)).toContain("gpt-5.1");
     const by = (typed: string) => owner(MAY, ["values"], `${FIRST}${typed}\n`), chosen = JSON.parse(by("2 1").out) as { readers: { read: { model: string }; review: { model: string } } };
     expect([chosen.readers.read.model, chosen.readers.review.model]).toEqual(["gpt-4.1", "gpt-5.4-mini"]);
     expect("readers" in (JSON.parse(by("no").out) as object)).toBe(false);
-    for (const typed of ["1 1", "3 1", "1 9", "1", "1 2 3", "x"]) expect([typed, by(typed).status, by(typed).out]).toEqual([typed, 1, ""]);
+    for (const typed of ["1 1", "1 9", "1", "1 2 3", "x"]) expect([typed, by(typed).status, by(typed).out]).toEqual([typed, 1, ""]);
   });
 
   const SET = { openai: { endpoint: "https://purser-openai-tail.openai.azure.com", read: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2, max_output_tokens: 9000 }, review: { model: "made-up-2", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 2 } }, document_intelligence: { endpoint: "https://purser-documents-tail.cognitiveservices.azure.com", usd_per_1000_pages: 11 } };
@@ -354,13 +359,27 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
       apps: { t: { name: "Purser for Teams", proof: [] } } };
     const r = owner(had, ["values"], "\n\n\n");
     expect([r.status, JSON.parse(r.out)]).toEqual([0, { companies: ["proef", "fraud-lab", "stage-two", "bakery"], monitor: { tell: "a@example.test, b@example.test", budgetAMonth: 450, budgetFrom: "2026-11-01" }, mail: { droppers: [ME], dropFrom: ["20.0.0.0/24"], domain: "in.example.test" },
-      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11 }, ask: { model: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2 }, dayUsd: 1 }, speech: { region: "swedencentral", dayCents: 100 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
+      fraudlab: { company: "fraud-lab", invoices: 30, costCents: 200 }, live: { company: "stage-two", day: 12 }, evidence: { administrator: ME }, readers: { read: SET.openai.read, review: SET.openai.review, usdPer1000Pages: 11, scan: "review review" }, ask: { model: { model: "made-up-1", version: "2026-01-01", reasoning: true, input_usd_per_million: 1, output_usd_per_million: 2 }, dayUsd: 1 }, speech: { region: "swedencentral", dayCents: 100 }, vault: { keys: ["settings-1", "settings-2"] }, auditCopy: { store: "database" },
       teams: { directory: "99999999-9999-4999-8999-999999999999", clientId: "t", proof: "identity", messages: true, where: "global" } }]);
     // A model of its own for Ask, and the most a day for each: they stay. One with which a question would cost too much is left out.
     const own = { model: "made-up-3", version: "2026-01-03", reasoning: false, input_usd_per_million: 0.5, output_usd_per_million: 2 }, ask = (model: object) => (JSON.parse(owner({ ...had, env: { ...had.env, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-ask-tail.openai.azure.com", model, day_usd: 3 }), AZURE_SPEECH_ENDPOINT: "https://purser-speech-tail.cognitiveservices.azure.com", AZURE_SPEECH_DAY_CENTS: "50" } }, ["values"], "\n\n\n").out) as Record<string, unknown>);
     expect(ask(own)).toMatchObject({ ask: { model: own, dayUsd: 3 }, speech: { region: "swedencentral", dayCents: 50 } });
     expect(ask({ ...own, input_usd_per_million: 4 })).not.toHaveProperty("ask");
     for (const restDown of ["containerApps/purser", "jobs/purser-fraud-lab", "/budgets/", "purser-kek-tail"]) expect([restDown, owner({ ...had, restDown }, ["values"], "\n\n\n")]).toMatchObject([restDown, { status: 1, out: "", said: expect.stringContaining("Try again") as string }]);
+  });
+
+  it("values: the two that the server has can be turned round or chosen again, and who reads a picture is asked", () => {
+    const TERRA = { model: "gpt-6.1-terra", version: "2026-10-26", reasoning: true, input_usd_per_million: 6, output_usd_per_million: 9 }, MINI = { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 };
+    const has = (read: object, review: object, scan?: object): Partial<Azure> => ({ ...MAY, tell: "a@example.test", env: { AZURE_READERS: JSON.stringify({ ...SET, openai: { ...SET.openai, read, review, ...(scan ? { scan } : {}) } }) } });
+    const give = (w: Partial<Azure>, typed: string) => { const r = owner(w, ["values"], `\n\n\n${typed}`); return [r.status, r.status ? r.said : (JSON.parse(r.out) as { readers: { read: { model: string }; review: { model: string }; scan: string } }).readers] as const; };
+    // Nothing typed: as they were, and a picture by the dearer one twice.
+    expect(give(has(MINI, TERRA), "")).toMatchObject([0, { read: MINI, review: TERRA, scan: "review review" }]);
+    expect(give(has(MINI, TERRA), "swap\n")).toMatchObject([0, { read: TERRA, review: MINI, scan: "read read" }]);
+    expect(give(has(MINI, TERRA, { first: "review", again: "read" }), "swap\n")).toMatchObject([0, { read: TERRA, review: MINI, scan: "read review" }]);
+    expect(give(has(MINI, TERRA), "\n2 1\n")).toMatchObject([0, { scan: "review read" }]);
+    expect(give(has(MINI, TERRA), "other\n1 3\n\n")).toMatchObject([0, { read: { model: "gpt-5.4-mini" }, review: { model: "gpt-5.1" } }]);
+    expect(give(has(MINI, { ...TERRA, output_usd_per_million: 40 }), "swap\n")).toMatchObject([1, expect.stringContaining("cannot be the first") as string]);
+    for (const typed of ["x\n", "\n3 1\n", "\n1\n"]) expect(give(has(MINI, TERRA), typed)[0]).toBe(1);
   });
 
   const KEY = `pck_${"a1".repeat(20)}`;
@@ -394,17 +413,54 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     }
   });
 
-  it("measure: after the yes both readers let this shell in, for no more than was said, and are shut after it", () => {
+  it("measure: after the yes the models let this shell in, for no more than was said, and are shut after it", () => {
     const tools = toolsOf(), r = owner({ ...RUNS, busy: 2 }, ["measure"], "\nyes\n", tools);
-    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureReadersEval.ts --yes --max-usd 5 | 2 open, 3 rights"]);
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureReadersEval.ts --yes --max-usd 1 | 1 open, 2 rights"]);
     expect(r.said).toMatch(/made-up bills[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
     expect([r.world.readersOpen, r.world.rights, r.world.open, r.left, readFileSync(join(r.at, "azure-readers.json"), "utf8")]).toEqual([[], [], [], "", '{"made":"up"}']);
-    expect(r.calls).toMatch(/accounts\/purser-openai-tail .*\n[\s\S]*accounts\/purser-documents-tail/); expect(r.calls).not.toContain("made-up-token");
+    expect(r.calls).toContain("accounts/purser-openai-tail "); expect(r.calls).not.toContain("accounts/purser-documents-tail"); expect(r.calls).not.toContain("made-up-token");
     expect(owner(RUNS, ["measure"], "2.50\nyes\n", tools).world.asked).toContain("--max-usd 2.50 ");
     // A door and a right that were there before are somebody's own, and stay.
     const own = { readersOpen: [`purser-openai-tail ${FROM}`], rights: [`${ME} /subscriptions/s/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-openai-tail Cognitive Services OpenAI User`] };
     expect(owner({ ...RUNS, ...own }, ["measure"], "\nyes\n", tools).world).toMatchObject(own);
   });
+
+  it("measure scans, measure agents: what it costs is said first and proposed as the most; the agents are let in at the models alone", () => {
+    const r = owner(RUNS, ["measure", "scans"], "\nyes\n", toolsOf());
+    expect(r.said).toMatch(/80 made-up bills as scans, half of them never seen before[^\n]* About \d\.\d{3} USD a scan, so about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
+    expect([r.status, r.world.asked, readFileSync(join(r.at, "azure-scans.json"), "utf8")]).toEqual([0, expect.stringMatching(/^tsx src\/cli\/azureScansEval\.ts --yes --max-usd [1-9]\d? \| 2 open, 3 rights$/) as string, '{"made":"up"}']);
+    const a = owner(RUNS, ["measure", "agents"], "\nyes\n", toolsOf());
+    expect(a.said).toMatch(/made-up cases[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
+    expect([a.status, a.world.asked, a.world.readersOpen, a.world.rights]).toEqual([0, expect.stringMatching(/azureAgentsEval\.ts --yes --max-usd [1-9]\d? \| 1 open, 2 rights$/) as string, [], []]);
+    for (const what of ["scans", "agents"]) expect(owner({}, ["measure", what], "\nyes\n", toolsOf())).toMatchObject({ status: 1, said: expect.stringContaining("nothing was spent") as string });
+  });
+
+  it("count: what each service cost, and which reached one dollar; in the subscription's own money where Azure gives no dollars, and said where it says nothing", () => {
+    const costs = [[12.345, "Azure Container Apps"], [0.995, "Storage"], [1, "Key Vault"], [0, "Bandwidth"], [0.7, "Event Grid"], [0.31, "Event Grid"]], r = owner({ costs }, ["count"]);
+    expect([r.status, r.out, r.world.rights, r.world.open]).toEqual([0, "", [], []]);
+    for (const line of [/12\.34 +reached +Azure Container Apps/, /0\.99 +not yet, 0\.01 to go +Storage/, /1\.00 +reached +Key Vault/, /0\.00 +not yet, 1\.00 to go +Bandwidth/, /1\.01 +reached +Event Grid/, /3 of 5 services reached 1\.00/]) expect(r.said).toMatch(line);
+    expect(r.calls).not.toMatch(/create|add |set |delete/);
+    expect(owner({ costs, noUsd: true }, ["count"]).said).toContain("these are EUR: one of those is not one dollar");
+    expect(owner({ costs: [] }, ["count"])).toMatchObject({ status: 0, said: expect.stringContaining("knows of no cost here yet") as string });
+    const none = owner({}, ["count"]); expect([none.status, none.said]).toEqual([1, expect.stringContaining("did not say what the services cost") as string]); expect(none.said).not.toContain("99999999");
+  });
+
+  // 1 January 2027: on the real vault it ended without a word, because this stand-in was kinder than Azure.
+  it("whichever call of Azure's fails without a word, no command ends without one, and what was opened is shut", () => {
+    const all: [Partial<Azure>, string[], string][] = [[{}, ["look"], ""], [{}, ["ready"], ""], [{ ...MAY, secrets: { "azure-events-state": "x" } }, ["values"], `${FIRST}\n\n`], [{}, ["word"], ""], [{}, ["secret", "m365-client-secret"], `${SECRET}\n`], [{}, ["register", "m365"], ""], [{}, ["register", "teams"], ""],
+      [RUNS, ["measure", "scans"], "\nyes\n"], [{ costs: [[1, "x"]] }, ["count"], ""], [{ keyIs: KEY }, ["stage"], `${KEY}\n`]];
+    for (const [w, args, typed] of all) {
+      const whole = owner({ ...w, breakAt: 9999 }, args, typed, args[0] === "measure" ? toolsOf() : process.cwd()), calls = whole.world.calls!;
+      expect([args, whole.status]).toEqual([args, 0]);
+      // Each call in a short command; of a long one the first seven and every fifth after that; of a measurement, which starts a program each time, every fourth.
+      for (let at = 1; at <= calls; at += args[0] === "measure" ? 4 : at < 8 ? 1 : 5) {
+        const r = owner({ ...w, breakAt: at }, args, typed, args[0] === "measure" ? toolsOf() : process.cwd());
+        if (r.status !== 0) expect([args, at, r.said.trimEnd().split("\n").some((l) => l.startsWith("STOPPED: "))]).toEqual([args, at, true]);
+        // A door it opened is shut, or it says which one may still be open.
+        if (r.world.open.length || (r.world.readersOpen ?? []).length || (args[0] !== "ready" && r.world.rights.length)) expect([args, at, r.said]).toEqual([args, at, expect.stringContaining("LOOK: ") as string]);
+      }
+    }
+  }, 400_000);
 
   const ASK = { AZURE_ASK: JSON.stringify({ endpoint: "https://purser-openai-tail.openai.azure.com", model: { model: "gpt-5.4-mini", version: "2026-03-17", reasoning: true, input_usd_per_million: 0.825, output_usd_per_million: 4.95 }, day_usd: 1 }) };
   it("measure ask: only that model is let in to, for no more than was said, and it is shut after it; without a yes, or without that part, nothing is asked", () => {
@@ -437,7 +493,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
       expect([more, r.status === 0, r.world.readersOpen ?? [], r.world.rights, r.left, existsSync(join(r.at, "azure-readers.json"))]).toEqual([more, false, [], [], "", false]);
     }
     expect(owner({ ...RUNS, deaf: true }, ["measure"], "\nyes\n", toolsOf()).world.asked).toBeUndefined();
-    expect(owner({ ...RUNS, shutFails: true }, ["measure"], "\nyes\n", toolsOf()).said).toContain(`purser-documents-tail may still let ${FROM} in`);
+    expect(owner({ ...RUNS, shutFails: true }, ["measure", "scans"], "\nyes\n", toolsOf()).said).toContain(`purser-documents-tail may still let ${FROM} in`);
   });
 
   const LT = `pck_${"b2".repeat(20)}`, READY = { keyIs: LT, lab: { tenant: { slug: "load-test" } }, box: { invoices: { quota: 2000, remaining: 900 } }, secrets: { "load-test-key": LT } } satisfies Partial<Azure>;
