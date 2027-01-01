@@ -48,7 +48,7 @@ import { guardHoldRefusal } from "../policy/guardHold.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { checkPayingAccount } from "../airwallex/binding.js";
 import { noteRefusedThere } from "../payouts/atBank.js";
-import { batchCompanyTag, BatchesUnread, billRequestIds, type HeldInBatch, type HeldLine, heldInUnknownBatches, heldWords, notedBatches, type OwnBatch, unreadWords } from "../payouts/openBatches.js";
+import { batchCompanyTag, BatchesUnread, billRequestIds, type HeldInBatch, type HeldLine, heldInUnknownBatches, heldWords, type Looks, notedBatches, type OwnBatch, unreadWords } from "../payouts/openBatches.js";
 import { recordBlocked } from "../policy/blocked.js";
 
 export interface OneBatchResult {
@@ -238,7 +238,7 @@ export class LineSentBefore extends Error {
  * line's own payment asks the same, adopts exactly this payout and holds anything else. A failed look-up throws, and
  * nothing is sent.
  */
-async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, lines: { proposal_id: string; terms: unknown; terms_sha256: string }[], own: OwnBatch, now: Date): Promise<void> {
+async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, lines: { proposal_id: string; terms: unknown; terms_sha256: string }[], own: OwnBatch, now: Date, looks?: Looks): Promise<void> {
   const { rail } = rails, sent: string[] = [];
   // Every line is asked after, also once one was found: what runs line by line after this knows all of it.
   for (const l of lines) {
@@ -259,7 +259,7 @@ async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRai
     }
   }
   let held: HeldLine[];
-  try { held = await heldInUnknownBatches(db, rails.batches, lines.map((l) => { const t = l.terms as InvoicePaymentTerms; return { proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }; }), { own, now }); } catch (cause) {
+  try { held = await heldInUnknownBatches(db, rails.batches, lines.map((l) => { const t = l.terms as InvoicePaymentTerms; return { proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }; }), { own, now, ...(looks ? { looks } : {}) }); } catch (cause) {
     throw new BatchesUnread(unreadWords(cause), { cause });
   }
   const all = held.find((h) => h.itself) ?? held.find((h) => h.whole), first = all ?? held[0], sha = new Map(lines.map((l) => [l.proposal_id, l.terms_sha256]));
@@ -271,13 +271,13 @@ async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRai
  * know, what that batch holds is read for all its lines first, so that no line goes out before a later one has shown that it is in there. Stops the
  * whole batch where that one is this very batch, or is not found any more. Nothing noted: nothing is asked here, each line asks for itself.
  */
-export async function askForAllLines(db: DB, batches: BatchTransferRail | null, batchId: string, now = new Date()): Promise<void> {
+export async function askForAllLines(db: DB, batches: BatchTransferRail | null, batchId: string, looks?: Looks, now = new Date()): Promise<void> {
   const p = db.prepare("SELECT terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string; terms_sha256: string };
   const asked = (JSON.parse(p.terms_json) as BatchTerms).lines.flatMap((l) => { const t = l.terms as unknown as InvoicePaymentTerms; return t.transfer_request_id ? [{ proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }] : []; });
   if (!batches || !notedBatches(db, asked.flatMap((l) => l.all)).length) return;
   hashFirst(db, batchId);
   let held: HeldLine[];
-  try { held = await heldInUnknownBatches(db, batches, asked, { own: { requestId: batchRequestId(p.terms_sha256), found: undefined }, now }); } catch (cause) {
+  try { held = await heldInUnknownBatches(db, batches, asked, { own: { requestId: batchRequestId(p.terms_sha256), found: undefined }, now, ...(looks ? { looks } : {}) }); } catch (cause) {
     recordBlocked(db, batchId, unreadWords(cause), now, "payment_unchecked");
     throw new BatchesUnread(unreadWords(cause), { cause });
   }
@@ -287,7 +287,7 @@ export async function askForAllLines(db: DB, batches: BatchTransferRail | null, 
 
 /** Runs an approved batch as one Airwallex batch transfer. Throws when the flag is off or a check refuses it. */
 export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: BatchTransferRail; rail: AirwallexRail }, batchId: string,
-  opts: { now?: () => Date; env?: Record<string, string | undefined> } = {}): Promise<OneBatchResult> {
+  opts: { now?: () => Date; env?: Record<string, string | undefined>; looks?: Looks } = {}): Promise<OneBatchResult> {
   const now = opts.now ?? (() => new Date());
   if (!batchTransferOn(opts.env ?? process.env)) throw new Error(`${BATCH_TRANSFER_FLAG} is not on; the batch runs line by line`);
   const p = db.prepare("SELECT kind, terms_sha256 FROM proposals WHERE proposal_id = ?").get(batchId) as { kind: string; terms_sha256: string } | undefined;
@@ -319,7 +319,7 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     there = !!found;
     // Under way at Airwallex, this batch is adopted as signed; a draft of it, or one that ended unpaid, is not yet the answer.
     if (!found || !GOING.has(found.status)) {
-      try { await refuseIfLineSentBefore(db, rails, signedLines, { requestId, found }, now()); } catch (e) {
+      try { await refuseIfLineSentBefore(db, rails, signedLines, { requestId, found }, now(), opts.looks); } catch (e) {
         // This very batch was sent before and is not found under its request id: no other is made with that id, whatever the bank would answer to it, also not as a draft to refuse.
         // Nor where a line was in a batch that is not found any more: a refusal would free the others, and that batch may have held them.
         if (e instanceof LineSentBefore && e.whole && !found) { recordBlocked(db, batchId, e.message, now(), "paid_before_restore"); throw e; }

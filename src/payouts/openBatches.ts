@@ -97,37 +97,47 @@ const paidIn = (i: Item): boolean => i.transferId !== null || i.status === "BOOK
 const holds = (b: AwxBatch, i: Item): boolean => paidIn(i) || !DEAD_BATCH.has(b.status) && (b.status === DRAFT || !DEAD_ITEM.has(i.status));
 
 const isDead = (b: AwxBatch): boolean => DEAD_BATCH.has(b.status);
+/** How many lines it says it has; anything but a whole number of 0 or more is no count. */
+const countOf = (b: AwxBatch | undefined): number[] => { const n: unknown = b?.totalItemCount; return Number.isSafeInteger(n) && (n as number) >= 0 ? [n as number] : []; };
+/** In one of these it was submitted, and not ended as a whole. */
+const pastDraft = (b: AwxBatch | undefined): boolean => !!b && b.status !== DRAFT && !isDead(b);
 /**
  * Every line of a batch, and the batch as it says of itself, read by its own id. No whole answer throws: no count, fewer lines than the larger of its two
- * counts (`listed`: as the list showed it), or no line at all in one that was submitted. What the list and its own read say of it differs while it moves:
+ * counts (`listed`: as the list showed it), no line at all in one that either of them says was submitted, or, in one that says it is this company's (`mine`),
+ * a line that does not say which payment it is. What the list and its own read say of it differs while it moves:
  * the one that may still pay counts.
  */
-async function whole(batches: BatchTransferRail, own: AwxBatch, listed?: AwxBatch): Promise<{ b: AwxBatch; items: Item[] }> {
+async function whole(batches: BatchTransferRail, mine: string, own: AwxBatch, listed?: AwxBatch): Promise<{ b: AwxBatch; items: Item[] }> {
   const name = own.shortReference ?? listed?.shortReference ?? own.id, unread = (why: string, cause?: unknown) => new BatchesUnread(batchUnreadWords(name, why), { cause });
-  const counts = [own.totalItemCount, listed?.totalItemCount ?? null].filter((n) => n !== null), count = Math.max(...counts);
+  const counts = [...countOf(own), ...countOf(listed)], count = Math.max(...counts);
   const b = { ...own, status: listed && (isDead(own) || listed.status === DRAFT) ? listed.status : own.status, totalItemCount: count };
   if (!counts.length) throw unread("it does not say how many lines it has");
   let items: Item[];
   try { items = await batches.listItems(own.id); } catch (e) { throw unread(whyUnread(e), e); }
   const shown = new Set(items.map((i) => i.id)).size;
   if (shown < count) throw unread(`it shows ${shown} of its ${count} lines`);
-  if (!shown && b.status !== DRAFT && !isDead(b)) throw unread("it shows no lines");
+  if (!shown && (pastDraft(own) || pastDraft(listed))) throw unread("it shows no lines");
+  if ([own, listed].some((x) => x?.metadata.purser_company === mine) && items.some((i) => typeof i.requestId !== "string" || !i.requestId)) throw unread("one of its lines does not say which payment it is");
   return { b, items };
 }
-/** A batch of the list, read by its own id too. */
-async function wholeListed(batches: BatchTransferRail, listed: AwxBatch): Promise<{ b: AwxBatch; items: Item[] }> {
-  const unread = (why: string, cause?: unknown) => new BatchesUnread(batchUnreadWords(listed.shortReference ?? listed.id, why), { cause });
+/** What one run of a signed batch has read of the batches in the list: a batch is read once for all its lines, while each fresh list shows it exactly as it did then. */
+export type Looks = Map<string, { b: AwxBatch; items: Item[] }>;
+/** A batch of the list, read by its own id too. null: it ended there (`listed`), and is not found any more. */
+async function wholeListed(batches: BatchTransferRail, mine: string, listed: AwxBatch, looks: Looks | undefined): Promise<{ b: AwxBatch; items: Item[] } | null> {
+  const unread = (why: string, cause?: unknown) => new BatchesUnread(batchUnreadWords(listed.shortReference ?? listed.id, why), { cause }), as = JSON.stringify(listed), seen = looks?.get(as);
+  if (seen) return seen;
   let own: AwxBatch;
-  try { own = await batches.getBatch(listed.id); } catch (e) { throw unread(whyUnread(e), e); }
-  if (own?.id !== listed.id || own.requestId !== listed.requestId) throw unread("Airwallex answered with another batch");
-  return whole(batches, own, listed);
+  try { own = await batches.getBatch(listed.id); } catch (e) { if (isDead(listed) && notFoundThere(e)) return null; throw unread(whyUnread(e), e); }
+  if (own?.id !== listed.id || own.requestId && listed.requestId && own.requestId !== listed.requestId) throw unread("Airwallex answered with another batch");
+  const r = await whole(batches, mine, own, listed);
+  looks?.set(as, r); return r;
 }
 /** A noted batch as it is read by its own id now. "own": the batch that asks, adopted. "gone": Airwallex does not find it, or answers with another one or another company's. No answer, or not a whole one, throws. */
 async function readNoted(batches: BatchTransferRail, batchId: string, mine: string, own: OwnBatch | undefined): Promise<{ b: AwxBatch; items: Item[] } | "own" | "gone"> {
   let b: AwxBatch;
   try { b = await batches.getBatch(batchId); } catch (e) { if (notFoundThere(e)) return "gone"; throw new BatchesUnread(batchUnreadWords(batchId, whyUnread(e)), { cause: e }); }
   if (b?.id !== batchId || (b.metadata.purser_company ?? mine) !== mine) return "gone";
-  return isOwn(own, b) ? "own" : whole(batches, b);
+  return isOwn(own, b) ? "own" : whole(batches, mine, b);
 }
 /** Whether a batch that was read in full is over for a line that was noted in it: ended as a whole with that line not paid, or with that line as one that is never booked. One that was never seen in it (`maybe`) is over once it was read without that line. */
 function overFor(r: { b: AwxBatch; items: Item[] }, requestId: string, maybe: boolean): boolean {
@@ -154,7 +164,7 @@ export interface HeldLine { proposalId: string; requestId: string; held: HeldInB
  *
  * A noted batch that Airwallex does not find any more (`gone`) holds every line that is asked with one that was noted in it: nobody can tell what else it had.
  */
-export async function heldInUnknownBatches(db: DB, batches: BatchTransferRail | null, lines: readonly AskedLine[], o: { own?: OwnBatch; now?: Date } = {}): Promise<HeldLine[]> {
+export async function heldInUnknownBatches(db: DB, batches: BatchTransferRail | null, lines: readonly AskedLine[], o: { own?: OwnBatch; now?: Date; looks?: Looks } = {}): Promise<HeldLine[]> {
   const ids = new Set(lines.flatMap((l) => l.all)), mine = batchCompanyTag(db), listed: Seen[] = [], left: Seen[] = [], before = notedBatches(db), read = new Set<string>();
   const known = new Set((db.prepare("SELECT request_id FROM awx_batches WHERE status <> 'REFUSED'").all() as { request_id: string }[]).map((r) => r.request_id)); if (o.own) known.delete(o.own.requestId);
   const same = (a: HeldInBatch, b: HeldInBatch) => a.batchId === b.batchId && a.requestId === b.requestId;
@@ -170,8 +180,9 @@ export async function heldInUnknownBatches(db: DB, batches: BatchTransferRail | 
     const was = before.filter((n) => n.batchId === b.id && !n.maybe); if (whole && was[0] && !was.some((n) => n.whole)) note(db, was[0], { whole }, o.now);
   };
   for (const b of batches ? await batches.listBatches() : []) {
-    if (DEAD_BATCH.has(b.status) || known.has(b.requestId) || o.own?.found && b.id === o.own.found.id || (b.metadata.purser_company ?? mine) !== mine) continue;
-    const r = await wholeListed(batches!, b); see(r.b, r.items, listed);
+    // One that ended pays nothing, and is read only where it says that it is this company's: what it shows as booked stays booked.
+    if (known.has(b.requestId) || o.own?.found && b.id === o.own.found.id || (isDead(b) ? b.metadata.purser_company : b.metadata.purser_company ?? mine) !== mine) continue;
+    const r = await wholeListed(batches!, mine, b, o.looks); if (r) see(r.b, r.items, listed);
   }
   const asked = before.filter((n, k) => ids.has(n.requestId) && before.findIndex((y) => same(n, y)) === k && !listed.some((l) => same(l, n))), here = new Set(asked.map((n) => n.batchId)), gone: NotedBatch[] = [];
   for (const batchId of new Set([...here, ...(batches ? before.filter((n) => !before.some((y) => y.batchId === n.batchId && y.whole)).map((n) => n.batchId).filter((id) => !read.has(id)) : [])])) {
@@ -239,14 +250,14 @@ export function signedWith(db: DB, proposalId: string): AskedLine[] {
  * (./sentBeforeRestore.ts) is no send of this ledger's own and may have gone out in such a batch: for it the batches are
  * read, and so for a bill of which that was noted before. The signed hash comes before it: changed terms reach nothing outside Purser, this listing included.
  */
-export async function refuseIfInUnknownBatch(db: DB, batches: BatchTransferRail | null, proposalId: string): Promise<void> {
+export async function refuseIfInUnknownBatch(db: DB, batches: BatchTransferRail | null, proposalId: string, looks?: Looks): Promise<void> {
   const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as PayoutBill & { transfer_request_id?: string };
   const id = t.transfer_request_id, ids = id ? billRequestIds(db, t, id) : [], noted = notedBatches(db, ids).length > 0, beside = id ? signedWith(db, proposalId) : [];
   if (!batches && !noted && !beside.length) return;
   hashFirst(db, proposalId);
   if (!id || !noted && db.prepare("SELECT 1 FROM transfers WHERE request_id = ?").get(id) && !unansweredPutBack(db, id)) return;
   let held: HeldLine | undefined;
-  try { held = (await heldInUnknownBatches(db, batches, [{ proposalId, requestId: id, all: ids }, ...beside])).find((h) => h.proposalId === proposalId); } catch (cause) {
+  try { held = (await heldInUnknownBatches(db, batches, [{ proposalId, requestId: id, all: ids }, ...beside], { ...(looks ? { looks } : {}) })).find((h) => h.proposalId === proposalId); } catch (cause) {
     recordBlocked(db, proposalId, unreadWords(cause), new Date(), "payment_unchecked");
     throw new BatchesUnread(unreadWords(cause), { cause });
   }

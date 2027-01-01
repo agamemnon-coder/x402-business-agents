@@ -65,7 +65,7 @@ describe("where a signed payment stands, from what was read and nothing else", (
   });
 
   it("a batch that could not be read in full is named, with why and what a person can do, in both languages", () => {
-    for (const [why, nl] of [["it does not say how many lines it has", "hij zegt niet hoeveel regels hij heeft"], ["it shows 1 of its 2 lines", "hij toont 1 van de 2 regels"], ["it shows no lines", "hij toont geen regels"], ["Airwallex does not let Purser see it, 403", "Purser mag hem bij Airwallex niet zien, 403"],
+    for (const [why, nl] of [["it does not say how many lines it has", "hij zegt niet hoeveel regels hij heeft"], ["it shows 1 of its 2 lines", "hij toont 1 van de 2 regels"], ["it shows no lines", "hij toont geen regels"], ["one of its lines does not say which payment it is", "een van de regels zegt niet bij welke betaling hij hoort"], ["Airwallex does not let Purser see it, 403", "Purser mag hem bij Airwallex niet zien, 403"],
       ["Airwallex answered with error 503", "Airwallex gaf fout 503"], ["Airwallex did not answer", "Airwallex gaf geen antwoord"], ["Airwallex answered with another batch", "Airwallex gaf een andere batch"]] as const) {
       const text = batchUnreadWords("B261112-1", why), q = { status: "APPROVED", again: { state: "stopped", check: "payment_unchecked", why: text } }, said = (l: "en" | "nl") => { const w = words(l); return w.afterLines(w.afterState(q, null, pay), "", pay)[0]![0]; };
       expect(said("en")).toContain(text); expect(said("nl"), why).toContain(`batch B261112-1 bij Airwallex kon niet volledig gelezen worden (${nl})`); expect(said("nl")).toMatch(/Annuleer deze betaling en betaal de factuur vanaf je eigen bank\./); expect(said("nl")).not.toMatch(/…/);

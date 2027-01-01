@@ -108,7 +108,7 @@ const optCents = (v: unknown): number | null => (v == null || v === "" ? null : 
 export function toBatch(b: RawBatch): AwxBatch {
   return {
     id: b.id, requestId: b.request_id, status: b.status, shortReference: b.short_reference_id ?? null,
-    totalItemCount: b.total_item_count ?? null, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
+    totalItemCount: Number.isSafeInteger(b.total_item_count) && b.total_item_count! >= 0 ? b.total_item_count! : null, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
     quotes: (b.quote_summary?.quotes ?? []).map((q) => ({
       sourceCurrency: q.source_currency ?? "", transferCurrency: q.transfer_currency ?? "",
       payerPaysCents: cents(q.amount_payer_pays ?? 0), feeCents: cents(q.fee_amount ?? 0), feeCurrency: q.fee_currency ?? null,
