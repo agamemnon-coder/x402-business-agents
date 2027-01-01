@@ -144,9 +144,9 @@ components:
             - id
             - asked
             - state
-            - other_bill
+            - answered
             - says
-          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of one of the two, or both may be the corrected one of a third. id: the other one, and the state it is in. asked: the one that was asked about, whose question takes the answer that they are two bills. other_bill: a person said that. says: the sentence a person reads."
+          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of one of the two, or both may be the corrected one of a third. id: the other one, and the state it is in. asked: the one that was asked about, whose question takes a person's answer. answered: what a person said: they are two bills, or no other corrected one is coming; null: it is asked. says: the sentence a person reads."
           properties:
             id:
               type: string
@@ -162,8 +162,13 @@ components:
                 - paid_elsewhere
                 - twice
                 - maybe
-            other_bill:
-              type: boolean
+            answered:
+              anyOf:
+                - type: string
+                  enum:
+                    - other_bill
+                    - no_other
+                - type: "null"
             says:
               type: object
               required:
@@ -12949,7 +12954,7 @@ paths:
       operationId: recordSupplierQuestion
       tags:
         - Company
-      summary: "A signed-in person says that they asked the supplier, closes the question, or says that a later invoice of this supplier (other, its id) is another bill and not the corrected one, also once the question is over (a key is refused, 403): { act: asked, close or not_same, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other. It records what a person did: it writes to nobody and changes no invoice, check or payment."
+      summary: "A signed-in person says that they asked the supplier, closes the question, says that an invoice of this supplier (other, its id) is another bill and not the corrected one, or that no other one is coming (no_other: nothing that comes in later is asked about), both also once the question is over (a key is refused, 403): { act: asked, close, not_same or no_other, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other, changed. It records what a person did: it writes to nobody and changes no invoice, check or payment."
       parameters:
         - name: id
           in: path
@@ -12969,6 +12974,7 @@ paths:
                     - asked
                     - close
                     - not_same
+                    - no_other
                 other:
                   type: string
                   minLength: 1
