@@ -559,10 +559,10 @@ it("switched on in a process: its tables, its routes, its card beside the one th
     for (const k of ["teams.tied", "teams.untied", "teams.ended"]) for (const x of MORE_IN_CONSOLE.events[k]!) expect(page).toContain(`"${k}":${JSON.stringify(x)}`);
     expect(MORE_IN_CONSOLE.connections).toContain("the other card");
     expect(MORE_IN_CONSOLE.connections).toContain("teamsOwnCard");
-    expect(FREEZE_THROUGH.has("DELETE /v1/teams/tie/{user}")).toBe(true);
+    for (const r of ["DELETE /v1/teams/tie/{user}", "POST /v1/teams/its-me", "POST /v1/teams/its-me/{id}"]) expect(FREEZE_THROUGH.has(r), r).toBe(true); expect(FREEZE_THROUGH.has("POST /v1/teams/tie")).toBe(false);
     await new Promise((ok) => setTimeout(ok, 30));
     await s.stop();
-  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; (FREEZE_THROUGH as Set<string>).delete("DELETE /v1/teams/tie/{user}"); ROUTES.push(...t.routes); }
+  } finally { ROUTES.splice(n); MORE_IN_CONSOLE.connections = ""; MORE_IN_CONSOLE.events = {}; for (const r of ["DELETE /v1/teams/tie/{user}", "DELETE /v1/teams/room/{id}", "POST /v1/teams/its-me", "POST /v1/teams/its-me/{id}"]) (FREEZE_THROUGH as Set<string>).delete(r); ROUTES.push(...t.routes); }
 });
 it("its routes are gone when the part is off", () => {
   expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/teams")).sort()).toEqual(["/v1/teams", "/v1/teams/bot", "/v1/teams/call", "/v1/teams/call/stage", "/v1/teams/callback", "/v1/teams/excel", "/v1/teams/excel/cells.js", "/v1/teams/excel/cells.json", "/v1/teams/finish", "/v1/teams/its-me", "/v1/teams/its-me/{id}", "/v1/teams/mine", "/v1/teams/mine/{id}", "/v1/teams/notices", "/v1/teams/office", "/v1/teams/outlook", "/v1/teams/outlook/cells", "/v1/teams/outlook/icon/{size}", "/v1/teams/outlook/letters", "/v1/teams/outlook/live", "/v1/teams/outlook/me", "/v1/teams/outlook/month", "/v1/teams/outlook/open", "/v1/teams/outlook/send", "/v1/teams/outlook/statement", "/v1/teams/outlook/unpack", "/v1/teams/tab", "/v1/teams/tie", "/v1/teams/tie/{user}"]);

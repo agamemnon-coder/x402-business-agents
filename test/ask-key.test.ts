@@ -4,14 +4,14 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ASKS_BY_ONE, ASKS_OF_ONE, KEY_CHANNELS, KEY_CHECK_MS, keyCheckClock, keyStatement, KEY_TRIES, recordsOf } from "../cloud/src/askKey.js";
+import { ASKS_BY_ONE, ASKS_IN_ALL, ASKS_OF_ONE, KEY_CHANNELS, KEY_CHECK_MS, keyCheckClock, keyStatement, KEY_TRIES, recordsOf } from "../cloud/src/askKey.js";
 import { TenantDb } from "../cloud/src/tenant.js";
 import { accessReviewChallengeOf, approvalChallengeOf, cfoStopChallengeOf, itsMeChallengeOf, ITS_ME_TAG, secondPersonChallengeOf, signInChallengeOf } from "../src/lib/challengeDomain.js";
 import { addPasskey, addPerson, cloudAssertion, signIn, stepUpHeaders, testCloud, type TestCloud, type TestPerson, type TestTenant } from "./support/cloud.js";
 import { audit, invoice } from "./support/fakeTeams.js";
 
 interface Mail { to: string; subject: string; text: string }
-interface Check { id: string; state: string; person: string; code: string | null; left_ms: number; digits: boolean; told: string[]; stage: string; money: { says: string; n: number } | null }
+interface Check { id: string; state: string; person: string; role: string; same: boolean; new_key: boolean; code: string | null; left_ms: number; why: string | null; told: string[]; stage: string; not_me: string | null; warned: { owners: string; asker: boolean } | null; money: { says: string; n: number } | null }
 interface Sign { company: string; check: string; asked_by: string; asked_of: string; asked_at: string; ends_at: string }
 let c: TestCloud, A: TestTenant, B: TestTenant, tom: TestPerson, anna: TestPerson, mails: Mail[];
 beforeEach(async () => {
@@ -23,10 +23,14 @@ beforeEach(async () => {
 afterEach(() => { for (const k of Object.keys(KEY_CHANNELS)) delete KEY_CHANNELS[k]; c.close(); });
 
 const later = (ms: number) => { c.clock.now = new Date(c.clock.now.getTime() + ms); };
-const ask = async (b: object = {}, key = tom.session) => { const r = await c.req("POST", "/v1/its-me", { key, body: { person: anna.id, ...b } }); return { status: r.status, json: r.json as unknown as Check & { code?: string; error?: string } }; };
+/** A moment later than the one before, so that row() finds the last one. */
+const ask = async (b: object = {}, key = tom.session) => { later(1); const r = await c.req("POST", "/v1/its-me", { key, body: { person: anna.id, ...b } }); return { status: r.status, json: r.json as unknown as Check & { code?: string; error?: string } }; };
 const own = async (id: string, key = tom.session) => { const r = await c.req("GET", `/v1/its-me/${id}`, { key }); return { status: r.status, json: r.json as unknown as Check }; };
 const row = async () => (await c.env.sql.first<{ id: string; answer_id: string; stage_id: string; code: string; state: string; tries: number; statement: string | null; signature: string | null }>("SELECT * FROM key_checks ORDER BY asked_at DESC LIMIT 1"))!;
-const facts = async (answerId: string) => (await c.req("GET", `/v1/its-me/answer/${answerId}`)).json as unknown as { sign: Sign; state: string; by: string };
+const facts = async (answerId: string) => (await c.req("GET", `/v1/its-me/answer/${answerId}`)).json as unknown as { sign: Sign; state: string; by: string; not_me: boolean; why: string | null };
+const press = (id: string, what: "seen" | "back", key = tom.session) => c.req("POST", `/v1/its-me/${id}`, { key, body: { do: what } });
+const mine = async (key = tom.session) => (await c.req("GET", "/v1/its-me", { key })).json as unknown as { asks: Check | null; people: { id: string; name: string; role: string; same?: boolean; since?: string }[] };
+const DAY = 86_400_000;
 const sent = (answerId: string, body: object) => c.req("POST", `/v1/its-me/answer/${answerId}`, { body });
 /** What the page does: the statement made from the facts, signed with this person's passkey. `as`: another thing signed instead. */
 async function answer(answerId: string, a: { answer?: "here" | "not_me"; code?: string; who?: Pick<TestPerson, "passkey">; as?: (statement: string) => Promise<string>; says?: object } = {}) {
@@ -87,9 +91,13 @@ describe("who may ask", () => {
   it("nobody is worn down: one question at a time, three an hour from one asker, six from everybody", async () => {
     const three = await addPerson(c, "company-a", A.session, "viewer", "Vic");
     expect((await ask()).status).toBe(201); expect([(await ask()).status, (await ask({}, A.session)).status]).toEqual([409, 409]);
-    for (let i = 1; i < ASKS_BY_ONE; i++) { later(KEY_CHECK_MS + 1); expect((await ask()).status).toBe(201); } later(KEY_CHECK_MS + 1); const no = await ask(); expect([no.status, no.json.code]).toEqual([429, "often"]);
+    const from = c.clock.now.getTime(); expect(from % 3_600_000).toBeLessThan(1_800_000); for (let i = 1; i < ASKS_BY_ONE; i++) { later(KEY_CHECK_MS + 1); expect((await ask()).status).toBe(201); } later(KEY_CHECK_MS + 1); const no = await ask(); expect([no.status, no.json.code]).toEqual([429, "often"]);
     for (let i = ASKS_BY_ONE; i < ASKS_OF_ONE; i++) { expect((await ask({}, A.session)).status).toBe(201); later(KEY_CHECK_MS + 1); } expect((await ask({}, three.session)).status).toBe(429);
     expect(mails.filter((m) => m.subject.includes("is this you"))).toHaveLength(ASKS_OF_ONE); later(3_600_000); expect((await ask({}, await signIn(c, "company-a", tom.passkey))).status).toBe(201);
+  });
+  it("and nobody asks everybody: a total for one asker over all colleagues, counted before anybody else's", async () => {
+    const who = [anna]; for (let i = 0; i < 3; i++) who.push(await addPerson(c, "company-a", A.session, "viewer", `Vic ${i}`)); let n = 0;
+    for (let i = 0; i < ASKS_IN_ALL; i++) { expect((await ask({ person: who[i % who.length]!.id })).status).toBe(201); n++; later(60_000); await press((await row()).id, "back"); } const no = await ask({ person: who[3]!.id }); expect([n, no.status, no.json.code]).toEqual([ASKS_IN_ALL, 429, "often_you"]); expect((await ask({ person: who[3]!.id }, A.session)).status).toBe(201);
   });
   it("two who ask at the same moment: one question", async () => { const r = await Promise.all([ask(), ask({}, A.session)]); expect(r.map((x) => x.status).sort()).toEqual([201, 409]); expect(mails).toHaveLength(1); });
 });
@@ -101,7 +109,8 @@ describe("who may answer", () => {
     expect([(await row()).state, (await row()).tries]).toEqual(["open", 0]); expect(await events("key_check.not_me")).toEqual([]);
   });
   it("not with a passkey that was added after the question, nor one that was taken away", async () => {
-    await ask(); later(1_000); const fresh = await addPasskey(c, "company-a", A.session, anna.id); expect((await answer((await row()).answer_id, { who: { passkey: fresh } })).status).toBe(401);
+    const fresh = await addPasskey(c, "company-a", A.session, anna.id); await ask(); const at = (ms: number) => c.env.sql.run("UPDATE credentials SET created_at = ? WHERE credential_id = ?", [new Date(c.clock.now.getTime() + ms).toISOString(), fresh.credential_id]);
+    for (const ms of [1_000, 0]) { await at(ms); for (const a of ["here", "not_me"] as const) expect((await answer((await row()).answer_id, { who: { passkey: fresh }, answer: a })).status, `${a} ${ms}`).toBe(401); }
     await c.env.sql.run("DELETE FROM credentials WHERE credential_id = ?", [anna.passkey.credential_id]); expect((await answer((await row()).answer_id)).status).toBe(401);
   });
   it("not for somebody who lost their access since", async () => { await ask(); await c.env.sql.run("INSERT OR REPLACE INTO people_access (tenant_id, user_id, deactivated_at, updated_at) VALUES (?, ?, 'x', 'x')", [A.id, anna.id]); expect((await answer((await row()).answer_id)).status).toBe(401); });
@@ -111,14 +120,14 @@ describe("who may answer", () => {
   });
   it("not late, not twice, and not at an address that is none", async () => {
     await ask(); let r = await row(); later(KEY_CHECK_MS); const late = await answer(r.answer_id); expect([late.status, late.json.code]).toEqual([410, "late"]);
-    await ask(); r = await row(); expect((await answer(r.answer_id)).status).toBe(200); for (const a of ["here", "not_me"] as const) expect((await answer(r.answer_id, { answer: a })).status).toBe(409); expect((await row()).state).toBe("here");
+    await ask(); r = await row(); expect((await answer(r.answer_id)).status).toBe(200); for (const wait of [0, KEY_CHECK_MS, DAY / 2]) { later(wait); for (const a of ["here", "not_me"] as const) expect((await answer(r.answer_id, { answer: a })).status).toBe(409); } expect((await row()).state).toBe("here"); expect(await events("key_check.not_me")).toEqual([]);
     for (const id of [r.id, r.stage_id, "x", "A".repeat(32)]) expect((await sent(id, { answer: "here", code: "42", credential_id: "x", assertion: { authenticatorData: "", clientDataJSON: "", signature: "" } })).status).toBe(404);
   });
   it("two answers at the same moment: one counts", async () => { await ask(); const { answer_id } = await row(); const r = await Promise.all([answer(answer_id), answer(answer_id, { answer: "not_me" })]); expect(r.filter((x) => x.status === 200)).toHaveLength(1); expect(await events("key_check.%")).toHaveLength(2); });
   it("other digits than those of the call: counted, and after three no key came, which is not called a fake", async () => {
     const { json } = await ask(), { answer_id, code } = await row();
     for (let i = 1; i <= KEY_TRIES; i++) { const no = await answer(answer_id, { code: other(code) }); expect([no.status, no.json.code, no.json.left]).toEqual([422, "digits", KEY_TRIES - i]); }
-    expect((await answer(answer_id)).status).toBe(410); expect((await own(json.id)).json).toMatchObject({ state: "none", digits: true }); expect((await events("key_check.none")).map((e) => e.detail.why)).toEqual(["digits"]); expect(await events("key_check.not_me")).toEqual([]);
+    expect((await answer(answer_id)).status).toBe(410); expect((await own(json.id)).json).toMatchObject({ state: "none", why: "digits" }); expect((await events("key_check.none")).map((e) => e.detail.why)).toEqual(["digits"]); expect(await events("key_check.not_me")).toEqual([]);
   });
 });
 
@@ -137,7 +146,7 @@ describe("who sees what", () => {
   it("an address is of one question alone: another company's, one that was changed, and the two swapped open nothing", async () => {
     const other = await addPerson(c, "company-b", B.session, "cfo", "Bea Boer"); await ask(); const a = await row(); later(1); await ask({ person: other.id }, B.session); const b = await row(), look = async (k: "answer" | "stage", id: string) => (await c.req("GET", `/v1/its-me/${k}/${id}`)).status;
     expect([await look("answer", a.answer_id), await look("stage", b.stage_id)]).toEqual([200, 200]);
-    for (const [k, id] of [["answer", a.stage_id], ["stage", a.answer_id], ["answer", b.answer_id.slice(0, -24) + a.answer_id.slice(-24)], ["answer", `${a.answer_id.slice(0, -1)}${a.answer_id.endsWith("A") ? "B" : "A"}`], ["stage", `A${a.stage_id.slice(1)}`]] as const) expect(await look(k, id), `${k} ${id}`).toBe(404);
+    for (const [k, id] of [["answer", a.stage_id], ["stage", a.answer_id], ["answer", b.answer_id.slice(0, -24) + a.answer_id.slice(-24)], ["answer", `${a.answer_id.slice(0, -1)}${a.answer_id.endsWith("A") ? "B" : "A"}`], ["stage", `${a.stage_id.startsWith("A") ? "B" : "A"}${a.stage_id.slice(1)}`]] as const) expect(await look(k, id), `${k} ${id}`).toBe(404);
     for (const id of [a.answer_id, a.stage_id]) expect(Buffer.from(id, "base64url").toString("latin1")).not.toContain(A.id);
   });
   it("somebody else's question is not there, for a colleague and another company alike", async () => { const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await own(id, k)).status).toBe(404); });
@@ -155,13 +164,50 @@ describe("the three ends", () => {
   });
   it("not me: without the digits, and every owner and the CFO are told what to do now", async () => {
     const two = await addPerson(c, "company-a", A.session, "owner", "Otto Owner"); await c.env.sql.run("UPDATE users SET email = id || '@made-up.example' WHERE id = ?", [two.id]); mails = [];
-    const { id } = (await ask()).json; const r = await answer((await row()).answer_id, { answer: "not_me" }); expect([r.status, r.json]).toEqual([200, { state: "not_me" }]); expect((await own(id)).json.state).toBe("not_me");
-    const told = mails.slice(1); expect(told.map((m) => m.to).sort()).toEqual([...(await c.env.sql.all<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? AND role IN ('owner', 'cfo')", [A.id])).map((u) => `${u.id}@made-up.example`)].sort());
-    expect(told[0]!.text).toMatch(/Anna Visser says: that is not me\. Tom de Wit was in a call.*\n\nWhat to do now: call Tom de Wit on a number you already had\. Pay nothing/); expect(told[0]!.text).not.toContain("http"); expect((await events("key_check.not_me"))).toHaveLength(1);
+    const { id } = (await ask()).json; const r = await answer((await row()).answer_id, { answer: "not_me" }); expect([r.status, r.json]).toEqual([200, { state: "not_me", warned: { owners: "all", asker: true } }]); expect((await own(id)).json).toMatchObject({ state: "not_me", warned: { owners: "all", asker: true } });
+    const told = mails.slice(1).filter((m) => m.to !== `${tom.id}@made-up.example`); expect(told.map((m) => m.to).sort()).toEqual([...(await c.env.sql.all<{ id: string }>("SELECT id FROM users WHERE tenant_id = ? AND role IN ('owner', 'cfo')", [A.id])).map((u) => `${u.id}@made-up.example`)].sort());
+    expect(told[0]!.text).toMatch(/Anna Visser says: that is not me\. Tom de Wit was in a call.*\n\nWhat to do now: call Tom de Wit on a number you already had\. Pay nothing/); expect(told[0]!.text).toContain("This question paid nothing."); expect(told[0]!.text).not.toMatch(/http|because of that call/); expect((await events("key_check.not_me"))).toHaveLength(1);
   });
   it("none: after three minutes, for whoever looks first and for the clock, once in the log, and never called a fake", async () => {
-    const { id } = (await ask()).json; later(KEY_CHECK_MS - 1); expect((await own(id)).json).toMatchObject({ state: "open", left_ms: 1 }); later(1); await Promise.all([own(id), own(id), keyCheckClock(c.env.sql, c.clock.now)]); expect((await own(id)).json).toMatchObject({ state: "none", digits: false });
+    const { id } = (await ask()).json; later(KEY_CHECK_MS - 1); expect((await own(id)).json).toMatchObject({ state: "open", left_ms: 1 }); later(1); await Promise.all([own(id), own(id), keyCheckClock(c.env.sql, c.clock.now)]); expect((await own(id)).json).toMatchObject({ state: "none", why: "time" });
     const none = await events("key_check.none"); expect(none.map((e) => e.detail.why)).toEqual(["time"]); expect(JSON.stringify(none)).not.toMatch(/fake|fraud/i); expect(mails).toHaveLength(1);
+  });
+  it("not me after the three minutes: still heard for a day, by everybody, and it changes the end; never that late is a key", async () => {
+    const { id, stage } = (await ask()).json, { answer_id } = await row(), look = async () => (await c.req("GET", `/v1/its-me/stage/${stage.split("/").at(-1)!}`)).json as unknown as { state: string }; later(4 * 60_000); expect((await own(id)).json.state).toBe("none"); expect(await facts(answer_id)).toMatchObject({ state: "none", not_me: true }); mails = [];
+    expect((await answer(answer_id)).status).toBe(410); const r = await answer(answer_id, { answer: "not_me" }); expect([r.status, r.json]).toEqual([200, { state: "not_me", warned: { owners: "all", asker: true } }]); expect((await own(id)).json.state).toBe("not_me"); expect((await look()).state).toBe("not_me");
+    expect(mails.map((m) => m.to).sort()).toEqual([A.owner, anna.id, tom.id].map((x) => `${x}@made-up.example`).sort()); expect(await events("key_check.not_me")).toHaveLength(1); for (const a of ["here", "not_me"] as const) expect((await answer(answer_id, { answer: a })).status).toBe(409); expect(mails).toHaveLength(3);
+  });
+  it("the same after wrong digits and after the asker took it back; not with somebody else's passkey, and not a day later", async () => {
+    await ask(); let r = await row(); for (let i = 0; i < KEY_TRIES; i++) await answer(r.answer_id, { code: other(r.code) }); expect((await answer(r.answer_id, { answer: "not_me", who: tom })).status).toBe(401); expect((await answer(r.answer_id, { answer: "not_me" })).status).toBe(200);
+    const two = (await ask()).json; r = await row(); expect((await press(two.id, "back")).status).toBe(200); expect((await answer(r.answer_id)).status).toBe(410); expect((await answer(r.answer_id, { answer: "not_me" })).status).toBe(200);
+    await ask(); r = await row(); later(KEY_CHECK_MS + DAY - 1); expect((await facts(r.answer_id)).not_me).toBe(true); later(1); expect((await facts(r.answer_id)).not_me).toBe(false); const no = await answer(r.answer_id, { answer: "not_me" }); expect([no.status, no.json.code]).toEqual([410, "late"]); expect(await events("key_check.not_me")).toHaveLength(2);
+  });
+  it("two late answers at the same moment: one warning", async () => { await ask(); const { answer_id } = await row(); later(KEY_CHECK_MS); mails = []; const r = await Promise.all([answer(answer_id, { answer: "not_me" }), answer(answer_id, { answer: "not_me" })]); expect(r.filter((x) => x.status === 200)).toHaveLength(1); expect(mails).toHaveLength(3); });
+  it("the asker finds \"not me\" again after a reload, before any other question, until they say they saw it; nobody else can say so", async () => {
+    const one = (await ask()).json, { answer_id } = await row(); later(KEY_CHECK_MS); const two = (await ask()).json; expect(two.not_me).toBeNull(); await answer(answer_id, { answer: "not_me" });
+    expect((await mine()).asks).toMatchObject({ id: one.id, state: "not_me" }); expect((await own(two.id)).json.not_me).toBe(one.id); for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(one.id, "seen", k)).status).toBe(404); expect((await mine()).asks!.id).toBe(one.id);
+    expect((await press(one.id, "seen")).status).toBe(200); expect((await mine()).asks!.id).toBe(two.id); expect((await own(two.id)).json.not_me).toBeNull(); expect((await own(one.id)).json.state).toBe("not_me");
+  });
+  it("the asker can take a question back, and nobody else; the same person can be asked again at once, and it does not give a turn back", async () => {
+    const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(id, "back", k)).status).toBe(404); expect((await press(id, "seen")).status).toBe(409); expect((await press(id, "back")).status).toBe(200); expect((await own(id)).json).toMatchObject({ state: "none", why: "back" }); expect((await press(id, "back")).status).toBe(409);
+    expect((await events("key_check.none")).map((e) => [e.actor, e.detail.why])).toEqual([[tom.id, "back"]]); for (let i = 1; i < ASKS_BY_ONE; i++) expect((await press((await ask()).json.id, "back")).status).toBe(200); expect((await ask()).status).toBe(429);
+  });
+  it("says who was told only as far as it went: not \"every owner\" where no mail can go, or where one of them has no address", async () => {
+    const two = await addPerson(c, "company-a", A.session, "owner", "Otto Owner"); await c.env.sql.run("UPDATE users SET email = NULL WHERE id = ?", [two.id]); const end = async () => { const { id } = (await ask()).json; await answer((await row()).answer_id, { answer: "not_me" }); const w = (await own(id)).json.warned; await press(id, "seen"); return w; };
+    expect(await end()).toEqual({ owners: "some", asker: true }); await c.env.sql.run("UPDATE users SET email = NULL WHERE id = ?", [tom.id]); c.env.alerts = {} as never; expect(await end()).toEqual({ owners: "none", asker: false });
+  });
+  it("where nobody but the two of them decides, it speaks of no owner", async () => { await ask({}, A.session); await answer((await row()).answer_id, { answer: "not_me" }); expect((await mine(A.session)).asks!.warned).toEqual({ owners: "nobody", asker: true }); });
+  it("with the key come the full name and role, whether another colleague has that name, and that the key is not a day old", async () => {
+    const { id } = (await ask()).json; await answer((await row()).answer_id); expect((await own(id)).json).toMatchObject({ person: "Anna Visser", role: "cfo", same: false, new_key: true }); await addPerson(c, "company-a", A.session, "viewer", "ANNA  Vísser");
+    const l = (await mine()).people.filter((x) => /visser|v\u00edsser/i.test(x.name)); expect(l.map((x) => [x.role, x.same, typeof x.since])).toEqual([["cfo", true, "string"], ["viewer", true, "string"]]); expect((await mine()).people.find((x) => x.id === A.owner)).not.toHaveProperty("since");
+    later(2 * DAY); const again = (await ask({}, await signIn(c, "company-a", tom.passkey))).json; await answer((await row()).answer_id); expect((await c.req("GET", `/v1/its-me/${again.id}`, { key: await signIn(c, "company-a", tom.passkey) })).json).toMatchObject({ same: true, new_key: false });
+  });
+  it("the page for the meeting says nothing of how it ended after ten minutes: it is no proof in another call", async () => {
+    const r = await ask(), at = `/v1/its-me/stage/${r.json.stage.split("/").at(-1)!}`, ended = c.clock.now.toISOString(); await answer((await row()).answer_id); later(600_000 - 1); expect((await c.req("GET", at)).json).toMatchObject({ state: "here", ended_at: ended }); later(1); expect((await c.req("GET", at)).json).toEqual({ state: "over", name: null, code: null, left_ms: 0, ended_at: ended }); expect((await own(r.json.id)).json.state).toBe("here");
+  });
+  it("looks from one address do not take the answer's place: an office that looks a lot can still say \"not me\"", async () => {
+    const r = await ask(), { answer_id } = await row(), { sign } = await facts(answer_id), said = { answer: "not_me", code: "" }, p = anna.passkey, body = { ...said, credential_id: p.credential_id, assertion: cloudAssertion(p, await itsMeChallengeOf(keyStatement({ ...sign, ...said }))) };
+    let last = 0; for (const at of [`/v1/its-me/stage/${r.json.stage.split("/").at(-1)!}`, `/v1/its-me/answer/${answer_id}`]) { for (let i = 0; i < 245; i++) last = (await c.req("GET", at)).status; expect(last).toBe(429); } expect((await sent(answer_id, body)).status).toBe(200);
   });
   it("goes after thirty days; the log keeps it", async () => { await ask(); await answer((await row()).answer_id); later(31 * 86_400_000); await keyCheckClock(c.env.sql, c.clock.now); expect(await c.env.sql.all("SELECT 1 FROM key_checks")).toEqual([]); expect(await events("key_check.here")).toHaveLength(1); });
 });
@@ -172,8 +218,9 @@ describe("what the records say of an amount", () => {
     await invoice(c, B.id, "AP-9", { total: "48000.00" }); expect(await says("48000")).toMatchObject({ says: "nothing", n: 0 });
     await invoice(c, A.id, "AP-1", { total: "48000.00" }); expect(await says("48000.00")).toMatchObject({ says: "waits", n: 1 }); expect(await says("48000", "USD")).toMatchObject({ says: "nothing" });
     await audit(c, A.id, "proposal.created", "P-AP-1"); await audit(c, A.id, "proposal.approved", "P-AP-1"); expect(await says("48000")).toMatchObject({ says: "on_its_way" });
-    await invoice(c, A.id, "AP-2", { total: "12.50", status: "blocked" }); expect(await says("12.5")).toMatchObject({ says: "stopped" }); await invoice(c, A.id, "AP-3", { total: "7.00", status: "paid", paid: "PAID" }); expect(await says("7")).toMatchObject({ says: "paid" });
+    await invoice(c, A.id, "AP-2", { total: "12.50", status: "blocked" }); expect(await says("12.5")).toMatchObject({ says: "stopped" }); for (const status of ["needs_review", "needs_vendor"]) { await invoice(c, A.id, `AP-${status}`, { total: "13.00", status }); expect(await says("13"), status).toMatchObject({ says: "look" }); } await invoice(c, A.id, "AP-3", { total: "7.00", status: "paid", paid: "PAID" }); expect(await says("7")).toMatchObject({ says: "paid" });
     await invoice(c, A.id, "AP-4", { total: "9.00", status: "bank_file", more: { own_bank: { state: "check" } } }); expect(await says("9")).toMatchObject({ says: "unsure" }); await invoice(c, A.id, "AP-5", { total: "11.00", status: "bank_file", more: { own_bank: { state: "booked" } } }); expect(await says("11")).toMatchObject({ says: "paid" });
+    for (let i = 0; i < 60; i++) await invoice(c, A.id, `AP-0${String(i).padStart(3, "0")}`, { total: "21.00", status: "paid" }); await invoice(c, A.id, "AP-9", { total: "21.00" }); expect(await says("21")).toMatchObject({ says: "waits", n: 1 });
     expect((await ask({ amount: "48000" })).json.money).toEqual({ amount: "48000", currency: "EUR", says: "on_its_way", n: 1 });
   });
 });

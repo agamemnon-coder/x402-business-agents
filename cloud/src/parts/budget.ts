@@ -36,7 +36,7 @@ export const PORTAL_BUDGET = {
     // now, and a person whose passkey goes sees which of their keys still work.
     // 29 December 2026: Home says to a pilot with nothing in it what to start with, and lays its agents beside what happened: 210 bytes.
     // 1 January 2027 (were 49,500 and 30,300): Home says it when a colleague in a call asks for this person's key, and the log has words for how that ended.
-    overviewView: 49_700, settingsView: 30_400,
+    overviewView: 49_800, settingsView: 30_400,
     pilotView: 29_000, invoicesView: 15_000,
     // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
     // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these
@@ -53,7 +53,7 @@ export const PORTAL_BUDGET = {
     // the thread of an invoice with its drawing (PurserThread, 6 KB) and why it was paid; the thread also on Suppliers and a supplier.
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
     // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
-    // overviewView: 1 Jan 2027, was 48,900: one closed line for the questions to suppliers, one for what may be paid already, and the way to the payment day.
+    // overviewView: 1 Jan 2027, later, was 49,700: Home says "This was not Anna" to whoever asked for a key until they saw it. Before, was 48,900: one closed line for the questions to suppliers, one for what may be paid already, and the way to the payment day.
     // invoiceView: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
     invoiceView: 64_100, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.

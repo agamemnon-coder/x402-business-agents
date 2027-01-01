@@ -29,6 +29,10 @@ describe("its words", () => {
   it("the same in both languages, nobody is \"he\" or \"she\", silence is no fake, and no word promises a payment", () => {
     expect(Object.keys(KEY_WORDS.nl)).toEqual(Object.keys(KEY_WORDS.en)); const holes = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort().filter((x, i, a) => a.indexOf(x) === i);
     for (const [k, en] of Object.entries(KEY_WORDS.en)) expect(holes(KEY_WORDS.nl[k as keyof typeof KEY_WORDS.nl]), k).toEqual(holes(en));
+    // What a key does not prove stands beside it, and nothing says that only the people of the call can know the digits.
+    for (const l of ["en", "nl"] as const) { const w = KEY_WORDS[l]; expect(w.here_w, l).toMatch(/\{n\}.*(?:does not prove|bewijst niet).*(?:read|voorgelezen).*(?:not pay on this alone|Betaal niet alleen hierop)/); expect(w.phoned, l).toMatch(l === "en" ? /phone.*That is not me/ : /gebeld.*Dat ben ik niet/); expect(JSON.stringify(w), l).not.toMatch(/Only people|Alleen wie|knows it is you|weet dat jij/i); expect(w.phoned, l).toContain(w.not); }
+    // {t} brings its own "at", or "on" and a date.
+    for (const l of ["en", "nl"] as const) for (const [k, v] of Object.entries(KEY_WORDS[l])) if (k !== "on" && k !== "at") expect(v, `${l} ${k}`).not.toMatch(/\b(?:at|om|on|op) \{t\}/i);
     const all = JSON.stringify(KEY_WORDS); expect(JSON.stringify(KEY_WORDS.en)).not.toMatch(/\b(?:she|her|he|his|him)\b/i); expect(JSON.stringify(KEY_WORDS.nl)).not.toMatch(/\b(?:zij|haar|zijn sleutel)\b/i); expect(all).not.toMatch(/[\u2013\u2014]/); for (const l of ["en", "nl"] as const) expect(`${KEY_WORDS[l].none} ${KEY_WORDS[l].none_p} ${KEY_WORDS[l].none_d} ${KEY_WORDS[l].none_1}`).not.toMatch(/fake|fraud|nep|vals/i);
   });
 });

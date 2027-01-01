@@ -102,7 +102,7 @@ describe("the card", () => {
   });
   it("somebody who is no owner and no CFO: one thing, tying their account to ask for a key, and nothing of messages, a tab or anybody else", async () => {
     let me: object | null = null; const answers = { "POST /v1/teams/tie": () => no(409, "Tie your Teams account first") };
-    for (const role of ["clerk", "accountant", "viewer"]) { const { card: el, asked } = await card(() => ({ asks_only: true, me }), { m: { kind: "session", role }, answers }); expect(asked).toEqual(["GET /v1/teams"]); expect(el.textContent).toContain("Ask for the key, in Teams."); expect(el.textContent).toContain("It shows nothing of the company there."); expect(buttons(el)).toEqual(["Tie my Teams account"]); expect(el.textContent).not.toMatch(/Messages|Payment day|Also tied/); }
+    for (const role of ["clerk", "accountant", "viewer"]) { const { card: el, asked } = await card(() => ({ asks_only: true, me }), { m: { kind: "session", role }, answers }); expect(asked).toEqual(["GET /v1/teams"]); expect(el.textContent).toContain("Ask for the key, in Teams."); expect(el.textContent).toContain("There it shows the names and roles of your colleagues, and nothing else of the company."); expect(buttons(el)).toEqual(["Tie my Teams account"]); expect(el.textContent).not.toMatch(/Messages|Payment day|Also tied/); }
     me = { ...ME, asks_only: true }; const { card: el } = await card(() => ({ asks_only: true, me }), { m: { kind: "session", role: "clerk" } }); expect(el.textContent).toContain("You can ask in Teams."); expect(buttons(el)).toEqual(["Untie"]);
   });
   const ROOM = { id: "r_made-up-1", by: "Anna <img>", since: "2026-12-10T09:00:00Z", day: "2026-12-11", trouble: null };

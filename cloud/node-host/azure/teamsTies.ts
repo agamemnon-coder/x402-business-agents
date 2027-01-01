@@ -41,7 +41,7 @@ export const mayRead = (role: string | undefined): boolean => (MAY_TIE as readon
 
 export interface Tied { tenant_id: string; user_id: string; role: TieRole; lang: "en" | "nl"; until: number; directory: string; person: string }
 /** Somebody of any role who may ask a colleague for their key (./teamsCall.ts), and nothing more. */
-export interface Asker { tenant_id: string; user_id: string; role: Role }
+export interface Asker { tenant_id: string; user_id: string; role: Role; /** 1: tied to ask only, so no amount is asked or read there. */ asks_only?: number }
 export interface TieView { /** Tied to ask for a key only: it shows nothing of the company. */ asks_only: boolean; user: string; name: string; account: string | null; tied_at: string; until: string }
 
 /** Everything a tie takes to be one but its days, in one place: its person is there, and still has a passkey of the time of the tie (after a recovery
@@ -53,7 +53,7 @@ const PERSON = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.until, u
   WHERE x.asks_only = 0 AND NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL)`, STANDS = `${PERSON}
     AND ${PASSKEY}`, LIVE = `${STANDS} AND x.until > ?`,
   /** Every tie that is one, also of somebody who ties to ask only. Who becomes an owner or the CFO later reads nothing more by it: that takes a tie of its own, with the passkey. */
-  ASKS = `SELECT x.tenant_id, x.user_id, x.directory, x.person, u.role FROM teams_ties x JOIN tenants t ON t.id = x.tenant_id AND t.closed_at IS NULL JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id AND u.erased_at IS NULL
+  ASKS = `SELECT x.tenant_id, x.user_id, x.directory, x.person, x.asks_only, u.role FROM teams_ties x JOIN tenants t ON t.id = x.tenant_id AND t.closed_at IS NULL JOIN users u ON u.tenant_id = x.tenant_id AND u.id = x.user_id AND u.erased_at IS NULL
   WHERE (x.asks_only = 1 OR u.role IN ('owner', 'cfo')) AND NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = x.tenant_id AND p.user_id = x.user_id AND p.deactivated_at IS NOT NULL) AND ${PASSKEY} AND x.until > ?`;
 
 export interface TieDeps { sql: Sql; settings: TeamsSettings; origin: string; fetch: Fetch; now: () => Date; proof: TokenSource | null; /** Told of each tie that ended without anybody being asked, once: its days are over, or the passkeys of its time are gone. */ ended?: (t: { tenant_id: string; user_id: string }, why: "days" | "passkey") => Promise<void> }

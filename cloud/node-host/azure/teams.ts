@@ -37,6 +37,7 @@ import { Bot, BotRefused } from "./teamsBot.js";
 import { callRoutes } from "./teamsCall.js";
 import { teamsCard } from "./teamsCard.js";
 import { Door, DoorShut, HEARD_MS, HEARD_TABLES, MOST_BYTES, type Heard } from "./teamsDoor.js";
+import { laterColumn } from "./laterColumn.js";
 import { forgetting, keyMessage, Notices, NOTICE_TABLES, NoticesBody } from "./teamsNotices.js";
 import { outlookRoutes } from "./teamsOutlook.js";
 import type { TeamsSettings } from "./teamsSettings.js";
@@ -100,7 +101,11 @@ async function body<T>(c: Ctx, schema: z.ZodType<T>): Promise<T> {
 }
 
 /** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
-export async function teamsTables(sql: Sql): Promise<void> { for (const t of [...TIE_TABLES, ...NOTICE_TABLES, ...HEARD_TABLES, ...ROOM_TABLES]) await sql.run(t); }
+export async function teamsTables(sql: Sql): Promise<void> {
+  for (const t of [...TIE_TABLES, ...NOTICE_TABLES, ...HEARD_TABLES, ...ROOM_TABLES]) await sql.run(t);
+  // Both came after their table (1 Jan 2027).
+  await laterColumn(sql, "teams_ties", "asks_only", "INTEGER NOT NULL DEFAULT 0"); await laterColumn(sql, "teams_rooms", "name", "TEXT");
+}
 
 export function teams(d: TeamsDeps): Teams {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql, origin, settings } = d;
@@ -292,7 +297,7 @@ export function teams(d: TeamsDeps): Teams {
 /** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
 const NOTICES: EventWords = {
   "teams.tied": ["A Teams account can now read what waits in Purser", "Een Teams-account kan nu lezen wat er wacht in Purser"],
-  "teams.asks": ["Somebody tied their Teams account to ask a colleague for their key; it reads nothing", "Iemand koppelde een Teams-account om een collega om de sleutel te vragen; het leest niets"],
+  "teams.asks": ["Somebody tied their Teams account to ask a colleague for their key; it shows your colleagues' names and roles, and nothing else", "Iemand koppelde een Teams-account om een collega om de sleutel te vragen; het toont de namen en rollen van je collega's, en verder niets"],
   "teams.untied": ["A Teams account can no longer read anything in Purser", "Een Teams-account kan niets meer lezen in Purser"],
   "teams.room_on": ["A chat in Teams shows your payment day: counts and totals, to everybody in it", "Een chat in Teams laat je betaaldag zien: aantallen en totalen, aan iedereen erin"],
   "teams.room_off": ["The chat in Teams no longer shows your payment day", "De chat in Teams laat je betaaldag niet meer zien"],
@@ -316,8 +321,8 @@ export async function startTeams(o: { settings: TeamsSettings; bindings: Binding
   for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
   MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
   for (const r of ["POST /v1/teams/finish", "DELETE /v1/teams/tie/{user}", "POST /v1/teams/notices", "POST /v1/teams/room", "DELETE /v1/teams/room/{id}"]) SECURITY_ROUTES[r] = "access.change";
-  // It only takes reading away, so a frozen platform does not stop it (../../src/platformFreeze.ts).
-  for (const r of ["DELETE /v1/teams/tie/{user}", "DELETE /v1/teams/room/{id}"]) (FREEZE_THROUGH as Set<string>).add(r);
+  // The first two only take reading away, and asking for a key moves no money: a frozen platform does not stop them (../../src/platformFreeze.ts).
+  for (const r of ["DELETE /v1/teams/tie/{user}", "DELETE /v1/teams/room/{id}", "POST /v1/teams/its-me", "POST /v1/teams/its-me/{id}"]) (FREEZE_THROUGH as Set<string>).add(r);
   MORE_IN_CONSOLE.connections = teamsCard(MORE_IN_CONSOLE.connections);
   let under: Promise<void> | null = null;
   const timer = setInterval(() => {

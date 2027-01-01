@@ -3,7 +3,7 @@
 // (../../src/askKeyView.ts, askKeyPage.ts). Here is only where they stand, and how Teams says who asks.
 //
 //   the panel   asks with the token Teams gives it (./teamsToken.ts), for a person who tied their account (./teamsTies.ts). Somebody who is no owner
-//               and no CFO ties it "to ask only": that tie opens this and nothing else, no list and no invoice
+//               and no CFO ties it "to ask only": that tie opens this and nothing else: the names and roles of colleagues, no list, no invoice and no amount
 //   the stage   holds a first name, the two digits and how it ended. Its address is a random one of that question alone
 //   answering   never here. A frame in Teams may not ask for a passkey, and this one does not try: whoever is asked answers in their own browser
 //
@@ -59,14 +59,15 @@ export function callRoutes(d: { sql: Sql; origin: string; asker: (c: Ctx, share:
     const t = await d.asker(c, LOOKS);
     if (t instanceof Response) return t;
     const it = ROUTES.find((r) => r.method === method && r.path === path)!;
-    return it.run({ ...c, db: new TenantDb(d.sql, t.tenant_id), caller: { tenantId: t.tenant_id, kind: "session", principal: t.user_id, user: t.user_id, role: t.role, scopes: new Set(["read"]), via: "oidc" } });
+    return it.run({ ...c, db: new TenantDb(d.sql, t.tenant_id), caller: { tenantId: t.tenant_id, kind: "session", principal: t.user_id, user: t.user_id, role: t.role, scopes: new Set(["read"]), via: "oidc", ...(t.asks_only ? { asksOnly: true as const } : {}) } });
   };
-  const auth = "Authorization: Bearer <the token Teams gives the panel>, of an account that is tied, also one that is tied to ask only. It approves and pays nothing.";
+  const auth = "Authorization: Bearer <the token Teams gives the panel>, of an account that is tied, also one that is tied to ask only, which neither asks nor reads an amount. It approves and pays nothing.";
   return [
     { method: "GET", path: "/v1/teams/call", need: "public", summary: "The page of \"Ask for the key\" beside a meeting in Teams, and as a tab. It holds nothing of a company; only Teams, Outlook and Microsoft 365 may show it in a frame.", run: async (c) => html(c, null) },
     { method: "GET", path: "/v1/teams/call/stage", need: "public", summary: "The page for the meeting's stage: ?id= of one question. It reads GET /v1/its-me/stage/{id}: a first name, the two digits and how it ended.", run: async (c) => { const id = c.url.searchParams.get("id") ?? ""; return STAGE_ID.test(id) ? html(c, id) : json(404, { error: "there is no such question" }); } },
     { method: "GET", path: "/v1/teams/its-me", need: "public", summary: `The same as GET /v1/its-me, for the panel in Teams. ${auth}`, run: core("GET", "/v1/its-me") },
     { method: "POST", path: "/v1/teams/its-me", need: "public", summary: `The same as POST /v1/its-me, for the panel in Teams. ${auth}`, run: core("POST", "/v1/its-me") },
     { method: "GET", path: "/v1/teams/its-me/{id}", need: "public", summary: `The same as GET /v1/its-me/{id}, for the panel in Teams. ${auth}`, run: core("GET", "/v1/its-me/{id}") },
+    { method: "POST", path: "/v1/teams/its-me/{id}", need: "public", summary: `The same as POST /v1/its-me/{id}, for the panel in Teams: take one's own question back, or say that one saw a "not me". ${auth}`, run: core("POST", "/v1/its-me/{id}") },
   ];
 }

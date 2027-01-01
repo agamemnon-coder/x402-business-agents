@@ -400,6 +400,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/its-me": "getKeyCheckPeople",
   "POST /v1/its-me": "askForKey",
   "GET /v1/its-me/{id}": "getKeyCheck",
+  "POST /v1/its-me/{id}": "closeKeyCheck",
   "GET /v1/its-me/stage/{id}": "getKeyCheckStage",
   "GET /v1/its-me/answer/{id}": "getKeyCheckToAnswer",
   "POST /v1/its-me/answer/{id}": "answerKeyCheck",
