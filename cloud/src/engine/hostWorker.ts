@@ -50,6 +50,8 @@ import { d1Sql, type D1Like } from "../store.js";
 import { engineFiles, withEngineFiles } from "./fileKey.js";
 import { TenantDb } from "../tenant.js";
 import type { EngineApi } from "./api.js";
+import type { ProposeVia } from "../../../src/engine/requestedBy.js";
+import { keptSelfPay } from "./selfPayKept.js";
 import type { EngineHandle } from "./object.js";
 import { tryClaudeAccess } from "./tryClaude.js";
 import { otherReader, useDeployment, type Placed } from "../aiReader.js";
@@ -320,7 +322,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   // on, X-PLAN-062), or a test run's own values where ENGINE_TEST_DEFAULTS is on.
   const defaults = companyDefaultsFor(tenantId, env.ENGINE_TEST_DEFAULTS === "on" ? TEST_RUN_DEFAULTS : CLOUD_COMPANY_DEFAULTS);
   const onDisk = async (): Promise<void> => { await ctx.storage.sync?.(); };
+  const rule = keptSelfPay({ sql, tenantId, otherLedger });
   const host = new EngineHost({
+    keepSelfPay: rule.keep,
     ...(sandbox ? { sandbox } : {}), keep: onDisk,
     bankNow: () => awx.routed.current, supplierBank: () => supplierBank(guard),
     // Which bank a payment is planned at, and whose its payee is: only the simulated one of both counts as practice.
@@ -367,11 +371,15 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // CFO signed is never overwritten. The same defaults as a fresh seed (companyDefaultsFor, above).
     applyCompanyDefaults(db, defaults, new Date());
   }
+  // And invoices are paid by themselves only where the ledger's rule is the one Purser Cloud kept (./selfPayKept.ts).
+  await rule.reapply(db, new Date());
   const acts = airwallexActions({ host, db, rail: awx.routed, guard, store: actStore, caps: () => guard.caps() });
   // A key enrolled while the gateway did not answer is told now (./proofForGateway.ts); the start does not wait for it.
   if (env.AWX_GATEWAY && !await otherLedger()) void tellKeys(db, tenantId, env.AWX_GATEWAY, false);
   /** After an action that followed payments: the bank as it stands now is the one kept. */
   const kept = async <T>(action: Promise<T>): Promise<T> => { try { return await action; } finally { keepBank(); } };
+  const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true) => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from, personFirst, self)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
+      (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms }));
   const api: EngineApi = {
     // The company's checkpoint starts afresh, from D1, with the rest of its checkpoints' state (security review item 4).
     status: async () => {
@@ -390,8 +398,10 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from, personFirst) => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from, personFirst)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
-      (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms })),
+    propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
+    // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
+    selfPay: async (invoiceId) => host.selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
+    selfPayState: async () => host.selfPayState(),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
     passkeyStart: async (rp, add, by) => host.passkeyStart(rp && rpAllowed(rp, own) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),

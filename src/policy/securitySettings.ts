@@ -50,8 +50,10 @@ import { COOLING_HOURS_KEY, COOLING_SMALL_KEY } from "./paymentControlsRule.js";
 import { POLICY_SOD_KEY } from "./policySod.js";
 import { PQ_LARGE_KEY, PQ_REQUIRED_KEY } from "./pqPolicyRule.js";
 import { policyValue, ruleFor, validateChange } from "./rules.js";
+import { selfPayInForce } from "./selfPayInForce.js";
+import { SELF_PAY_KEY } from "./selfPayRule.js";
 
-export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "cosigners"] as const;
+export const SECURITY_GROUPS = ["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "cosigners", "self_pay"] as const;
 export type SecurityGroup = (typeof SECURITY_GROUPS)[number];
 
 /** The keys of each group, in the order the page shows them: existing policy keys only. */
@@ -67,6 +69,7 @@ export const SECURITY_KEYS: Readonly<Record<SecurityGroup, readonly string[]>> =
   name_check: [VOP_KEY, VOP_NOT_POSSIBLE_KEY],
   unusual_amount: ["approval.anomaly_multiple", "approval.two_people_multiple"],
   cosigners: [BANK_KEY_QUORUM_KEY],
+  self_pay: [SELF_PAY_KEY],
 };
 const ALL: ReadonlySet<string> = new Set(Object.values(SECURITY_KEYS).flat());
 export const isSecurityKey = (key: string): boolean => ALL.has(key);
@@ -78,9 +81,9 @@ export const isSecurityKey = (key: string): boolean => ALL.has(key);
  */
 const SIGNED_ONLY: ReadonlySet<string> = new Set([ALONE_KEY]);
 
-/** A setting's value as it governs payments now: for ap.alone_eur the signed limit in force, "" when none is. */
+/** A setting's value as it governs payments now: for ap.alone_eur and ap.self_pay what the CFO signed, "" when that is nothing. */
 function inForce(db: DB, key: string): string {
-  return key === ALONE_KEY ? aloneLimitInForce(db)?.amount ?? "" : policyValue(db, key);
+  return key === SELF_PAY_KEY ? selfPayInForce(db).value : key === ALONE_KEY ? aloneLimitInForce(db)?.amount ?? "" : policyValue(db, key);
 }
 
 export interface SecuritySetting { key: string; label: string; unit: string; kind: string; choices?: readonly string[]; min?: number; max?: number; value: string }

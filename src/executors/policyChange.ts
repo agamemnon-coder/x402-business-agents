@@ -9,6 +9,8 @@ import { type Terms } from "../lib/terms.js";
 import { termsEnvelopeV3 } from "../policy/termsV3.js";
 import { beginExecution, closeAsStale, createProposal, finishExecution, nextProposalId, type ProposalRow } from "../policy/approvals.js";
 import { DEVICE_BOUND_KEY, deviceBoundSwitchRefusal } from "../policy/deviceBound.js";
+import { neverCompleted } from "../policy/paymentControlsRule.js";
+import { SELF_PAY_KEY } from "../policy/selfPayRule.js";
 import { sodChanges } from "../policy/policySod.js";
 import { sendBackSynced } from "../policy/sendBack.js";
 import { policyValue, ruleFor, validateChange } from "../policy/rules.js";
@@ -75,6 +77,9 @@ export function checkChanges(db: DB, changes: PolicyChange[], now = new Date()):
     // 4 Dec review (B1): where nothing measures the time (Purser Cloud's engine), secure time is never switched on.
     const never = c.key === SECURE_TIME_REQUIRED && c.to === "on" ? secureTimeUnavailable(db) : null;
     if (never) throw new Error(`${c.label} cannot be switched on here: ${never}`);
+    // 1 Jan 2027: nor a control whose second half no page or command reaches: what it holds would wait for ever.
+    const stuck = neverCompleted(c);
+    if (stuck) throw new Error(`${c.label} cannot be switched on: ${stuck}`);
     // The browser's payment dialog and a post-quantum leg exclude each other (src/policy/browserConfirmed.ts).
     const both = c.key === BROWSER_CONFIRMED_KEY ? browserConfirmedRefusal(db, c.to) : null;
     if (both) throw new Error(both);
@@ -99,6 +104,8 @@ export function checkChanges(db: DB, changes: PolicyChange[], now = new Date()):
 export function proposePolicyChange(db: DB, req: { changes: { key: string; to: string }[]; reason: string; ttlMs?: number; proposedBy?: string; signedInAs?: string; signedInId?: string; learned?: LearnedTerms; wait?: AskedWait }, createdBy: Actor, now = new Date()): ProposalRow {
   const changes = req.changes.map((c) => ({ key: c.key, label: ruleFor(db, c.key)?.label ?? c.key, from: policyValue(db, c.key), to: c.to }));
   checkChanges(db, changes, now);
+  // That invoices are paid by themselves is asked for by a person on its own page, never drafted by a model or an agent.
+  if (createdBy !== "human" && changes.some((c) => c.key === SELF_PAY_KEY)) throw new Error(`${SELF_PAY_KEY} is changed by a person only, never by an agent or a model`);
   if (req.proposedBy !== undefined && !PERSON.test(req.proposedBy)) throw new Error(`not a person's name: ${JSON.stringify(req.proposedBy)} (lower-case letters, digits and dashes)`);
   const sod = sodChanges(db, JSON.stringify({ changes }), now);
   // The signed-in person is the proposer where segregation of duties needs one, and only there is the name read: below

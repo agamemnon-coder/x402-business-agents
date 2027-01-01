@@ -71,6 +71,8 @@ import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { addressOf } from "../lib/mailAuth.js";
+import { selfPayMark } from "../policy/selfPayInForce.js";
+import { noteSelfPaid, noteSelfWaits, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -234,6 +236,8 @@ export interface EngineDeps {
   others?: (person: string | null) => Promise<string[]>;
   /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts askedBefore). Absent: nobody who asks counts as a second person. */
   decidesLong?: (person: string) => Promise<boolean>;
+  /** Keeps, outside this ledger, which rule pays invoices by themselves now (src/policy/selfPayInForce.ts selfPayMark): a ledger put back from a backup never brings an older one back. Throws when it could not be kept. */
+  keepSelfPay?: (mark: string) => Promise<void>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The bank the company is on now. */
@@ -356,6 +360,8 @@ export interface UploadResult {
   kind: string; sha256: string; invoice: InvoiceView | null;
   /** How many invoices the upload filed (an e-mail's attachments each); absent on an older engine: one at most. */
   filed?: number;
+  /** 1 Jan 2027: those invoices, by their id; a copy of one that was here already is not among them. */
+  filed_ids?: string[];
   /** 24 Dec 2026, an e-mail only: how many of its files are invoices here (one filed before counts), and which were not filed, each with a code. */
   mail?: { brought: number; left: LeftOut[] };
   /**
@@ -550,6 +556,8 @@ export interface InvoiceView {
    */
   checks_passed?: ("not_paid_before" | "bank_on_file" | "known_supplier")[];
   doc_sha256: string;
+  /** 1 Jan 2027: nobody pressed Pay: it was paid by the CFO's own rule (./selfPay.ts). When it was started, and when that rule was signed. */
+  self_paid?: { at: string; signed_at: string };
   /** 30 Dec 2026: what a second opinion on its words came to (src/ap/textOpinion.ts). Absent where nobody is asked, so always on the live product. It is only told: what it holds stands in findings. */
   text_opinion?: OpinionKept;
   proposal: ProposalView | null;
@@ -956,11 +964,20 @@ export class EngineHost {
   private act<T>(fn: () => Promise<T>): Promise<T> {
     // Practice invoices filed after this one wait behind it (beside, below).
     this.group = null;
-    const run = this.tail.then(async () => { try { return await fn(); } finally { await this.ownAgain(true); } });
+    const run = this.tail.then(async () => { this.ruleKept ??= selfPayMark(this.deps.db); try { return await fn(); } finally { await this.keepRule(); await this.ownAgain(true); } });
     this.tail = run.catch(() => undefined);
     return run;
   }
 
+  private ruleKept: string | null = null;
+  /** The rule as it stands now, kept outside the ledger once it changed. One that could not be kept is tried again after the next action; until then a restart leaves it off. */
+  private async keepRule(): Promise<void> {
+    if (!this.deps.keepSelfPay) return;
+    try {
+      const mark = selfPayMark(this.deps.db);
+      if (mark !== this.ruleKept) { await this.deps.keepSelfPay(mark); this.ruleKept = mark; }
+    } catch { /* tried again after the next action */ }
+  }
   /** What could not be checked again, and against which bills (src/ap/ownBills.ts). */
   private readonly ownTried = new Map<string, string>();
   /** An own bill was checked again since the read model was fed. */
@@ -1359,7 +1376,7 @@ export class EngineHost {
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
     // counts invoices counts each of them, not the e-mail once.
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [] } } : {}), ...(cash ? { cash } : {}) };
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, filed_ids: allInvoices(out).map((i) => i.id), ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [] } } : {}), ...(cash ? { cash } : {}) };
   }
 
   /**
@@ -1538,6 +1555,7 @@ export class EngineHost {
       ...((o) => (o ? { text_opinion: o } : {}))(opinionKept(this.deps.db, inv.doc_sha256)),
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...((s) => (s ? { self_paid: s } : {}))(selfPaidView(this.deps.db, inv)),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
@@ -1714,14 +1732,18 @@ export class EngineHost {
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
    * `personFirst`: why a person looks at it whatever the limit; it only ever makes this stricter.
+   * `self`: nobody pressed Pay, it is started by the CFO's signed rule (selfPay below); every condition of that rule is asked
+   * once more here, before anything is planned. It too only makes this stricter.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
     return this.act(async () => {
       const { db, rails } = this.deps;
+      const no = self ? selfPayRefusal(this.selfPayAsk(), invoiceId, true) : null;
+      if (no) return { ok: false, reason: `it is not paid by itself any more: ${no}` };
       try {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
@@ -1731,6 +1753,8 @@ export class EngineHost {
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
         const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
+        // Written down before the bank is called: who started this payment.
+        if (self && out.alone) noteSelfPaid(db, invoiceId, out.proposal.proposal_id, this.now());
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {
           const bank = this.planBankOf(out.proposal.terms_json);
@@ -1750,6 +1774,37 @@ export class EngineHost {
         // Planning a payment locks a quote at the bank: the stand-in must still know it when the approval comes.
         this.deps.afterMoney?.();
       }
+    });
+  }
+
+  private selfPayAsk(): SelfPayAsk {
+    return { db: this.deps.db, now: this.now(), sandbox: !!this.deps.sandbox, mayPay: (inv) => this.mayPay(inv), maybeTwice: (inv) => { const v = this.view(inv); return !!v.same_invoice || !!v.unmatched_lines?.length || !!v.outside; } };
+  }
+  /** Where the CFO's rule for invoices that are paid by themselves stands, and how much of today is used. */
+  selfPayState(): Promise<SelfPayState> { return this.act(async () => selfPayState(this.deps.db, this.now())); }
+
+  /**
+   * An invoice that came in with the mail, paid without anybody pressing anything (./selfPay.ts): when the CFO's own signed
+   * rule allows it and nothing questions it, `pay` files its payment as a person's "Pay" does. One try in the life of an
+   * invoice, written down before it begins. `pay` is propose() with `self`, at the bank the cloud chooses, and nothing else.
+   */
+  async selfPay(invoiceId: string, pay: () => Promise<{ ok: true; proposal: { id: string }; alone_declined?: AloneDeclined } | { ok: false; reason: string }>): Promise<SelfPayAnswer> {
+    const { db } = this.deps;
+    const no = await this.act(async () => { const why = selfPayRefusal(this.selfPayAsk(), invoiceId); if (!why) startSelfPay(db, invoiceId, this.now()); return why; });
+    if (no) return { outcome: "waits", why: no };
+    const out = await pay().catch((e: unknown) => ({ ok: false as const, reason: message(e) }));
+    return this.act(async (): Promise<SelfPayAnswer> => {
+      const now = this.now(), inv = apInvoice(db, invoiceId), paid = inv ? selfPaidView(db, inv) : null;
+      if (inv?.proposal_id && paid) {
+        // Code approved it. Where it stands is the bank's to say, never this answer's: what did not leave is a person's now.
+        if (inv.status === "paid") return { outcome: "paid", proposal_id: inv.proposal_id };
+        return payoutUnderWay(db, inv.proposal_id) ? { outcome: "sent", proposal_id: inv.proposal_id } : { outcome: "waits", why: "stopped", proposal_id: inv.proposal_id };
+      }
+      const proposal = out.ok ? out.proposal.id : null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
+      const why: SelfPayWhy = out.ok ? whyDeclined(out.alone_declined?.by) : again ?? "not_payable";
+      noteSelfWaits(db, invoiceId, why, proposal, now);
+      await this.tell();
+      return { outcome: "waits", why, ...(proposal ? { proposal_id: proposal } : {}) };
     });
   }
 
@@ -3637,6 +3692,8 @@ export class EngineHost {
     const { db } = this.deps;
     if (this.heldForPay(proposalId)) return { why: "held for its Pay step: the one pay route runs it" };
     if (this.confirmationLost(proposalId)) return { why: CONFIRMATION_LOST, lost: true };
+    // 1 Jan 2027: one that was started by the CFO's rule and cut off before it began is not caught up by a restart: a person does.
+    if (startedItself(db, proposalId)) return { why: "started by the CFO's rule and cut off before it began: a person pays it" };
     const batch = signedBatchOf(db, proposalId);
     if (batch) return { why: `a line of batch ${batch}: it runs with its batch` };
     if (isBlocked(db, proposalId, now)) return { why: "blocked: a person decides" };

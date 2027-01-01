@@ -28,6 +28,7 @@ import { TenantDb } from "../tenant.js";
 import { NEW_SENDER_MAIL_NOTE, PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
 import { isGateRefusal, ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { requireOpenPilot } from "../pilotWindow.js";
+import { afterFiled } from "../selfPayRun.js";
 import { newSender, nextOfWaiting, type NewSender } from "./newSenders.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
@@ -147,7 +148,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", `${QUOTA_MAIL_NOTE}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
-    let out: { kind: string; invoice: unknown; mail?: { brought: number; left: { n: number; why: string }[] } };
+    let out: { kind: string; invoice: unknown; filed_ids?: string[]; mail?: { brought: number; left: { n: number; why: string }[] } };
     try {
       if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
@@ -179,6 +180,9 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     // 24 Dec 2026: what it brought, in counts and codes, so a mail without an invoice, or with a file left out, waits for a
     // person (../mailLeft.ts) and is not simply done.
     await mark("done", note, out.mail ? { filed: out.mail.brought, ...(out.mail.left.length ? { left_json: JSON.stringify(out.mail.left) } : {}) } : {});
+    // 1 Jan 2027: and where the CFO's own signed rule allows it, its invoice is paid now, with nobody pressing anything
+    // (../selfPayRun.ts). After the row is done, so a mail handed over again never comes here twice; and it never throws: the mail is filed either way.
+    if (out.filed_ids?.length) await afterFiled(env, job.tenant_id, out.filed_ids, "mail", { more: !out.mail || out.mail.brought !== 1 || out.mail.left.length > 0 });
     return { outcome: "filed", note };
   } catch (e) {
     const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);
