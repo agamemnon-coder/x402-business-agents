@@ -385,7 +385,7 @@ export const PARTNERS_AWX_PAGE = withSeo(partnersAirwallexPage(), "/partners/air
 export const PARTNERS_AWX_CSP = PARTNERS_AWX_PAGE.includes("<script>") ? styleAndScriptCsp(PARTNERS_AWX_PAGE) : styleOnlyCsp(PARTNERS_AWX_PAGE);
 /**
  * /security (12 Nov), the product page under "More" (src/ui/more.ts). Since 21 Nov (Max: "security page is still not
- * upgraded") one inline script, the wave behind its heading (src/ui/wave.ts), so its hash and the style's; nothing
+ * upgraded") at most one inline script, so its hash and the style's; nothing
  * else. /pricing went on 13 Nov (owner).
  */
 export const SECURITY_PAGE = withSeo(securityPage(), "/security");

@@ -107,9 +107,8 @@ describe("the page", () => {
     // timers (the bars' count-up and the hash typing out; none under prefers-reduced-motion), test/negotiate-*.ts's.
     const kit = `${negKitJs()}\n${NEG_TRY_JS}`;
     expect(script).toContain(kit);
-    // 21 Nov (Max: "the same high flow background"): the site's wave (src/ui/wave.ts, its own animation frame, still under
-    // prefers-reduced-motion and paused off screen) is the page's own block too, outside this count.
-    // (21 Dec 2026: the silk light and the start's previews left.)
+    // 21 Nov (Max: "the same high flow background"): the site's wave was the page's own block too, outside this count.
+    // (21 Dec 2026: the wave, the silk light and the start's previews left.)
     // 13 Dec 2026, later: agent to agent's show plays on by itself where no passkey is needed (agTimer) and waits for
     // the second approver by asking the server every 2.5 s (agPollTimer); both stop when the screen is gone.
     const own = script.replace(kit, "");

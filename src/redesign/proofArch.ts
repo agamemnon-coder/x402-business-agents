@@ -1,6 +1,6 @@
 // /proof's head and its architecture (Max, 21 Nov, his mockup: "for proof page because we have so much maybe divide it
 // nicely per category and then the numbers in a nice visual and architecture"): the heading over the site's wave
-// (src/ui/wave.ts, subtle), one line, four figures as tiles with an icon; and one drawing of how it fits together,
+// (quiet), one line, four figures as tiles with an icon; and one drawing of how it fits together,
 // agent → Purser (policy, exact terms, passkey) → the rails (Airwallex, Alta, Visa via Airi) → the books (T:0), with the
 // evidence of each part attached as chips. Every figure here is a tile of docs/evidence/evidence-wall.json, drawn as the
 // wall has it, with its record (data-rec) and a link to that record: nothing typed in. The drawing moves only where

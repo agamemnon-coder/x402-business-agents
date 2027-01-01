@@ -9,7 +9,7 @@
 // Written to docs/security/sbom/<name>.cdx.json. Deterministic: no timestamp, and the serial number is a UUID derived
 // from the file's own content, so the same lockfiles give the same bytes; --check fails when a committed file is not what
 // the lockfiles give now (test/sbom-workspaces.test.ts runs it). The Purser OS image is not here: its package versions
-// are resolved when mkosi builds it, and a bill of them comes from that build (docs/security/sbom.md says so).
+// are resolved when mkosi builds it, and a bill of them comes from that build (docs/security/purser-os-support.md).
 // A workspace with no dependencies has no Cargo.lock and so no SBOM here: the Cardputer board target
 // (hardware/purser-key/firmware/targets/cardputer/purser-cardputer) is one since commit d4283fd9; it is only its own code.
 import { spawnSync } from "node:child_process";

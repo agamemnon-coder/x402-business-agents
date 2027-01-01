@@ -12,7 +12,7 @@ const IBAN_SEPARATOR = /[\s.\-_/]/;
 /** Where an IBAN can start: a country's two letters, not inside a word. */
 const IBAN_START = /(?<![\p{L}\p{N}])[A-Za-z]{2}/gu;
 const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
-/** A passkey's fingerprint (src/approve/passkey.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
+/** A passkey's fingerprint (src/passkey/ledger.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
  *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
 const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
 /** A UUID (a payout's request id, src/payouts/requestId.ts): 8-4-4-4-12 hex digits. One that begins with a country's code
