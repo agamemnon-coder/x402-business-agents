@@ -11,6 +11,9 @@ import { ASKABLE, NEVER_ASK, OTHER_CODES } from "../src/ap/supplierQuestion.js";
 import { capabilityRefusal, forbiddenTools, roleOf } from "../src/agentSeparation/capabilities.js";
 import { HELPER_AGENT_TOOLS } from "../src/policy/principals.js";
 import { CASE_AGAIN_MS } from "../src/engine/casework.js";
+import { recheck } from "../src/ap/inbox.js";
+import { linkedOrder } from "../src/ap/purchaseOrders.js";
+import { holdWays } from "../src/lib/holdClear.js";
 import { CFO_FINDINGS } from "../src/policy/simulate.js";
 import { CASE_DAY, caseWorld, scripted, SUPPLIERS } from "./support/caseWorld.js";
 
@@ -177,7 +180,9 @@ describe("what code can tell alone", () => {
   it("an order's number otherwise written: never part of a longer one, and never a short one by chance", () => {
     for (const t of ["PO 118", "po.118", "PO118", "PO\u2013118", "Your order 118", "Bestelling nr. 118", "Order no: 118", "PO-118"]) expect(namedOtherwise(t, "PO-118"), t).toBe(true);
     for (const t of ["PO 1180", "XPO 118", "118", "Invoice 118", "order 1118", "reorder 118", "PO 11 8", "EUR 118.00"]) expect(namedOtherwise(t, "PO-118"), t).toBe(false);
-    expect(namedOtherwise("order 12", "PO-12")).toBe(false);
+    expect(namedOtherwise("order 12", "PO-12")).toBe(false); expect(namedOtherwise("order 20 chairs", "PO-20")).toBe(false);
+    for (const t of ["PO 20", "po.20", "Order no. 20", "Uw referentie: 20", "Inkooporder: 20", "Ihre Auftragsnummer: 20"]) expect(namedOtherwise(t, "PO-20"), t).toBe(true);
+    for (const t of ["PO 200", "PO 20B", "EUR 20", "20 chairs", "Order 2026-20"]) expect(namedOtherwise(t, "PO-20"), t).toBe(false);
   });
   it("two orders that fit alike, and two things that say another order, are not for code to choose", () => {
     const o = (po_no: string, room: number, received = 0) => ({ po_no, currency: "EUR", ordered: room, received, drawn: 0, left: received, room, at: "2026-12-01" });
@@ -254,11 +259,12 @@ describe("one receipt of goods carries one payment", () => {
     expect(both(w, a, b)).toEqual(["ready", "needs_review"]);
     expect(w.host.purchaseOrders().orders.find((o) => o.po_no === "PO-119")!.invoices).toEqual([a, b]);
   });
-  it("the same with no link at all: one that names two orders of which one is closed uses up the other", async () => {
+  it("the same with no link at all: one that waits because it names two orders waits on when one is closed, and uses up the other", async () => {
     const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "400.00", "400.00");
     const a = await w.file({ who: "hout", no: "HL-44", total: "400.00", more: ["Your orders: PO-118 and PO-119"] }); expect(w.view(a).status).toBe("ready");
     await say(w, { person, do: "add", po_no: "PO-119", vendor: SUPPLIERS.hout.name, currency: "EUR", amount: "800.00" }); await say(w, { person, do: "receive", po_no: "PO-119", amount: "400.00" }); await say(w, { person, do: "close", po_no: "PO-118" });
-    expect(both(w, a, await w.file({ who: "hout", no: "HL-45", total: "396.00", more: ["Your order: PO-119"] }))).toEqual(["ready", "needs_review"]);
+    const b = await w.file({ who: "hout", no: "HL-45", total: "396.00", more: ["Your order: PO-119"] });
+    expect(both(w, a, b)).toEqual(["needs_review", "needs_review"]); expect(w.host.purchaseOrders().orders.find((o) => o.po_no === "PO-119")!.invoices).toEqual([a, b]);
   });
   it("a scan that names its order is not linked to another, and neither is one whose words cannot be read", async () => {
     const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "500.00"); w.order("PO-119", "hout", "500.00", "500.00");
@@ -311,11 +317,80 @@ describe("one receipt of goods carries one payment", () => {
   });
 });
 
+describe("a closed order lets nothing go", () => {
+  const person = "Carl", say = (w: ReturnType<typeof caseWorld>, o: Parameters<typeof w.host.recordOrder>[0]) => w.host.recordOrder(o), close = (w: ReturnType<typeof caseWorld>, po_no: string) => say(w, { person, do: "close", po_no });
+  const shut = (w: ReturnType<typeof caseWorld>, id: string) => w.view(id).findings.find((f) => f.code === "order_closed");
+  it("a link that was taken back does not come alive again, whatever is closed or recorded after it", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "400.00", "400.00"); w.order("PO-119", "hout", "400.00", "400.00");
+    const a = await w.file({ who: "hout", no: "HL-80", total: "400.00", more: ["Your orders: PO-118, PO-119 and PO-900"] });
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a })).toMatchObject({ ok: true }); expect(await say(w, { person, do: "unlink", invoice_id: a })).toMatchObject({ ok: true }); expect(w.view(a).status).toBe("needs_review");
+    await close(w, "PO-119"); expect(w.view(a).status).toBe("needs_review");
+    await say(w, { person, do: "add", po_no: "PO-900", vendor: SUPPLIERS.hout.name, currency: "EUR", amount: "400.00" });
+    expect(w.view(a).status).toBe("needs_review"); expect(linkedOrder(w.db, a)).toBeNull(); expect(w.view(a).linked_order).toBeUndefined();
+  });
+  it("and neither does one that a correction of the invoice ended", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "400.00", "400.00"); const a = await w.file({ who: "hout", no: "HL-81", total: "400.00" });
+    await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a }); expect(linkedOrder(w.db, a)).toBe("PO-118");
+    await w.host.correctInvoice({ person, user: "u_1", invoice_id: a, fields: { total: "390.00" } });
+    // Also when the same order is drawn on again, for another reason than that link.
+    w.db.prepare("INSERT OR REPLACE INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, 'PO-118', 39000, '2026-12-28T09:00:00.000Z')").run(a); expect(linkedOrder(w.db, a)).toBeNull();
+  });
+  it("a held bill stays held when the last open order of its supplier is closed, and says what never came in; a second look does not free it", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00", "100.00"); w.order("PO-5", "staal", "90.00");
+    const a = await w.file({ who: "hout", no: "HL-82", total: "500.00", more: ["Your order: PO-118"] }), none = await w.file({ who: "staal", no: "SM-82", total: "77.00" }), free = await w.file({ who: "druk", no: "DV-82", total: "60.00" });
+    await close(w, "PO-118"); await close(w, "PO-5");
+    for (const again of [async () => undefined, () => recheck(w.db, { now: () => CASE_DAY }, [a, none, free])]) { await again();
+      expect([a, none, free].map((id) => w.view(id).status)).toEqual(["needs_review", "needs_review", "ready"]);
+      expect(shut(w, a)).toMatchObject({ level: "review", message: "order PO-118 is closed; EUR 400.00 of this bill never came in" }); expect(shut(w, none)).toMatchObject({ message: "order PO-5 is closed, and nobody said which order this bill is for" }); }
+    // Also once the log does not reach back to the closing any more.
+    w.db.exec("DROP TRIGGER IF EXISTS audit_log_no_delete; DELETE FROM audit_log WHERE event = 'po.closed'"); await recheck(w.db, { now: () => CASE_DAY }, [a, none]); expect([a, none].map((id) => w.view(id).status)).toEqual(["needs_review", "needs_review"]);
+    // One sentence and whom to ask, and nothing that frees it.
+    await w.settled(); expect(w.view(a).case).toMatchObject({ step: "ask_colleague", why: "closed_order", act: null }); expect(w.view(none).case).toMatchObject({ step: "ask_colleague", why: "order_shut", act: null, says: { en: { h: "Order PO-5 is closed." }, nl: { h: "Order PO-5 is gesloten." } } });
+    // A new bill of that supplier, which never waited for an order, goes as it did.
+    expect(w.view(await w.file({ who: "hout", no: "HL-83", total: "61.00" })).status).toBe("ready");
+  });
+  it("closing one of the two that it names does not let it go either, nor does a receipt after that; one that was ready stays so", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "400.00"); w.order("PO-119", "hout", "800.00", "400.00"); const more = ["Your orders: PO-118 and PO-119"];
+    const a = await w.file({ who: "hout", no: "HL-84", total: "400.00", more }); await close(w, "PO-118"); expect(w.view(a).status).toBe("needs_review"); expect(shut(w, a)!.message).toMatch(/^order PO-118 is closed/);
+    await say(w, { person, do: "receive", po_no: "PO-119", amount: "400.00" }); expect(w.view(a).status).toBe("needs_review");
+  });
+  it("an order recorded after it, that it names, with the goods in, does free it: that is no closing", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "400.00"); const a = await w.file({ who: "hout", no: "HL-85", total: "400.00", more: ["Your order: PO-900"] }); await close(w, "PO-118"); expect(w.view(a).status).toBe("needs_review");
+    await say(w, { person, do: "add", po_no: "PO-900", vendor: SUPPLIERS.hout.name, currency: "EUR", amount: "400.00" }); expect(w.view(a).status).toBe("needs_review");
+    await say(w, { person, do: "receive", po_no: "PO-900", amount: "400.00" }); expect(w.view(a).status).toBe("ready");
+  });
+  it("an order that was closed before the bill came in holds nothing, and a bill that waits for the goods of the other one it names says so", async () => {
+    const w = caseWorld(), more = ["Your orders: PO-118 and PO-119"]; w.order("PO-118", "hout", "400.00"); w.order("PO-119", "hout", "400.00"); const old = await w.file({ who: "hout", no: "HL-87", total: "400.00", more }); await close(w, "PO-118");
+    expect(shut(w, old)).toBeUndefined(); await w.settled(); expect(w.view(old).case).toMatchObject({ step: "ask_receipt", act: { po_no: "PO-119" } });
+    const v = caseWorld(); v.order("PO-118", "hout", "400.00"); v.order("PO-119", "hout", "400.00"); await close(v, "PO-118"); const a = await v.file({ who: "hout", no: "HL-88", total: "400.00", more }); expect(v.view(a).status).toBe("needs_review");
+    await say(v, { person, do: "receive", po_no: "PO-119", amount: "400.00" }); expect(v.view(a).status).toBe("ready");
+  });
+  it("of three that it names, the one that a person said counts when its goods come in, whatever became of the others", async () => {
+    const w = caseWorld(); for (const po of ["PO-118", "PO-119", "PO-900"]) w.order(po, "hout", "400.00"); const a = await w.file({ who: "hout", no: "HL-89", total: "400.00", more: ["Your orders: PO-118, PO-119 and PO-900"] });
+    await say(w, { person, do: "link", po_no: "PO-119", invoice_id: a }); await close(w, "PO-118"); expect(w.view(a).status).toBe("needs_review"); expect(shut(w, a)).toBeUndefined();
+    await say(w, { person, do: "receive", po_no: "PO-119", amount: "400.00" }); expect(w.view(a).status).toBe("ready");
+  });
+  it("a bill that names the closed one is not linked to another: that is the reason that is given", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "400.00"); w.order("PO-119", "hout", "400.00", "400.00"); const a = await w.file({ who: "hout", no: "HL-90", total: "400.00", more: ["Your order: PO-118"] }); await close(w, "PO-118");
+    expect(shut(w, a)).toBeDefined(); expect(await say(w, { person, do: "link", po_no: "PO-119", invoice_id: a })).toMatchObject({ ok: false, reason: expect.stringMatching(/names order PO-118, which is closed/) });
+  });
+  it("a link to an order that is closed counts as none: the next order is offered, and a person may link that", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00"); w.order("PO-119", "hout", "350.00", "350.00"); const a = await w.file({ who: "hout", no: "HL-86", total: "350.00" });
+    await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a }); expect(w.view(a).linked_order).toMatchObject({ po_no: "PO-118" });
+    await close(w, "PO-118"); await w.settled(); expect(w.view(a).linked_order).toBeUndefined(); expect(w.view(a).case).toMatchObject({ step: "link_order", act: { do: "link", po_no: "PO-119" } });
+    expect(await say(w, { person, do: "link", po_no: "PO-119", invoice_id: a })).toMatchObject({ ok: true }); expect(w.view(a)).toMatchObject({ status: "ready", linked_order: { po_no: "PO-119" } });
+  });
+  it("only a person's passkey over that very reason ends it, and its payment asks a signature then", () => {
+    const f = { code: "order_closed", level: "review", detail: "order PO-118 is closed; EUR 400.00 of this bill never came in" };
+    expect(holdWays([f])).toMatchObject({ clear: true, because: null }); expect(holdWays([f, { code: "amount_not_expected", level: "review", detail: "x" }]).clear).toBe(false);
+  });
+});
+
 describe("what it says of an order's number is true", () => {
   const is = async (more: string[], set: (w: ReturnType<typeof caseWorld>) => void, says?: ReturnType<typeof scripted>) => { const w = caseWorld(says ? { says } : {}); set(w); return { w, v: w.view(await w.file({ who: "hout", no: "HL-60", total: "250.00", more })) }; };
   const exact = (w: ReturnType<typeof caseWorld>) => { w.order("PO-118", "hout", "250.00", "250.00"); w.order("PO-20", "hout", "900.00", "900.00"); w.close("PO-20"); w.order("PO-77", "staal", "10.00"); w.close("PO-77"); };
   it("it names an order that is closed: that is said, and no other order is offered by its amount", async () => {
-    for (const line of ["Your order: PO-20", "po-20"]) { const { w, v } = await is([line], exact);
+    for (const line of ["Your order: PO-20", "po-20", "Uw referentie: PO 20", "Ihre Bestellung Nr. 20", "Commande n\u00b0 20"]) { const { w, v } = await is([line], exact);
       expect(v.case, line).toMatchObject({ step: "ask_colleague", why: "closed_order", act: null, says: { en: { h: "It names order PO-20, which is closed." }, nl: { h: "Er staat order PO-20 op, en die is gesloten." } } });
       expect(await w.host.recordOrder({ person: "Sanne", do: "link", po_no: "PO-118", invoice_id: v.id })).toMatchObject({ ok: false, reason: expect.stringMatching(/names order PO-20, which is closed/) }); }
   });
@@ -328,8 +403,9 @@ describe("what it says of an order's number is true", () => {
   });
   it("what counts as such a number, and what does not", () => {
     const known = ["PO-118", "PO-20", "BST/2026/7", "HL-60"];
-    for (const t of ["Your order: PO-900", "P.O. 4471", "Purchase order no. 2291", "Bestelling 2026-88", "see BST/2026/9", "order PO-118B"]) expect(namesUnknownOrder(t, known), t).toBe(true);
-    for (const t of ["PO-118", "order 118", "PO 20", "BST/2026/7", "Order HL-60", "Order total 250.00", "order 1.250.00", "Order of 12-11-2026", "order 2026", "Order 5 chairs", "Ordered by telephone 020-1234567", "recorder 4471", ""]) expect(namesUnknownOrder(t, known), t).toBe(false);
+    for (const t of ["Your order: PO-900", "P.O. 4471", "Purchase order no. 2291", "Bestelling 2026-88", "see BST/2026/9", "order PO-118B", "Inkoopordernummer: 4471", "Opdrachtnummer 88120", "Auftragsnummer: 4471-B", "Auftrags-Nr. 88120", "Auftragsbest\u00e4tigung 4471", "Commande n\u00b0 4471", "Bon de commande n\u00ba 4471", "N\u00b0 de commande : 4471", "Order confirmation 4471", "Order ref. 4471", "Your reference: 4471", "Uw referentie: 4471", "Uw kenmerk 2026-4471", "Ihr Zeichen: 4471", "Votre r\u00e9f\u00e9rence : 4471",
+      "Ordine n. 4471", "Vostro riferimento: 4471", "Pedido n.\u00ba 4471", "Su referencia: 4471", "Nota de encomenda 4471", "Zam\u00f3wienie nr 4471", "Nr zam\u00f3wienia: 4471", "Ordrenummer 4471", "Best\u00e4llning nr 4471", "Er referens: 4471", "Objedn\u00e1vka \u010d. 4471"]) expect(namesUnknownOrder(t, known), t).toBe(true);
+    for (const t of ["PO-118", "order 118", "PO 20", "BST/2026/7", "Order HL-60", "Order total 250.00", "order 1.250.00", "Order of 12-11-2026", "order 2026", "Order 5 chairs", "Ordered by telephone 020-1234567", "recorder 4471", "Your reference: Sanne", "Uw referentie: PO-118", "Your reference: HL-60", "Uw referentie: 12-11-2026", "Our reference 4471", "Customer number 4471", "Order confirmation of 12-11-2026", ""]) expect(namesUnknownOrder(t, known), t).toBe(false);
   });
   it("and no sentence and no mail says that the invoice shows none", async () => {
     const all = [await is([], exact), await is([], (w) => { w.order("PO-118", "hout", "100.00"); }), await is(["Orders PO-118 and PO-119"], (w) => { w.order("PO-118", "hout", "250.00", "250.00"); w.order("PO-119", "hout", "900.00"); }),
@@ -351,7 +427,7 @@ describe("the words", () => {
   it("every reason has a sentence in both languages, with no blank in it, no long dash and no account", () => {
     const order = { po_no: "PO-118", currency: "EUR", ordered: 50_000, received: 40_000, drawn: 10_000, left: 30_000, room: 40_000, at: "", also_on: ["AP-0002"], waiting: ["AP-0002"] }, closed = "PO-20", twin = { id: "AP-0003", invoice_no: "NL91ABNA0417164300", currency: "EUR", total: 49_900, issue_date: "", received_at: "2026-12-01", status: "paid", same_no: true, same_lines: true };
     const g = { invoice: { invoice_no: "pay to www.evil.example now 12", currency: "EUR", total: 50_000, subtotal: 41_322, account_ending: "4300" }, order, closed, twin, fitting: ["PO-118", "PO-119"], vendor: "Hout <b>werf</b>\n Lumen" };
-    const all = [["link_order", "number"], ["link_order", "amount"], ["link_order", "model"], ["ask_receipt", "part_came"], ["ask_receipt", "none_came"], ["same_bill", "same_number"], ["same_bill", "same_paper"], ["same_bill", "model"], ["ask_supplier", "more_than_ordered"], ["ask_colleague", "without_vat"], ["ask_supplier", "other_amount"], ["ask_supplier", "no_order_fits"], ["ask_supplier", "which_order"], ["ask_supplier", "which_vat"], ["ask_colleague", "who_ordered"], ["ask_colleague", "closed_order"], ["ask_colleague", "unknown_order"], ["ask_colleague", "bought_twice"], ["ask_supplier", "bought_twice"]] as const;
+    const all = [["link_order", "number"], ["link_order", "amount"], ["link_order", "model"], ["ask_receipt", "part_came"], ["ask_receipt", "none_came"], ["same_bill", "same_number"], ["same_bill", "same_paper"], ["same_bill", "model"], ["ask_supplier", "more_than_ordered"], ["ask_colleague", "without_vat"], ["ask_supplier", "other_amount"], ["ask_supplier", "no_order_fits"], ["ask_supplier", "which_order"], ["ask_supplier", "which_vat"], ["ask_colleague", "who_ordered"], ["ask_colleague", "closed_order"], ["ask_colleague", "order_shut"], ["ask_colleague", "unknown_order"], ["ask_colleague", "bought_twice"], ["ask_supplier", "bought_twice"]] as const;
     for (const [step, why] of all) for (const l of ["en", "nl"] as const) {
       const s = caseSays({ step, why, about: "x" }, g, l)!, mail = caseMail({ step, why, about: "x" }, g, "Kade", l), words = `${s.h} ${s.p} ${mail?.subject ?? ""} ${mail?.body ?? ""}`;
       expect(words, `${why} ${l}`).not.toMatch(/undefined|null|NaN|\{|\}|[—–<>]|evil|ABNA|4300/); expect(s.h.length, why).toBeLessThan(60);

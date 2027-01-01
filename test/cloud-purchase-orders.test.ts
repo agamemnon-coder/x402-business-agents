@@ -64,8 +64,9 @@ describe("purchase orders and what arrived, in Purser Cloud (P13-011)", { timeou
     const r = await post(w, "", { po_no: "PO-4471", vendor: BERGTEX, currency: "EUR", amount: "1850.00" });
     expect(r.json.checked_again).toEqual([{ id: early.id, status: "needs_review" }]);
     expect(order(await invoice(w, early.id))!.message).toMatch(/none of the supplier's open orders \(PO-4471\) is named/);
-    // Closed: nothing of this supplier is matched any more.
-    expect((await post(w, "/close", { po_no: "PO-4471" })).json.checked_again).toEqual([{ id: early.id, status: early.status }]);
+    // Closed: nothing of this supplier is matched any more, and the bill that waited for it waits on for a person (1 Jan 2027; until then closing let it go).
+    expect((await post(w, "/close", { po_no: "PO-4471" })).json.checked_again).toEqual([]);
+    expect(await invoice(w, early.id)).toMatchObject({ status: "needs_review", findings: expect.arrayContaining([expect.objectContaining({ code: "order_closed", message: "order PO-4471 is closed, and nobody said which order this bill is for" })]) });
   });
 
   it("refused: more than was ordered, an order twice, no such order, a number that is none; nothing changes", async () => {
