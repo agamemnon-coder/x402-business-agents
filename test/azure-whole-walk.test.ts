@@ -10,7 +10,7 @@
 import { CLOCK_AHEAD_MS } from "./support/clockAt.js";
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -223,6 +223,11 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     expect(await codes(scan.id)).not.toContain("ai_unavailable");
     // Each look agreed, also the one at the lines this server cut out of the page in a process of its own.
     expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "read_from_scan", level: "warn" })]));
+    // And its name as it stands on the page, for the person who looks: to the one who is signed in, and never readable on this server's disk.
+    const name = await at.ask(`/v1/scan-name/invoices/${scan.id}`, { key: session }), png = name.json.png as string;
+    expect([name.status, name.json.read, name.json.on_file, png.startsWith("iVBORw0KGgo")]).toEqual([200, "Bergtex Textil GmbH", "Bergtex Textil GmbH", true]);
+    expect((await at.ask(`/v1/scan-name/invoices/${scan.id}`)).status).toBe(401);
+    for (const f of readdirSync(data, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) expect([f.name, readFileSync(join(f.parentPath, f.name)).includes(png.slice(0, 200))]).toEqual([f.name, false]);
     await until("an empty drop", () => w.az.blobs.size === 0);
   });
 
