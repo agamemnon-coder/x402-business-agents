@@ -5,6 +5,7 @@
 
 import { agentName } from "../../../src/config/brand.js";
 import { ALONE_EVENTS, ALONE_KEY, aloneFrom, type AloneRecord, type AloneRow } from "../../../src/lib/aloneRule.js";
+import { sentBackWords } from "../../../src/lib/ownBankWords.js";
 import { changeBehind } from "../signedChange.js";
 import { agentOf, feedLine, invoiceSpend, openingCash } from "../dashboard.js";
 import { STOPPED_BY, TODAY_WORDS } from "../consoleToday.js";
@@ -90,6 +91,7 @@ export function standWords(s: Standing): string {
     no_channel: "Signed, and held: no alert channel was told what was signed; the approver confirms it once more in Purser Cloud", guard: "Held by Purser's guard; an owner decides in Purser Cloud",
     blocked: `Stopped by a check before it was sent; nothing was paid. ${why}`, unfinished: "Not certain: it may have been paid already; look at the bank before paying it another way",
     nothing_out: "Not paid: the payment did not go through, and nothing of it is out; a person looks at it in Purser Cloud",
+    sent_back: sentBackWords(s.on, "en"),
     refused_there: "Rejected at Airwallex, not paid: a person cancels the transfer there, or resubmits it" }[s.stand];
 }
 

@@ -24,6 +24,7 @@
 import { z } from "zod";
 import { isEml } from "../../src/lib/mailFile.js";
 import { noFormula } from "../../src/lib/csv.js";
+import { sentBackWords } from "../../src/lib/ownBankWords.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
 import { bankSaid, ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, ofMany, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
@@ -51,7 +52,7 @@ export const FLOW_FILES_PER_MINUTE = 20;
 const FILE_BODY_MAX = 22_000_000;
 
 const text = (title: string, description: string) => z.string().meta({ title, description });
-const STATE = z.enum(["waiting", "held", "unsure", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank." });
+const STATE = z.enum(["waiting", "held", "unsure", "sent_back", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. sent_back: your own bank sent the money back: look there before you pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank." });
 /** One open invoice, as a flow gets it. Its names and descriptions are what the person who builds the flow reads. */
 export const FlowInvoice = z.object({
   id: text("Invoice", "Purser's own number of the invoice, such as AP-1001."),
@@ -119,6 +120,7 @@ function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefi
   const b = obj(i.body_json), w = SAYS[o.lang], noted = findingsOf(b).some((f) => f.level !== "info");
   const at = ((): [FlowInvoiceView["state"], string] => {
     if (o.stand?.stand === "unfinished") return ["unsure", w.unsure];
+    if (o.stand?.stand === "sent_back") return ["sent_back", `${sentBackWords(o.stand.on, o.lang)}.`];
     if (o.stand) return ON_ITS_WAY.has(o.stand.stand) ? o.ownBank ? ["to_upload", w.to_upload] : ["on_its_way", w.on_its_way] : ["held", w.after];
     // On that bank's statement already, and not booked yet: nobody uploads it again.
     if (i.status === "bank_file") return (b.own_bank as { state?: unknown } | null | undefined)?.state === "pending" ? ["on_its_way", w.on_its_way] : ["to_upload", w.to_upload];

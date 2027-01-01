@@ -22,10 +22,12 @@ const sub = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
  *                request of the invoice may have paid it (./billState.ts)
  *   nothing_out  decided, it did not go through, and the record PROVES that nothing of it is out (./billState.ts nothingOut): its payout
  *                ended at the bank, or it is a line of a batch that stopped before this one began. Not paid; a person looks at it
+ *   sent_back    the company's own bank sent the money back, on the day `on`. That is all that is known: that bank can take it back again, so it is
+ *                never called not paid, and never said to have nothing out. A person looks at the bank
  *   refused_there  rejected, recalled or blocked in Airwallex's own approval workflow: not paid; a person cancels or resubmits it there
  */
-export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "nothing_out" | "refused_there";
-export interface Standing { stand: Stand; check?: string }
+export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "nothing_out" | "sent_back" | "refused_there";
+export interface Standing { stand: Stand; check?: string; on?: string | null }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
 const STAND_EVENTS = ["proposal.cosigned", "proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
@@ -102,12 +104,14 @@ export async function standsOf(db: TenantDb, items: readonly { id: string; statu
   }
   return withBank(out, items);
 }
+/** The day the own bank gave for a return, if it gave one. */
+export const sentBackOn = (i: { own_bank?: unknown }): string | null => { const on = sub(i.own_bank).on; return typeof on === "string" && /^\d{4}-\d{2}-\d{2}/.test(on) ? on.slice(0, 10) : null; };
 /**
  * What the company's own bank said goes before what Purser's own log says of a payment: one it paid stands nowhere any more, as any other that is paid.
  * That money came back is said of one payment only: another one of the same bill that may be out (a file that was thrown away and carried out all the same) stays so.
  */
 export function withBank(out: Map<string, Standing>, items: readonly { id: string; status?: string; own_bank?: unknown; unmatched_lines?: unknown }[]): Map<string, Standing> {
-  for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s === "unsure") out.set(i.id, { stand: "unfinished" }); else if (s && out.get(i.id)?.stand !== "unfinished") out.set(i.id, { stand: "nothing_out" }); }
+  for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s === "unsure") out.set(i.id, { stand: "unfinished" }); else if (s && out.get(i.id)?.stand !== "unfinished") out.set(i.id, { stand: "sent_back", on: sentBackOn(i) }); }
   return out;
 }
 

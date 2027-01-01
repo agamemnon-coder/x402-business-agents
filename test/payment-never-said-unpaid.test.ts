@@ -116,6 +116,14 @@ describe("a bill for which the bank holds money is never said to be unpaid", () 
     try { const says = await saysOf(c.env.sql, await copyOf(db), bill, new Date(T0 + 864e5 * 20)); expect(says.filter((s) => !s.out)).toEqual([]); } finally { db.close(); }
   });
 
+  // Found by seed 20261202: the bank sent it back, took that back again, and the ledger was put back to a copy from in between.
+  it("sent back, and the return taken back: a ledger put back to the day between knows only of the return", async () => {
+    const m = new MadeLife(); m.take("file", 5); for (const s of ["approve", "guard holds", "its file is made", "somebody took the file, and the bank carried it out", "the statement says so", "its bank sends it back", "a copy is kept", "the return is taken back", "the ledger is put back"]) m.take(s, s === "the statement says so" ? 2 : 0);
+    expect(m.held()).toContain("rid");
+    const { db, bill } = await ledgerOf(m);
+    try { const says = await saysOf(c.env.sql, await copyOf(db), bill, new Date(T0 + 864e5 * 20)); expect(says.filter((s) => !s.out)).toEqual([]); } finally { db.close(); }
+  });
+
   it("over every kind of row it writes about a payment, in the orders the bank allows; and once the bank has nothing and said so, no page says that it may have been paid", async () => {
     const steps: Record<string, number> = {}, stood: Record<string, number> = {};
     await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.nat(9_999), fc.nat(9_999)), { minLength: 4, maxLength: 26, size: "max" }), async (ops) => {
