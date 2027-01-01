@@ -1,10 +1,10 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 259,
-  "process": 159,
-  "file-write": 536,
-  "dynamic-code": 17,
+  "network": 261,
+  "process": 160,
+  "file-write": 545,
+  "dynamic-code": 19,
   "time-literal": 58,
   "opaque-blob": 1,
   "credential": 11
@@ -471,9 +471,6 @@
    "process": 3,
    "file-write": 2
   },
-  "src/cli/receive-policy-spike.ts": {
-   "file-write": 1
-  },
   "src/cli/recordTry10.ts": {
    "process": 3,
    "file-write": 6
@@ -771,6 +768,12 @@
   "src/evals/manifest.ts": {
    "file-write": 3,
    "time-literal": 1
+  },
+  "src/evals/packageBench.ts": {
+   "network": 2,
+   "process": 1,
+   "file-write": 10,
+   "dynamic-code": 2
   },
   "src/evals/pilotSetScore.ts": {
    "time-literal": 1
