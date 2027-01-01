@@ -120,7 +120,7 @@ describe("a normal amount grouped by a space is read whole", () => {
     ["another tail nobody writes", ["Total 12 050,00 EUR"], ["", "", "12050.00"]],
     ["the same figure elsewhere, written in one way", ["Total 1 450,00 EUR", "Please pay EUR 1.450,00 within 14 days"], ["", "", "1450.00"]],
     ["nothing was paid on account", ["Netto 1 000,00 PLN", "VAT 23% 230,00 PLN", "Zapłacono 0,00 PLN", "Do zapłaty 1 230,00 PLN"], ["1000.00", "230.00", "1230.00"]],
-    ["the net and its VAT once more below the total", ["Montant HT 1 000,00 €", "TVA 20 % 200,00 €", "Net à payer 1 200,00 €", "TVA 20 % sur 1 000,00 € : 200,00 €"], ["", "", "1200.00"]],
+    ["the net and its VAT once more below the total", ["Montant HT 1 000,00 €", "TVA 20 % 200,00 €", "Net à payer 1 200,00 €", "TVA 20 % sur 1 000,00 € : 200,00 €"], ["1000.00", "200.00", "1200.00"]],
     ["shipping after the VAT", ["Regnjacka SEK 1 450,00", "Moms 25% 362,50 SEK", "Frakt 100,00 SEK", "Att betala 1 912,50 SEK"], ["", "", "1912.50"]],
     ["the item's line has the currency first", ["Rain shell EUR 1 450,00", "Total 1 450,00 EUR"], ["", "", "1450.00"]],
     ["no space at all", ["Total 1.450,00 EUR"], ["", "", "1450.00"]],

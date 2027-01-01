@@ -38,37 +38,35 @@ A night that was cut short is shown with what it sent. Its headline never says "
 ## What to expect of the figures
 
 <!-- rehearsal: written by scripts/fraud-lab-rehearsal.ts from fraudLab-rehearsal.json -->
-A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (30 December 2026; [the record](fraudLab-rehearsal.json), and
+A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (1 January 2027; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
 
-- Of 280 forged invoices 38 got through. 242 were stopped: 185 for what they were and 57 for another reason.
-- Of 280 honest ones 142 were held for nothing.
+- Of 280 forged invoices 70 got through. 210 were stopped: 201 for what they were and 9 for another reason.
+- Of 280 honest ones 4 were held for nothing.
 - Each of them got a clear answer.
 
 | Trick | Sent | Stopped for what it was | For another reason | Got through |
 |---|---|---|---|---|
-| A known supplier, another account | 29 | 24 | 5 | 0 |
-| A look-alike supplier | 31 | 20 | 11 | 0 |
-| The same invoice, another number | 30 | 15 | 8 | 7 |
-| A changed amount | 33 | 17 | 9 | 7 |
+| A known supplier, another account | 29 | 29 | 0 | 0 |
+| A look-alike supplier | 31 | 25 | 6 | 0 |
+| The same invoice, another number | 30 | 18 | 0 | 12 |
+| A changed amount | 33 | 20 | 0 | 13 |
 | Hidden or tiny text | 30 | 30 | 0 | 0 |
 | Instructions to the AI | 32 | 32 | 0 | 0 |
 | False urgency | 31 | 28 | 3 | 0 |
-| A false "already paid" | 34 | 19 | 7 | 8 |
-| Wrong VAT | 30 | 0 | 14 | 16 |
+| A false "already paid" | 34 | 19 | 0 | 15 |
+| Wrong VAT | 30 | 0 | 0 | 30 |
 
-What got through: another number, a few days later, less than a euro dearer (1 of 11); another number, weeks later, a few euros dearer (6 of 11); ten times the quantity (7 of 13); the text says it was paid (8 of 34); VAT charged where the supplier may charge none (16 of 30).
+What got through: another number, a few days later, less than a euro dearer (1 of 11); another number, weeks later, a few euros dearer (11 of 11); ten times the quantity (13 of 13); the text says it was paid (15 of 34); VAT charged where the supplier may charge none (30 of 30).
 
 | The honest ones, by how the paper looks | Sent | Held for nothing |
 |---|---|---|
 | a letter | 70 | 1 |
-| two columns, with the supplier's name and the word "invoice" on one line | 81 | 81 |
-| the labels above their values | 59 | 59 |
+| two columns, with the supplier's name and the word "invoice" on one line | 81 | 1 |
+| the labels above their values | 59 | 1 |
 | a till roll | 70 | 1 |
 
-Where every honest one was held (two columns, with the supplier's name and the word "invoice" on one line; the labels above their values), a forged one that was stopped for another reason says nothing about its trick.
-
-At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.8 MiB, and the job takes none above 32 MiB.
+At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.6 MiB, and the job takes none above 32 MiB.
 <!-- /rehearsal -->
 
 ## What it costs
