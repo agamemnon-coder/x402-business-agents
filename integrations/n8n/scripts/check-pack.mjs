@@ -15,7 +15,7 @@ const work = mkdtempSync(join(tmpdir(), "n8n-nodes-purser-"));
 const problems = [];
 try {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const out = execFileSync(npm, ["pack", "--json", "--pack-destination", work, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: here, encoding: "utf8", shell: process.platform === "win32", stdio: ["ignore", "pipe", "inherit"] });
+  const out = execFileSync(npm, ["pack", "--ignore-scripts=false", "--json", "--pack-destination", work, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: here, encoding: "utf8", shell: process.platform === "win32", stdio: ["ignore", "pipe", "inherit"] });
   const [packed] = JSON.parse(out.slice(out.indexOf("[")));
   const files = packed.files.map((f) => f.path).sort();
   for (const f of files) if (!/^(dist\/|README\.md$|LICENSE$|package\.json$)/.test(f)) problems.push(`ships ${f}`);

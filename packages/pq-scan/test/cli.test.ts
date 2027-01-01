@@ -64,7 +64,7 @@ describe("purser-pq-scan as a package", () => {
     expect(pkg.dependencies).toBeUndefined();
     const out = temp();
     const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
-    const packed = JSON.parse((await exec(NPM, ["pack", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
+    const packed = JSON.parse((await exec(NPM, ["pack", "--ignore-scripts=false", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
     const files = packed[0]!.files.map((f) => f.path).sort();
     expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "package.json"]);
     expect(files).toEqual(expect.arrayContaining(["dist/cli.js", "dist/index.js", "dist/index.d.ts"]));

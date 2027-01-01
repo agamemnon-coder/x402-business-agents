@@ -78,6 +78,8 @@ describe("the pages", () => {
     expect([tables.length > 300, hosts.length > 100, packages.length > 40, settings.length > 80, parts.length > 80]).toEqual([true, true, true, true, true]);
     // What a host is called without its ending and what stands before it ("api.example.com": example), and the whole of it.
     const names = new Set([...tables, ...hosts, ...hosts.map((h) => h.split(".").at(-2)!), ...packages, ...settings, ...parts, ...people]);
+    // Cloudflare's resolver is called one.one.one.one (src/domainCheck/checks.ts), and "one" gives nobody away.
+    names.delete("one");
     expect([...words].filter((w) => names.has(w))).toEqual([]);
     expect([...words].filter((w) => /purser|kit11|northwind|airwallex|cloudflare|claude/.test(w))).toEqual([]);
   });
