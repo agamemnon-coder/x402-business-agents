@@ -16,6 +16,7 @@ import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { noteSelfPaid, selfPayRefusal, type SelfPayAsk } from "../src/engine/selfPay.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { parseEml } from "../src/lib/eml.js";
+import { saysItReplaces } from "../src/lib/replacesWords.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { PRACTICE_MADE } from "../src/policy/practiceNow.js";
 import { writeSelfPay } from "../src/policy/selfPayRule.js";
@@ -218,6 +219,13 @@ describe("one rule at a time, in the engine", () => {
   it("the earlier mail was handed in, not mailed", async () => change("ap_documents", "meta_json", "sha256", await sha(first), (v) => v.replace('"arrived_at"', '"arrived_"'), "sender_new"));
   it("the earlier invoice was not paid", () => change("ap_invoices", "status", "id", first, () => "rejected", "sender_new"));
   it("a check left a word, if only a warning", () => change("ap_invoices", "findings_json", "id", id, () => JSON.stringify([{ code: "overdue", level: "warn", detail: "x" }]), "finding"));
+  it("it says that it takes the place of another bill, in its own words", async () => {
+    const no = await untried(w, bill("R-2", { heading: "CORRECTED INVOICE", more: ["This invoice replaces BTX-1."] }));
+    expect(selfPayRefusal(ask(w), no)).toBe("same_bill");
+    change("ap_documents", "meta_json", "sha256", await sha(id), (v) => v.replace('"from_address"', '"says_it_replaces":"yes","from_address"'), "same_bill");
+    for (const t of ["Correctiefactuur 2026-4", "Deze factuur vervangt onze factuur 2026-3", "Dit is een gecorrigeerde\nfactuur", "Rechnungskorrektur", "Diese Rechnung ersetzt die Rechnung 7", "Facture rectificative", "Annule et remplace la facture 12", "Factura rectificativa", "Fattura sostitutiva", "Faktura korygująca", "REVISED  INVOICE", "Replaces our previous invoice"]) expect(saysItReplaces([t]), t).toBe(true);
+    for (const t of ["INVOICE BTX-7", "Replacement parts, 4 pieces", "Factuur 2026-9 voor het vervangen van een pomp", "Reparatur und Ersatz der Pumpe", "Thank you for paying invoice 6"]) expect(saysItReplaces([t]), t).toBe(false);
+  });
   it("it was read from a picture", () => {
     w.db().prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at) SELECT id, doc_sha256, 1, '[]', '[]', 2, 'm', received_at FROM ap_invoices WHERE id = ?").run(id);
     expect(selfPayRefusal(ask(w), id)).toBe("finding");
