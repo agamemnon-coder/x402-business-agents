@@ -52,7 +52,7 @@ describe("posting", () => {
       // Code review 13 Nov: a German supplier's VAT (PF_DE19) is not Dutch input VAT; it is reclaimed through the EU refund.
       "1515": "Foreign VAT to reclaim (EU refund)",
       // 1 January 2027, the month's end (docs/month-end.md).
-      "1520": "VAT not to be claimed yet (unpaid for a year, or supplier not accepted)",
+      "1520": "VAT to claim later, Dutch or foreign (bill unpaid for a year, or supplier not accepted)",
       "2110": "Bills still to come or to accept",
       "2100": "Accounts payable (supplier invoices)",
       // Multi-currency payouts (PR #112): the Airwallex balances in other currencies, one per currency.

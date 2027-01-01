@@ -77,6 +77,25 @@ describe("the third bank day", () => {
   });
 });
 
+describe("after the press", () => {
+  const want = async (): Promise<unknown> => ((await get("/v1/insights")).json as { not_in_books: unknown }).not_in_books;
+  it("a bill booked as owed on 31 December is not said to be missing from the books; unticked it is again", async () => {
+    const s = (await lines()).lines.find((x) => x.kind === "supplier")!, one = s.papers[0]!.id;
+    const r = await post("/v1/month-end/answers", { month: MONTH, id: s.id, about: s.about, answer: "book", invoices: [one] }); expect(r.status).toBe(200);
+    expect(await want()).toMatchObject({ count: 2 }); expect((r.json as unknown as { waiting: { n: number } }).waiting.n).toBe(2);
+    const t = (await lines()).lines.find((x) => x.kind === "supplier")!; expect((await post("/v1/month-end/answers", { month: MONTH, id: t.id, about: t.about, answer: "leave" })).status).toBe(200);
+    expect(await want()).toMatchObject({ count: 3, cents: { EUR: 205_100 } });
+  });
+  it("what it books is in the accountant's ZIP and in the journals, and never in the file of bills", async () => {
+    const l = (await lines()).lines.find((x) => x.kind === "no_bill")!; await post("/v1/month-end/answers", { month: MONTH, id: l.id, about: l.about, answer: "book" });
+    const file = async (kind: string) => (await (await c.fetch(`https://cloud.test/v1/export/csv/exact/${kind}`, { headers: { authorization: `Bearer ${A.session}` } })).text());
+    const rows = async (kind: string) => (await file(kind)).split("\n").filter((x) => /,2110,/.test(x)).length;
+    expect([await rows("bills"), await rows("journals") > 0, await rows("all") > 0]).toEqual([0, true, true]);
+    const zip = Buffer.from(await (await c.fetch(`https://cloud.test/v1/month-end/${MONTH}/package?lang=en`, { headers: { authorization: `Bearer ${A.session}` } })).arrayBuffer()).toString("latin1"); expect(zip).toMatch(/2110/);
+    await post("/v1/month-end/answers", { month: MONTH, id: l.id, about: l.about, answer: "open" });
+  });
+});
+
 describe("the team, as the company's own log has it", () => {
   it("only who did something is there, with what it did and where a person decided otherwise; another company has nobody", async () => {
     const r = (await get("/v1/agents")).json as unknown as { team: { id: string; did: number; overruled: { n: number; invoices: { id: string }[] }; by_code: number }[] };

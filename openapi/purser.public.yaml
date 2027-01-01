@@ -10852,7 +10852,7 @@ paths:
       operationId: getMonthEnd
       tags:
         - Company
-      summary: "The month-end clerk's list for a month that is over (?month=2026-12; without it the month before this one): { on (false: no engine), month, ready_from (the third bank day after it), closed, read (false: documents are still read, ask again), lines: [{ id, about, kind, vendor, sums (cents per currency), papers, booking (what a press posts, or null), pick, booked, facts, by (code or model), said, state, answered }], open, worked_out, vat (the quarter's overview up to that month's end, a preparation and no return), waiting (bills of suppliers nobody accepted, not in the books), looked }. Code works out every amount. 409 not_over. Reads only."
+      summary: "The month-end clerk's list for a month that is over (?month=2026-12; without it the month before this one): { on (false: no engine), month, ready_from (the third bank day after it), closed, read (false: documents are still read, ask again), lines: [{ id, about, kind, vendor, sums (cents per currency), papers, booking (what a press posts, or null), pick, booked and booked_sums (bills a person booked as owed at the year's end; sums is then the rest), facts (vat_back: again, what came back since with a payment, a credit note or because the bill was turned down; moved: how, month, into, vat), by (code or model), said, state, answered }], open, worked_out, vat (the quarter's overview up to that month's end, a preparation and no return), waiting (bills of suppliers nobody accepted, not in the books), looked }. Code works out every amount. 409 not_over. Reads only."
       security:
         - bearer:
             - read
@@ -10875,7 +10875,7 @@ paths:
       operationId: answerMonthEnd
       tags:
         - Company
-      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once; leave: right as it is; open: taken back, and its entry with it. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: the ones that were delivered. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
+      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill, and nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
       requestBody:
         required: true
         content:

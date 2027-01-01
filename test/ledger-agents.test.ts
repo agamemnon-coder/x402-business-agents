@@ -8,7 +8,11 @@ import { amountsIn } from "../src/agents/booksCore.js";
 import { controllerProposals, decideProposal, ledgerInvoices, reviewMonth } from "../src/agents/controllerAgent.js";
 import { fallbackReview } from "../src/agents/controllerCore.js";
 import { openDb } from "../src/db/open.js";
-import { reverseEntry, verifyLedger } from "../src/ledger/core.js";
+import { changeBooking } from "../src/ap/changeBooking.js";
+import { postEntry, reverseEntry, verifyLedger } from "../src/ledger/core.js";
+import { syncLedger } from "../src/ledger/feed.js";
+import { trialBalance, vatOverview } from "../src/ledger/reports.js";
+import { emptyWorld } from "./support/monthEndWorld.js";
 import { proposeSchedule, scheduleCaseFor } from "../src/agents/scheduleAgent.js";
 import { checkSchedule } from "../src/agents/scheduleCore.js";
 import { BOOKS_CASES, BOOKS_TODAY, CONTROLLER_CASES, postInvoice, SCHEDULE_CASES, SCHEDULE_TODAY, seedBooks, seedSchedule } from "../src/evals/ledgerAgentCases.js";
@@ -230,5 +234,63 @@ describe("approving a Controller proposal on an entry that changed", () => {
     const dup = r.proposals.find((p) => p.kind === "duplicate" && p.entry_id === ids.get("bt-oct-again"))!;
     reverseEntry(db, dup.entry_id, "reversed by hand", "test-cfo");
     expect(() => decideProposal(db, dup.id, "approve", "test-cfo")).toThrow(/reversed or changed/);
+  });
+});
+
+describe("an approved VAT correction", () => {
+  // One bill of 100.00 net; `vat`: what was posted for it. The account its VAT stands on depends on whose VAT it is.
+  const bill = (vat: number, code: string, account: string) => {
+    const db = openDb(":memory:"), b = { currency: "EUR", party: "Office Co", doc_ref: "OC-1" };
+    postEntry(db, { date: "2026-10-05", description: "Office Co invoice OC-1", created_by: "test", lines: [{ ...b, account: "6900", debit: 10_000, vat_code: code, vat_cents: vat }, { ...b, account, debit: vat }, { ...b, account: "2100", credit: 10_000 + vat }] }, OCT);
+    return db;
+  };
+  const OCT = new Date("2026-10-31T12:00:00Z");
+  const approve = async (db: ReturnType<typeof openDb>) => {
+    const p = (await reviewMonth(db, "2026-10", { client: null, env: ON, now: () => OCT }))!.proposals.find((x) => x.kind === "vat_mismatch")!;
+    return decideProposal(db, p.id, "approve", "test-cfo", OCT);
+  };
+  it.each([["too little", 2_000], ["too much", 2_300]])("%s posted: box 5b becomes what the rate gives, as the account does, and no line is left without a code", async (_what, vat) => {
+    const db = bill(vat, "P21", "1510"); expect(vatOverview(db, "2026Q4").input_5b_cents).toBe(vat);
+    await approve(db); const v = vatOverview(db, "2026Q4");
+    const on = trialBalance(db).find((r) => r.account === "1510")!.balance_cents;
+    expect([v.input_5b_cents, on, v.uncoded_lines]).toEqual([2_100, 2_100, 0]); expect(verifyLedger(db).ok).toBe(true);
+  });
+  it("of another country's VAT: on its own row, its net as it was, and nothing in 5b", async () => {
+    const db = bill(2_500, "PF_DE19", "1515"); await approve(db);
+    expect(vatOverview(db, "2026Q4")).toMatchObject({ input_5b_cents: 0, foreign_vat: { base_cents: 10_000, vat_cents: 1_900 } });
+  });
+  it("where the line already said the right VAT and only the account was wrong: 5b stays right", async () => {
+    const db = openDb(":memory:"), b = { currency: "EUR", party: "Office Co", doc_ref: "OC-1" };
+    postEntry(db, { date: "2026-10-05", description: "Office Co invoice OC-1", created_by: "test", lines: [{ ...b, account: "6900", debit: 10_000, vat_code: "P21", vat_cents: 2_100 }, { ...b, account: "1510", debit: 2_000 }, { ...b, account: "2100", credit: 12_000 }] }, OCT);
+    await approve(db); expect(vatOverview(db, "2026Q4").input_5b_cents).toBe(2_100);
+  });
+});
+
+describe("an approved reversal of a bill that came twice", () => {
+  const AT = new Date("2027-01-06T09:00:00Z"), LATER = new Date("2027-01-07T09:00:00Z");
+  const twice = async () => {
+    const w = await emptyWorld(AT), one = { vendor: "Papier en Boek B.V.", net: 22_300, vat: 4_683, vat_id: "NL123456782B01" };
+    await w.file({ no: "PB-40", issued: "2026-12-08", ...one }); await w.file({ no: "PB-41", issued: "2026-12-11", ...one }); w.sync();
+    const p = (await reviewMonth(w.db, "2026-12", { client: null, env: ON, now: () => AT }))!.proposals.find((x) => x.kind === "duplicate")!;
+    const owed = () => -trialBalance(w.db).find((r) => r.account === "2100")!.balance_cents, entries = () => (w.db.prepare("SELECT COUNT(*) AS n FROM ledger_entries").get() as { n: number }).n;
+    return { ...w, p, owed, entries };
+  };
+  it("is not posted again by the next sync, nor by any after it", async () => {
+    const w = await twice(); expect(w.owed()).toBe(2 * 26_983);
+    decideProposal(w.db, w.p.id, "approve", "test-cfo", AT); const n = w.entries();
+    for (let i = 0; i < 3; i++) expect(syncLedger(w.db, LATER)).toMatchObject({ posted: 0, reversed: 0 });
+    expect([w.owed(), w.entries()]).toEqual([26_983, n]); expect(vatOverview(w.db, "2026Q4").input_5b_cents + vatOverview(w.db, "2027Q1").input_5b_cents).toBe(4_683);
+  });
+  it("turned down, both stay", async () => { const w = await twice(); decideProposal(w.db, w.p.id, "reject", "test-cfo", AT); syncLedger(w.db, LATER); expect(w.owed()).toBe(2 * 26_983); });
+  it("one that an earlier sync had posted again goes once more, for good", async () => {
+    const w = await twice(); decideProposal(w.db, w.p.id, "approve", "test-cfo", AT);
+    const key = `ap-accrual|${w.id("PB-41")}`, lines = [{ account: "6900", debit: 22_300, currency: "EUR" }, { account: "1510", debit: 4_683, currency: "EUR" }, { account: "2100", credit: 26_983, currency: "EUR" }];
+    postEntry(w.db, { date: "2026-12-11", description: "posted again", created_by: "purser-feed", source_key: `${key}@v2`, lines }, AT);
+    syncLedger(w.db, LATER); const n = w.entries(); syncLedger(w.db, LATER); expect([w.owed(), w.entries()]).toEqual([26_983, n]);
+  });
+  it("a person who books that bill otherwise afterwards has the last word: it is in the books again", async () => {
+    const w = await twice(); decideProposal(w.db, w.p.id, "approve", "test-cfo", AT); syncLedger(w.db, AT);
+    changeBooking(w.db, w.id("PB-41"), { by: "u_owner", actor: "human", reason: "two deliveries after all", lines: [{ line_no: 1, account: "6200", own_account: null, cost_centre: "CC100", vat_code: "P21" }] }, LATER);
+    syncLedger(w.db, LATER); expect(w.owed()).toBe(2 * 26_983); expect(verifyLedger(w.db).ok).toBe(true);
   });
 });

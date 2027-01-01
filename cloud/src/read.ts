@@ -5,6 +5,7 @@ import { paidTwice, unsureOf } from "./stands.js";
 import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
+import { BILLS_TO_COME } from "../../src/ledger/accounts.js";
 import { totalsOf, type TxRow } from "../../src/money/registerShape.js";
 import type { Cond, TenantDb, Where } from "./tenant.js";
 
@@ -146,7 +147,10 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   // Only bills are owed: a receipt or a reminder that waits for a look is under waiting (src/lib/isBill.ts).
   const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status) && !lost.has(r.id));
   // Open, and in no book: the ledger's payables are less by these (src/ap/books.ts waitsForSupplier).
-  const unaccepted = open.filter((r) => r.status === "needs_vendor" && !(JSON.parse(r.body_json) as { booked_before?: unknown }).booked_before);
+  // One a person booked as owed at the year's end is in the books on 2110 (src/accounting/monthEnd.ts), under its own number.
+  const owedOn = new Map<string, number>(), numberOf = (no: string, vendor: string, currency: string): string => `${no.trim()} · ${vendor.trim()}|${currency}`;
+  if (open.some((r) => r.status === "needs_vendor")) for (const l of await db.select<{ doc_ref: string | null; currency: string; debit_cents: number; credit_cents: number }>("ledger_lines", { account: BILLS_TO_COME })) owedOn.set(`${l.doc_ref ?? ""}|${l.currency}`, (owedOn.get(`${l.doc_ref ?? ""}|${l.currency}`) ?? 0) + l.credit_cents - l.debit_cents);
+  const unaccepted = open.filter((r) => { const b = JSON.parse(r.body_json) as { booked_before?: unknown; invoice_no?: string }; return r.status === "needs_vendor" && !b.booked_before && !owedOn.get(numberOf(b.invoice_no ?? "", r.vendor, r.currency)); });
   const sum = (rs: typeof rows) => rs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.currency]: (m[r.currency] ?? 0) + cents(r.total) }), {});
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));

@@ -90,7 +90,7 @@ describe("the books", () => {
     expect(apJournal(db).some((e) => e.invoice_id === bad)).toBe(false);
     expect(apJournal(db).some((e) => e.invoice_id === waiting)).toBe(false);
     // Said apart beside what is owed until then (src/accounting/waitingBills.ts), so the payables list and the balance sheet add up (the CFO review, 14 Nov).
-    expect(waitingBills(apInvoices(db), "2026-12-31").map((w) => w.id)).toEqual([waiting]);
+    expect(waitingBills(db, apInvoices(db), "2026-12-31").map((w) => w.id)).toEqual([waiting]);
     setStatus(db, waiting, "ready", "human", { findings: [] });
     expect(apJournal(db).filter((e) => e.invoice_id === waiting).map((e) => e.event)).toEqual(["accrual", "accrual", "accrual"]);
   });
