@@ -134,8 +134,9 @@ describe("every door for the old invoice", () => {
 
   it("the list of doors is the code's: every place that files or approves a payment asks first", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? files(join(dir, d.name)) : d.name.endsWith(".ts") ? [join(dir, d.name)] : []));
-    // Any receiver, so (await engineOf(c)).propose(…) is found too. asks: the hold is asked for in the eight lines before.
-    const doors = files("cloud/src").flatMap((f) => { const lines = readFileSync(f, "utf8").split("\n"); return lines.flatMap((l, i) => [...l.matchAll(/\.(propose|proposeBatch|approve|releaseHold|retry|paySigned)\(/g)].map((m) => `${f.replace(/\\/g, "/").replace("cloud/src/", "")} ${m[1]}${/\b(guarded|whyNotProposed)\(/.test(lines.slice(Math.max(0, i - 8), i).join("\n")) ? " asks" : ""}`)); }).sort();
+    // Any receiver, so (await engineOf(c)).propose(…) is found too. asks: the hold is asked for before it in the same route, or, outside a list of
+    // routes, in the eight lines before.
+    const doors = files("cloud/src").flatMap((f) => { const lines = readFileSync(f, "utf8").split("\n"), from = (i: number): number => { const start = lines.slice(0, i).findLastIndex((l) => /^ {4}\{ method: "/.test(l)); return start < 0 ? Math.max(0, i - 8) : start; }; return lines.flatMap((l, i) => [...l.matchAll(/\.(propose|proposeBatch|approve|releaseHold|retry|paySigned)\(/g)].map((m) => `${f.replace(/\\/g, "/").replace("cloud/src/", "")} ${m[1]}${/\b(guarded|whyNotProposed)\(/.test(lines.slice(from(i), i).join("\n")) ? " asks" : ""}`)); }).sort();
     const asked = ["claude/mcp.ts propose asks", "engine/routes.ts approve asks", "engine/routes.ts propose asks", "engine/routes.ts proposeBatch asks", "engine/routes.ts releaseHold asks", "engine/routes.ts retry asks", "headless/asks.ts propose asks"];
     // The ones that do not ask, each with why. A new one is not in this list: it asks, or it says here why it need not.
     const exempt = [
