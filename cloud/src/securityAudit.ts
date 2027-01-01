@@ -145,7 +145,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
 };
 
 /** Routes whose 401 is a passkey that did not verify, and inbound webhooks whose 401 is a bad signature. */
-const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/lines/{line}/remove", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
+const PASSKEY_ROUTES = new Set(["POST /v1/auth/login", "POST /v1/auth/cfo-stop", "POST /v1/its-me/answer/{id}", "POST /v1/auth/enrol", "POST /v1/auth/step-up", "POST /v1/engine/proposals/{id}/approve", "POST /v1/engine/proposals/{id}/lines/{line}/remove", "POST /v1/engine/passkey/finish", "POST /v1/engine/security-key/finish"]);
 const WEBHOOK_ROUTES = new Set(["POST /v1/airwallex/webhook", "POST /v1/connect/airwallex/webhook"]);
 /** Told to the company's owners (ASVS V2.2.3, V2.5.5): a passkey or a key added or taken away. */
 const TOLD_TO_OWNERS = new Set<SecurityKind>(["passkey.enrolled", "passkey.removed", "key.created", "key.revoked"]);

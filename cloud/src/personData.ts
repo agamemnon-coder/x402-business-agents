@@ -82,6 +82,8 @@ export const PERSON_ROWS: readonly Rows[] = [
   { table: "book_exports", person: "by_user", at: "at", show: ["format", "what", "bills", "credits", "entries"], what: "Files for the bookkeeping you made" },
   { table: "supplier_questions", person: "asked_by", at: "asked_at", show: ["invoice_id", "n", "ask_again_on", "closed_at"], what: "Suppliers you said you asked about an invoice" },
   { table: "payday_settings", person: "set_by", at: "set_at", show: ["weekday", "hour", "brief"], what: "The payment day, set by you" },
+  { table: "key_checks", person: "asked_by", at: "asked_at", show: ["state", "ended_at"], what: "Calls in which you asked a colleague for their key" },
+  { table: "key_checks", person: "asked_of", at: "asked_at", show: ["state", "ended_at"], what: "Calls in which a colleague asked for your key" },
   { table: "a2a_corrections", person: "ended_by", at: "ended_at", show: [], what: "Corrections of a supplier you closed" },
   { table: "tenant_pq_policy", person: "set_by", at: "deks_hybrid_at", show: [], what: "The encryption setting you changed" },
 ];
