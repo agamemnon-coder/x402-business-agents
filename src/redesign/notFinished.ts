@@ -21,7 +21,7 @@ export const NOT_FINISHED: readonly { id: string; line: string; doc?: string }[]
   { id: "review", line: "No independent security review yet: the OWASP ASVS Level 2 assessment is a self-assessment, and no third party has tested its security.", doc: ASVS_DOC },
   { id: "money", line: "No production money: the Airwallex sandbox, Alta testnet and Airi's test card only; test money throughout." },
   { id: "approver", line: "No second human approver yet: one CFO passkey signs; where a run shows a second approver, it is simulated (a labelled test passkey)." },
-  { id: "customers", line: "No customers: no pilots and no revenue yet." },
+  { id: "customers", line: "No customers: no pilot has run yet, and there is no revenue." },
   { id: "go-live", line: "Before real money: every go-live requirement, with where it stands, is in docs/go-live.md.", doc: GO_LIVE_DOC },
 ];
 

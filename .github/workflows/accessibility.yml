@@ -44,7 +44,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Playwright's Chromium
         timeout-minutes: 5
         run: npx playwright install chromium

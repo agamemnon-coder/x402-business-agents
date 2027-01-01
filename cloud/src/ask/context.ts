@@ -127,4 +127,3 @@ const OWNQ = ${JSON.stringify(OWN_QUESTIONS[lang])};
 function ownQuick(c) { return (c.kind === 'invoice' && c.id ? [OWNQ.invoice].concat(OWNQ.page.slice(0, 3)) : OWNQ.page).map((q, i) => ({ key: 'own' + i, label: q, q })); }
 function approvalOf(c) { return !c ? null : c.kind === 'invoice' && c.id ? '#/invoices/' + c.id : (c.kind === 'invoices' || c.kind === 'overview' || c.kind === 'policy') ? '#/invoices?f=waiting_cfo' : null; }
 `;
-export const CONTEXT_JS = contextJs("en");

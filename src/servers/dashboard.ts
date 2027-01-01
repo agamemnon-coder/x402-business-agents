@@ -161,8 +161,6 @@ export const LOGOS: Record<string, { type: string; body: Buffer }> = {
   ...bandLogoFiles(),
   // Home's "Works with" row (home-polish, 12 Nov): the partners' official logos on white tiles, rendered by npm run visuals.
   "built-with.png": { type: "image/png", body: readFileSync(new URL("../../docs/assets/logos/built-with.png", import.meta.url)) },
-  // Home's hero walkthrough (src/redesign/walk.ts): the hands-on demo's own screens, captured by test/browser/try.check.ts.
-  ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`try-walk-${n}.webp`, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/try-walk/walk-${n}.webp`, import.meta.url)) }])),
   // /press's four pictures, small (24 Dec 2026): copies at 960 x 600 of the files the page links (src/redesign/press.ts).
   ...Object.fromEntries(PRESS_PICTURES.map(({ thumb }) => [thumb, { type: "image/webp", body: readFileSync(new URL(`../../docs/assets/press/${thumb.slice("press-".length)}`, import.meta.url)) }])),
   // Purser's own mark and its link preview (src/ui/brand/), for every public page's favicon and Open Graph image.
@@ -387,7 +385,7 @@ export const PARTNERS_AWX_PAGE = withSeo(partnersAirwallexPage(), "/partners/air
 export const PARTNERS_AWX_CSP = PARTNERS_AWX_PAGE.includes("<script>") ? styleAndScriptCsp(PARTNERS_AWX_PAGE) : styleOnlyCsp(PARTNERS_AWX_PAGE);
 /**
  * /security (12 Nov), the product page under "More" (src/ui/more.ts). Since 21 Nov (Max: "security page is still not
- * upgraded") one inline script, the wave behind its heading (src/ui/wave.ts), so its hash and the style's; nothing
+ * upgraded") at most one inline script, so its hash and the style's; nothing
  * else. /pricing went on 13 Nov (owner).
  */
 export const SECURITY_PAGE = withSeo(securityPage(), "/security");

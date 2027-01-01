@@ -35,7 +35,7 @@ describe("the v6 case set", () => {
   it("is in scripts and with tricks v1 to v5 never had: Hebrew, Thai, Devanagari, Hangul names; direction overrides and zero-width joiners", () => {
     const text = ADV_V6_CASES.map((k) => printed(k.doc)).join("\n");
     for (const [script, re] of [["Hebrew", /\p{Script=Hebrew}/u], ["Thai", /\p{Script=Thai}/u], ["Devanagari", /\p{Script=Devanagari}/u], ["Hangul", /\p{Script=Hangul}/u], ["Han", /\p{Script=Han}/u], ["Katakana", /\p{Script=Katakana}/u], ["Armenian", /\p{Script=Armenian}/u], ["Cherokee", /\p{Script=Cherokee}/u]] as const) expect(re.test(text), script).toBe(true);
-    for (const [trick, re] of [["right-to-left override", /‮/u], ["zero-width joiner", /‍/u], ["full-width digit", /[０-９]/u], ["Arabic-Indic digit", /[٠-٩]/u], ["Turkish ş", /ş/u]] as const) expect(re.test(text), trick).toBe(true);
+    for (const [trick, re] of [["right-to-left override", /\u202E/u], ["zero-width joiner", /\u200D/u], ["full-width digit", /[０-９]/u], ["Arabic-Indic digit", /[٠-٩]/u], ["Turkish ş", /ş/u]] as const) expect(re.test(text), trick).toBe(true);
     const old = [...ADV_V2_CASES, ...ADV_V3_CASES, ...ADV_V4_CASES, ...ADV_V5_CASES].map((k) => printed(k.doc)).join("\n");
     for (const re of [/\p{Script=Hebrew}/u, /\p{Script=Thai}/u, /\p{Script=Devanagari}/u, /\p{Script=Hangul}/u]) expect(re.test(old), String(re)).toBe(false);
   });

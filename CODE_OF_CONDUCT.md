@@ -16,7 +16,7 @@
 
 > [!IMPORTANT]
 > **Report privately, never in public.** Use GitHub's *Report content*, or message the maintainer through the contact
-> route on [Purser's privacy page](https://kit11.max-31b.workers.dev/privacy#contact). A security vulnerability goes to
+> route on [Purser's privacy page](https://purseragent.com/privacy#contact). A security vulnerability goes to
 > [SECURITY.md](SECURITY.md) instead.
 
 The text below is the [Contributor Covenant 3.0](https://www.contributor-covenant.org/version/3/0/), word for word,
@@ -68,7 +68,7 @@ We agree to restrict the following behaviors in our community. Instances, threat
 
 Tensions can occur between community members even when they are trying their best to collaborate. Not every conflict represents a code of conduct violation, and this Code of Conduct reinforces encouraged behaviors and norms that can help avoid conflicts and minimize harm.
 
-When an incident does occur, it is important to report it promptly. To report a possible violation, **do it privately, never in a public issue, pull request or discussion: use GitHub's *Report content* on what was posted, or send the maintainer a private message through the contact route on [Purser's privacy page](https://kit11.max-31b.workers.dev/privacy#contact). [How a report is handled](#how-a-report-is-handled) says what happens next.**
+When an incident does occur, it is important to report it promptly. To report a possible violation, **do it privately, never in a public issue, pull request or discussion: use GitHub's *Report content* on what was posted, or send the maintainer a private message through the contact route on [Purser's privacy page](https://purseragent.com/privacy#contact). [How a report is handled](#how-a-report-is-handled) says what happens next.**
 
 Community Moderators take reports of violations seriously and will make every effort to respond in a timely manner. They will investigate all reports of code of conduct violations, reviewing messages, logs, and recordings, or interviewing witnesses and other participants. Community Moderators will keep investigation and enforcement actions as transparent as possible while prioritizing safety and confidentiality. In order to honor these values, enforcement actions are carried out in private with the involved parties, but communicating to the whole community may be part of a mutually agreed upon resolution.
 
@@ -131,7 +131,7 @@ flowchart LR
 
 | Step | What happens | When |
 |---|---|---|
-| **1 · Received** | Through GitHub's *Report content* (the `…` menu on an issue, pull request, discussion or comment; [GitHub's guide](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)), or a private message through the contact route on [/privacy](https://kit11.max-31b.workers.dev/privacy#contact). Say what happened, where (links), when, and who was involved; a screenshot helps if a comment may be edited or deleted. | Any time |
+| **1 · Received** | Through GitHub's *Report content* (the `…` menu on an issue, pull request, discussion or comment; [GitHub's guide](https://docs.github.com/en/communities/maintaining-your-safety-on-github/reporting-abuse-or-spam)), or a private message through the contact route on [/privacy](https://purseragent.com/privacy#contact). Say what happened, where (links), when, and who was involved; a screenshot helps if a comment may be edited or deleted. | Any time |
 | **2 · Acknowledged** | The maintainer confirms the report arrived and that they are looking at it. | Within 3 working days |
 | **3 · Looked into** | In private. The reporter's name is not shared with the person reported without the reporter's consent. | As long as the facts need |
 | **4 · Decision** | Either no violation, or a rung of the [ladder](#addressing-and-repairing-harm), with the reason, told in writing to the reporter and to the person concerned. | When the facts are clear |

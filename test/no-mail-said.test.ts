@@ -1,13 +1,13 @@
 // A mail that did not go is never claimed (24 Dec 2026). While this cloud has no mail provider, an owner's notice is in the
 // portal and at the webhook only: the event, the log and Settings say "no e-mail was sent", the health answer says the
 // mail is not ready, and the go-live check fails on it. No network.
-import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { goLiveStatus, notReady, type Fetch } from "../ops/go-live/status.js";
 import { tellEveryOwner, type NoticeResult, type OwnerNoticeEnv } from "../cloud/src/ownerNotice.js";
 import { closedMails } from "../cloud/src/pilotEnd.js";
 import { MESSAGES } from "../src/ui/i18n.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { consoleText } from "./support/consoleText.js";
 
 const NOW = new Date("2026-12-24T09:00:00Z");
 let c: TestCloud, A: TestTenant, hooks: string[];
@@ -66,14 +66,14 @@ describe("an owner's notice without a mail provider", () => {
 
 describe("the portal", () => {
   it("shows it in Settings, Alerts, in both languages, only while there is no provider", () => {
-    const page = readFileSync("cloud/src/console.ts", "utf8");
+    const page = consoleText();
     expect(page).toContain("mail.replaceChildren(...(r.channels.email?[]:[note(t('cs.alerts.no_mail'),'bad')]))");
     expect(MESSAGES.en["cs.alerts.no_mail"]).toMatch(/^No e-mail was sent/);
     expect(MESSAGES.nl["cs.alerts.no_mail"]).toMatch(/^Er is geen e-mail verstuurd/);
   });
 
   it("never says a payment is announced at an e-mail address that gets nothing", () => {
-    expect(readFileSync("cloud/src/console.ts", "utf8")).toContain("ch.value==='email'&&!mailOn?'cs.alerts.added_no_mail':'cs.alerts.added'");
+    expect(consoleText()).toContain("ch.value==='email'&&!mailOn?'cs.alerts.added_no_mail':'cs.alerts.added'");
     expect(MESSAGES.en["cs.alerts.added_no_mail"]).toMatch(/gets nothing/);
   });
 });

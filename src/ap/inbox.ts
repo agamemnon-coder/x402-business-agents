@@ -69,7 +69,7 @@ import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
-import { mailAuthOptions, mailAuthRecord, type MailAuthOptions } from "../lib/mailAuth.js";
+import { KEPT_LINE, mailAuthOptions, mailAuthRecord, senderAddressOf, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
 import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, wasCorrected, withCorrection } from "./correct.js";
 import type { CorrectionFields } from "../lib/correctionFields.js";
@@ -990,10 +990,10 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   let stopped: { error: unknown; away: boolean } | null = null;
   // An e-invoice beside the PDF (UBL or CII) that says the supplier collects speaks for the bill of this mail.
   const code = attachedDebit(mail.xml), says = mailSays(mail.from, mail.subject, mail.text);
-  /** What is kept of the mail with each document it files. */
+  /** What is kept of the mail with each document it files: its sender as the whole line says it, and the line to show. */
   const about = {
     source, mail: says, ...(mail.message_id ? { message: mail.message_id } : {}),
-    meta: { ...auth, ...meta, from: mail.from.slice(0, 200), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
+    meta: { ...auth, ...meta, from: mail.from.slice(0, KEPT_LINE), from_address: senderAddressOf(raw), subject: mail.subject.slice(0, 200), date: mail.date.slice(0, 80), ...(mail.message_id ? { message_id: mail.message_id.slice(0, 200) } : {}) },
   };
   mail.attachments.slice(taken.length).forEach((_, i) => opts.left?.push({ n: taken.length + i + 1, why: "too_many" }));
   for (const [i, a] of taken.entries()) {

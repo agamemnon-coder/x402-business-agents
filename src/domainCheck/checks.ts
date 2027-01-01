@@ -299,13 +299,18 @@ export async function checkDomain(input: string, net: Net, o: DomainOptions, res
 
 /** The public resolver the live check asks: Cloudflare's DNS over HTTPS, JSON form; it validates DNSSEC and sets AD. */
 export const DOH_URL = "https://cloudflare-dns.com/dns-query";
+/**
+ * The same resolver under its other name, for a run inside GitHub Actions: Harden-Runner answers the first name with an
+ * address its own firewall then drops (step-security/agent, dnsproxy.go processTypeA), so every look failed there.
+ */
+export const DOH_URL_IN_CI = "https://one.one.one.one/dns-query";
 
 /** The network as the live check reaches it (fetch; no redirect followed; 10 s per request). */
-export function liveNet(f: typeof fetch = fetch): Net {
+export function liveNet(f: typeof fetch = fetch, resolver: string = DOH_URL): Net {
   const timeout = () => AbortSignal.timeout(10_000);
   return {
     async doh(name, type) {
-      const r = await f(`${DOH_URL}?name=${encodeURIComponent(name)}&type=${type}&do=1`, { headers: { accept: "application/dns-json" }, signal: timeout() });
+      const r = await f(`${resolver}?name=${encodeURIComponent(name)}&type=${type}&do=1`, { headers: { accept: "application/dns-json" }, signal: timeout() });
       if (!r.ok) throw new Error(`DNS over HTTPS answered ${r.status}`);
       return r.json();
     },

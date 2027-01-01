@@ -9,7 +9,7 @@ const enc = (s: string) => new TextEncoder().encode(s);
 describe("UBL prolog skip", () => {
   it("skips the XML declaration, whitespace and leading comments", () => {
     expect(afterProlog('<?xml version="1.0"?>\n<!-- a --> <!-- b -->\n<Invoice>')).toBe("<Invoice>");
-    expect(looksLikeUbl(enc('﻿<?xml version="1.0"?><!-- x --><ubl:Invoice xmlns:ubl="x">'))).toBe(true);
+    expect(looksLikeUbl(enc('\uFEFF<?xml version="1.0"?><!-- x --><ubl:Invoice xmlns:ubl="x">'))).toBe(true);
     expect(looksLikeUbl(enc("<Order>"))).toBe(false);
   });
   it("returns at once on many '--><!--' repetitions (no backtracking)", () => {

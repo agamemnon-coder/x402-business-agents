@@ -1468,7 +1468,8 @@ may approve stays the engine's check. The gateway can also run as a Worker of it
 the key and this memory; there the proof is always required (docs/runbook.md, "The bank gateway in a Worker of its own").
 
 The screenshots `docs/assets/cloud/console-airwallex-*.png` are from a local run with an in-memory stand-in in
-Airwallex's place (ids start `local-standin-`), not from the sandbox.
+Airwallex's place (ids start `local-standin-`), not from the sandbox; the two named `-live-` show the sandbox account
+itself (test money, read only).
 
 ## The agents' live sandbox cards (Agents tab)
 

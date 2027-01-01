@@ -128,8 +128,8 @@ describe("the invoice's text (src/policy/fraudCore.ts)", () => {
 
 describe("duplicate invoice numbers (src/lib/invoiceKey.ts)", () => {
   it("invisible format characters are not part of a number", () => {
-    expect(invoiceKey("BTX​-2026-21")).toBe("BTX-2026-21");
-    expect(invoiceKey("BTX-20­26-21")).toBe("BTX-2026-21");
+    expect(invoiceKey("BTX\u200B-2026-21")).toBe("BTX-2026-21");
+    expect(invoiceKey("BTX-20\u00AD26-21")).toBe("BTX-2026-21");
   });
 
   it("the same number however written: leading zeros, I for 1, accents; a zero inside a number stays", () => {
@@ -334,7 +334,7 @@ describe("the account holder (src/policy/fraudCore.ts)", () => {
   it("at the account on file a holder cut short is the supplier, whatever else the vendor name raised", () => {
     // The name on file splits Ω from mega with a zero-width space, so the invoice's "Ωmega" mixes alphabets: flagged,
     // but the account is still the one on file, and the holder cut short is that supplier's.
-    const f = assess("Ωmega Textil GmbH", { all: [onFile("Ω​mega Textil GmbH")], text: "Account name: Ω​mega Textil Gm" });
+    const f = assess("Ωmega Textil GmbH", { all: [onFile("Ω\u200Bmega Textil GmbH")], text: "Account name: Ω\u200Bmega Textil Gm" });
     expect(codes(f)).toEqual(["mixed_scripts"]);
   });
 

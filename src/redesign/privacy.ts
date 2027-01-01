@@ -103,7 +103,7 @@ export const BROWSER_STORAGE: readonly { keys: readonly string[]; store: string;
   { keys: ["purser.cloud.news.*"], store: "localStorage", what: "the day of the newest update you were told about, on this device only" },
   { keys: ["purser.cloud.answered.*"], store: "localStorage", what: "when the last answer to a note of yours that you opened was written, on this device only" },
   { keys: ["kit11.view", "kit11.runner", "kit11.runner.offer", "kit11.seq"], store: "localStorage", what: "the approval page's keys on the approver's phone" },
-  { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-tour-seen", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
+  { keys: ["purser.try", "purser.negotiate*", "purser.filed", "purser.read", "purser.present*", "purser.calls", "purser.stage.*", "purser.tour", "purser-try-ops", "purser.try.second"], store: "sessionStorage and localStorage", what: "the demo's progress and its tour" },
   // 27 Dec 2026: "Do not count my visits" on /cookies (src/business/pilotRequest.ts NO_COUNT_KEY).
   { keys: ["purser.count.no"], store: "localStorage", what: "that you do not want your visits counted, only when you say so, and never sent" },
   { keys: ["purser.ask*"], store: "sessionStorage and localStorage", what: "Ask Purser's conversations, on your device only" },

@@ -1259,7 +1259,8 @@ accept a High.
 
 ## Off-site backup failed (added 5 December)
 
-`offsite-backup.yml` fails when a secret is unset (it names which), when `wrangler d1 export` fails (the token, the
+`offsite-backup.yml` is skipped (grey) while the repository variable `PURSER_BACKUP_EGRESS` is unset: then no second
+location is chosen and no copy is made. Once it is set, it fails when a secret is unset (a public log does not say which), when `wrangler d1 export` fails (the token, the
 account), when the database does not check (**a broken hash chain is an integrity incident first**: "Integrity
 alarms"), or when the destination does not give back what was sent. A backup that did not happen is never green: fix
 and re-run it by hand (Actions, offsite-backup, Run workflow). The runner's own backup (`npm run backup:offsite --

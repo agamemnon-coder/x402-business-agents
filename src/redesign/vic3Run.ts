@@ -4,7 +4,6 @@
 // PaymentIntent record; Purser refused C, D and E before any outside call; F1 and F2 tested whether the Airi/Airwallex
 // sandbox refuses a credential used for another order, and the record keeps what it answered.
 
-import type { SummaryCard } from "./summary.js";
 import { existsSync, readFileSync } from "node:fs";
 import { REPO_BLOB } from "./metalStory.js";
 import { statsHtml, type Stat } from "./stats.js";
@@ -102,23 +101,6 @@ export function vic3Lead(r: Vic3Record): string {
   const otherRefused = s.other.length - noTap;
   const paid = s.paidAlone.length ? `${s.paid} paid (${s.paidFaceId.length} after Face ID)` : `${s.paid} paid after Face ID`;
   return [paid, ...(s.byPurser.length ? [`${s.byPurser.length} refused by Purser${s.credentialRefused.length ? " incl. reused credentials" : ""}`] : []), ...(otherRefused ? [`${otherRefused} refused at the network`] : []), ...(noTap ? [`${noTap} not confirmed in Airi: nothing charged`] : [])].join(", ");
-}
-
-/**
- * The four cards at the top of /visa (jury pass, 13 Nov), from the record: the purchase paid after Face ID, those
- * Purser refused before any call, the one not tapped in Airi, and the signed hash read back at Airi and Airwallex.
- */
-export function visaSummary(r: Vic3Record): SummaryCard[] {
-  const s = vic3Summary(r), lead = s.paidSteps[0];
-  const noTap = s.other.filter((p) => codeOf(p) === "PURSER_NO_TAP");
-  const equal = lead ? [lead.read_back.mandate, lead.read_back.payment_intent].filter((x) => x?.equal).length : 0;
-  return [
-    ...(lead?.request ? [{ icon: "scan-face", fig: String(s.paidFaceId.length), title: "Paid after Face ID", tone: "ok" as const, rec: VIC3_RUN_FILE, href: `#${VIC3_RUN_ID}`, text: `Purchase ${lead.step}, ${lead.request.currency} ${lead.request.amount}, above the CFO's limit: paid only after the CFO's Face ID.` }] : []),
-    ...(s.paidAlone.length ? [{ icon: "credit-card", fig: String(s.paidAlone.length), title: "Paid within the limit", tone: "ok" as const, rec: VIC3_RUN_FILE, href: `#${VIC3_PURCHASES_ID}`, text: `${s.paidAlone.map((p) => `${p.step}, ${p.request?.currency} ${p.request?.amount}`).join("; ")}: within the CFO's limit, the agent alone; one tap in Airi.` }] : []),
-    ...(s.byPurser.length ? [{ icon: "ban", fig: String(s.byPurser.length), title: "Refused by Purser", tone: "bad" as const, rec: VIC3_RUN_FILE, href: `#${VIC3_PURCHASES_ID}`, text: `${s.byPurser.map((p) => p.step).join(", ")}: stopped before any call to Airi or Airwallex; nothing charged.${s.credentialRefused.length ? ` ${s.credentialRefused.map((p) => p.step).join(" and ")}: a credential reused, refused by Purser's credential check.` : ""}` }] : []),
-    ...(noTap.length ? [{ icon: "clock", fig: String(noTap.length), title: "Not confirmed in Airi", tone: "bad" as const, rec: VIC3_RUN_FILE, href: `#${VIC3_PURCHASES_ID}`, text: `${noTap.map((p) => `${p.step} (${p.request?.currency} ${p.request?.amount})`).join(", ")}: not tapped; the tap in Airi did not come within the 5 minutes, so nothing was charged.` }] : []),
-    ...(lead ? [{ icon: "file-check", fig: `${equal} of 2`, title: "Signed hash, equal in Airi and Airwallex", tone: "ok" as const, rec: VIC3_RUN_FILE, href: `#${VIC3_RUN_ID}`, text: "The hash the CFO signed, equal in Airi's mandate and in Airwallex's PaymentIntent." }] : []),
-  ];
 }
 
 const outcomeText = (p: Vic3Purchase) => {

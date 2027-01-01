@@ -548,7 +548,7 @@ describe("the Copilot coding agent's setup", () => {
 
   it("hardens the runner, checks out without credentials, runs Node from .nvmrc with npm's cache, npm ci, then the dev container's tools", () => {
     const steps = wf.jobs["copilot-setup-steps"]!.steps!;
-    expect(steps.map((s) => s.uses?.replace(/@.*/, "") ?? s.run)).toEqual(["step-security/harden-runner", "actions/checkout", "actions/setup-node", "npm ci", "bash .devcontainer/tools.sh"]);
+    expect(steps.map((s) => s.uses?.replace(/@.*/, "") ?? s.run)).toEqual(["step-security/harden-runner", "actions/checkout", "actions/setup-node", "npm ci --ignore-scripts", "bash .devcontainer/tools.sh"]);
     for (const s of steps.filter((x) => x.uses)) expect(s.uses).toMatch(/@[0-9a-f]{40}$/);
     // The same pins as ci.yml, not new ones.
     for (const s of steps.filter((x) => x.uses)) expect(ci).toContain(`uses: ${s.uses}`);

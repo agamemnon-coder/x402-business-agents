@@ -68,7 +68,7 @@ Moved from the [README](../README.md) on 13 December 2026, when the front page b
 - No independent security review yet: the OWASP ASVS Level 2 assessment is a self-assessment, and no third party has tested its security. ([docs/security/asvs-l2.md](security/asvs-l2.md))
 - No production money: the Airwallex sandbox, Alta testnet and Airi's test card only; test money throughout.
 - No second human approver yet: one CFO passkey signs; where a run shows a second approver, it is simulated (a labelled test passkey).
-- No customers: no pilots and no revenue yet.
+- No customers: no pilot has run yet, and there is no revenue.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](go-live.md).
 </details>
 

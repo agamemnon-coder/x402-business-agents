@@ -1,8 +1,7 @@
-// Live with Airwallex (14 Nov), on /proof and Home: the two-way story with Airwallex, read live.
+// Live with Airwallex (14 Nov), on /proof: the two-way story with Airwallex, read live.
 //   /proof  the reconciliation badge ("Purser's books = Airwallex's transactions · all 12 matched · checked 18:20 UTC")
 //           and the newest Airwallex events (signature verified), from the site's own JSON (worker/src/awxBooks.ts,
 //           worker/src/awxEvents.ts). Every value goes on the page as text; nothing here writes anywhere.
-//   Home    the same badge as an image (worker/src/awxBooks.ts, AWX_BOOKS_SVG_PATH): Home's script reaches no network.
 // Without the site's Worker (a local preview), the badge says "Airwallex unavailable" and the feed says so: never a
 // number that was not read.
 
@@ -11,7 +10,6 @@ import { AWX_BADGE_LIST_URL, AWX_BADGE_TITLE } from "../finance/awxBadge.js";
 export const AWX_LIVE_ID = "awx-live";
 /** The site's paths (worker/src/awxBooks.ts, worker/src/awxEvents.ts), relative so they work at any depth of the site. */
 const BOOKS_JSON = "awx-live/books.json";
-const BOOKS_SVG = "awx-live/books.svg";
 const EVENTS_JSON = "awx-live/events.json";
 /** Events shown on /proof; all 50 are in Purser Cloud's Airwallex tab. */
 export const AWX_LIVE_SHOWN = 5;
@@ -91,12 +89,3 @@ export const AWX_LIVE_JS = `(function () {
     });
   }).catch(function () { evState.textContent = "Airwallex events unavailable right now."; });
 })();`;
-
-/** Home's badge: an image the site draws (no script, no fetch), linking to the block on /proof. */
-export function awxHomeBadgeHtml(): string {
-  return `<p class="h-axl"><a href="proof#${AWX_LIVE_ID}" aria-label="${esc(`${AWX_BADGE_TITLE}, checked live: see it on the proof page`)}"><img src="${BOOKS_SVG}" width="360" height="56" alt="${esc(`${AWX_BADGE_TITLE}: checked live against the Airwallex sandbox`)}" loading="lazy" decoding="async"></a></p>`;
-}
-
-export const AWX_HOME_BADGE_CSS = `
-.h-axl { margin: 14px 0 0; } .h-axl a { display: inline-block; max-width: 100%; } .h-axl img { display: block; max-width: 100%; height: auto; }
-`;

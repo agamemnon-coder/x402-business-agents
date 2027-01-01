@@ -49,6 +49,10 @@ export function parseMerges(log: string): Merged[] {
   return out;
 }
 
+/** A merge whose message holds no title gets its pull request's own, never the branch's name while there is a better one. */
+export const titled = (merged: Merged[], titleOf: (pr: number) => string): Merged[] =>
+  merged.map((m) => (m.branch && m.title === m.branch ? { ...m, title: titleOf(m.pr).replace(/\s+/g, " ").trim() || m.title } : m));
+
 export function changelog(merged: Merged[], since: string, repo: string): string {
   const byGroup = new Map<string, Merged[]>();
   for (const m of merged) (byGroup.get(groupOf(m)) ?? byGroup.set(groupOf(m), []).get(groupOf(m))!).push(m);
@@ -123,7 +127,14 @@ function main(argv: string[]): void {
   const log = execFileSync("git", ["log", "--first-parent", "--format=%cs%x09%s%x09%b", `${since}..${ref}`], { encoding: "utf8" });
   // %b can run over several lines; keep only each merge's first body line, which GitHub fills with the PR title.
   const lines = log.split("\n").filter((l) => /^\d{4}-\d{2}-\d{2}\t/.test(l));
-  const md = changelog(parseMerges(lines.join("\n")), since, "https://github.com/agamemnon-coder/x402-business-agents");
+  const merges = new Map([...execFileSync("git", ["log", "--first-parent", "--merges", "--format=%H %s", `${since}..${ref}`], { encoding: "utf8" }).matchAll(/^([0-9a-f]{40}) Merge pull request #(\d+) /gm)].map((m) => [Number(m[2]), m[1]!]));
+  // The title as GitHub has it; without `gh`, the last commit of the branch.
+  const titleOf = (pr: number) => {
+    try { return execFileSync("gh", ["api", `repos/agamemnon-coder/x402-business-agents/pulls/${pr}`, "--jq", ".title"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch { /* no gh here */ }
+    const sha = merges.get(pr);
+    return sha ? execFileSync("git", ["log", "-1", "--no-merges", "--format=%s", `${sha}^1..${sha}^2`], { encoding: "utf8" }) : "";
+  };
+  const md = changelog(titled(parseMerges(lines.join("\n")), titleOf), since, "https://github.com/agamemnon-coder/x402-business-agents");
   writeFileSync(resolve(import.meta.dirname, "..", "CHANGELOG.md"), `${md}\n`);
   console.log(`CHANGELOG.md: ${parseMerges(lines.join("\n")).length} pull requests since ${since}`);
 }

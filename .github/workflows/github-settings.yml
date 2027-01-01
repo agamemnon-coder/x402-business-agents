@@ -1,7 +1,7 @@
 # GitHub's own settings as a record that ages (P16-033, 26 December 2026): docs/evidence/github-settings.json is read with
 # the owner's token (npm run github:settings), which no workflow has. Every week this run turns red when that record is
 # older than 45 days, when the rulesets of main and of the release tags, which anyone may read, are not the recorded ones
-# any more, or when it does not say that every environment that holds a secret is guarded (docs/repo-settings.md). It reads; it holds no secret and writes nothing.
+# any more, or when an environment that holds a secret is missing or not guarded, as GitHub says today (docs/repo-settings.md). It reads; it holds no secret and writes nothing.
 name: github-settings
 on:
   schedule:
@@ -17,6 +17,7 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read # read the committed record, and the rulesets
+      actions: read # read which environments there are and what guards them
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0

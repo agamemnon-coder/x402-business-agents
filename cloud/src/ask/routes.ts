@@ -62,7 +62,6 @@ const BOOKS_NL = /\b(?:factu(?:ur|ren)|betaald?|betaling(?:en)?|betalen|btw|leve
 const ASKS_RECORDS_NL = /\b(?:demo\p{L}*|northwind|ons|onze|mijn|ik|we|wij|welke|hoeveel|wie|wanneer|toon|geef|wacht(?:en)?|vastgehouden|te laat|openstaa\p{L}*|deze|vorige?|afgelopen)\b|\bAP-/iu;
 /** A question about how Purser works: never answered with a company's own settings or figures. */
 const ASKS_HOW = /\bhoe\b(?!\s+(?:vaak|lang)\b)[^?]{0,50}\b(?:werk(?:t|en)|gaat(?! het met)|verloopt|doe|stel|zet|verander\p{L}*|wijzig\p{L}*|teken\p{L}*|betaal\p{L}*|betalen)\b|\bhoe (?:kan|moet|kun)\b|\bwat (?:is|zijn) een\b|\bwat (?:betekent|doet|gebeurt)\b|\bwaarom (?:moet|mag|kan)\b|\bhow (?:do|does|can|should)\b|\bwhat (?:is|are) an?\b|\bwhat (?:does|happens)\b|\bwhy (?:must|do|can)\b/iu;
-export const ASK_ROUTE = "POST /v1/ask";
 /** The body at most: a question, the last turns, and a 5 MB file as base64. */
 export const ASK_BODY_MAX = ATTACH_B64_MAX + 64_000;
 

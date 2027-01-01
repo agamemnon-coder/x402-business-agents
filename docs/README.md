@@ -27,11 +27,11 @@
 
 Read these five first, in this order:
 
-1. [runs/README.md](runs/README.md): every live run, newest first, with its ids and what was simulated; generated from the records.
-2. [runs/2026-11-03-main-run.md](runs/2026-11-03-main-run.md): the main run of 3 November, the one the site replays; the headline numbers come from it.
-3. [claims.md](claims.md): every number and factual claim, with where it comes from.
-4. [controls-matrix.md](controls-matrix.md): each risk, its control, its test and its evidence.
-5. [business/README.md](business/README.md): the business case, a hypothesis: not validated with customers yet.
+1. [how-it-works.md](how-it-works.md): what Purser does, one payment from end to end, and the code in five files.
+2. [architecture.md](architecture.md): the layers a payment crosses, where each part runs, where the data lives.
+3. [assurance.md](assurance.md): each promise about money, the function that keeps it, its tests.
+4. [runs/README.md](runs/README.md): every live run, newest first, with its ids and what was simulated; generated from the records.
+5. [claims.md](claims.md): every number and factual claim, with where it comes from.
 
 ### Pick your path
 
@@ -43,7 +43,7 @@ Or read only the path for who you are. Test money throughout: the Airwallex sand
 - [kit11.md](kit11.md): the Starter Kit 11 brief's flow as Purser ran it live once, on 3 November, an id for every step.
 - [in-depth.md](in-depth.md): every run with its ids, where each judging criterion is proven, what is real and what is mock.
 - [Verify it yourself in 3 commands](../README.md#verify-it-yourself-in-3-commands): the README's quick start, offline after `npm ci`, no keys.
-- [readme-in-full.md](readme-in-full.md): everything the README said before its two-minute front page (13 December): the sponsor tracks, the proof in detail, the questions judges ask.
+- The run the headline numbers come from: [3 November](runs/2026-11-03-main-run.md), the one the site replays.
 
 **Pilot companies and CFOs**
 
@@ -346,6 +346,8 @@ answer.
 
 ## History
 
+- [readme-in-full.md](readme-in-full.md): everything the README said until its two-minute front page (13 December): the sponsor tracks, the
+  proof in detail, the questions judges ask.
 - Dated records, kept where other documents cite them: [data-qa.md](data-qa.md) (the data check of the recorded run of 30 October; the main run's is [runs/2026-11-03-main-run-data-qa.md](runs/2026-11-03-main-run-data-qa.md)) and [metal-qa-2026-11-01-week.md](metal-qa-2026-11-01-week.md) (the Metal QA of 1 November).
 - [archive/](archive/) ([its index](archive/README.md)): kept for history; each file says what replaced it. Working files moved out of the docs root on
   13 November, kept as evidence because a test, a script or a run log still cites them:

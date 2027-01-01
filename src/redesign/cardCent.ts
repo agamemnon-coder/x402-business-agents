@@ -1,7 +1,7 @@
 // One cent over the limit, at Airwallex itself (15 Nov). On an agent's live card with a per-purchase limit L, the CFO
 // signs one action in Purser Cloud (passkey) and two sandbox authorizations run through Airwallex's simulated card
 // transaction API: exactly L, then L + 0.01. Airwallex's own answers (approved, or declined with its reason code), with
-// their ids and times, are kept in docs/runs/airwallex-card-cent-YYYY-MM-DD.json (written by scripts/cardCentRecord.ts from
+// their ids and times, are kept in docs/runs/airwallex-card-cent-YYYY-MM-DD.json (written by scripts/card-cent-record.ts from
 // Purser Cloud's GET /v1/cards/edge/latest). This module reads that record and says what it holds: the line is computed
 // from the record, never typed in, and with no record (or one that is not exactly L and L + 0.01) nothing is claimed.
 //

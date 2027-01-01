@@ -1149,14 +1149,14 @@ export function runsReadme(all: RunRow[] = liveRuns()): string {
 
 [![CI](${CI_SHIELD})](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Live runs: ${live.length}](${shield("live runs", String(live.length), "10b981")})](#every-live-run)&nbsp;[![Last live run: ${lastDate}](${shield("last live run", lastDate, "8b5cf6")})](#every-live-run)&nbsp;[![Partial runs: ${partial.length}; rehearsals and dry runs: ${rehearsals.length}](${shield("not counted as live", `${partial.length} partial · ${rehearsals.length} rehearsals`, "64748b")})](#partial-runs)&nbsp;[![Test money only](${shield("money", "test only", "f59e0b")})](../../README.md#built-with)
 
-[Every live run](#every-live-run) · [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) · [/runs on the site](https://kit11.max-31b.workers.dev/runs)
+[Every live run](#every-live-run) · [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) · [/runs on the site](https://purseragent.com/runs)
 
 </div>
 
 | At a glance | Record |
 |---|---|
 | **${live.length} live runs**; what is simulated is said per run | the table below, generated from the records by \`src/redesign/runs.ts\` (\`npx tsx src/cli/runs-readme.ts\`) |
-| **Last live run:** ${lastLive(live).date}. | [/runs](https://kit11.max-31b.workers.dev/runs) on the site: the same list |
+| **Last live run:** ${lastLive(live).date}. | [/runs](https://purseragent.com/runs) on the site: the same list |
 | **${partial.length} partial runs, ${rehearsals.length} rehearsals and dry runs**, not counted as live | [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) |
 
 <img src="../assets/charts/live-runs-per-rail.svg" alt="Live runs per rail, counted from the table below (scripts/repo-charts.ts)" width="720">

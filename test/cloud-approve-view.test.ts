@@ -230,7 +230,7 @@ describe("the top of the screen: amount and currency, then payee and the whole s
   });
 
   it("an account with anything hidden or oddly spaced is not grouped: shown whole, each such character as ⟨U+…⟩", () => {
-    const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89​370400440532013000" }, "en");
+    const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89\u200B370400440532013000" }, "en");
     expect(m.account).toEqual({ path: "account", text: "DE89⟨U+200B⟩370400440532013000", tail: 30, last4_only: false });
     expect(H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "DE89\u00A0370400440532013000" }, "en").account!.text).toBe("DE89⟨U+00A0⟩370400440532013000");
   });
@@ -259,20 +259,20 @@ describe("canonical amounts in English and Dutch, and what is not one (P06-046)"
     });
   }
   it("refuses a currency that is not three capital letters", () => {
-    for (const cur of ["eur", "EURO", "ЕUR", "E​UR"]) expect(H.avModel(terms("12.00", cur), "en").blocked).toContain("currency_form");
+    for (const cur of ["eur", "EURO", "ЕUR", "E\u200BUR"]) expect(H.avModel(terms("12.00", cur), "en").blocked).toContain("currency_form");
   });
 });
 
 describe("Unicode that could mislead in a payee's name (P06-046)", () => {
   const model = (payee: string) => H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: payee, account: "NL91ABNA0417164300" }, "en");
   it("refuses a name that reorders text (a bidi override): shown as ⟨U+202E⟩, never applied", () => {
-    const m = model("Acme ‮tset‬ Ltd");
+    const m = model("Acme \u202Etset\u202C Ltd");
     expect(m.blocked).toContain("payee_hidden");
     expect(m.payee!.visible).toBe("Acme ⟨U+202E⟩tset⟨U+202C⟩ Ltd");
-    for (const ch of ["⁦", "⁧", "⁨", "⁩", "‎", "‏", "؜", "‪", "‫", "‭"]) expect(model(`Acme${ch}Ltd`).blocked).toContain("payee_hidden");
+    for (const ch of ["\u2066", "\u2067", "\u2068", "\u2069", "\u200E", "\u200F", "\u061C", "\u202A", "\u202B", "\u202D"]) expect(model(`Acme${ch}Ltd`).blocked).toContain("payee_hidden");
   });
   it("refuses a name with hidden characters (zero width, soft hyphen, BOM, a control), shown as ⟨U+…⟩", () => {
-    for (const ch of ["​", "‌", "‍", "⁠", "­", "﻿", "\u0007", "\n"]) {
+    for (const ch of ["\u200B", "\u200C", "\u200D", "\u2060", "\u00AD", "\uFEFF", "\u0007", "\n"]) {
       const m = model(`Acme${ch}Ltd`);
       expect(m.blocked, JSON.stringify(ch)).toContain("payee_hidden");
       expect(m.payee!.visible).toMatch(/^Acme⟨U\+[0-9A-F]{4}⟩Ltd$/);
@@ -318,7 +318,7 @@ describe("Unicode that could mislead in a payee's name (P06-046)", () => {
   });
 
   it("names any other signed field with hidden characters, so it is read before signing", () => {
-    const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "NL91​ABNA0417164300", invoice_no: "INV 1" }, "en");
+    const m = H.avModel({ kind: "supplier_payment", amount: "100.00", currency: "EUR", beneficiary_name: "Acme", account: "NL91\u200BABNA0417164300", invoice_no: "INV 1" }, "en");
     expect(m.odd).toEqual(["account", "invoice_no"]);
     expect(m.rows.find((r) => r.path === "account")!.flags).toContain("hidden");
   });

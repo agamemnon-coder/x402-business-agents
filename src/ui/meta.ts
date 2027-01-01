@@ -28,8 +28,6 @@ export const OG_IMAGE_SIZE = { width: 1200, height: 630 } as const;
 export const OG_TITLE = `Purser · ${HERO} Built on Airwallex.`;
 export const OG_DESCRIPTION = "Your AI agents pay suppliers; above their limit, each payment needs your Face ID. Built on Airwallex.";
 export const OG_ALT = `Purser. ${HERO} AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount. Built on Airwallex. Test money only.`;
-/** The one tagline (Q8): the film's line and Home's heading. */
-export const TAGLINE_LINE = HERO;
 /** What a page says about itself when it says nothing of its own. */
 export const SITE_DESCRIPTION = `${HERO} ${CORE_SENTENCE}`;
 

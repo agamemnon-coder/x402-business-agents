@@ -20,12 +20,9 @@ import { countOf, esc, icon } from "./ui.js";
 import { inBaseCurrency, statementView, type BooksStatementFile, type StatementLine, type StatementView } from "../vault/statementPdf.js";
 
 import { centsOf, REVERSE_CHARGE_LINE } from "../vault/statementPdf.js";
-export { centsOf, plainName } from "../vault/statementPdf.js";
 /** The run record /books is drawn from (npm run books:month). */
 export const RUN_FILE = "docs/runs/2026-11-13-books-month.json";
 export const MONEYBIRD_RECORD = "docs/runs/2026-11-12-moneybird-sandbox.md";
-/** The hands-on demo, whose end screen shows the books of the visitor's own invoice. */
-export const BOOKS_LIVE_URL = "https://purser-try.max-31b.workers.dev/try";
 /** The page's own script: the key figures count up once (src/redesign/stats.ts), and the one-cent demo. */
 export const BOOKS_JS = DEMO_JS;
 

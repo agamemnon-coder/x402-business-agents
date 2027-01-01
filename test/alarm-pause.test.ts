@@ -526,7 +526,7 @@ describe("every asker of the emergency stop asks the alarm pause too", () => {
       "src/ops/health.ts": "when the stop was pulled, for its alert",
       "src/engine/host.ts": "the engine's status, and whether the CFO's stop is already as asked before it is proposed",
       "cloud/src/engine/routes.ts": "tells the owners the stop changed after an approval",
-      "cloud/src/console.ts": "the console's stop bar",
+      "cloud/src/consoleSettingsPage.ts": "the console's stop bar and its card in Settings",
       // 21 Dec 2026, the portal: its stop button and the Security centre show the stop (and the alarm pause); they let nothing spend.
       "cloud/src/consoleOverviewPlus.ts": "the Overview's folded figures: says the stop is on",
       "cloud/src/consoleShell.ts": "the stop button's state on every page",
