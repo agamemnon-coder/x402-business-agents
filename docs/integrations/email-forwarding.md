@@ -25,7 +25,9 @@ With an ordinary Outlook.com address, no licence and nobody's permission. In Pur
 5. From another address, one that nobody signs in to Purser with, mail an invoice (PDF) to your Outlook address.
 6. Look at the card. "The mail server confirmed who sent it": go on. "Could not confirm": see below.
 7. Purser: pay this first invoice yourself. From then on this supplier, this account and this address are known.
-8. **Security**, **Paid by itself**: set the most for one invoice, a day and together, and sign it with your passkey.
+8. **Security**, **Paid by itself**: set the most for one invoice, a day and together. Sign in to Purser with a free mailbox? Then it
+   also asks for your company's own mail domain, such as `northwind.com`: without it a colleague who forwards cannot be told from
+   a supplier, and nothing that comes by mail is paid by itself. Sign it with your passkey.
 9. Mail the next invoice, with another number and amount. Nobody presses anything.
 
 Test money only. What makes an invoice wait all the same: [payment-controls.md](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed).
@@ -37,6 +39,17 @@ did not; the card shows it for your own mail. Such an invoice waits for a person
 receivers to refuse such mail, Cloudflare turns it away and nothing comes in at all. Then let that supplier mail straight to
 your Purser address, or use Gmail. The card also shows what Microsoft had written of the sender. That is only told, and ends no hold
 ([`exchangeSays`](../../src/lib/exchangeSays.ts)).
+
+**The record of a real mail.** All of this is built on what the providers document. What their servers really write is put on record with
+one real mail: on the card, **Save this mail** (the file stays on your own computer), then
+
+```sh
+npx tsx scripts/mail-record.ts mail-as-it-came-in.eml outlook            # shows the record: read it
+npx tsx scripts/mail-record.ts mail-as-it-came-in.eml outlook --write    # adds it to docs/evidence/redirected-mail.json
+```
+
+The record holds which server wrote which line and for which domain it speaks, in placeholders ([`mailShape`](../../src/lib/mailShape.ts)):
+no name, address, subject or word of the mail. None is made yet. Before a real company uses this, one is needed for each mailbox.
 
 What is built and what is not (20 Nov 2026):
 

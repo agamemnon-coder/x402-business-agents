@@ -401,6 +401,8 @@ the reference below (`test/cloud-docs.test.ts` fails when an endpoint is missing
 | `POST /v1/changes/{id}/reject` | admin | Refuse one: any owner, or the key that proposed it. It runs never. |
 | `GET /v1/mail/forwarding-confirmations` | admin | Gmail's forwarding confirmation codes that reached the company's address in the last seven days (code and Gmail address only), for setting up forwarding ([email-forwarding.md](integrations/email-forwarding.md)). |
 | `GET /v1/mail/no-invoice` | ap | Mails that brought no invoice, or left a file out, until a person says what they were: the state, a code for the reason, how many files were left. A signed-in person only, never a key ([mailLeft.ts](../cloud/src/mailLeft.ts)). |
+| `GET /v1/mail/mailbox` | admin | For the card "Connect your mailbox": the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown and what Microsoft had written of the sender. No sender, no subject |
+| `GET /v1/mail/mailbox/last` | admin | The last mail as the mail server handed it over, for a signed-in owner to save; never for a key |
 | `GET /v1/mail/{id}/summary` | ap | One of those mails, read from the stored (encrypted) message when asked: sender, subject, files with their reason, and its web links as text. The same people. |
 | `POST /v1/mail/{id}/settle` | ap | `{ as }`: `uploaded` or `not_invoice`. The mail leaves the list; who said so and when is kept. |
 | `GET /v1/mail` | sync | Inbound e-mail waiting for the runner; paginated (limit, cursor). |

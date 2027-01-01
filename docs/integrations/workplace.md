@@ -67,6 +67,8 @@ refusal error from Purser's own OAuth connections ([`src/lib/oauth.ts`](../../sr
 scopes is never asked for: `https://mail.google.com/`, `gmail.modify`, `gmail.send`, `drive`, `Mail.ReadWrite`,
 `Mail.Send`, `Files.ReadWrite(.All)`, `accounting.transactions`, `accounting.payments` and
 `accounting.banktransactions`. An authorization URL that asks for one is refused before it is built.
+This is the runner. Purser Cloud's own Microsoft 365 connection is another one, and asks for `Mail.ReadWrite` where an owner wants
+the label on the mail ([m365.md](../../infra/azure/services/m365.md)).
 
 From a terminal (each reads its settings from the environment):
 
