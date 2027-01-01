@@ -3,6 +3,7 @@
 // it waits for a person, who is told that. For each maker's model alike. A model's reading stays what is filed and shown.
 // The models are played; no network.
 import { createHash } from "node:crypto";
+import { readdirSync, readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { SELF_PAID_WORDS } from "../cloud/src/selfPayView.js";
@@ -59,6 +60,34 @@ for (const [maker, of] of [["Azure", azure], ["Claude", claude]] as const) descr
   it("the same supplier's plain next bill is paid by itself, read by that model", async () => {
     const { w, was, inv } = await filed(billText({ no: "G-1", total: "181.50" }, now), "G-1", () => ({}));
     expect([inv.status, w.payouts()], JSON.stringify(inv.findings)).toEqual(["paid", was + 1]);
+  });
+});
+
+describe("paid alone within a limit, and who may say that a person pressed Pay", { timeout: 120_000 }, () => {
+  it("a call to the engine without that word waits for the CFO, where a person's own press pays; a plain bill needs no such word", async () => {
+    c = selfPayCloud({ reader: claude((t) => (/No\. K-5|On behalf of/.test(t) ? { ...parseApFallback(t), vendor: SUPPLIER.name, ...(/K-5/.test(t) ? { invoice_no: "K-5" } : {}) } : {})) });
+    const w = await selfPayWorld(c, "who-pressed", { rule: null }), file = async (no: string, text: string) => { await w.mail({ bills: [], files: [{ name: `${no}.pdf`, type: "application/pdf", bytes: await pdfOf(text) }], subject: no }); return w.invoice(no); };
+    const was = w.payouts(), k5 = await file("K-5", NO_NAME), asked = await w.engine().propose(k5.id);
+    expect(asked).toMatchObject({ ok: true, proposal: { status: "PENDING_APPROVAL" }, alone_declined: { by: "code", why: expect.stringContaining("own rules") as string } });
+    expect(w.payouts()).toBe(was);
+    const g = await file("G-2", billText({ no: "G-2", total: "181.50" }, now));
+    expect(await w.engine().propose(g.id)).toMatchObject({ ok: true, alone: { limit: expect.any(String) as string } });
+    const o = await file("OT-7", BEHALF), pressed = await c.req("POST", `/v1/engine/invoices/${o.id}/pay`, { key: w.t.session, body: {} });
+    expect([pressed.status, pressed.json.alone_declined, !!pressed.json.alone]).toEqual([200, undefined, true]);
+    expect(w.payouts()).toBe(was + 2);
+  });
+
+  it("the word is given by a person's press in the console and on the runner's page, and by nobody else; nobody says it of somebody else's call", () => {
+    c = selfPayCloud();
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.name === "node_modules" || f.name === "dist" ? [] : f.isDirectory() ? files(`${dir}/${f.name}`) : /\.(?:ts|mjs|js)$/.test(f.name) ? [`${dir}/${f.name}`] : []));
+    const all = ["src", "cloud/src", "cloud/node-host", "cloud/scripts", "worker/src", "scripts"].flatMap(files).map((p) => [p, readFileSync(p, "utf8").replace(/^\s*(?:\/\/|\*|\/\*).*$/gm, "")] as const);
+    const lines = (re: RegExp) => all.flatMap(([p, s]) => s.split("\n").filter((l) => re.test(l)).map(() => p)).sort();
+    // To the engine: the route that a signed-in person's Pay goes to. To the payables: the engine, for that call alone, and the runner's page.
+    expect(lines(/\.propose\(.*"pressed"/)).toEqual(["cloud/src/engine/routes.ts"]);
+    expect(lines(/pressed: true/)).toEqual(["src/engine/host.ts", "src/servers/payables.ts"]);
+    // The word itself, in every file that has to do with an engine's propose: handed on, and given nowhere else.
+    const near = new Set(all.filter(([, s]) => /\bpropose\b/.test(s)).map(([p]) => p));
+    expect(lines(/["'`]pressed["'`]/).filter((p) => near.has(p))).toEqual(["cloud/src/engine/api.ts", "cloud/src/engine/hostWorker.ts", "cloud/src/engine/node.ts", "cloud/src/engine/routes.ts", "src/engine/awxActions.ts", "src/engine/host.ts", "src/engine/host.ts"]);
   });
 });
 

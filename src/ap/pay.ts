@@ -126,10 +126,12 @@ export interface PayAgents {
    */
   neverAlone?: boolean;
   /**
-   * No person asked for it: the runner that nobody watches (./autopilot.ts), or an agent with its own task token (then also when this
-   * is left out). Code approves it alone only where its own rules read the same as what is filed (./ownReading.ts): what only a model says never pays.
+   * A person pressed Pay, in the console (src/engine/host.ts, where the cloud's route says so) or on the runner's page
+   * (src/servers/payables.ts): said by those two and by nobody else. Without it, as for the runner that nobody watches (./autopilot.ts) or
+   * a caller that forgets it, code approves a payment alone only where its own rules read the same as what is filed (./ownReading.ts): what
+   * only a model says never pays. An agent's task token is no person's press.
    */
-  unattended?: true;
+  pressed?: true;
   /**
    * Nobody pressed Pay (src/engine/selfPay.ts): written in the very transaction in which code approves the payment, so a stop
    * or an error after it never leaves an approved payment of which nobody knows who started it. It decides nothing.
@@ -295,7 +297,7 @@ const ONLY_A_MODEL = "an AI read this invoice, and Purser's own rules did not re
  * the Payer's enforced proposal, filed as proposed; no text in the document that tries to steer its reader; then code
  * checks the filed terms against the limit once more (approveWithinLimit). Anything short of that leaves the payment waiting for the CFO's Face ID, as before.
  */
-function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string }; run?: { down?: true } } | null } | null, now: Date, taskToken?: string, practiceBank?: PayAgents["practiceBank"], personFirst?: string): PaidAlone | AloneDeclined | null {
+function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string }; run?: { down?: true } } | null } | null, now: Date, taskToken?: string, practiceBank?: PayAgents["practiceBank"], personFirst?: string, pressed?: boolean): PaidAlone | AloneDeclined | null {
   // 23 Dec 2026: in a sandbox company whose owner switched the practice limit on, a small invoice Purser made itself; for
   // every other invoice of that company there is no limit, so the CFO signs it.
   const set = aloneLimit(db), practice = !set && practiceBank ? practiceLimitFor(db, inv, proposalId, practiceBank, now) : null;
@@ -361,6 +363,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   // balance stays at or above its floor once this payment and what is spoken for are out. The filed terms carry the
   // plan's own figures; a plan that converts another currency is the CFO's to sign, never the agent's alone.
   if (cashHoldsFiled(db, proposalId, inv, now, limit)) return { by: "cash", why: "code's cash check holds it: paying it alone would take a balance below its floor, or it needs a conversion" };
+  // No person pressed Pay, or nobody said so (`pressed`): what only a model says of the bill never pays it (./ownReading.ts).
+  if (!pressed && !readByCodeToo(db, inv.doc_sha256, inv)) return { by: "code", why: ONLY_A_MODEL };
   // Who proposed it: the Payer agent, or code's own plan when the agent gave no proposal (src/ap/payerAgent.ts fallback).
   const byAgent = !!payer && payer.last?.()?.source === "claude";
   const byChecker = newest?.source === "claude";
@@ -485,8 +489,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decide = () => payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank,
-      agents.personFirst ?? ((agents.unattended || agents.taskToken !== undefined) && !readByCodeToo(db, inv.doc_sha256, inv) ? ONLY_A_MODEL : undefined));
+    const decide = () => payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank, agents.personFirst, agents.pressed && agents.taskToken === undefined);
     const decided = own || agents.neverAlone ? null : agents.startedItself ? db.transaction(() => { const d = decide(); if (isPaidAlone(d)) agents.startedItself!(out.proposal.proposal_id); return d; }).immediate() : decide();
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;

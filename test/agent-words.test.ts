@@ -10,7 +10,7 @@ const f = (code: string, level: Finding["level"], detail = "x"): Finding => ({ c
 
 describe("every finding has its line", () => {
   // The codes in the engine's own sources (as in test/try-why.test.ts), and those /try has words for.
-  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/correct.ts", "src/ap/pay.ts", "src/policy/fraudCore.ts"].map((x) => readFileSync(x, "utf8")).join("\n");
+  const sources = ["src/ap/checkerCore.ts", "src/ap/inbox.ts", "src/ap/scan.ts", "src/ap/correct.ts", "src/ap/pay.ts", "src/ap/vatExpected.ts", "src/ap/patternChecks.ts", "src/ap/purchaseOrders.ts", "src/policy/fraudCore.ts"].map((x) => readFileSync(x, "utf8")).join("\n");
   const codes = new Set([...sources.matchAll(/code: "([a-z_]+)"/g)].map((m) => m[1]!).concat(Object.keys(WHY.codes)));
   codes.delete("unknown_vendor"); // never a finding: new_supplier says it
 

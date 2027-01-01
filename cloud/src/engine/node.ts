@@ -237,10 +237,10 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
     const host = async (): Promise<EngineHost> => (await engineOf(tenantId)).host;
     const told = async <T extends { ok: boolean; alone?: unknown }>(out: T): Promise<T> => (env.told ? afterProposal(out, tenantId, async () => (await host()).sync()) : out);
     const acts = async () => { await host(); return (await engines.get(tenantId)!).acts; };
-    const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true) => {
+    const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, by?: "pressed" | "self") => {
       // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
       // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-      const out = await told(await (await acts()).propose(invoiceId, via, from, personFirst, self));
+      const out = await told(await (await acts()).propose(invoiceId, via, from, personFirst, by));
       const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
       return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
         company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),
@@ -263,9 +263,9 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       statementText: async (text, paid, refused, unsure) => (await host()).statementText(text, paid, refused, unsure),
       invoice: async (id) => { const h = await host(); await h.askSupplierBank(); return h.invoice(id); },
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
+      propose: async (invoiceId, via, from, personFirst, by) => propose(invoiceId, via, from, personFirst, by),
       // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
-      selfPay: async (invoiceId) => (await host()).selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
+      selfPay: async (invoiceId) => (await host()).selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, "self")),
       selfPayState: async (of) => (await host()).selfPayState(of),
       proposal: async (id) => (await host()).proposal(id),
       passkeyStart: async (rp, add, by) => (await host()).passkeyStart(rp && rpAllowed(rp, env) ? { rpId: rp.rpId, origin: rp.origin } : undefined, add ? { person: add.person } : undefined, by ? { person: by.person } : undefined),

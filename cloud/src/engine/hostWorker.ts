@@ -380,7 +380,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
   if (env.AWX_GATEWAY && !await otherLedger()) void tellKeys(db, tenantId, env.AWX_GATEWAY, false);
   /** After an action that followed payments: the bank as it stands now is the one kept. */
   const kept = async <T>(action: Promise<T>): Promise<T> => { try { return await action; } finally { keepBank(); } };
-  const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, self?: true) => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from, personFirst, self)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
+  const propose = async (invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, by?: "pressed" | "self") => withAlonePayout(await afterProposal(await kept(acts.propose(invoiceId, via, from, personFirst, by)), tenantId, () => kept(host.sync())), (id) => host.terms(id),
       (proposalId, termsSha256, terms) => sandboxPayout({ ...payoutKit, source: payoutOn ? payoutKit.source : null, proposalId, termsSha256, terms }));
   const api: EngineApi = {
     // The company's checkpoint starts afresh, from D1, with the rest of its checkpoints' state (security review item 4).
@@ -405,9 +405,9 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     // sandbox as the signed one is (./livePayout.ts withAlonePayout); without the binding, the note says why not.
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is filed, and written by the engine in the
     // proposal's own transaction (src/engine/requestedBy.ts).
-    propose: async (invoiceId, via, from, personFirst) => propose(invoiceId, via, from, personFirst),
+    propose: async (invoiceId, via, from, personFirst, by) => propose(invoiceId, via, from, personFirst, by),
     // 1 Jan 2027: the same propose, started by the CFO's signed rule (src/engine/selfPay.ts), which only makes it stricter.
-    selfPay: async (invoiceId) => host.selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, true)),
+    selfPay: async (invoiceId) => host.selfPay(invoiceId, () => propose(invoiceId, undefined, undefined, undefined, "self")),
     selfPayState: async (of) => host.selfPayState(of),
     proposal: async (id) => host.proposal(id),
     // The Worker hands the request's relying party (../hostOrigin.ts); one it may not use is not taken: the object's own is.
