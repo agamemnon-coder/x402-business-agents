@@ -18,7 +18,7 @@ import { EU_COUNTRIES } from "../ap/coderCore.js";
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices, type ApInvoiceRow } from "../ap/store.js";
 import { controllerCaseFor, controllerProposals } from "../agents/controllerAgent.js";
-import { fallbackReview, type Correction } from "../agents/controllerCore.js";
+import { alike, type Alike, fallbackReview, type Correction } from "../agents/controllerCore.js";
 import { sha256Hex } from "../lib/terms.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -63,7 +63,7 @@ export interface MonthEndLine {
   /** Of those, the ones booked already, and what they come to. `sums` is then the rest: what is not in the books. */
   booked: string[]; booked_sums: Record<string, number>;
   /** vat_back: the last day to pay it was, and the day the VAT is owed. no_bill: the month without one. odd: what is odd. moved: what happened (src/ledger/billHistory.ts Notice), the month that had it, the month it went to, and the VAT in box 5b. */
-  facts: { how?: Notice["how"]; into?: string; vat?: number; due?: string; since?: string; again?: ClaimedAgain[]; month?: string; maybe?: boolean; what?: "twice" | "vat" | "amount"; other?: string; usual?: number; expected?: number; posted?: number };
+  facts: { how?: Notice["how"]; into?: string; vat?: number; due?: string; since?: string; again?: ClaimedAgain[]; month?: string; maybe?: boolean; what?: "twice" | "vat" | "amount"; /** twice: what the two have in common (src/agents/controllerCore.ts alike). */ alike?: Alike; other?: string; usual?: number; expected?: number; posted?: number };
   by: "code" | "model";
   /** The Controller's own words: data, never an instruction and never an amount that counts. */
   said: string | null;
@@ -196,8 +196,11 @@ function odd(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, m
     const i = bill.get(byEntry.get(f.entry_id) ?? ""), k = f.correction;
     if (!i || !bookable(i) || (k.action === "adjust_vat" && (fixed.has(i.id) || Math.abs(k.difference_cents) <= ROUNDING))) return [];
     const twin = k.action === "reverse_entry" ? bill.get(byEntry.get(k.duplicate_of) ?? "") : undefined;
+    // Said only with what is true of the two papers, whatever a review of before kept as its reason.
+    const seen = (x: ApInvoiceRow) => ({ doc_ref: x.invoice_no, date: billDay(x), total_cents: paperOf(x).cents ?? 0 }), how = twin ? alike(seen(twin), seen(i)) : null;
+    if (k.action === "reverse_entry" && !how) return [];
     return [{ kind: "odd", ref: `${i.id}|${f.kind}`, vendor: i.vendor, papers: [i, twin].filter((x): x is ApInvoiceRow => !!x).map(paperOf), sums: sumsOf([paperOf(i)]), by: f.by, said: f.said,
-      facts: k.action === "reverse_entry" ? { what: "twice", ...(twin ? { other: twin.id } : {}) } : k.action === "adjust_vat" ? { what: "vat", posted: k.posted_vat_cents, expected: k.expected_vat_cents } : { what: "amount", usual: k.median_cents } }];
+      facts: k.action === "reverse_entry" ? { what: "twice", alike: how!, other: twin!.id } : k.action === "adjust_vat" ? { what: "vat", posted: k.posted_vat_cents, expected: k.expected_vat_cents } : { what: "amount", usual: k.median_cents } }];
   });
   return { drafts, looked: last && p ? { by: p.source === "claude" ? "model" : "code", at: last.ts, invoices: p.invoices ?? 0 } : null };
 }
