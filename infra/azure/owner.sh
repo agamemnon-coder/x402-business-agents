@@ -454,17 +454,19 @@ values() {
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
   jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
-    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
+    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg open "$(had AZURE_OPEN_COMPANY)" --arg openday "$(had AZURE_OPEN_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];
     ($stage | if . == "" then "live-stage" else . end) as $stage | (said("AZURE_FRAUDLAB_COMPANY") // "fraud-lab") as $company | ($readers[0] // null) as $readers
     # An AI reads the invoices of the lab too: without room for that it would send none (fraudLab.md).
     | ((said("AZURE_FRAUDLAB_COST") // "0" | tonumber) | if $readers != null and . <= 50 then 100 else . end) as $cost
-    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage, ($load | select(. != ""))] - $c)),
+    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage, ($open | select(. != "")), ($load | select(. != ""))] - $c)),
       monitor: { tell: $mail, budgetAMonth: $budget, budgetFrom: $from },
       mail: ({ droppers: [$me] } + (if $drop[0] == [] then {} else { dropFrom: $drop[0] } end) + (if $domain == "" or $domain == "mail.invalid" then {} else { domain: $domain } end)),
       fraudlab: ({ company: $company } + (if said("AZURE_FRAUDLAB_INVOICES") == null then {} else { invoices: (said("AZURE_FRAUDLAB_INVOICES") | tonumber) } end) + (if $cost > 0 then { costCents: $cost } else {} end)),
       live: { company: $stage, day: (if $day == "" then 40 else ($day | tonumber) end) },
       evidence: { administrator: $me } }
+    # The open company is made by hand (services/openCompany.md). Once it is there it stays in the list, so these values can replace the old ones whole.
+    + if $open == "" then {} else { openCompany: { company: $open, day: (if $openday == "" then 12 else ($openday | tonumber) end) } } end
     + if $readers == null then {} else { readers: $readers } end
     + if $ask == [] then {} else { ask: $ask[0] } end + { speech: $speech[0] }
     + if $wraps[0] == [] or $wraps[0] == ["settings-1"] then {} else { vault: { keys: $wraps[0] } } end

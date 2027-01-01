@@ -108,7 +108,7 @@ const optCents = (v: unknown): number | null => (v == null || v === "" ? null : 
 export function toBatch(b: RawBatch): AwxBatch {
   return {
     id: b.id, requestId: b.request_id, status: b.status, shortReference: b.short_reference_id ?? null,
-    totalItemCount: b.total_item_count ?? null, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
+    totalItemCount: Number.isSafeInteger(b.total_item_count) && b.total_item_count! >= 0 ? b.total_item_count! : null, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
     quotes: (b.quote_summary?.quotes ?? []).map((q) => ({
       sourceCurrency: q.source_currency ?? "", transferCurrency: q.transfer_currency ?? "",
       payerPaysCents: cents(q.amount_payer_pays ?? 0), feeCents: cents(q.fee_amount ?? 0), feeCurrency: q.fee_currency ?? null,
@@ -138,7 +138,10 @@ export function itemBody(i: BatchItemIn): Record<string, unknown> {
   };
 }
 
-const LIST_PAGE = 100;
+/** Whether this is Airwallex's own "not found", by its status and its code: no answer, and any other one, says nothing. */
+export const notFoundThere = (e: unknown): boolean => { const x = e as { status?: unknown; code?: unknown } | null; return x?.status === 404 && x.code === "not_found"; };
+
+const LIST_PAGE = 100, ITEMS_PAGE = 1000;
 /** The most pages of batches read; more is no answer, never "nothing there". */
 export const MAX_BATCH_PAGES = 50;
 
@@ -189,10 +192,11 @@ export class AirwallexBatchRest implements BatchTransferRail {
     return toBatch(await this.api.call<RawBatch>("POST", `/batch_transfers/${encodeURIComponent(id)}/quote`, { validity }));
   }
   async listItems(id: string): Promise<AwxBatchItem[]> {
-    const r = await this.api.call<{ items?: RawItem[]; page_after?: string | null }>("GET", `/batch_transfers/${encodeURIComponent(id)}/items`, undefined, { page_size: "1000" });
+    const r = await this.api.call<{ items?: RawItem[]; has_more?: boolean; page_after?: string | null }>("GET", `/batch_transfers/${encodeURIComponent(id)}/items`, undefined, { page_size: String(ITEMS_PAGE) });
     if (!r || !Array.isArray(r.items)) throw new Error("Airwallex's item list came without items");
     // One page holds up to 1000 items; a batch from Purser holds at most 50 (BATCH_MAX_LINES). More pages is an error.
-    if (r.page_after) throw new Error("Airwallex's item list has more pages than a Purser batch can hold");
+    // One that says there is more and not how to read it, or a full page that says nothing of more, was not read in full either.
+    if (r.page_after || r.has_more || (r.has_more === undefined && r.page_after === undefined && r.items.length >= ITEMS_PAGE)) throw new Error("Airwallex's item list has more pages than a Purser batch can hold");
     return r.items.map(toItem);
   }
   async submitBatch(id: string): Promise<AwxBatch> {

@@ -4,8 +4,8 @@ For the second, separate sandbox of Purser Cloud on Azure. **Test money and made
 stand-ins; it has not been deployed, and no real Azure service has stood behind it yet.
 
 `GET /v1/azure` is one page for somebody who has never seen Purser and has a minute, such as a member of a jury. It is in English, and in Dutch at
-`/v1/azure?lang=nl`. `GET /v1/azure/state` is the same as JSON. Nobody signs in for it, and nothing can be changed there. With the part [`live`](live.md) on, the first thing on it is a
-made-up invoice that a visitor sends through this very sandbox.
+`/v1/azure?lang=nl`. `GET /v1/azure/state` is the same as JSON. Nobody signs in for it, and nothing can be changed there. With the part [`openCompany`](openCompany.md) on, it opens with a
+made-up company that does its own administration, and everything here stands lower. With [`live`](live.md) on, a visitor sends a made-up invoice through this very sandbox.
 
 It shows:
 
@@ -39,7 +39,7 @@ an error are in the server's log and never on the page. A copy, a drill, a round
 - **Nothing of a company:** no name, amount, number, or how many there are. It reads the two rows above and no table of a company's. `test/azure-about.test.ts` fills some companies and looks.
 - **Nothing that helps to break in:** no subscription, directory, client or resource, no address of a service, no setting's value. Which parts are on is said; a run of the workflow shows that in public already.
 - **A crowd costs one look in half a minute**, however many ask, and the server's own limit for each address stands before it.
-- **No script, and nothing from anywhere else:** its policy (CSP) allows its own style, font and icon, and nothing more. With [`live`](live.md) on there is one script in the page, under the page's own nonce, that may ask this
+- **No script, and nothing from anywhere else:** its policy (CSP) allows its own style, font and icon, and nothing more. With [`live`](live.md) or [`openCompany`](openCompany.md) on there is a script for each in the page, under the page's own nonce, that may ask this
   address alone. Without it the page says that nothing can be sent, and the rest of it is whole.
 - It says "built on Microsoft Azure" and no more. Microsoft has no part in this sandbox but that Purser uses its services.
 

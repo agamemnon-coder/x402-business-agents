@@ -180,7 +180,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const now = new Date().toISOString();
   if (process.argv.includes("--choose")) {
     if (existsSync(CASES)) throw new Error(`${CASES} is there: the list is chosen once`);
-    const integrityOf = async (name: string, version: string) => z.object({ dist: z.object({ integrity: z.string() }).passthrough() }).passthrough().parse(await (await fetch(`https://registry.npmjs.org/${name.replace("/", "%2f")}/${version}`, { signal: AbortSignal.timeout(30_000) })).json()).dist.integrity;
+    const integrityOf = async (name: string, version: string) => z.object({ dist: z.object({ integrity: z.string() }).passthrough() }).passthrough().parse(await (await fetch(`https://registry.npmjs.org/${name.replaceAll("/", "%2f")}/${version}`, { signal: AbortSignal.timeout(30_000) })).json()).dist.integrity;
     writeFileSync(CASES, `${JSON.stringify(await choose(readFileSync(REGISTRY, "utf8"), integrityOf, now.slice(0, 10)), null, 1)}\n`);
   } else if (process.argv.includes("--run")) {
     const part = process.argv[process.argv.indexOf("--part") + 1] === "open" ? "open" : null;

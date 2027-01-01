@@ -28,7 +28,8 @@ import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 
-const results = (domain: string, r = "pass") => `ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=${r} header.d=${domain}; dmarc=${r} header.from=${domain}; spf=${r} smtp.mailfrom=x@${domain}\r\n`;
+/** `box`: whose mailbox is on the envelope; a mail straight from a mail service has the sender's own there, without his dots and "+" parts. */
+const results = (domain: string, r = "pass", box = "x") => `ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=${r} header.d=${domain}; dmarc=${r} header.from=${domain}; spf=${r} smtp.mailfrom=${box}@${domain}\r\n`;
 /** A supplier's mail as the company's mailbox forwards it: the server in between is the company's, the From line still the supplier's. */
 const forwarded = (from: string, envelope: string, spf = "pass") => `ARC-Authentication-Results: i=1; mx.cloudflare.net; dkim=pass header.d=x.gappssmtp.com; dmarc=none header.from=${from.split("@")[1]}; spf=${spf} smtp.mailfrom=${envelope}\r\n`;
 /** An e-mail with this many PDFs attached. */
@@ -56,7 +57,7 @@ describe("a pilot company's inbox", () => {
     const env = { sql: c.env.sql, blobs: c.env.blobs, engine };
     const file = (id: string) => fileMail(env, { tenant_id: P.id, mail_id: id }, 1);
     const store = async (m: Mail) => {
-      const id = `m_${++n}`, raw = Buffer.from(`${m.headers ?? results(m.from.split("@")[1]!, m.auth)}From: Billing <${m.from}>\r\nSubject: Invoice ${id}\r\n${withPdfs(m.pdfs ?? 1, id)}`);
+      const id = `m_${++n}`, raw = Buffer.from(`${m.headers ?? results(m.from.split("@")[1]!, m.auth, m.from.split("@")[0]!.split("+")[0]!.replaceAll(".", ""))}From: Billing <${m.from}>\r\nSubject: Invoice ${id}\r\n${withPdfs(m.pdfs ?? 1, id)}`);
       await c.env.blobs.put(`t/${P.id}/mail/${id}.eml`, raw);
       await c.env.sql.run("INSERT INTO inbound_mail (tenant_id, id, blob_key, sha256, size, received_at, status) VALUES (?, ?, ?, ?, ?, ?, 'queued')", [P.id, id, `t/${P.id}/mail/${id}.eml`, id, raw.length, new Date(Date.now() + n).toISOString()]);
       if (m.nothing) nothing.set(`${id}.eml`, m.nothing);

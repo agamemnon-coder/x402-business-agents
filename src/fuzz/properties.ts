@@ -2,6 +2,7 @@
 // webhooks, and checks MCP input, run with fast-check at high counts within a time limit per property. A property that
 // fails is a finding: fast-check shrinks it to a small counterexample, which the report keeps with the seed and path that
 // replay it. Nothing here calls the network.
+import { ungrouped } from "../lib/iban.js";
 import { Ajv } from "ajv";
 import { jcs } from "@metalntwx/metal-pay/mandates";
 import fc from "fast-check";
@@ -203,7 +204,7 @@ export const PROPERTIES: FuzzProperty[] = [
       if (performance.now() - t0 > 2_000) throw new Error(`one read took ${Math.round(performance.now() - t0)} ms`);
       for (const [k, v] of Object.entries(r)) if (typeof v !== "string") throw new Error(`${k} is not a string`);
       if (r.total && !/^\d+\.\d{2}$/.test(r.total)) throw new Error(`total ${r.total}`);
-      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !text.replace(/[\s.\u00b7-]+/g, "").toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
+      if (r.iban && (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(r.iban) || !ungrouped(text).toUpperCase().includes(r.iban))) throw new Error(`iban ${r.iban} malformed or not in the text`);
       if (r.invoice_no && !text.includes(r.invoice_no)) throw new Error(`invoice_no ${r.invoice_no} not in the text`);
       return true;
     }); },

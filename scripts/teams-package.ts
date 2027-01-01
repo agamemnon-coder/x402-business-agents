@@ -71,8 +71,9 @@ export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<s
   if (i.office && i.outlook) throw new PackageRefused("--office has Outlook in it: leave --outlook out");
   const pane = i.office ? "office" : i.outlook ? "outlook" : null, manifest = { ...filled("manifest.json"), ...(pane ? filled(`${pane}.json`) : {}), version };
   if (i.manyMails) manyMails(manifest);
-  if (!messages) delete (manifest as { bots?: unknown }).bots;
-  const nl = { ...filled("nl.json"), ...(pane ? filled(`${pane}.nl.json`) : {}) }, color = file("color.png"), outline = file("outline.png");
+  const nl: Record<string, unknown> = { ...filled("nl.json"), ...(pane ? filled(`${pane}.nl.json`) : {}) };
+  if (!messages) { delete (manifest as { bots?: unknown }).bots; for (const k of Object.keys(nl)) if (k.startsWith("bots[")) delete nl[k]; }
+  const color = file("color.png"), outline = file("outline.png");
   const problems = [...schemaProblems(manifest, "MicrosoftTeams").map((p) => `manifest.json: ${p}`), ...schemaProblems(nl, "MicrosoftTeams.Localization").map((p) => `nl.json: ${p}`)];
   const c = pngOf(color), o = pngOf(outline);
   if (c.width !== 192 || c.height !== 192) problems.push("color.png is not 192 by 192");

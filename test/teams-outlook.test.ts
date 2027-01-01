@@ -256,7 +256,7 @@ describe("what it answers", () => {
   it("what the checks say in the tab's own words, with the link to the invoice in Purser; this company's and nobody else's", async () => {
     const r = await send(PDF.en), row = answer(r);
     expect(r.json).toMatchObject({ kind: "new" });
-    expect(row).toMatchObject({ supplier: "Bergtex Textil GmbH", pile: "ready", head: "Ready to pay.", say: "The due date has passed: check if it was paid already.", act: "Look in Purser" });
+    expect(row).toMatchObject({ supplier: "Bergtex Textil GmbH", pile: "ready", head: "Ready, but late.", say: "The due date has passed: check if it was paid already.", act: "Look in Purser" });
     const [i] = await c.env.engine!(A.id).invoices();
     expect(r.json.url).toBe(`${ORIGIN}/#/invoices/${i!.id}`); expect(row.url).toBe(r.json.url);
     expect([await filed(), await filed(B)]).toEqual([1, 0]);
@@ -311,7 +311,7 @@ describe("nothing here approves", () => {
       const got = await c.req(r.method, r.path.replace(/\{[^}]+\}/g, "x"), { headers: { authorization: `Bearer ${tk}`, "cf-connecting-ip": `10.${i >> 8}.${i & 255}.1` }, ...(r.method === "GET" ? {} : { body: {} }) });
       expect([401, 403, 404], `${r.method} ${r.path}: ${got.status}`).toContain(got.status);
     }
-    expect(t.routes.filter((r) => r.path.startsWith("/v1/teams/outlook")).map((r) => `${r.method} ${r.path}`)).toEqual(["GET /v1/teams/outlook", "GET /v1/teams/outlook/icon/{size}", "GET /v1/teams/outlook/me", "POST /v1/teams/outlook/send", "GET /v1/teams/outlook/live", "POST /v1/teams/outlook/unpack", "POST /v1/teams/outlook/statement", "GET /v1/teams/outlook/open", "GET /v1/teams/outlook/letters", "GET /v1/teams/outlook/month"]);
+    expect(t.routes.filter((r) => r.path.startsWith("/v1/teams/outlook")).map((r) => `${r.method} ${r.path}`)).toEqual(["GET /v1/teams/outlook", "GET /v1/teams/outlook/icon/{size}", "GET /v1/teams/outlook/me", "POST /v1/teams/outlook/send", "GET /v1/teams/outlook/live", "POST /v1/teams/outlook/unpack", "POST /v1/teams/outlook/statement", "GET /v1/teams/outlook/open", "GET /v1/teams/outlook/cells", "GET /v1/teams/outlook/letters", "GET /v1/teams/outlook/month"]);
   }, 120_000);
   it("whoever hands in through it holds reading and handing in, and no right to approve, propose or manage", async () => {
     const up = ROUTES.find((r) => r.method === "POST" && r.path === "/v1/engine/documents")!, run = up.run, seen: { scopes: string[]; via?: string; approves?: string; kind: string }[] = [];
@@ -332,8 +332,8 @@ describe("the page", () => {
     expect(res.headers.get("permissions-policy")).toContain("publickey-credentials-get=()");
     expect(html).toContain(`src="${OFFICE_JS}"`);
     expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|navigator\.credentials|sessionStorage|makeEwsRequest|getCallbackToken|\.body\b\.get|item\.from\b|indexedDB|cookie/);
-    // What it keeps on the device: the names of the files of a pile that still have to go, under one key, and no more.
-    expect(html.match(/localStorage\.\w+\([^)]*/g)!.every((x) => /\(KEPT/.test(x))).toBe(true);
+    // What it keeps on the device: the names of the files of a pile that still have to go, under one key, and that it was here before.
+    expect(html.match(/localStorage\.\w+\([^)]*/g)!.every((x) => /\((?:KEPT|'purser\.seen')/.test(x))).toBe(true);
   });
   it("the page for Word, Excel and PowerPoint has the very same policy, but for who may frame it", async () => {
     const of = async (p: string) => (await c.fetch(`${ORIGIN}${p}`)).headers.get("content-security-policy")!.replace(/'nonce-[\w-]+'/g, "'nonce'"), [mail, office] = [await of("/v1/teams/outlook"), await of("/v1/teams/office")];

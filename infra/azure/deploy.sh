@@ -175,6 +175,9 @@ parts_read() {
       # The same for the company that gets what a visitor of the page sends. Never the one of the lab: its invoices would be put aside with those of the page.
       (if ($on | index("live")) and ([$v.live | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of live is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
       (if ($on | index("live")) and ($on | index("fraudlab")) and ([$v.live | objects | .company | strings] as $c | $c != [] and $c == [$v.fraudlab | objects | .company | strings]) then "live and fraudlab have the same company: each needs one of its own" else empty end),
+      # And for the company that gets invoices by the clock: nothing of it is ever put aside, so neither of the two others can be it.
+      (if ($on | index("openCompany")) and ([$v.openCompany | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of openCompany is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
+      (if ($on | index("openCompany")) and ([$v.openCompany | objects | .company | strings] as $c | $c != [] and ($c - [(if $on | index("live") then $v.live else null end), (if $on | index("fraudlab") then $v.fraudlab else null end) | objects | .company | strings]) != $c) then "openCompany has the company of live or of fraudlab: each needs one of its own" else empty end),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),

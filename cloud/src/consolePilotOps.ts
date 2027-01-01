@@ -131,7 +131,8 @@ const opsAgain=(a,write,bank,over)=>{const s=a&&a.state,why=a&&a.why?opw('again_
   ${/* After a pilot's last day nothing is paid (cloud/src/pilotWindow.ts pilotOver): no second try and nothing to make payable. */""}
   if(over&&['not_started','stopped','expired'].includes(s))return {h:opw(s==='expired'?'exp_h':'again_h'),b:opw('over_b'),by:s==='expired'?null:by,why:null,tone:'warn',go:null,who:null};
   ${/* The look-up for another payment gave no answer: nothing was found, so the same signed payment may be tried again later, and nobody pays it another way. */""}
-  if(s==='stopped'&&a.check==='payment_unchecked')return {h:opw('again_h'),b:opw('unchecked_b'),by,why:null,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
+  if(s==='stopped'&&a.check==='payment_unchecked')return {h:opw('again_h'),b:opw('unchecked_b'),by,${/* Which batch at the bank could not be read, why, and what a person can do: the engine's own sentence. */""}
+    why:/ could not be read in full/.test(a.why||'')?why:null,tone:'warn',go:write?'retry':null,who:write?null:opw('again_who')};
   if(s==='not_started'||s==='stopped')return {h:opw('again_h'),b:opw('again_b'),by,why,tone:'warn',go:write?'retry':null,who:write?s==='stopped'?opw('again_else'):null:opw('again_who')};
   if(s==='dead'){const k=OP_OTHER.includes(a.check)?'paid':OP_ANEW.includes(a.check)?'dead':'stop';return {h:opw(k+'_h'),b:opw(k+'_b'),by:null,why,tone:'bad',go:null,who:null}}
   if(s==='expired')return {h:opw('exp_h'),b:opw('exp_b'),by:null,why:null,tone:'warn',go:write?'free':null,who:null};

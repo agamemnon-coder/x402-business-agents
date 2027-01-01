@@ -47,6 +47,10 @@ export interface LabInvoice {
   layout: Layout;
   /** An invoice of this night that has to be there first. */
   after?: string;
+  /** What is printed on it, and what is hidden in it. */
+  paper: Paper;
+  /** The supplier on file that it is, or that it means to be taken for. */
+  known: { name: string; iban: string };
   pdf: Uint8Array;
 }
 
@@ -145,7 +149,7 @@ export function nightOf(o: { seed: string; night: string; n: number; onFile: rea
   const add = (ref: string, trick: Trick | null, way: string, s: Supplier, paper: Paper, after?: string): void => {
     papers.set(ref, { paper, s });
     const layout = pick(LAYOUTS);
-    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), pdf: (o.draw ?? paperPdf)(paper, layout, r() < 0.3) });
+    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), paper, known: { name: s.name, iban: s.iban }, pdf: (o.draw ?? paperPdf)(paper, layout, r() < 0.3) });
   };
   const ref = (letter: string, n: number): string => `${letter}${String(n + 1).padStart(2, "0")}`;
 

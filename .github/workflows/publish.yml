@@ -142,17 +142,18 @@ jobs:
       # The repository's own install (no install scripts): the TypeScript client builds with its pinned tsc.
       - name: Install the repository's tools
         run: npm ci --ignore-scripts --no-audit --no-fund
+      # Packing runs the package's own build (prepack); what is installed still runs nothing.
       - name: Build and pack purser-client (npm)
         working-directory: sdk/typescript
         run: |
           mkdir -p ../../dist/npm
-          npm pack --pack-destination ../../dist/npm
+          npm pack --ignore-scripts=false --pack-destination ../../dist/npm
       - name: Build, check and pack n8n-nodes-purser (npm)
         working-directory: integrations/n8n
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check-pack
-          npm pack --pack-destination ../../dist/npm
+          npm pack --ignore-scripts=false --pack-destination ../../dist/npm
       # Purser Security's two libraries, each with its own version. check-pack (packages/check-pack.mjs) packs the
       # package and checks the tarball: only dist/, README, CHANGELOG, LICENSE and package.json; types, sideEffects,
       # engines, exact pins and no install script; nothing that looks like a secret; the size budget; then it runs the
@@ -163,13 +164,13 @@ jobs:
         working-directory: packages/pq-webauthn
         run: |
           npm run check-pack
-          npm pack --pack-destination ../../dist/npm
+          npm pack --ignore-scripts=false --pack-destination ../../dist/npm
       - name: Build, check and pack purser-pq-scan (npm)
         working-directory: packages/pq-scan
         run: |
           npm ci --ignore-scripts --no-audit --no-fund
           npm run check-pack
-          npm pack --pack-destination ../../dist/npm
+          npm pack --ignore-scripts=false --pack-destination ../../dist/npm
       - name: Build purser-client (PyPI)
         run: |
           python3 -m venv "$RUNNER_TEMP/build-venv"

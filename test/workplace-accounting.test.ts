@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { apJournal } from "../src/ap/books.js";
+import { setStatus } from "../src/ap/store.js";
 import { ingestDocument } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb } from "../src/db/open.js";
@@ -141,6 +142,8 @@ describe("the payables journal as journal entries", () => {
       const db = openDb(":memory:");
       const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
       await ingestDocument(db, { dir, reader: parserOnly, now: () => new Date("2026-11-19T09:00:00Z") }, { bytes: await pdfOf(NL), filename: "zv.pdf", source: "upload" });
+      // Booked once its supplier is accepted (src/ap/books.ts bookable).
+      setStatus(db, "AP-0001", "ready", "human", { findings: [] });
       const journals = journalsFromApEntries(apJournal(db));
       expect(journals.length).toBeGreaterThan(0);
       for (const j of journals) expect(validateJournal(j)).toEqual([]);

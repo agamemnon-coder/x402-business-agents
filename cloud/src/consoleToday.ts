@@ -247,7 +247,7 @@ function todayTop(m,items,H,o){
   if(on&&!staged){if(first){const a=el('a','btn',td('try_b'));a.href=at(first);stand(first.status==='ready'?'ready':'sign',first,el('div','',el('div','td-do',a)))}else stand(lastPaid?'paid':'none',lastPaid?{...lastPaid,vendor:lastPaid.payee,total:lastPaid.amount,...items.find((i)=>i.id===lastPaid.invoice_id)}:null)}
   ${/* The questions to suppliers that are open (i.asked, ./questions.ts), one closed line: an answer that came in, else who did not answer in time, else how many wait. */""}
   const asked=askedFold(Q.asked,at);if(asked)folds.unshift(asked);
-  const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);if(Q.ready.length&&!over&&!off&&!m.demo)paydayLine(fo);
+  const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);if(Q.ready.length&&!over&&!off&&!m.demo)paydayLine(fo);if(items.length&&!over&&!off&&!m.demo)nightLine(fo);
   ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
   const news=items.length&&!over&&!off?newsLine(m):null,last=[news].filter(Boolean);
   ${/* A pilot's first steps stand right under the heading until they are done: that is what they came for (27 Dec 2026). */""}

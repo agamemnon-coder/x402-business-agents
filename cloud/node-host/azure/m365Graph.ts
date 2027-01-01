@@ -25,7 +25,7 @@ export class GraphRefused extends Error {
 const KINDS: Record<number, GraphKind> = { 401: "signed_out", 403: "forbidden", 404: "not_found", 409: "taken", 410: "gone", 412: "changed", 423: "busy", 429: "busy" };
 const MAX_JSON = 4 * 1024 * 1024, TIMEOUT_MS = 30_000, LONGEST_WAIT_MS = 3_600_000;
 
-export interface Call { method?: "GET" | "POST" | "PUT"; headers?: Record<string, string>; json?: unknown; bytes?: Uint8Array; mime?: string }
+export interface Call { method?: "GET" | "POST" | "PUT" | "PATCH"; headers?: Record<string, string>; json?: unknown; bytes?: Uint8Array; mime?: string }
 
 export class Graph {
   constructor(private readonly o: { token: string; fetch: Fetch }) {}

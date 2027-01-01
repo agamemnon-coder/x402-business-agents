@@ -179,6 +179,7 @@ the longer list.
 - [payables.md](payables.md): the invoice inbox. [ledger.md](ledger.md): Purser's own books. [reconcile-books.md](reconcile-books.md): Purser's books next to the outside books.
 - [supplier-questions.md](supplier-questions.md): the question to a supplier about an invoice that is wrong: the mail, the day to ask again, the corrected one beside the first, and whose turn it is. Purser sends nothing.
 - [payday.md](payday.md): the payment day an owner chooses: one message, one page in groups, one batch, one signature; it files and pays nothing by itself.
+- [month-end.md](month-end.md): the month's end for a bookkeeper: what is missing, what is odd, what the VAT will be, and the package for the accountant; and when a bill is in the books.
 - [who-said-what.md](who-said-what.md): what the reader, the checks, each agent and a person said of one invoice, what did not count, and whose turn it is, from the company's own log.
 - [statement.md](statement.md): a supplier's statement of account beside the books: what never came in, what stands open there though it was paid, what differs, and a draft question; read by code, no model; made-up statements only so far.
 - [book-codes.md](book-codes.md): the company's own ledger accounts and VAT codes, "Change booking", and what each bookkeeping package can import.

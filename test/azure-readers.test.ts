@@ -339,7 +339,7 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
 
   it("it is asked the second question only: a scan's own two readings never come from it, so none of its figures is filed", async () => {
     const { w } = await fileScan([accepted(), analysed(), gone()]);
-    expect(w.sent.slice(0, 2).every((s) => s.url.includes(".openai.azure.com/"))).toBe(true);
+    expect(w.sent.slice(0, 2).every((s) => new URL(s.url).hostname.endsWith(".openai.azure.com"))).toBe(true);
     // Without the first reader there is no reading, and Document Intelligence is not asked.
     const alone = world([json({}, 500)]), inv = await file(alone, await scanPdf(200));
     expect(inv).toMatchObject({ status: "needs_review", total: "" });

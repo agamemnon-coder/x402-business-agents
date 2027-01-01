@@ -190,7 +190,7 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 30 Dec 2026: a person accepts a credit note they checked with its supplier. It is booked; nothing is paid, and no payment changes.
   "POST /v1/engine/invoices/{id}/accept-credit",
   // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
-  "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
+  "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle", "GET /v1/mail/mailbox/{id}",
   // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.
   "POST /v1/engine/reconciliation/{id}/take", "POST /v1/engine/reconciliation/{id}/sign-off",
   // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
@@ -213,6 +213,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 31 Dec 2026: that a supplier was asked about a stopped invoice (./questions.ts), and the company's payment day, an owner's
   // (./payday.ts). Records of a person: neither files, approves, releases or pays, and Purser writes to nobody.
   "POST /v1/invoices/{id}/question", "POST /v1/payday",
+  // 1 January 2027: a line of the month's end, booked or left by somebody who does the books, and the Controller asked to look (./monthEnd.ts). Books only: nothing is paid, filed or closed.
+  "POST /v1/month-end/answers", "POST /v1/month-end/look",
   // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
   "POST /v1/engine/person-search"]);
 /**

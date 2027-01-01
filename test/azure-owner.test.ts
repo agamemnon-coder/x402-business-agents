@@ -360,6 +360,8 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     const own = { model: "made-up-3", version: "2026-01-03", reasoning: false, input_usd_per_million: 0.5, output_usd_per_million: 2 }, ask = (model: object) => (JSON.parse(owner({ ...had, env: { ...had.env, AZURE_ASK: JSON.stringify({ endpoint: "https://purser-ask-tail.openai.azure.com", model, day_usd: 3 }), AZURE_SPEECH_ENDPOINT: "https://purser-speech-tail.cognitiveservices.azure.com", AZURE_SPEECH_DAY_CENTS: "50" } }, ["values"], "\n\n\n").out) as Record<string, unknown>);
     expect(ask(own)).toMatchObject({ ask: { model: own, dayUsd: 3 }, speech: { region: "swedencentral", dayCents: 50 } });
     expect(ask({ ...own, input_usd_per_million: 4 })).not.toHaveProperty("ask");
+    // The open company, once the server has one: it stays in the values and among the companies, also when its name was not typed.
+    expect(JSON.parse(owner({ ...had, env: { ...had.env, AZURE_OPEN_COMPANY: "open-company", AZURE_OPEN_DAY: "6" } }, ["values"], "\n\n\n").out)).toMatchObject({ companies: ["proef", "fraud-lab", "stage-two", "bakery", "open-company"], openCompany: { company: "open-company", day: 6 } });
     for (const restDown of ["containerApps/purser", "jobs/purser-fraud-lab", "/budgets/", "purser-kek-tail"]) expect([restDown, owner({ ...had, restDown }, ["values"], "\n\n\n")]).toMatchObject([restDown, { status: 1, out: "", said: expect.stringContaining("Try again") as string }]);
   });
 

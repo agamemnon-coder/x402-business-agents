@@ -729,6 +729,14 @@ Tests, refusals first: [paid-elsewhere.test.ts](../../test/paid-elsewhere.test.t
 [cloud-paid-elsewhere.test.ts](../../test/cloud-paid-elsewhere.test.ts), [own-invoice.test.ts](../../test/own-invoice.test.ts)
 and [own-invoice-twins.test.ts](../../test/own-invoice-twins.test.ts).
 
+## 10. What is paid by itself
+
+Since 1 January 2027 a rule that the CFO signed can have the small invoices of a known supplier paid by themselves when they come
+by mail ([payment-controls.md](payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed)). Every defence on this page stays in
+front of it, and any one of them that says a word, also a warning, keeps the invoice waiting: what a person may weigh, the rule
+does not. It also asks what no other payment asks: that this very address sent an invoice of this supplier, for this account,
+that was paid before.
+
 ## What is not done
 
 - **VoP is wired in the runner's payables flow** (round 7) on Airwallex's account verification, but not run against a

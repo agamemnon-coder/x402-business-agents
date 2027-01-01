@@ -35,7 +35,9 @@ import { M365_CARD_JS } from "./m365Card.js";
 import { CONNECTION_TABLES, Connections, isPart, PARTS, type Part } from "./m365Connection.js";
 import { FILE_TABLES, FilesOut } from "./m365Files.js";
 import { Graph, GRAPH_ID, GraphRefused, type Fetch } from "./m365Graph.js";
+import { Labels } from "./m365Labels.js";
 import { MAIL_TABLES, mailFolders, MailIn } from "./m365Mail.js";
+import { MailMore, MORE_TABLES } from "./m365More.js";
 import type { M365Settings } from "./m365Settings.js";
 import { toTellColumn } from "./m365Told.js";
 import { say } from "./m365Words.js";
@@ -48,11 +50,17 @@ export interface M365Deps {
   settings: M365Settings; origin: string; sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; proof: TokenSource | null; tell: OwnerNoticeEnv;
   fetch?: Fetch; now?: () => Date;
 }
-export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void>; /** For the notices from Microsoft (./events.ts). */ mailboxes: Mailboxes; /** Nothing new is begun from here on: no company's turn, no mail, no file. What is under way is finished. */ halt(): void }
+export interface M365 { routes: Route[]; /** One round: every connected company, one after the other. */ round(): Promise<void>; /** Every ten seconds: the mailboxes that are awake. */ tick(): Promise<void>; /** The same for one company, now. */ run(tenantId: string): Promise<void>; /** For the notices from Microsoft (./events.ts). */ mailboxes: Mailboxes; /** Nothing new is begun from here on: no company's turn, no mail, no file. What is under way is finished. */ halt(): void }
 
 const RUN_TABLE = "CREATE TABLE IF NOT EXISTS m365_runs (tenant_id TEXT PRIMARY KEY, at TEXT NOT NULL, trouble TEXT, not_before INTEGER NOT NULL DEFAULT 0) WITHOUT ROWID";
 /** Every table that holds something of a company's; a company that is gone from `tenants`, or closed, leaves none of it. */
-export const M365_TABLES = ["m365_connections", "m365_states", "m365_folders", "m365_mail", "m365_places", "m365_files", "m365_runs"] as const;
+export const M365_TABLES = ["m365_connections", "m365_states", "m365_folders", "m365_mail", "m365_mail_more", "m365_labels", "m365_places", "m365_files", "m365_runs"] as const;
+
+/** How long a mailbox stays awake: while its card is on a screen (the card asks again in time), and after a mail came or Microsoft said that one did. */
+export const AWAKE_MS = { card: 45_000, mail: 10 * 60_000 } as const;
+/** How often an awake one is asked. Microsoft allows 10,000 calls in ten minutes for a mailbox; this is 60. */
+export const AWAKE_EVERY_MS = 10_000;
+export const MOST_AWAKE = 50;
 
 /** What the page says of the last run, by a word of ours (./m365Card.ts has the sentence). */
 type Trouble = "signed_out" | "forbidden" | "not_found" | "busy" | "agreement" | "purser";
@@ -91,7 +99,7 @@ function said(e: unknown): never {
 }
 
 /** The tables this part keeps for itself in the cloud's database; the Worker's own migrations know nothing of them. */
-export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); for (const t of ["m365_mail", "m365_files"] as const) await toTellColumn(sql, t); }
+export async function m365Tables(sql: Sql): Promise<void> { for (const t of [...CONNECTION_TABLES, ...MAIL_TABLES, ...MORE_TABLES, ...FILE_TABLES, RUN_TABLE]) await sql.run(t); for (const t of ["m365_mail", "m365_files"] as const) await toTellColumn(sql, t); }
 
 export function m365(d: M365Deps): M365 {
   const now = d.now ?? (() => new Date()), fetch_: Fetch = d.fetch ?? ((u, i) => fetch(u, i)), { sql } = d;
@@ -99,7 +107,8 @@ export function m365(d: M365Deps): M365 {
     // From now on no invoice comes from there: an owner who thinks they do would miss one.
     await tellEveryOwner(d.tell, tenantId, { kind: "m365.ended", actor: "purser", hook: "security.m365_ended", detail: { why: reason === "refused" ? "Microsoft takes the sign-in no more" : "the person who connected it left the company in Purser" } }, now());
   } });
-  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId, tell: d.tell });
+  const more = new MailMore({ sql, engine: d.engine, now }), labels = new Labels({ sql, engine: d.engine, now });
+  const mail = new MailIn({ sql, blobs: d.blobs, engine: d.engine, now, tell: d.tell, more, labels }), files = new FilesOut({ sql, blobs: d.blobs, engine: d.engine, now, clientId: d.settings.clientId, tell: d.tell });
 
   /** Asks Graph with the company's token; once more with a new one when the first is refused, as after a changed password. */
   async function withGraph<T>(tenantId: string, run: (g: Graph) => Promise<T>): Promise<T> {
@@ -115,11 +124,15 @@ export function m365(d: M365Deps): M365 {
   const noted = (tenantId: string, trouble: Trouble | null, waitMs = 0) => sql.run("INSERT INTO m365_runs (tenant_id, at, trouble, not_before) VALUES (?, ?, ?, ?) ON CONFLICT (tenant_id) DO UPDATE SET at = excluded.at, trouble = excluded.trouble, not_before = excluded.not_before", [tenantId, now().toISOString(), trouble, waitMs ? now().getTime() + waitMs : 0]);
   const event = (tenantId: string, kind: string, actor: string, detail: Record<string, string>) => tellEveryOwner(d.tell, tenantId, { kind, actor, hook: `security.${kind.replace(".", "_")}`, detail }, now());
 
-  const going = new Map<string, Promise<void>>();
+  const going = new Map<string, { run: Promise<void>; quick: boolean }>();
   let halted = false;
   /** Whether a run may go on, asked before each mail and each file: this part of the connection is still there, the platform is not frozen and the server does not stop. */
   const stands = async (tenantId: string, kind: Part): Promise<boolean> => !(await freezeState(sql)).on && (await connections.stands(tenantId, kind)) && !halted;
-  async function once(tenantId: string): Promise<void> {
+  /** Until when a mailbox is awake, by company. Only here: after a restart it sleeps until something wakes it. */
+  const awake = new Map<string, number>();
+  const wake = (tenantId: string, ms: number): number => { const to = Math.max(awake.get(tenantId) ?? 0, now().getTime() + ms); awake.set(tenantId, to); return to; };
+  /** `quick`: an awake mailbox between two rounds. Its mail only. */
+  async function once(tenantId: string, quick = false): Promise<void> {
     // Also in the middle of a round: the freeze is for every company that comes after it.
     if (halted || (await freezeState(sql)).on) return;
     let trouble: Trouble | null = null, wait = 0;
@@ -139,18 +152,37 @@ export function m365(d: M365Deps): M365 {
       if (!on.includes("mail")) return;
       // Without the company's recorded agreement its own invoices are not taken in, so its mailbox is not read either.
       if (await mail.closed(tenantId)) trouble = "agreement";
-      else await withGraph(tenantId, async (g) => { const may = () => stands(tenantId, "mail"); await mail.look(tenantId, g, may); await mail.take(tenantId, g, may); });
+      else await withGraph(tenantId, async (g) => {
+        const may = () => stands(tenantId, "mail"), mayLabel = async () => (await stands(tenantId, "labels")) && await labels.on(tenantId);
+        await mail.look(tenantId, g, may);
+        if (await mail.take(tenantId, g, may, mayLabel) > 0) wake(tenantId, AWAKE_MS.mail);
+        if (on.includes("labels")) await labels.follow(tenantId, g, mayLabel);
+      });
     });
+    // A quick look says only what went wrong: that all is well is for a whole run to say.
+    if (quick) { if (trouble) await noted(tenantId, trouble, wait); return; }
     const to = (await files.view(tenantId)).kind;
     if (goesOn && to && on.includes(to)) await part(() => withGraph(tenantId, async (g) => { const may = (kind: Part) => stands(tenantId, kind); await files.paid(tenantId, g, may); await files.workbooks(tenantId, g, may); }));
     if ((await connections.view(tenantId)).status === "connected") await noted(tenantId, trouble, wait);
   }
-  /** One run of a company at a time: a press on the button while one goes on gets that one. */
-  const run = (tenantId: string): Promise<void> => {
-    let r = going.get(tenantId);
-    if (!r) { r = once(tenantId).finally(() => { going.delete(tenantId); }); going.set(tenantId, r); }
+  /** One run of a company at a time: a press on the button while one goes on gets that one. A whole run waits for a quick look, which leaves the files undone, and then runs. */
+  const run = async (tenantId: string, quick = false): Promise<void> => {
+    for (let g = going.get(tenantId); g; g = going.get(tenantId)) { if (quick || !g.quick) return g.run; await g.run.catch(() => undefined); }
+    const r = once(tenantId, quick).finally(() => { going.delete(tenantId); });
+    going.set(tenantId, { run: r, quick });
     return r;
   };
+  const mayAsk = async (tenantId: string): Promise<boolean> => ((await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [tenantId]))?.not_before ?? 0) <= now().getTime();
+  /** Every ten seconds: the mailboxes that are awake, side by side, each once at a time and none while Microsoft said "later". */
+  async function tick(): Promise<void> {
+    for (const [t, to] of awake) if (to <= now().getTime()) awake.delete(t);
+    // More than are asked at once take turns: the ones that were asked go to the end of the row.
+    const turn = [...awake].slice(0, MOST_AWAKE);
+    for (const [t, to] of turn) { awake.delete(t); awake.set(t, to); }
+    await Promise.all(turn.map(async ([t]) => {
+      try { if (!halted && !going.has(t) && await mayAsk(t) && await connections.stands(t, "mail")) await run(t, true); } catch (e) { logEvent("error", "m365_awake_broke", { tenant: t, error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }, now()); }
+    }));
+  }
   async function round(): Promise<void> {
     // A company that closed, or whose data is gone, leaves nothing here. The tokens first.
     for (const t of M365_TABLES) await sql.run(`DELETE FROM ${t} WHERE tenant_id NOT IN (SELECT id FROM tenants WHERE closed_at IS NULL)`);
@@ -167,10 +199,10 @@ export function m365(d: M365Deps): M365 {
     { method: "GET", path: "/v1/m365", summary: "Microsoft 365: whether the company's account is connected, what it is used for and how the last run went. No token, no address of a mail.", need: "admin", run: async (c) => {
       owner(c);
       const t = c.caller!.tenantId, last = await sql.first<{ at: string; trouble: Trouble | null }>("SELECT at, trouble FROM m365_runs WHERE tenant_id = ?", [t]);
-      return json(200, { connection: await connections.view(t), mail: await mail.view(t), files: await files.view(t), last_run: last ? { at: last.at, trouble: last.trouble } : null, rule: "Purser reads one Outlook folder and writes in one folder. Nothing at Microsoft can approve a payment: only the passkey in Purser can." });
+      return json(200, { connection: await connections.view(t), mail: { ...(await mail.view(t)), recent: await more.recent(t), labels: await labels.on(t) }, files: await files.view(t), last_run: last ? { at: last.at, trouble: last.trouble } : null, rule: "Purser reads one Outlook folder and writes in one folder. Nothing at Microsoft can approve a payment: only the passkey in Purser can." });
     } },
-    { method: "POST", path: "/v1/m365/connect", summary: "Start connecting Microsoft 365: { parts: [mail | onedrive | sharepoint] }. A signed-in owner after a fresh passkey assertion. Answers Microsoft's own sign-in and consent address.", need: "admin", run: async (c) => {
-      const user = await ownerNow(c), b = await body(c, z.object({ parts: z.array(z.enum(Object.keys(PARTS) as [Part, ...Part[]])).min(1).max(3) }).strict());
+    { method: "POST", path: "/v1/m365/connect", summary: "Start connecting Microsoft 365: { parts: [mail | labels | onedrive | sharepoint] }. A signed-in owner after a fresh passkey assertion. Answers Microsoft's own sign-in and consent address.", need: "admin", run: async (c) => {
+      const user = await ownerNow(c), b = await body(c, z.object({ parts: z.array(z.enum(Object.keys(PARTS) as [Part, ...Part[]])).min(1).max(4) }).strict());
       await requireOwnInvoicesOpen(sql, c.caller!.tenantId, c.now);
       return json(200, await connections.start(c.caller!.tenantId, user, b.parts));
     } },
@@ -192,7 +224,8 @@ export function m365(d: M365Deps): M365 {
     { method: "DELETE", path: "/v1/m365", summary: "Disconnect Microsoft 365: Purser's tokens go at once, and nothing is read or written there any more. Microsoft offers an app no way to take its own permission away: the answer says where a person does.", need: "admin", run: async (c) => {
       const user = owner(c), t = c.caller!.tenantId, ended = await connections.end(t, "owner");
       // Which mails came in and which files were written stays known (ids and names, no token): after connecting again nothing comes twice.
-      await mail.stop(t); await files.stop(t);
+      await mail.stop(t); await files.stop(t); await labels.stop(t);
+      awake.delete(t);
       await sql.run("DELETE FROM m365_runs WHERE tenant_id = ?", [t]);
       if (ended) await event(t, "m365.disconnected", user, { person: user });
       return json(200, { disconnected: ended, note: say("where_to_revoke") });
@@ -203,12 +236,13 @@ export function m365(d: M365Deps): M365 {
     } },
     { method: "POST", path: "/v1/m365/mail", summary: "Choose the one Outlook folder whose mails with an attachment come into Purser from now on: { folder_id }, or { folder_id: null } to stop. A signed-in owner after a fresh passkey assertion; stopping asks for none.", need: "admin", run: async (c) => {
       const t = c.caller!.tenantId, user = owner(c), b = await body(c, z.object({ folder_id: z.string().regex(GRAPH_ID).nullable() }).strict());
-      if (b.folder_id === null) { await mail.stop(t); await event(t, "m365.mail_off", user, { person: user }); return json(200, { mail: await mail.view(t) }); }
+      if (b.folder_id === null) { await mail.stop(t); await labels.stop(t); await connections.drop(t, "labels"); awake.delete(t); await event(t, "m365.mail_off", user, { person: user }); return json(200, { mail: await mail.view(t) }); }
       const id = b.folder_id;
       await ownerNow(c); await need(t, "mail"); await requireOwnInvoicesOpen(sql, t, c.now);
       const f = await withGraph(t, (g) => mail.choose(t, g, id, user)).catch(said);
       if (!f) throw new ConnectRefused(404, say("no_folder"));
       await noted(t, null);
+      wake(t, AWAKE_MS.mail);
       await event(t, "m365.mail_on", user, { person: user, name: f.name });
       return json(200, { mail: await mail.view(t) });
     } },
@@ -223,6 +257,26 @@ export function m365(d: M365Deps): M365 {
       const v = await files.view(t);
       await event(t, "m365.files_on", user, { person: user, name: v.folder ?? "" });
       return json(200, { files: v });
+    } },
+    { method: "POST", path: "/v1/m365/awake", summary: "The card is on a screen: the chosen folder is looked at every ten seconds for the next 45. Reads what a run reads, and nothing else.", need: "admin", run: async (c) => {
+      owner(c);
+      const t = c.caller!.tenantId;
+      if (!(await withinRate(sql, `m365awake:${t}`, c.now, { windowSec: 60, max: 12 }))) throw new ConnectRefused(409, say("just_looked"));
+      if (!(await connections.stands(t, "mail")) || !(await mail.view(t)).folder) throw new ConnectRefused(409, say("not_connected"));
+      return json(200, { awake_until: new Date(wake(t, AWAKE_MS.card)).toISOString(), every_seconds: AWAKE_EVERY_MS / 1000 });
+    } },
+    { method: "POST", path: "/v1/m365/labels", summary: "Say on each mail in Outlook how far Purser is with it: { on: true, only_invoices: true } after Microsoft allowed it and a fresh passkey assertion, for a mailbox that is only for invoices; { on: false } stops at once. Seven fixed words; what others put on a mail stays.", need: "admin", run: async (c) => {
+      const t = c.caller!.tenantId, user = owner(c), b = await body(c, z.discriminatedUnion("on", [z.object({ on: z.literal(true), only_invoices: z.literal(true) }).strict(), z.object({ on: z.literal(false) }).strict()]));
+      if (!b.on) { const was = await labels.stop(t); await connections.drop(t, "labels"); if (was) await event(t, "m365.labels_off", user, { person: user }); return json(200, { labels: false }); }
+      await ownerNow(c); await need(t, "labels");
+      if (!(await mail.view(t)).folder) throw new ConnectRefused(409, say("no_folder"));
+      await labels.start(t, user);
+      await event(t, "m365.labels_on", user, { person: user });
+      return json(200, { labels: true });
+    } },
+    { method: "GET", path: "/v1/m365/times", summary: "When each of the newest 200 mails from Outlook was found, fetched, filed, paid and told, with the numbers of its invoices, for the record of how long it takes (scripts/outlook-record.ts). No sender and no subject.", need: "admin", run: async (c) => {
+      owner(c);
+      return json(200, { read_at: now().toISOString(), items: await more.times(c.caller!.tenantId) });
     } },
     { method: "POST", path: "/v1/m365/run", summary: "Look now, instead of within a few minutes. Answers how it went.", need: "admin", run: async (c) => {
       owner(c);
@@ -246,14 +300,16 @@ export function m365(d: M365Deps): M365 {
     token: (t, o) => connections.token(t, o),
     look: async (t) => {
       // One that goes on may have asked for the new mails already: the look that was asked for begins after it.
-      await going.get(t)?.catch(() => undefined);
+      await going.get(t)?.run.catch(() => undefined);
       const held = await sql.first<{ not_before: number }>("SELECT not_before FROM m365_runs WHERE tenant_id = ?", [t]);
+      // Microsoft says that a mail came: the next ones are often not far behind it.
+      wake(t, AWAKE_MS.mail);
       if (held && held.not_before > now().getTime()) return;
       await run(t);
     },
     round,
   };
-  return { routes, round, run, mailboxes, halt: () => { halted = true; } };
+  return { routes, round, tick, run, mailboxes, halt: () => { halted = true; } };
 }
 
 /** What the owners are told, in English and Dutch: the first goes in the notice, both in their list of what happened. */
@@ -263,6 +319,8 @@ const NOTICES: EventWords = {
   "m365.ended": ["Microsoft 365 is not connected any more: no invoice comes in from Outlook until an owner connects it again", "Microsoft 365 is niet meer gekoppeld: er komt geen factuur uit Outlook tot een eigenaar het opnieuw koppelt"],
   "m365.mail_on": ["Purser takes invoices from an Outlook folder from now on", "Purser neemt vanaf nu facturen aan uit een map in Outlook"],
   "m365.mail_off": ["Purser takes no invoices from Outlook any more", "Purser neemt geen facturen meer aan uit Outlook"],
+  "m365.labels_on": ["Purser says on each mail in Outlook how far it is, from now on", "Purser zet vanaf nu op elke mail in Outlook hoever het is"],
+  "m365.labels_off": ["Purser puts nothing on a mail in Outlook any more", "Purser zet niets meer op mails in Outlook"],
   "m365.mail_waits": ["Microsoft does not give Purser some mails of your Outlook folder", "Microsoft geeft Purser enkele mails uit je map in Outlook niet"],
   "m365.mail_given_up": ["Some mails of your Outlook folder never came into Purser", "Enkele mails uit je map in Outlook zijn nooit in Purser gekomen"],
   "m365.files_wait": ["Purser could not file some paid invoices in your Microsoft folder", "Purser kon enkele betaalde facturen niet opbergen in je map bij Microsoft"],
@@ -287,7 +345,7 @@ export async function startM365(o: { settings: M365Settings; bindings: Bindings;
   for (const [kind, [en]] of Object.entries(NOTICES)) NOTICE_WORDS[kind] = en;
   MORE_IN_CONSOLE.events = { ...MORE_IN_CONSOLE.events, ...NOTICES };
   // In the security log as every other connection of an account.
-  for (const r of ["POST /v1/m365/finish", "DELETE /v1/m365", "POST /v1/m365/mail", "POST /v1/m365/files"]) SECURITY_ROUTES[r] = "access.change";
+  for (const r of ["POST /v1/m365/finish", "DELETE /v1/m365", "POST /v1/m365/mail", "POST /v1/m365/files", "POST /v1/m365/labels"]) SECURITY_ROUTES[r] = "access.change";
   SECURITY_ROUTES["GET /v1/m365/workbook/{month}"] = "data.export";
   MORE_IN_CONSOLE.connections = M365_CARD_JS;
   let under: Promise<void> | null = null, timer: ReturnType<typeof setInterval> | undefined;
@@ -295,6 +353,8 @@ export async function startM365(o: { settings: M365Settings; bindings: Bindings;
     under ??= it.round().catch((e: unknown) => { logEvent("error", "m365_round_failed", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" }); }).finally(() => { under = null; });
   }, o.everyMs ?? EVERY_MS); };
   if (o.clock !== false) alone();
+  // The awake ones, whoever calls the round: each company keeps its own turn, so a slow one holds up no other.
+  const quick = new Set<Promise<void>>(), often = setInterval(() => { const q = it.tick().catch(() => undefined).finally(() => { quick.delete(q); }); quick.add(q); }, AWAKE_EVERY_MS);
   logEvent("info", "m365_on", { proof: "secret" in o.settings.proof ? "secret" : "identity" });
-  return { mailboxes: it.mailboxes, alone, stop: async () => { clearInterval(timer); it.halt(); await under; } };
+  return { mailboxes: it.mailboxes, alone, stop: async () => { clearInterval(timer); clearInterval(often); it.halt(); await Promise.all([under, ...quick]); } };
 }
