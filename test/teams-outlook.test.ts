@@ -256,7 +256,7 @@ describe("what it answers", () => {
   it("what the checks say in the tab's own words, with the link to the invoice in Purser; this company's and nobody else's", async () => {
     const r = await send(PDF.en), row = answer(r);
     expect(r.json).toMatchObject({ kind: "new" });
-    expect(row).toMatchObject({ supplier: "Bergtex Textil GmbH", pile: "ready", head: "Ready to pay.", say: "The due date has passed: check if it was paid already.", act: "Look in Purser" });
+    expect(row).toMatchObject({ supplier: "Bergtex Textil GmbH", pile: "ready", head: "Ready, but late.", say: "The due date has passed: check if it was paid already.", act: "Look in Purser" });
     const [i] = await c.env.engine!(A.id).invoices();
     expect(r.json.url).toBe(`${ORIGIN}/#/invoices/${i!.id}`); expect(row.url).toBe(r.json.url);
     expect([await filed(), await filed(B)]).toEqual([1, 0]);
@@ -332,8 +332,8 @@ describe("the page", () => {
     expect(res.headers.get("permissions-policy")).toContain("publickey-credentials-get=()");
     expect(html).toContain(`src="${OFFICE_JS}"`);
     expect(html).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|navigator\.credentials|sessionStorage|makeEwsRequest|getCallbackToken|\.body\b\.get|item\.from\b|indexedDB|cookie/);
-    // What it keeps on the device: the names of the files of a pile that still have to go, under one key, and no more.
-    expect(html.match(/localStorage\.\w+\([^)]*/g)!.every((x) => /\(KEPT/.test(x))).toBe(true);
+    // What it keeps on the device: the names of the files of a pile that still have to go, under one key, and that it was here before.
+    expect(html.match(/localStorage\.\w+\([^)]*/g)!.every((x) => /\((?:KEPT|'purser\.seen')/.test(x))).toBe(true);
   });
   it("the page for Word, Excel and PowerPoint has the very same policy, but for who may frame it", async () => {
     const of = async (p: string) => (await c.fetch(`${ORIGIN}${p}`)).headers.get("content-security-policy")!.replace(/'nonce-[\w-]+'/g, "'nonce'"), [mail, office] = [await of("/v1/teams/outlook"), await of("/v1/teams/office")];

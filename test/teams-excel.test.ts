@@ -117,8 +117,9 @@ describe("a letter for Word and the month for PowerPoint", () => {
   });
   it("the month is the monthly report's own reading, and names nobody", async () => {
     await upload(NL.replace("484,00", "494,00"));
-    const { buildDigest, monthOf } = await import("../cloud/src/monthlyDigest.js"), g = await buildDigest(c.env.sql, A.id, monthOf(c.clock.now)), m = (await get("month", "nl")).json as unknown as { big: string; facts: { n: string }[] };
+    const { buildDigest, monthOf } = await import("../cloud/src/monthlyDigest.js"), g = await buildDigest(c.env.sql, A.id, monthOf(c.clock.now)), m = (await get("month", "nl")).json as unknown as { big: string; line: string; facts: { n: string }[] };
     expect(m.facts.map((f) => f.n)).toEqual([String(g.held.length), String(g.turned_down), String(g.still)]);
-    expect(m.big).toBe("€\u00a00,00"); expect(JSON.stringify(m)).not.toMatch(/Zeeland|4471/);
+    // Nothing is paid yet: what is held leads, and no nought stands in the largest letters.
+    expect([m.big, m.line]).toEqual(["Eén wordt vastgehouden.", "In november 2026 is nog niets betaald."]); expect(JSON.stringify(m)).not.toMatch(/Zeeland|4471/);
   });
 });

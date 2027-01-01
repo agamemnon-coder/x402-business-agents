@@ -71,27 +71,35 @@ const COLOR: Record<State, string> = { waits: "Default", ready: "Good", stopped:
 const run = (text: string, o: object = {}, of: object = {}) => ({ type: "RichTextBlock", ...of, inlines: [{ type: "TextRun", text: text.replace(/[{}]/g, ""), ...o }] });
 /** Schema 1.5, which has every part used here. Teams takes up to 1.6, on a phone too, and at most three columns:
  *  https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference (22 December 2026) */
-const card = (l: Lang, body: object[], title: string, url: string) => ({ contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5", lang: l, body, actions: [{ type: "Action.OpenUrl", title, url }] } });
+const card = (l: Lang, body: object[], title: string, url: string, /** Whether it asks something of the person: then it has a button. Otherwise the card itself is the link, since Teams gives no button another look (the page above: no positive or destructive styling). */ asks = true) => {
+  const open = { type: "Action.OpenUrl", title, url };
+  return { contentType: "application/vnd.microsoft.card.adaptive", content: { $schema: "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.5", lang: l, body, ...(asks ? { actions: [open] } : { selectAction: open }) } };
+};
 /** `summary`: what a phone shows before Teams is opened. No amount and no name. */
 const message = (toast: string, attachment: object) => ({ type: "message", summary: `Purser. ${toast}`, attachments: [attachment] });
 const foot = (text: string) => ({ type: "TextBlock", text, isSubtle: true, wrap: true, spacing: "Large" });
 /** What Purser knows beside what this invoice says, each in the ground Teams gives it by day, by night and in high contrast. */
-const sides = (known: Side, here: Side) => ({ type: "ColumnSet", spacing: "Medium", columns: [[known, "emphasis"], [here, "attention"]].map(([x, style]) => { const v = x as Side; return { type: "Column", width: "stretch", style, items: [{ type: "TextBlock", text: v.label, wrap: true }, run(v.big, { size: "Large", weight: "Bolder" }, { spacing: "Small" }), ...(v.small ? [run(v.small, {}, { spacing: "None" })] : [])] }; }) });
+const sides = (known: Side, here: Side) => ({ type: "ColumnSet", spacing: "Medium", columns: [[known, "emphasis"], [here, "attention"]].map(([x, style]) => { const v = x as Side; return { type: "Column", width: "stretch", style, verticalContentAlignment: "bottom", items: [{ type: "TextBlock", text: v.label, wrap: true }, run(v.big, { size: v.big.length > 10 ? "Medium" : "Large", weight: "Bolder" }, { spacing: "Small" }), ...(v.small ? [run(v.small, {}, { spacing: "None" })] : [])] }; }) });
 
 export function paymentMessage(p: Payment, o: { now: Date; lang: Lang; origin: string }): { activity: object; says: string } {
-  const { lang: l } = o, due = dueWords(p, o.now, l), day = localDay(o.now.toISOString()), sign = p.state === "waits" && p.mine;
+  const { lang: l } = o, due = dueWords(p, o.now, l), sign = p.state === "waits" && p.mine;
   // Of a sentence that was found in a document only that it is there: what somebody else wrote is not brought into a chat, where it would stay.
   const why = p.reason?.(l) ?? null, pair = why?.known && why.here && (why.kind === "account" || why.kind === "sum") ? [why.known, why.here] as const : null;
-  const lines = [money(p.amount, p.currency, l), word(l, p.label), p.supplier || word(l, "supplier"), due ? `${due.text[0]!.toUpperCase()}${due.text.slice(1)}` : "", `${whyWords(p.why, l)}.`, why?.next ?? ""] as const;
+  // Of one that the bank sent back, or refused, "before payment" would not be so.
+  const label = word(l, p.label === "stopped" && p.why.own !== "came_back" && p.why.today !== "at_refused_there" ? "stopped_long" : p.label), supplier = p.supplier || word(l, "supplier"), toast = `${word(l, p.label)}.`, url = pageOf(o.origin, p.id);
+  const lines = [money(p.amount, p.currency, l), label, supplier, due ? `${due.text[0]!.toUpperCase()}${due.text.slice(1)}` : "", `${whyWords(p.why, l)}.`, why?.next ?? ""] as const, says = JSON.stringify([...lines, ...(pair ?? []), sign]);
+  // Done: two lines, so that an old chat is a list and no wall. What may be paid already is not done.
+  if (p.state === "signed" || p.state === "paid" || p.state === "ended") return { activity: message(toast, card(l, [run(`${supplier}, ${lines[0]}`, { weight: "Bolder" }), { type: "TextBlock", text: `${label}. ${lines[4]}`, color: COLOR[p.state], wrap: true, spacing: "Small" }], word(l, "open"), url, false)), says };
   const body = [
-    // The amount first and largest, then what it is.
-    run(lines[0], { size: "ExtraLarge", weight: "Bolder" }), { type: "TextBlock", text: lines[1], size: "Large", weight: "Bolder", color: COLOR[p.state], wrap: true, spacing: "None" },
-    run(lines[2], { weight: "Bolder" }, { spacing: "Medium" }), ...(lines[3] ? [{ type: "TextBlock", text: lines[3], wrap: true, spacing: "None", ...(due!.late ? { color: "Warning", weight: "Bolder" } : {}) }] : []),
+    // Who, then how much and largest, then what it is.
+    run(supplier, { size: "Medium", weight: "Bolder" }), run(lines[0], { size: "ExtraLarge", weight: "Bolder" }, { spacing: "None" }), { type: "TextBlock", text: label, size: "Large", weight: "Bolder", color: COLOR[p.state], wrap: true, spacing: "None" },
+    ...(lines[3] ? [{ type: "TextBlock", text: lines[3], wrap: true, spacing: "Small", ...(due!.late ? { color: "Warning", weight: "Bolder" } : {}) }] : []),
     run(lines[4], {}, { spacing: "Medium" }), ...(pair ? [sides(...pair)] : []), ...(lines[5] ? [{ type: "TextBlock", text: lines[5], weight: "Bolder", wrap: true, spacing: "Medium" }] : []),
-    foot(`${word(l, "test")}. ${word(l, "as_of", { t: `${dayWords(day, day, l)}, ${localClock(o.now)}` })}. ${word(l, "foot")}`),
+    // Where signing is done is said where there is something to sign, and in the first message.
+    foot(`${word(l, "test")}. ${localClock(o.now)}.${sign ? ` ${word(l, "foot")}` : ""}`),
   ];
   // Without the time: a message whose words are the same is left alone.
-  return { activity: message(`${word(l, p.label)}.`, card(l, body, word(l, sign ? "sign" : "open"), pageOf(o.origin, p.id))), says: JSON.stringify([...lines, ...(pair ?? []), sign]) };
+  return { activity: message(toast, card(l, body, word(l, sign ? "sign" : "open"), url, p.mine)), says };
 }
 
 /** The morning's few lines; null when nothing waits for this person. */
@@ -99,15 +107,14 @@ export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: 
   const { lang: l } = o, sign = items.filter((p) => p.state === "waits" && p.mine), stopped = items.filter((p) => p.state === "stopped" && p.mine), unsure = items.filter((p) => p.state === "unsure" && p.mine);
   if (!sign.length && !stopped.length && !unsure.length) return null;
   const today = localDay(o.now.toISOString()), sum = o.cut ? null : together(sign, l), due = sign.flatMap((p) => (p.due ? [p.due] : [])).sort(), late = due.filter((d) => d < today).length;
-  // The sum first, where there is one: it is what the morning is about.
-  const lines = [
-    ...(late ? [`${word(l, "sum_late", { n: late })}.`] : due[0] ? [`${word(l, "sum_first", { day: dayWords(due[0], today, l) })}.`] : []),
-    ...(unsure.length ? [`${word(l, unsure.length === 1 ? "sum_unsure1" : "sum_unsure", { n: unsure.length })}.`] : []),
-    ...(stopped.length ? [`${word(l, stopped.length === 1 ? "sum_stop1" : "sum_stop", { n: stopped.length })}.`] : []),
-  ];
-  const head = sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : lines.pop()!;
+  const cap = (t: string) => `${t[0]!.toUpperCase()}${t.slice(1)}.`, stop = stopped.length ? word(l, stopped.length === 1 ? "sum_stop1" : "sum_stop", { n: stopped.length }) : "";
+  const maybe = unsure.length ? `${word(l, unsure.length === 1 ? "sum_unsure1" : "sum_unsure", { n: unsure.length })}.` : "";
+  // The counts in one line: what is late, or when the first is due, and what is stopped.
+  const counts = [late ? word(l, "sum_late", { n: late }) : due[0] ? word(l, "sum_first", { day: dayWords(due[0], today, l) }) : "", stop].filter(Boolean).join(", ");
+  // The sum first, where there is one: it is what the morning is about. Then what is largest of the rest.
+  const [head, ...lines] = [sign.length ? `${word(l, sign.length === 1 ? "sum_sign1" : "sum_sign", { n: sign.length })}.` : "", maybe, counts ? cap(counts) : ""].filter(Boolean) as [string, ...string[]];
   return message(`${word(l, "sum_h")}.`, card(l, [
-    ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), ...(o.cut ? [run(word(l, "cut"), {}, { spacing: "Medium" })] : []), foot(`${word(l, "test")}. ${word(l, "foot")}`),
+    ...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), run(head, { size: "Large", weight: "Bolder" }, sum ? { spacing: "None" } : {}), ...lines.map((x) => run(x, {}, { spacing: "Medium" })), ...(o.cut ? [run(word(l, "cut"), {}, { spacing: "Medium" })] : []), foot(`${word(l, "test")}.${sign.length ? ` ${word(l, "foot")}` : ""}`),
   ], word(l, "sum_open"), `${o.origin}/`));
 }
 const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), size: "Large", weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, foot(`${word(l, "hello_off")} ${word(l, "foot")}`)], word(l, "sum_open"), `${origin}/`));

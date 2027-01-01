@@ -205,6 +205,10 @@ Approval notices to Teams (an Adaptive Card whose one action opens the passkey p
 branch's Slack and Teams webhook notifier (`src/integrations/approvalChat.ts`, described in [Connect to
 Purser](README.md)). They are not duplicated here: on the Microsoft side this page covers the Graph inboxes only.
 
+That notice is the small one. On a Purser server of its own (Azure) there is also an app for Teams and Office: a tab with what waits, one message per
+payment that changes along with it, and a pane in Outlook, Word, Excel and PowerPoint. Built, not yet run in a real tenant; the steps are in
+[teams.md](../../infra/azure/services/teams.md), [m365.md](../../infra/azure/services/m365.md) and [copilot.md](../../infra/azure/services/copilot.md).
+
 ## Apple
 
 ### Apple Wallet pass: "payment waiting for your signature"

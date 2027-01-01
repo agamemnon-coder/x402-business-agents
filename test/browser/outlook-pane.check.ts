@@ -135,7 +135,7 @@ await look("mail-ready", { token: anna, atts: one(PDF.en), headers: PASS, then: 
   await pane.locator("button.of-go").dblclick(); await pane.waitForSelector("a.of-go", { timeout: 60_000 });
   ok(sent.n === 1 && await invoices() === 1, "a double press sends it once", `${sent.n}`);
   ok(JSON.stringify(await calls(pane)) === '["1","headers"]', "Outlook was asked for that one file and what its server said", JSON.stringify(await calls(pane)));
-  ok(await headline(pane) === "Klaar om te betalen.", "the verdict is the headline", await headline(pane));
+  ok(await headline(pane) === "Klaar, maar te laat.", "the verdict is the headline", await headline(pane));
   await pane.locator("a.of-go").click();
   const [url] = await pane.evaluate(() => (window as unknown as { opened: string[] }).opened);
   ok(/^https:\/\/[^/]+\/#\/invoices\/AP-\d+$/.test(url ?? "") && url!.startsWith(ORIGIN), "its button opens Purser in the person's browser", url);
