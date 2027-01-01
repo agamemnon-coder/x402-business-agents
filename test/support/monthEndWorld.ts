@@ -120,3 +120,14 @@ export function teamAtWork(db: DB, w: Pick<MonthEndWorld, "id">, day = "2026-12-
   audit(db, "human", "ap.booking_changed", w.id("BK-9"), { by: "u_owner", reason: "lunch for the team" }, at(4));
   audit(db, "human", "ap.hold_cleared", w.id("EN-12"), { by: "u_owner", codes: ["unusual_amount"] }, at(5));
 }
+
+/** The record of docs/evidence/month-end.json: what was planted, what was found, and for each line the papers and ledger entries it rests on. */
+export async function plantedRecord(): Promise<Record<string, unknown>> {
+  const w = await plantedMonth(), v = (await w.host.monthEnd(MONTH))!, key = (x: { kind: string; papers: string[] }) => `${x.kind} ${x.papers.join(" ")}`;
+  const entries = (id: string) => (w.db.prepare("SELECT entry_id FROM ledger_entries WHERE source_key = ? OR source_key LIKE ? ORDER BY entry_id").all(`ap-accrual|${id}`, `ap-accrual|${id}@v%`) as { entry_id: number }[]).map((e) => e.entry_id);
+  const found = v.lines.map((l) => ({ kind: l.kind, papers: l.papers.map((p) => p.no), sums_cents: l.sums, books: l.booking?.lines.map((b) => ({ account: b.account, debit_cents: b.debit, credit_cents: b.credit })) ?? null, rests_on: l.papers.map((p) => ({ id: p.id, no: p.no, total_cents: p.cents, ledger_entries: entries(p.id) })) }));
+  const planted = new Set(PLANTED.map(key)), got = new Set(found.map(key));
+  return { what: "A made-up December with planted faults, and what the month-end clerk listed. Code alone; no model was asked.", month: MONTH, looked_on: CLERK_DAY.toISOString().slice(0, 10), made_with: "npx tsx scripts/month-end-record.ts",
+    papers: (w.db.prepare("SELECT COUNT(*) AS n FROM ap_invoices").get() as { n: number }).n, planted: PLANTED.length, found: [...planted].filter((k) => got.has(k)).length, missed: [...planted].filter((k) => !got.has(k)), listed_without_a_fault: [...got].filter((k) => !planted.has(k)),
+    vat: { quarter: v.vat.quarter, owed_5a_cents: v.vat.owed_5a_cents, input_5b_cents: v.vat.input_5b_cents, waiting_for_suppliers_cents: v.vat.waiting_cents }, faults: PLANTED, lines: found };
+}

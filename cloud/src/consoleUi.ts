@@ -183,6 +183,7 @@ async function booksView(){const onPage=running();
   const vat=el('section','flat');const journal=el('section','flat');
   ${/* With an engine, its archive is one link away from the books. */""}
   const arch=(await engineStatus())?(()=>{const a=el('a','btn',[ic('file-text'),t('cs.eng.open_archive')]);a.href='#/archive';return a})():null;
+  const end=arch?(()=>{const a=el('a','btn',[ic('circle-check'),meName()]);a.href='#/month-end';return a})():null;
   const bal=el('section','flat balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
   ${/* The top of the printed books: whose they are, of which day, and that it is test money. On paper only. */""}
   const paper=el('div','bk-top',[coMark(coName(ME.tenant.name)),el('div','',[el('b','',coName(ME.tenant.name)),el('span','',t('cs.nav.ledger')+', '+day(today)+(inSandbox(ME)||ME.demo?'. '+inLang(['Test money, made-up invoices.','Testgeld, verzonnen facturen.']):''))])]);
@@ -195,7 +196,7 @@ async function booksView(){const onPage=running();
   const charts=el('div','bcharts-slot',[el('div','dgrid g2 chskel',[el('i',''),el('i','')]),el('span','vh',t('loading'))]);charts.setAttribute('aria-busy','true');
   Promise.all([api('/v1/dashboard'),api('/v1/invoices?limit=200')]).then(([D,inv])=>{charts.replaceChildren(booksCharts(D,inv.items||[]));charts.removeAttribute('aria-busy');requestAnimationFrame(()=>{for(const n of charts.querySelectorAll('.rise'))n.classList.add('in')})},(e)=>{charts.removeAttribute('aria-busy');if(!(e instanceof Expired))charts.replaceChildren(note(e.message,'bad'))});
   const second=ME&&ME.demo?recFold(inLang(['Purser\'s own test run, checked by a second ledger','De eigen testrun van Purser, nagekeken door een tweede grootboek']),[t0CloseCard()]):null;
-  if(!onPage())return;view().replaceChildren(...[paper,head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()],'no-print'),ME&&ME.demo?second:null].filter(Boolean));
+  if(!onPage())return;view().replaceChildren(...[paper,head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,end,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()],'no-print'),ME&&ME.demo?second:null].filter(Boolean));
   ${/* Purser's own recorded run and the demo company's ledger check: only in the demo company, never in someone's own books. */""}
   if(second)partnerBooks(second).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
   ${/* The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
@@ -208,7 +209,9 @@ async function booksView(){const onPage=running();
       blocks.push(el('div','bsc',[el('div','bsh',[el('b','',c),sides.balanced&&v.balanced?el('span','ast active',[ic('circle-check'),t('cs.books.balanced')]):el('span','ast revoked',t('cs.books.not_balanced'))]),
         row('cs.books.assets',v.assets_cents,'k1'),row('cs.books.liabilities',v.liabilities_cents,'k2'),row('cs.books.capital',v.equity_cents,'k3'),row('cs.books.result',v.result_cents,'k4'),
         el('div','bsr tot',[el('span','',t('cs.books.le_total')),el('b','num',mc(c,sides.right))]),bsBars(v,sides)]))}
-    bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')))},
+    bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')));
+    ${/* What is open and in no book (./read.ts insights): beside what is owed, so that the two add up. */""}
+    api('/v1/insights').then((x)=>{const w=x.not_in_books;if(w)bal.append(el('p','bs-wait',[mew(w.count===1?'supplier1':'supplier',{n:w.count,amt:meSum(w.cents)})+'. ',(()=>{const a=el('a','',mew(w.count===1?'look':'looks'));a.href='#/invoices?f=held';return a})()]))}).catch(()=>{})},
     (e)=>{if(!(e instanceof Expired))bal.replaceChildren(el('h2','',t('cs.books.balance')),note(e.message,'bad'))});
   async function drawVat(){
     const of=pick.value,v=await api('/v1/reports/vat?quarter='+encodeURIComponent(of));if(of!==pick.value)return;

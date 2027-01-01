@@ -213,6 +213,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 31 Dec 2026: that a supplier was asked about a stopped invoice (./questions.ts), and the company's payment day, an owner's
   // (./payday.ts). Records of a person: neither files, approves, releases or pays, and Purser writes to nobody.
   "POST /v1/invoices/{id}/question", "POST /v1/payday",
+  // 1 January 2027: a line of the month's end, booked or left by somebody who does the books, and the Controller asked to look (./monthEnd.ts). Books only: nothing is paid, filed or closed.
+  "POST /v1/month-end/answers", "POST /v1/month-end/look",
   // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
   "POST /v1/engine/person-search"]);
 /**

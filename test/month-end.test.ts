@@ -1,6 +1,7 @@
 // The month-end clerk (docs/month-end.md; src/accounting/monthEnd.ts, monthEndPosts.ts, src/engine/monthEnd.ts). The refusals first: nothing is
 // posted without a person, nor on a line that changed, nor twice; a bill of a supplier nobody accepted is in no book. Then a made-up
 // December with planted faults: each is found, and what is right raises nothing.
+import { readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import { monthEnd, pressMonthEnd, readyFrom, yearLater, type MonthEndView } from "../src/accounting/monthEnd.js";
@@ -14,7 +15,7 @@ import { postEntry, reverseEntry, verifyLedger } from "../src/ledger/core.js";
 import { monthEndLook } from "../src/engine/monthEnd.js";
 import { monthPack } from "../src/ledger/pack.js";
 import { balanceSheet, vatOverview } from "../src/ledger/reports.js";
-import { CLERK_DAY, emptyWorld, MONTH, PLANTED, plantedMonth } from "./support/monthEndWorld.js";
+import { CLERK_DAY, emptyWorld, MONTH, PLANTED, plantedMonth, plantedRecord } from "./support/monthEndWorld.js";
 
 const line = (v: MonthEndView, kind: string) => v.lines.find((l) => l.kind === kind)!;
 const on = (db: DB, account: string, to = "2027-12-31") => (db.prepare("SELECT COALESCE(SUM(l.debit_cents - l.credit_cents), 0) AS n FROM ledger_lines l JOIN ledger_entries e ON e.entry_id = l.entry_id WHERE l.account = ? AND e.posting_date <= ?").get(account, to) as { n: number }).n;
@@ -82,6 +83,10 @@ describe("a made-up December", () => {
     expect(v.waiting).toEqual({ n: 3, sums: { EUR: 60_500 + 35_700 + 108_900 } });
     expect(v.vat.waiting_cents).toBe(10_500 + 18_900);
     expect(await w.host.monthEnd("2027-01")).toBeNull();
+  });
+  it("the committed record is this month, made again", async () => {
+    const r = await plantedRecord(); expect(JSON.parse(readFileSync(new URL("../docs/evidence/month-end.json", import.meta.url), "utf8"))).toEqual(JSON.parse(JSON.stringify(r)));
+    expect(r).toMatchObject({ papers: 35, planted: 11, found: 11, missed: [], listed_without_a_fault: [] });
   });
   it("a month in which all is right is an empty list", async () => {
     const w = await emptyWorld(); await w.file({ no: "1", vendor: "All Right B.V.", net: 10_000, vat: 2_100, issued: "2026-12-05", due: "2027-01-05", vat_id: "NL123456782B01" }); w.sync();
