@@ -850,7 +850,25 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off"); try { await expect(flow(again.proposal_id)).rejects.toThrow(/1 of 3 lines not paid/); } finally { vi.unstubAllEnvs(); }
     expect([state.id, sentFor(), sends().length]).toEqual(["btr_1", all.slice(0, 2).map((l) => l.terms.transfer_request_id), 2]);
   });
-  it("a batch that this ledger refused itself and that ended at Airwallex stops no other payment, whatever it shows; one that its own read says is not over does", async () => {
+  const refusedRow = (batchId: string, requestId: string, awxId: string | null) => db.prepare("INSERT INTO awx_batches (batch_id, request_id, awx_batch_id, status, batch_sha256, updated_at) VALUES (?, ?, ?, 'REFUSED', 'x', ?)").run(batchId, requestId, awxId, now.toISOString());
+  it.each((["FAILED", "CANCELLED"] as const).flatMap((status) => ([true, false] as const).flatMap((withId) => (["booked lines", "one of its two lines"] as const).map((shows) => [status, withId, shows] as const))))("a batch that this ledger refused itself ended there as %s (its id known here: %s), and shows %s: its bills are not sent again", async (status, withId, shows) => {
+    const { again, sent } = await restoredAfter(), other = await signed(now, [C, D]); takesAll(); sent.batch.status = status; refusedRow(other.proposal_id, sent.batch.requestId, withId ? sent.batch.id : null);
+    if (shows === "booked lines") for (const i of sent.items) { i.status = "BOOKED"; i.transferId = `tr_${i.id}`; } else { for (const i of sent.items) i.status = "CANCELLED"; says1(sent); }
+    const says = shows === "booked lines" ? /is in batch btr_1 at Airwallex/ : /could not be read in full \(it shows 1 of its 2 lines\)/;
+    for (const id of [...lines(again.proposal_id).map((l) => l.proposal_id), again.proposal_id]) await expect(flow(id)).rejects.toThrow(says); expect([sends(), batches.batches.size]).toEqual([[], 1]);
+  });
+  it("its lines cannot be read: nothing is sent", async () => {
+    const { again, sent } = await restoredAfter(), other = await signed(now, [C, D]); takesAll(); sent.batch.status = "FAILED"; refusedRow(other.proposal_id, sent.batch.requestId, sent.batch.id); batches.listItems = async () => { throw new AirwallexError(503, "service_unavailable", {}, "/x"); };
+    await expect(flow(lines(again.proposal_id)[0]!.proposal_id)).rejects.toThrow(/could not be read in full \(Airwallex answered with error 503\)/); expect(sends()).toEqual([]);
+  });
+  it("refused at the read-back, at Airwallex all the same, and failed there with its lines booked: the same bills, signed again, are not sent", async () => {
+    const first = await signed(); batches.tamper = (items) => { items[0]!.input.amountCents += 1; }; batches.deleteBatch = async () => undefined;
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, first.proposal_id, { env: ON })).toMatchObject({ outcome: "REFUSED" }); batches.tamper = null; expect(db.prepare("SELECT status FROM awx_batches").all()).toEqual([{ status: "REFUSED" }]);
+    const [there] = [...batches.batches.values()]; there!.batch.status = "FAILED"; for (const i of there!.items) { i.status = "BOOKED"; i.transferId = `tr_${i.id}`; } takesAll();
+    const ready = (await syncPayments(db, { now: () => now })).map((i) => i.id); expect(ready).toHaveLength(2); const next = (await payApInvoices(db, awx, ready as never, now)).batch!; decide(db, { proposalId: next.proposal_id, decision: "APPROVED", typedPrefix: next.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+    await expect(flow(next.proposal_id)).rejects.toThrow(/2 of 2 lines not paid/); expect([sends(), batches.batches.size]).toEqual([[], 1]);
+  });
+  it("a batch that this ledger refused itself and that ended at Airwallex stops no other payment when it shows no lines at all; one that its own read says is not over does", async () => {
     const first = await signed(); batches.tamper = (items) => { items[0]!.input.amountCents += 1; }; expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, first.proposal_id, { env: ON })).toMatchObject({ outcome: "REFUSED" }); batches.tamper = null;
     const [dead] = [...batches.batches.values()], view = (status: string) => ({ ...dead!.batch, status, totalItemCount: 2 }), list = batches.listBatches.bind(batches), get = batches.getBatch.bind(batches), items = batches.listItems.bind(batches);
     batches.listBatches = async () => [view("CANCELLED"), ...(await list())]; batches.listItems = async (id) => (id === dead!.batch.id ? [] : items(id)); takesAll();
