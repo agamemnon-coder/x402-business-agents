@@ -308,11 +308,29 @@ describe("what anybody can read", () => {
       expect(body.match(/<a class="r [^>]*tabindex="0"/g)).toHaveLength(1);
       expect([...body.matchAll(/<a class="r /g)]).toHaveLength(k.items.length);
       expect(v.papers.map((p) => p.n)).toEqual(shown(k).map((i) => i.n));
-      for (const p of v.papers) { const t = htmlOf(p.tree); expect(t).toMatch(/op-when/); if (k.items.find((i) => i.n === p.n)!.outcome !== "signed") expect(t).not.toContain("data-sha"); }
+      for (const p of v.papers) { const t = htmlOf(p.tree); expect(t).toMatch(/op-when/); expect(t.replace(/<q .*?<\/q>/gs, ""), "an amount is written as the reader writes it").not.toMatch(/\bEUR \d/); if (k.items.find((i) => i.n === p.n)!.outcome !== "signed") expect(t).not.toContain("data-sha"); }
       const js = openScript(l, v);
       expect(js).not.toMatch(/innerHTML|insertAdjacentHTML|document\.write|\beval\b|new Function/); expect(js).not.toContain("</script");
     }
     expect(aboutHeaders("n0", "en", true)["content-security-policy"]).toBe("default-src 'none'; style-src 'nonce-n0'; script-src 'nonce-n0'; connect-src 'self'; font-src 'self'; img-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'");
+  });
+  it("the headline is what was done, in words that are true at none, one, few and many; who it needed stands under it, always", async () => {
+    const k = await look(), said = (alone: number, needed: number, now = 0, day = 5, l: "en" | "nl" = "en"): string => {
+      const counts = { ...k.counts, alone, now, stopped: 4, through: 1 }, items = Array.from({ length: alone + needed + now }, () => k.items[0]!);
+      return wordsOf(viewOf({ ...k, day, counts, needed, items, forged: 5 }, { still: null, next: null }, l).head).replace(/\s+/g, " ").trim();
+    };
+    const under = " This company does not exist. Its books do. Day 5. ", forged = " 5 were forged: 4 stopped, 1 got through.";
+    expect(said(242, 166)).toBe(`408 invoices. 242 paid themselves.${under}166 needed a person.${forged}`);
+    expect(said(7, 1)).toBe(`8 invoices. 7 paid themselves.${under}1 needed a person.${forged}`);
+    expect(said(6, 0)).toBe(`6 invoices. 6 paid themselves.${under}None needed a person.${forged}`);
+    expect(said(3, 33)).toBe(`36 invoices. Every one checked.${under}3 paid themselves. 33 needed a person.${forged}`);
+    expect(said(1, 35)).toBe(`36 invoices. Every one checked.${under}1 paid itself. 35 needed a person.${forged}`);
+    expect(said(0, 36)).toBe(`36 invoices. Every one checked.${under}None paid itself yet. 36 needed a person.${forged}`);
+    expect(said(0, 35, 1)).toBe(`36 invoices. 35 checked so far.${under}None paid itself yet. 35 needed a person.${forged}`);
+    expect(said(2, 5, 0, 1)).toBe(`Day 1. 7 invoices. This company does not exist. Its books do. 2 paid themselves. 5 needed a person.${forged}`);
+    expect(said(242, 166, 0, 5, "nl")).toMatch(/^408 facturen\. 242 betaalden zichzelf\. .* Dag 5\. 166 hadden een mens nodig\. 5 waren vals: 4 gestopt, 1 kwam erdoor\.$/);
+    expect(said(0, 36, 0, 5, "nl")).toMatch(/^36 facturen\. Allemaal nagekeken\. .* Nog geen betaalde zichzelf\. 36 hadden een mens nodig\./);
+    expect(said(1, 1, 0, 1, "nl")).toMatch(/^Dag 1\. 2 facturen\. .* 1 betaalde zichzelf\. 1 had een mens nodig\./);
   });
   it("a miss is shown as a miss, a forged one says what was wrong with it, and a supplier whose name is markup is a name", async () => {
     const r = new OpenRecord(w.c.env.sql, w.t.id), k = await r.look(new Date());

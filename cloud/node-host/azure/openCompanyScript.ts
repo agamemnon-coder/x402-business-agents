@@ -32,7 +32,7 @@ const mark=(n)=>{for(const e of $$('.r.on'))e.classList.remove('on');const e=$('
 let at=0,run=!still.matches,timer=0;
 function lay(i,how){const p=V.papers[i];if(!p)return;at=i;const e=make(p.tree);if(how&&!still.matches)e.classList.add(...how.split(' '));unseal(desk);desk.replaceChildren(e);seals(desk);mark(p.n)}
 const wait=()=>{clearTimeout(timer);if(run&&V.papers.length>1)timer=setTimeout(()=>{if(!document.hidden&&!dlg.open)lay((at+1)%V.papers.length,'turn');wait()},at===0?14000:9000)};
-const button=()=>{turn.hidden=V.papers.length<2;key.textContent=still.matches?W.another:run?W.pause:W.play;$('span',turn).textContent=''};
+const button=()=>{turn.hidden=V.papers.length<2;key.textContent=still.matches?W.another:run?W.pause:W.play};
 key.addEventListener('click',()=>{if(still.matches){lay((at+1)%V.papers.length);return}run=!run;button();if(run){lay((at+1)%V.papers.length,'turn')}wait()});
 still.addEventListener('change',()=>{if(still.matches){run=false;button();wait()}});
 

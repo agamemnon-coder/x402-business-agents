@@ -11,7 +11,7 @@ Three addresses, nothing to install, no account. Everything is test money, and e
 **The open company is built and not switched on yet** (1 January 2027), so its address shows it only once it runs there; [its page](../infra/azure/services/openCompany.md) says how it is switched on, what it costs and what it cannot do. The picture is the page itself with a month that the real engine
 made on a developer's machine, on a clock that was moved from one invoice to the next ([how](../test/support/openMonth.ts)):
 
-<img src="assets/azure/open-company.webp" alt="The open company after 34 days, a month made on a moved clock: 408 invoices, 166 needed a person; 242 were paid by themselves, 39 signed by a person, 88 forged ones stopped and 14 got through. At the right the newest invoice as white paper, stamped Forged, stopped; below, a wall of 408 rings, one column a day" width="100%">
+<img src="assets/azure/open-company.webp" alt="The open company after 34 days, a month made on a moved clock: 408 invoices, 242 paid themselves; 166 needed a person. A person signed 39; of the forged ones 88 were stopped and 14 got through. At the right the newest invoice as white paper, stamped Forged, stopped; below, a wall of 408 rings, one column a day" width="100%">
 
 ## Two more minutes
 
