@@ -8,6 +8,7 @@ the same bill in one message there is one invoice, read from the PDF. The same b
 supplier and account: when one of them differs, both are filed and the checks compare them. Nothing that arrives by e-mail is paid without the
 CFO's passkey: over the payment itself, or over the rule by which the small ones of a known supplier are paid by themselves
 (off until the CFO signs it; [what it refuses](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed)).
+A bill that a colleague forwards from an address of the company is never one of those: then the supplier is not who mailed it.
 
 The address works once the platform has set up the mail domain ([owner-setup.md](owner-setup.md), "E-mail inbox").
 Until then Settings says "not routed" and "Your connections" says "not available yet".

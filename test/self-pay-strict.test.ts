@@ -32,14 +32,16 @@ const ONE = writeSelfPay("250.00", 1, "1000.00"), MANY = writeSelfPay("250.00", 
 /** Filed while the rule was off, so it was not tried; then the rule is on again. */
 const untried = async (w: SelfPayWorld, b: Bill, rule = MANY): Promise<string> => { if ((await w.engine().selfPayState()).on) await w.set(KEY, ""); await w.mail({ bills: [b] }); await w.set(KEY, rule); return (await w.invoice(b.no)).id; };
 const ask = (w: SelfPayWorld, o: Partial<SelfPayAsk> = {}): SelfPayAsk => ({ db: w.db(), now: new Date(), sandbox: false, mayPay: () => true, maybeTwice: () => false, ...o });
-/** What a restart's resume would take up of this ledger. */
-function takesUp(bytes: Buffer, change: (db: InstanceType<typeof Database>) => void = () => undefined): string[] {
+/** An engine host on a copy of a ledger. */
+function hostOn(bytes: Buffer, change: (db: InstanceType<typeof Database>) => void = () => undefined): { host: EngineHost; db: InstanceType<typeof Database> } {
   const db = new Database(bytes); change(db);
   useDocStore(db as unknown as DB, { put: (sha) => sha, get: () => Buffer.alloc(0) });
   const bank = standInBank({ load: () => null, save: () => undefined });
   const host = new EngineHost({ db: db as unknown as DB, reader: parserOnly, rails: { rail: bank, sim: bank }, rp: { rpId: "cloud.test", origin: "https://cloud.test" }, company: { name: "x", lang: "en" }, vault: null, feed: null });
-  const { stuck } = host.resumable(); db.close(); return stuck;
+  return { host, db };
 }
+/** What a restart's resume would take up of this ledger. */
+function takesUp(bytes: Buffer, change?: (db: InstanceType<typeof Database>) => void): string[] { const { host, db } = hostOn(bytes, change), { stuck } = host.resumable(); db.close(); return stuck; }
 type Claude = { withClaude(task: string, run: (...a: unknown[]) => Promise<unknown>): Promise<unknown> };
 /** The step around a payment's planning, with something going wrong right after code approved it. */
 const after = (then: () => Promise<unknown>): void => { vi.spyOn(EngineHost.prototype as unknown as Claude, "withClaude").mockImplementation(async (task, run) => { const r = await run(parserOnly, { on: false, client: null }); return task.startsWith("engine.propose:") ? await then() : r; }); };
@@ -72,6 +74,20 @@ describe("an error or a stop right after code approved the payment", () => {
     expect(takesUp(bytes, (db) => { db.prepare("UPDATE ap_invoices SET proposal_id = NULL, status = 'ready' WHERE id = ?").run(id); })).toEqual([]);
     vi.restoreAllMocks(); c.restart();
     expect([(await w.engine().selfPayState()).today, w.payouts(), (await w.row("G-1"))!.outcome]).toEqual([1, was, "started"]);
+  });
+});
+
+describe("a payment of it that is approved, runs or has a payout, whoever began that", () => {
+  it("is never said to wait for another try, and its place is not given back", async () => {
+    const w = await selfPayWorld(c, "loopt"), id = await untried(w, bill("L-1"));
+    for (const status of ["APPROVED", "EXECUTING", "PENDING_APPROVAL"]) {
+      const { host, db } = hostOn(c.copy(w.t.id)), p = (db.prepare("SELECT proposal_id AS id FROM ap_invoices WHERE invoice_no = 'BTX-1'").get() as { id: string }).id;
+      const pay = async () => { db.pragma("foreign_keys = OFF"); db.prepare("DELETE FROM transfers").run(); db.prepare("UPDATE proposals SET status = ? WHERE proposal_id = ?").run(status, p); db.prepare("UPDATE ap_invoices SET proposal_id = ?, status = 'waiting_cfo' WHERE id = ?").run(p, id); throw new Error("the answer was lost"); };
+      const a = await host.selfPay(id, pay), open = status !== "PENDING_APPROVAL";
+      expect(a, status).toMatchObject({ outcome: "waits", proposal_id: p, ...(open ? { why: "stopped" } : {}) });
+      expect([db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'ap.self_pay_waits'").get(), (await host.selfPayState()).today], status).toEqual([{ n: open ? 0 : 1 }, open ? 1 : 0]);
+      db.close();
+    }
   });
 });
 

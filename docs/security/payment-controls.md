@@ -247,19 +247,26 @@ flowchart LR
 | an agent or a model asked for the rule | `proposePolicyChange` in [policyChange.ts](../../src/executors/policyChange.ts) | the same |
 | the engine was put back from a backup that holds another rule than the one kept outside it | [`keptSelfPay`](../../cloud/src/engine/selfPayKept.ts) | [self-pay.test.ts](../../test/self-pay.test.ts) |
 | the mail server did not show who sent it, or the mail brought another invoice or another file | `cameByMail` in [selfPay.ts](../../src/engine/selfPay.ts), `afterFiled` | the same |
-| this address never sent an invoice of this very supplier and account that was paid | `cameByMail` | the same |
+| the From line is not plainly one address, or the address is the company's own: a member's, or at the company's domain | [`senderAddressOf`](../../src/lib/mailAuth.ts), `ownAddress` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [mail-new-senders.test.ts](../../test/mail-new-senders.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| it did not come by the mail's own way in: a mail somebody saved and handed in is none, whatever it says of itself | `refusal` in [selfPay.ts](../../src/engine/selfPay.ts) | [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| the mail came before the rule was signed, or more than an hour ago, however late it is filed | `refusal` | the same |
+| this address never mailed an invoice of this very supplier and account that was paid, its sender shown | `cameByMail` | the same |
 | the supplier is not on file with exactly this account, waits for its call-back or cooling-off, or is frozen | `onFile` in [selfPay.ts](../../src/engine/selfPay.ts), `mayPay` in [host.ts](../../src/engine/host.ts) | the same |
 | a check left any word on it, also a warning; it was read from a picture | `selfPayRefusal` | the same |
-| it is a credit note, a reminder, in another currency, waiting, in a batch, paid, or came in more than an hour ago | `selfPayRefusal` | the same |
+| it is a credit note, a reminder, in another currency, waiting, in a batch, paid | `selfPayRefusal` | the same |
 | it may be another invoice's bill, its supplier corrected it, or the bank's statement may show it paid | `asked` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts), `selfPayAsk` in [host.ts](../../src/engine/host.ts) | [self-pay-sandbox.test.ts](../../test/self-pay-sandbox.test.ts) |
 | it is one cent above the rule, or above the CFO's own signed limit to pay without a signature | `selfPayRefusal` | [self-pay.test.ts](../../test/self-pay.test.ts) |
 | the day's number or sum is used, also by two at once; a day is the one in Amsterdam | `selfPayRefusal` with [`startSelfPay`](../../src/engine/selfPay.ts), and the row in `self_pay_runs` | the same |
 | payments are stopped, an agent is paused, Sentinel Guard asks for a person, a pilot is over, or Purser stands still | `selfPayRefusal`, `asked` | both |
-| it was tried before: the same mail twice, a stop half way, an engine that did not answer | `startSelfPay`, the row in `self_pay_runs`, `resumeHold` in [host.ts](../../src/engine/host.ts) | [self-pay.test.ts](../../test/self-pay.test.ts) |
+| it was tried before: the same mail twice, a stop half way, an engine that did not answer, the same document under another number | `startSelfPay`, the row in `self_pay_runs`, `resumeHold` in [host.ts](../../src/engine/host.ts) | [self-pay.test.ts](../../test/self-pay.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
 | code would not pay it alone: an unusual amount, the company's caps, sanctions, the agents | `payAlone`, `approveWithinLimit`, as for a person | the same |
 
 - **One try.** An invoice is tried once in its life. A stop half way leaves it waiting; no night job, restart or later mail
   takes it up. One that code approved and that was cut off before it began is not resumed either: it runs out, and a person pays.
+  Who started it is written in the transaction that approves it, and while it may still pay it keeps its place in the day.
+- **Its place in the day is taken last.** Everything else is asked first, so what a stranger mails takes nobody's place.
+- **After this was built, each supplier is known from its next mail on.** Mail filed before has no time of its own, so it proves
+  nothing: the first bill that comes by mail is paid by a person, and the one after it can be paid by itself.
 - **Only one door.** [`selfPayRun.ts`](../../cloud/src/selfPayRun.ts) is the only caller, after a mail was filed. No route, key,
   agent, tool or chat starts it; a test reads the source.
 - **A sandbox company** pays by it also what Purser made itself, by Purser's own record and the document's hash, and then under
