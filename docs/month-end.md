@@ -22,7 +22,7 @@ Code makes the list and works out every amount (`src/accounting/monthEnd.ts`). T
 | Money a supplier owes you | More credit than bills | Nothing |
 | Paid, but open in the books | Marked as paid, and the books know of no payment | Nothing |
 | VAT reverse-charged without a number that fits | Within the Netherlands a Dutch VAT number, from another EU country one of that country. Its shape is looked at; it is not asked at VIES | Nothing |
-| Odd | The same supplier and amount within seven days, or the same number; an amount over three times the usual; VAT that differs over five cents from its rate | Nothing |
+| Odd | The same supplier and amount within seven days, the same number as it is written, or the same amount and a number that looks the same without its dashes; an amount over three times the usual; VAT that differs over five cents from its rate | Nothing |
 
 - At most five lines stand open on the page; the rest waits behind one.
 - "Leave it" is an answer too, with who and when. When the line says something else later, it is open again.
@@ -60,6 +60,9 @@ Until 1 January 2027 a bill that was corrected, held or let go was taken back on
 had it twice, and a later month had it once too little: right in all, wrong in each. Nothing of that is changed silently.
 
 - **Both months open:** the line names the bill, the cost and the VAT in 5b, and one press takes it back on its own day and gives it back in the later month.
+- **On hold at the moment of the update:** the bill is not in the books, and its month still has it. The line says so, and one press takes it out.
+- **A corrected date, and then booked otherwise by hand:** it was taken back in the new month and not in the old one. That is found and named in the same way. Where that new month is closed, its part lands in the first open month.
+- **Once such a month is closed the repair stays.** Taking it back is refused (`month_closed`).
 - **The month is closed:** it stays as it was reported. The line says how much 5b has too much, so the return over that quarter can be corrected, and that the later one has as much too little.
 - **A copy that was taken out through the Controller** and posted again by the next sync is put right by itself at the first sync, for a person had already decided it. The line says what changed.
 - **An approved VAT correction** on a bill that was corrected since goes at the first sync, and the line says so.

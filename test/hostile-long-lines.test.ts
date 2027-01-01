@@ -31,7 +31,7 @@ import { printedMeta } from "../src/policy/printedContacts.js";
 import { unreadLines } from "../src/policy/readable.js";
 import { chaos } from "../src/policy/saga.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 import { emlWith } from "./fakes/pdf.js";
 
 const reading = parseApFallback(EN);

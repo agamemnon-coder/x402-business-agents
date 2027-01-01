@@ -92,7 +92,8 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
       // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
       "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts",
       // Whether two names are one supplier's (31 Dec): the policy's own rule, pure, loaded on a company's first question to a supplier.
-      "cloud/src/sameBill.ts -> src/policy/fraudCore.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
+      // And whether two colleagues have names that a reader takes for one (1 Jan): the same rule, loaded when somebody asks for a key.
+      "cloud/src/askKey.ts -> src/policy/fraudCore.ts", "cloud/src/sameBill.ts -> src/policy/fraudCore.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
@@ -195,12 +196,13 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // written out (src/lib/mailAuth.ts, replacesWords.ts, marks.ts): 4,971,955 bytes gzipped, 1.7 KB over 4.74.
   // The same day, 4.77 MiB (was 4.75): what an earlier ledger counted twice in a month is found, named and put right, and a VAT correction follows
   // its bill: 4,985,560 gzipped, 5 KB over. The other limit stays.
-  // With all of it joined: 14.6 MB and 4.8 MiB.
+  // With all of it joined, the question for a key, the Caseworker and the readers on Azure too: 14.8 MB and 4.85 MiB (15,430,823 bytes, 5,051,480 gzipped).
   // And 14.64 MB: the Caseworker, its sentences and mails in two languages and its place on the invoice's page (src/ap/caseCore.ts, caseWords.ts,
   // src/engine/casework.ts, cloud/src/consoleCase.ts): 15,333,216 bytes, 24 KB over 14.6. The gzipped limit stays.
-  it("stays under 14.64 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // And what a supplier's earlier bills say of this one (src/ap/patternChecks.ts, vatExpected.ts), two more layouts read and more ways to say "already paid", within both limits.
+  it("stays under 14.8 MB, and under 4.85 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.64 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.8 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.8 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.85 * 1024 * 1024);
   });
 });

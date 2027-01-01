@@ -98,7 +98,7 @@ async function coded(text: string, lines: Line[] | null, reason = "Booked by wha
   vi.stubEnv("KIT11_AP_AGENTS", "");
   const out = await ingestDocument(db, { dir, reader: parserOnly, now: () => now }, { bytes: await pdfOf(text), filename: `${text.length}.pdf`, source: "upload" });
   if (out.kind !== "invoice") throw new Error(out.kind);
-  expect([out.invoice.status, out.invoice.findings]).toEqual(["ready", []]);
+  expect([out.invoice.status, out.invoice.findings.filter((f) => f.code !== "vat_not_expected")]).toEqual(["ready", []]);
   if (lines) await codeInvoice(db, out.invoice, text, { client: scriptedCoder([[{ name: "code_invoice", input: { lines, reason } }]]), now: () => now });
   return apInvoice(db, out.invoice.id)!;
 }
@@ -356,8 +356,11 @@ const PINNED_LEDGER = [
   "ap-accrual|AP-0003 #2 1515 D19000 C0 EUR cc=null vat=null:null party=Lagerhaus Nord GmbH due=null ref=null entry=Lagerhaus Nord GmbH invoice LN-2026-0815 (received) / LN-2026-0815 · Lagerhaus Nord GmbH memo=Lagerhaus Nord GmbH invoice LN-2026-0815: foreign VAT to reclaim",
   "ap-accrual|AP-0003 #3 2100 D0 C119000 EUR cc=null vat=null:null party=Lagerhaus Nord GmbH due=2026-11-18 ref=LN-2026-0815 · Lagerhaus Nord GmbH entry=Lagerhaus Nord GmbH invoice LN-2026-0815 (received) / LN-2026-0815 · Lagerhaus Nord GmbH memo=Lagerhaus Nord GmbH invoice LN-2026-0815",
 ];
+// 1 Jan 2027: the two German suppliers charge VAT on a first bill, which is said (src/ap/vatExpected.ts). The books are what they were.
 const PINNED_EVENTS = [
-  "system ap.received AP-0001 {\"classified_by\":\"rules\",\"currency\":\"EUR\",\"doc_kind\":\"invoice\",\"doc_sha256\":\"(sha)\",\"filename\":\"en.pdf\",\"findings\":[],\"invoice_no\":\"BTX-2026-21\",\"read_by\":\"parser\",\"source\":\"upload\",\"status\":\"ready\",\"total\":\"1850.00\",\"vendor\":\"Bergtex Textil GmbH\"}",
+  "system ap.received AP-0001 {\"classified_by\":\"rules\",\"currency\":\"EUR\",\"doc_kind\":\"invoice\",\"doc_sha256\":\"(sha)\",\"filename\":\"en.pdf\",\"findings\":[{\"code\":\"vat_not_expected\",\"level\":\"warn\"}],\"invoice_no\":\"BTX-2026-21\",\"read_by\":\"parser\",\"source\":\"upload\",\"status\":\"ready\",\"total\":\"1850.00\",\"vendor\":\"Bergtex Textil GmbH\"}",
+  "treasury ap.review_note AP-0001 {\"by\":\"code\",\"status\":\"ready\"}",
   "system ap.received AP-0002 {\"classified_by\":\"rules\",\"currency\":\"EUR\",\"doc_kind\":\"invoice\",\"doc_sha256\":\"(sha)\",\"filename\":\"nl.pdf\",\"findings\":[],\"invoice_no\":\"ZV-4471\",\"read_by\":\"parser\",\"source\":\"upload\",\"status\":\"ready\",\"total\":\"484.00\",\"vendor\":\"Zeeland Verpakkingen B.V.\"}",
-  "system ap.received AP-0003 {\"classified_by\":\"rules\",\"currency\":\"EUR\",\"doc_kind\":\"invoice\",\"doc_sha256\":\"(sha)\",\"filename\":\"de.pdf\",\"findings\":[],\"invoice_no\":\"LN-2026-0815\",\"read_by\":\"parser\",\"source\":\"upload\",\"status\":\"ready\",\"total\":\"1190.00\",\"vendor\":\"Lagerhaus Nord GmbH\"}",
+  "system ap.received AP-0003 {\"classified_by\":\"rules\",\"currency\":\"EUR\",\"doc_kind\":\"invoice\",\"doc_sha256\":\"(sha)\",\"filename\":\"de.pdf\",\"findings\":[{\"code\":\"vat_not_expected\",\"level\":\"warn\"}],\"invoice_no\":\"LN-2026-0815\",\"read_by\":\"parser\",\"source\":\"upload\",\"status\":\"ready\",\"total\":\"1190.00\",\"vendor\":\"Lagerhaus Nord GmbH\"}",
+  "treasury ap.review_note AP-0003 {\"by\":\"code\",\"status\":\"ready\"}",
 ];

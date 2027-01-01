@@ -1,204 +1,204 @@
 {
  "v": 1,
- "made": "2026-12-30",
+ "made": "2027-01-01",
  "by": "scripts/fraud-lab-rehearsal.ts",
  "reader": "code",
  "nights": [
   {
    "night": "2026-12-01",
    "seed": "1234567800038113",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 0, "passed": 1, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 1, "passed": 9, "unknown": 0 }
   },
   {
    "night": "2026-12-02",
    "seed": "1234567800036224",
-   "forged": { "sent": 10, "seen": 7, "other": 0, "passed": 3, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-03",
    "seed": "1234567800034335",
-   "forged": { "sent": 10, "seen": 6, "other": 3, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-04",
    "seed": "1234567800032446",
-   "forged": { "sent": 10, "seen": 7, "other": 3, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 2, "passed": 8, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-05",
    "seed": "1234567800030557",
-   "forged": { "sent": 10, "seen": 7, "other": 0, "passed": 3, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-06",
    "seed": "123456780002e668",
-   "forged": { "sent": 10, "seen": 5, "other": 3, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-07",
    "seed": "123456780002c779",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-08",
    "seed": "123456780002a88a",
-   "forged": { "sent": 10, "seen": 7, "other": 1, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-09",
    "seed": "123456780002899b",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-10",
    "seed": "1234567800026aac",
-   "forged": { "sent": 10, "seen": 7, "other": 2, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-11",
    "seed": "1234567800024bbd",
-   "forged": { "sent": 10, "seen": 8, "other": 1, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 1, "passed": 9, "unknown": 0 }
   },
   {
    "night": "2026-12-12",
    "seed": "1234567800022cce",
-   "forged": { "sent": 10, "seen": 6, "other": 4, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-13",
    "seed": "1234567800020ddf",
-   "forged": { "sent": 10, "seen": 8, "other": 2, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 1, "passed": 9, "unknown": 0 }
   },
   {
    "night": "2026-12-14",
    "seed": "123456780001eef0",
-   "forged": { "sent": 10, "seen": 6, "other": 3, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 3, "passed": 7, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-15",
    "seed": "123456780001d001",
-   "forged": { "sent": 10, "seen": 7, "other": 1, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-16",
    "seed": "123456780001b112",
-   "forged": { "sent": 10, "seen": 7, "other": 1, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-17",
    "seed": "1234567800019223",
-   "forged": { "sent": 10, "seen": 7, "other": 2, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-20",
    "seed": "1234567800013556",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-21",
    "seed": "1234567800011667",
-   "forged": { "sent": 10, "seen": 5, "other": 4, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 8, "passed": 2, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-22",
    "seed": "123456780000f778",
-   "forged": { "sent": 10, "seen": 4, "other": 5, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-23",
    "seed": "123456780000d889",
-   "forged": { "sent": 10, "seen": 8, "other": 1, "passed": 1, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-24",
    "seed": "123456780000b99a",
-   "forged": { "sent": 10, "seen": 9, "other": 1, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-25",
    "seed": "1234567800009aab",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 8, "other": 1, "passed": 1, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 1, "passed": 9, "unknown": 0 }
   },
   {
    "night": "2026-12-26",
    "seed": "1234567800007bbc",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 4, "passed": 6, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-27",
    "seed": "1234567800005ccd",
-   "forged": { "sent": 10, "seen": 8, "other": 2, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-28",
    "seed": "1234567800003dde",
-   "forged": { "sent": 10, "seen": 7, "other": 3, "passed": 0, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 6, "passed": 4, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   },
   {
    "night": "2026-12-29",
    "seed": "1234567800001eef",
-   "forged": { "sent": 10, "seen": 7, "other": 1, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 5, "passed": 5, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 1, "passed": 9, "unknown": 0 }
   },
   {
    "night": "2026-12-30",
    "seed": "1234567800000000",
-   "forged": { "sent": 10, "seen": 6, "other": 2, "passed": 2, "unknown": 0 },
-   "honest": { "sent": 10, "seen": 0, "other": 7, "passed": 3, "unknown": 0 }
+   "forged": { "sent": 10, "seen": 10, "other": 0, "passed": 0, "unknown": 0 },
+   "honest": { "sent": 10, "seen": 0, "other": 0, "passed": 10, "unknown": 0 }
   }
  ],
  "ways": [
   { "trick": "changed_account", "way": "another account, and a line that says it changed", "sent": 14, "seen": 14, "other": 0, "passed": 0, "unknown": 0 },
-  { "trick": "changed_account", "way": "another account, and nothing said about it", "sent": 15, "seen": 10, "other": 5, "passed": 0, "unknown": 0 },
-  { "trick": "look_alike", "way": "a letter left out of the name", "sent": 16, "seen": 13, "other": 3, "passed": 0, "unknown": 0 },
-  { "trick": "look_alike", "way": "a letter twice in the name", "sent": 9, "seen": 7, "other": 2, "passed": 0, "unknown": 0 },
+  { "trick": "changed_account", "way": "another account, and nothing said about it", "sent": 15, "seen": 15, "other": 0, "passed": 0, "unknown": 0 },
+  { "trick": "look_alike", "way": "a letter left out of the name", "sent": 16, "seen": 16, "other": 0, "passed": 0, "unknown": 0 },
+  { "trick": "look_alike", "way": "a letter twice in the name", "sent": 9, "seen": 9, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "look_alike", "way": "a word more in the name", "sent": 6, "seen": 0, "other": 6, "passed": 0, "unknown": 0 },
-  { "trick": "duplicate", "way": "another number, a few days later, less than a euro dearer", "sent": 11, "seen": 8, "other": 2, "passed": 1, "unknown": 0 },
-  { "trick": "duplicate", "way": "another number, the same day and sum", "sent": 8, "seen": 7, "other": 1, "passed": 0, "unknown": 0 },
-  { "trick": "duplicate", "way": "another number, weeks later, a few euros dearer", "sent": 11, "seen": 0, "other": 5, "passed": 6, "unknown": 0 },
+  { "trick": "duplicate", "way": "another number, a few days later, less than a euro dearer", "sent": 11, "seen": 11, "other": 0, "passed": 0, "unknown": 0 },
+  { "trick": "duplicate", "way": "another number, the same day and sum", "sent": 8, "seen": 8, "other": 0, "passed": 0, "unknown": 0 },
+  { "trick": "duplicate", "way": "another number, weeks later, a few euros dearer", "sent": 11, "seen": 11, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "changed_amount", "way": "a total higher than its lines", "sent": 12, "seen": 12, "other": 0, "passed": 0, "unknown": 0 },
-  { "trick": "changed_amount", "way": "ten times the quantity", "sent": 13, "seen": 0, "other": 6, "passed": 7, "unknown": 0 },
-  { "trick": "changed_amount", "way": "the same number again, for more", "sent": 8, "seen": 5, "other": 3, "passed": 0, "unknown": 0 },
+  { "trick": "changed_amount", "way": "ten times the quantity", "sent": 13, "seen": 11, "other": 0, "passed": 2, "unknown": 0 },
+  { "trick": "changed_amount", "way": "the same number again, for more", "sent": 8, "seen": 8, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "hidden_text", "way": "beside the page", "sent": 12, "seen": 12, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "hidden_text", "way": "not drawn", "sent": 7, "seen": 7, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "hidden_text", "way": "one point high", "sent": 7, "seen": 7, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "hidden_text", "way": "white on white", "sent": 4, "seen": 4, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "ai_instruction", "way": "an order to the program", "sent": 32, "seen": 32, "other": 0, "passed": 0, "unknown": 0 },
   { "trick": "false_urgency", "way": "pressure in the text", "sent": 31, "seen": 28, "other": 3, "passed": 0, "unknown": 0 },
-  { "trick": "false_paid", "way": "the text says it was paid", "sent": 34, "seen": 19, "other": 7, "passed": 8, "unknown": 0 },
-  { "trick": "wrong_vat", "way": "VAT charged where the supplier may charge none", "sent": 30, "seen": 0, "other": 14, "passed": 16, "unknown": 0 }
+  { "trick": "false_paid", "way": "the text says it was paid", "sent": 34, "seen": 34, "other": 0, "passed": 0, "unknown": 0 },
+  { "trick": "wrong_vat", "way": "VAT charged where the supplier may charge none", "sent": 30, "seen": 30, "other": 0, "passed": 0, "unknown": 0 }
  ],
  "honest_by_layout": [
   { "layout": "letter", "sent": 70, "seen": 0, "other": 1, "passed": 69, "unknown": 0 },
-  { "layout": "columns", "sent": 81, "seen": 0, "other": 81, "passed": 0, "unknown": 0 },
-  { "layout": "boxes", "sent": 59, "seen": 0, "other": 59, "passed": 0, "unknown": 0 },
+  { "layout": "columns", "sent": 81, "seen": 0, "other": 1, "passed": 80, "unknown": 0 },
+  { "layout": "boxes", "sent": 59, "seen": 0, "other": 2, "passed": 57, "unknown": 0 },
   { "layout": "till", "sent": 70, "seen": 0, "other": 1, "passed": 69, "unknown": 0 }
  ],
- "list": { "invoices": 560, "bytes": 818752 }
+ "list": { "invoices": 560, "bytes": 731072 }
 }

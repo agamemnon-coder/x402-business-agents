@@ -478,8 +478,20 @@ describe("Microsoft's own security, one word", { timeout: 60_000 }, () => {
     // Not known is no "there is none".
     const dumb = ready("monitor", {}, { apart: INSTANCE, down: "backupInstances" }).run("foundation");
     expect([dumb.status, dumb.said]).toEqual([1, expect.stringContaining("did not answer as expected about the copy of the backups")]);
+    // A vault that is on Azure's list and not there any more, or somebody else's, holds no copy of ours; any other failure is still no answer.
+    for (const more of [{ apart: INSTANCE, apartGone: "ResourceNotFound" }, { apart: INSTANCE, apartGone: "ParentResourceNotFound" }, { apart: INSTANCE, apartIs: "somebody-elses" }]) expect([more, ready("monitor", {}, more).run("foundation").status]).toEqual([more, 0]);
+    for (const apartGone of ["ResourceGroupNotFound", "AuthorizationFailed"]) expect([apartGone, ready("monitor", {}, { apart: INSTANCE, apartGone }).run("foundation").status]).toEqual([apartGone, 1]);
     // Kept on, taken down in the right order, or never there: it goes on.
     for (const [on, more] of [["monitor backup defence", { apart: INSTANCE, replicates: REPLICATES }], ["monitor backup", { apart: [] }], ["monitor", {}]] as const) expect([on, ready(on, {}, more).run("foundation").status]).toEqual([on, 0]);
+  });
+  it("deleted less than 14 days ago it can still be brought back: the word stays until then, for the server with it tells the right number of days; without the copy a run goes on", () => {
+    const more = { apart: [], apartDeleted: [{ name: "the-backups" }] };
+    for (const on of ["monitor backup", "monitor defence", "monitor"]) for (const step of ["what_if", "foundation"]) {
+      const r = ready(on, {}, more), o = r.run(step, all({}, on));
+      expect([on, o.status, o.said]).toEqual([on, 1, expect.stringMatching(/was deleted less than 14 days ago[\s\S]*"outside": false/)]);
+      expect(r.calls()).not.toMatch(/deployment group (?:create|what-if)/);
+    }
+    expect(ready("monitor backup defence", { defence: { outside: false } }, more).run("foundation").status).toBe(0);
   });
   it("the copy of the backups apart only where there are backups, and not where it was left out", () => {
     for (const [on, values, is] of [["monitor defence", {}, false], ["monitor backup", {}, false], ["monitor backup defence", {}, true], ["monitor backup defence", { defence: { outside: true } }, true], ["monitor backup defence", { defence: { outside: false } }, false]] as const) {

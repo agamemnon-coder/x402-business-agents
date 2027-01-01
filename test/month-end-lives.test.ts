@@ -233,6 +233,31 @@ describe("what an earlier Purser counted twice in a month", () => {
   it("in a month that is closed is named too, with nothing to press", async () => { const { w } = await double(); closeMonth(w.db, MONTH, "o", at("2027-01-11")); w.sync(at("2027-01-11")); expect(moved(w)).toMatchObject([{ booking: null, facts: { how: "closed", vat: 10_500 } }]); });
 });
 
+describe("what an earlier Purser left in a month, in the rarer orders", () => {
+  const one = async () => { const w = await emptyWorld(D), id = await w.file({ no: "P2", vendor: "Papier", net: 50_000, vat: 10_500, issued: "2026-12-11", vat_id: NL }); w.sync(); return { w, id }; };
+  const entry = (w: World, answer: "book" | "open" | "leave", day = at("2027-01-22")) => { const l = moved(w)[0]!; pressMonthEnd(w.db, { month: MONTH, id: l.id, about: l.about, answer, by: "u", actor: "human" }, [], day); w.sync(day); };
+  const held = async () => { const x = await one(); setStatus(x.w.db, x.id, "needs_review", "system", { findings: LOOK }, at("2027-01-05")); reverseEntry(x.w.db, 1, "its source no longer shows this movement", "purser-feed", at("2027-01-05")); x.w.sync(at("2027-01-21")); return x; };
+  it("a bill that was on hold at the update: December still has it, so it is named, and one press takes it out; let go again it stands once", async () => {
+    const { w, id } = await held(); expect([dec(w), jan(w)]).toEqual([50_000, -50_000]); expect(moved(w)).toMatchObject([{ state: "open", sums: { EUR: 50_000 }, facts: { how: "held", month: "2026-12", into: "2027-01", vat: 10_500 }, booking: { date: "2026-12-11", back_on: "2027-01-05" } }]);
+    entry(w, "book"); expect([dec(w), jan(w), quarters(w)]).toEqual([0, 0, { Q4: 0, Q1: 0 }]);
+    setStatus(w.db, id, "ready", "human", { findings: [] }, at("2027-01-26")); w.sync(at("2027-01-26")); expect([dec(w), jan(w), quarters(w)]).toEqual([50_000, 0, { Q4: 10_500, Q1: 0 }]);
+  });
+  it("one that was turned down is not: it left on the day it was turned down; nor one that is held now", async () => {
+    const a = await one(); setStatus(a.w.db, a.id, "rejected", "human", {}, at("2027-01-05")); a.w.sync(at("2027-01-05")); expect(moved(a.w)).toEqual([]);
+    const b = await one(); setStatus(b.w.db, b.id, "needs_review", "system", { findings: LOOK }, at("2027-01-05")); b.w.sync(at("2027-01-05")); expect(moved(b.w)).toEqual([]);
+  });
+  it("a repair stays once its month is closed: taking it back is refused with why, and nothing moves", async () => {
+    const { w } = await held(); entry(w, "book"); entry(w, "open"); expect([dec(w), jan(w)]).toEqual([50_000, -50_000]); entry(w, "book"); closeMonth(w.db, MONTH, "o", at("2027-01-23")); w.sync(at("2027-01-23"));
+    for (const answer of ["open", "leave"] as const) expect(() => entry(w, answer, at("2027-01-24")), answer).toThrow(/closed since/);
+    w.sync(at("2027-01-25")); expect([dec(w), jan(w), moved(w)[0]!.state]).toEqual([0, 0, "done"]);
+  });
+  it("a wrong date corrected, and the bill then booked otherwise by hand: main took it back in the new month, so the old one is named and put right", async () => {
+    const { w, id } = await one(); w.db.prepare("UPDATE ap_invoices SET issue_date = '2026-10-11' WHERE id = ?").run(id);
+    reverseEntry(w.db, 1, "a person changed its booking", "purser-feed", at("2026-12-22"), "2026-10-11"); w.sync(at("2027-01-21")); const oct = () => on(w, "6900", "2026-10-01", "2026-10-31");
+    expect([oct(), dec(w)]).toEqual([0, 50_000]); expect(moved(w)).toMatchObject([{ facts: { how: "double", month: "2026-12", into: "2026-10" } }]); entry(w, "book"); expect([oct(), dec(w)]).toEqual([50_000, 0]);
+  });
+});
+
 describe("a bill whose own date was read wrong", () => {
   it("moves to its own month, and the page says which months changed; within one month it says nothing", async () => {
     const w = await emptyWorld(D), id = await w.file({ no: "DT", vendor: "Datum", net: 10_000, vat: 2_100, issued: "2026-12-11", vat_id: NL }), date = (d: string) => { w.db.prepare("UPDATE ap_invoices SET issue_date = ? WHERE id = ?").run(d, id); w.sync(D); }; w.sync();

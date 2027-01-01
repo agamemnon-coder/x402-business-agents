@@ -103,7 +103,7 @@ describe("a receiver that fails", () => {
 
   it("one that comes back within the day hears it once, two workers at once send it once, and after a day nothing is sent", async () => {
     answer = async () => new Response("no", { status: 503 });
-    const a = await filed("RING-3", "91.00");
+    const a = await filed("RING-3", "97.00");
     await w.propose(a.id);
     await settled();
     answer = ok; got = [];
@@ -112,7 +112,7 @@ describe("a receiver that fails", () => {
     await Promise.all([flushEvents(env), flushEvents(env)]);
     expect(of("approval.needed", a.id).length).toBe(1);
     answer = async () => new Response("no", { status: 503 });
-    const b = await filed("RING-4", "92.00");
+    const b = await filed("RING-4", "105.00");
     await w.propose(b.id);
     await settled();
     answer = ok; got = [];
@@ -126,7 +126,7 @@ describe("a receiver that fails", () => {
     await w.c.req("DELETE", "/v1/webhook", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey) });
     expect((await w.c.req("POST", "/v1/chat-hooks/slack", { key: w.A.session, headers: await stepUpHeaders(w.c, w.A.session, w.A.ownerPasskey), body: { url: SLACK } })).status).toBe(200);
     got = [];
-    const a = await filed("RING-5", "93.00"), p = (await w.propose(a.id)).json.proposal as { id: string };
+    const a = await filed("RING-5", "113.00"), p = (await w.propose(a.id)).json.proposal as { id: string };
     await settled();
     const said = () => got.filter((g) => g.url === SLACK).map((g) => g.body), asks = () => said().filter((b) => b.includes("Waiting for the CFO"));
     expect(asks().length).toBe(1);
@@ -136,7 +136,7 @@ describe("a receiver that fails", () => {
     expect(asks().length).toBe(1);
     // The channel fails: the payment waits and is signed as ever.
     answer = async (url) => (url === SLACK ? new Response("no", { status: 500 }) : ok());
-    const b = await filed("RING-6", "94.00"), q = await w.propose(b.id);
+    const b = await filed("RING-6", "122.00"), q = await w.propose(b.id);
     expect(q.status).toBeLessThan(300);
     expect((await w.person.sign((q.json.proposal as { id: string }).id)).json.status).toBe("approved");
     expect((await w.person.sign(p.id)).json.status).toBe("approved");

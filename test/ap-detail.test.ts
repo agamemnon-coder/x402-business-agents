@@ -14,7 +14,7 @@ import { payApInvoice, rejectApInvoice } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
 import { apInvoice } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
-import { DE, EN } from "./fakes/apInvoices.js";
+import { DE, EN_HOME as EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 

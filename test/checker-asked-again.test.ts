@@ -21,7 +21,7 @@ import { labelledCases } from "../src/learning/records.js";
 import { CHECKER_HOLD } from "../src/lib/holdClear.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { latestNotice } from "../src/policy/debitHold.js";
-import { EN, NL } from "./fakes/apInvoices.js";
+import { EN_HOME as EN, NL } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 
 const IBAN = "DE89370400440532013000";

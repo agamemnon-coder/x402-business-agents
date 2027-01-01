@@ -29,7 +29,7 @@ import { exportRegoInput, purserDecision, REGO_BATCH_QUERY, REGO_PATH, type Rego
 import { ALONE_DAY, ALONE_MAX } from "../src/policy/withinLimit.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ProofLedger, proofRefusal } from "../worker/src/awxProof.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { testCloud } from "./support/cloud.js";
 import { cosePublicKeyOf, TEST_ORIGIN, TEST_RP } from "./support/signedApproval.js";

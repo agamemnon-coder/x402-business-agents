@@ -44,6 +44,8 @@ import { within } from "./within.js";
 export const KEY_CHECK_MS = 3 * 60_000, KEY_TRIES = 3, ASKS_BY_ONE = 3, ASKS_OF_ONE = 6, ASKS_IN_ALL = 6;
 /** How long "that is not me" is still heard after no key came, how long a key counts as new, and how long the page for the meeting says how it ended. */
 export const NOT_ME_MS = 86_400_000, NEW_KEY_MS = 86_400_000, STAGE_MS = 10 * 60_000;
+/** So long after the question nobody is in that call any more: "hang up" is not said then. */
+const CALL_MS = 3_600_000, longAgo = (r: Row): boolean => r.state === "not_me" && Date.parse(r.ended_at!) - Date.parse(r.asked_at) >= CALL_MS;
 /** Kept this long; that it was asked and how it ended stays in the company's security log. */
 const KEPT_MS = 30 * 86_400_000;
 /** How long the channels are waited for: the digits are on the asker's screen by then, whatever the mail does. */
@@ -91,11 +93,11 @@ async function people(sql: Sql, tenantId: string): Promise<Person[]> {
   const rows = await sql.all<{ id: string; display_name: string; role: Role; created_at: string }>(`SELECT u.id, u.display_name, u.role, u.created_at FROM users u JOIN tenants t ON t.id = u.tenant_id AND t.closed_at IS NULL WHERE u.tenant_id = ? AND u.erased_at IS NULL
     AND EXISTS (SELECT 1 FROM credentials c WHERE c.tenant_id = u.tenant_id AND c.user_id = u.id) AND NOT EXISTS (SELECT 1 FROM people_access p WHERE p.tenant_id = u.tenant_id AND p.user_id = u.id AND p.deactivated_at IS NOT NULL)
     ORDER BY CASE u.role WHEN 'cfo' THEN 0 WHEN 'owner' THEN 1 ELSE 2 END, u.display_name, u.id LIMIT 200`, [tenantId]);
-  const names = rows.map((r) => fold(r.display_name));
+  // As a reader sees them: capitals, accents, spaces and letters of another alphabet that look the same aside.
+  // Loaded here and not at the top: the Worker starts without the engine's rules (test/cloud-engine-bundle.test.ts).
+  const { skeleton } = await import("../../src/policy/fraudCore.js"), names = rows.map((r) => skeleton(r.display_name));
   return rows.map((r, i) => ({ id: r.id, name: plain(r.display_name, 60), role: r.role, same: names.some((n, k) => k !== i && n === names[i]), since: r.created_at }));
 }
-/** A name as a person reads it in a hurry: capitals, accents and spaces aside. */
-const fold = (s: string): string => s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const nameOf = async (sql: Sql, tenantId: string, id: string): Promise<string> => plain((await sql.first<{ display_name: string }>("SELECT display_name FROM users WHERE tenant_id = ? AND id = ?", [tenantId, id]))?.display_name ?? "", 60) || "?";
 /** Of a name as people write it here, what everybody in a meeting may see. */
 const firstName = (name: string): string => name.split(" ")[0]!;
@@ -128,23 +130,25 @@ export async function keyCheckClock(sql: Sql, now: Date): Promise<void> {
 }
 
 /** What the records say of a payment of this amount: nothing of whoever asks is taken for true. Only read, and never a reason to pay. */
-export type Records = "nothing" | "waits" | "on_its_way" | "paid" | "look" | "stopped" | "unsure";
+export type Records = "nothing" | "waits" | "on_its_way" | "paid" | "look" | "stopped" | "rejected" | "unsure";
 /** What is still open goes before what is done with: a company that paid this sum many times still hears that one waits. */
 const OPEN_BILLS = ["waiting_cfo", "ready", "bank_file", "needs_review", "needs_vendor", "blocked"], PAID_BILLS = ["paid", "paid_elsewhere"];
-export async function recordsOf(db: TenantDb, amount: string, currency: string): Promise<{ says: Records; n: number }> {
+/** `rejected`: one of exactly this sum was rejected, whatever `says` says of another: who tries a refused invoice again, by phone, asks for the same sum. */
+export async function recordsOf(db: TenantDb, amount: string, currency: string): Promise<{ says: Records; n: number; rejected: boolean }> {
   const [w, c = ""] = amount.split("."), total = `${Number(w)}.${c.padEnd(2, "0")}`;
-  const of_ = (statuses: string[], limit: number) => db.select<{ id: string; status: string; body_json: string }>("invoices", { total, currency, status: { in: statuses } }, { order: ["id"], limit }), open = [...await of_(OPEN_BILLS, 200), ...await of_(PAID_BILLS, 1)];
-  if (!open.length) return { says: "nothing", n: 0 };
+  const of_ = (statuses: string[], limit: number) => db.select<{ id: string; status: string; body_json: string }>("invoices", { total, currency, status: { in: statuses } }, { order: ["id"], limit }), open = [...await of_(OPEN_BILLS, 200), ...await of_(["rejected"], 200), ...await of_(PAID_BILLS, 1)];
+  if (!open.length) return { says: "nothing", n: 0, rejected: false };
   const of = (raw: string): { proposal_id?: unknown; own_bank?: unknown; unmatched_lines?: unknown } => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" ? v : {}; } catch { return {}; } }, bodies = new Map(open.map((r) => [r.id, of(r.body_json)]));
   const stands = await standsOf(db, open.map((r) => { const { proposal_id: p, own_bank, unmatched_lines } = bodies.get(r.id)!; return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null, own_bank, unmatched_lines }; }));
   const said = open.map((r): Records => {
     const s = stands.get(r.id)?.stand;
     if (r.status === "paid" || r.status === "paid_elsewhere" || bankSaid({ ...bodies.get(r.id)!, status: r.status }) === "paid") return "paid";
+    if (r.status === "rejected") return s === "unfinished" ? "unsure" : "rejected";
     if (s) return ON_ITS_WAY.has(s) ? "on_its_way" : s === "unfinished" ? "unsure" : s === "no_channel" || s === "nothing_out" ? "look" : "stopped";
     return r.status === "bank_file" ? "on_its_way" : r.status === "waiting_cfo" || r.status === "ready" ? "waits" : r.status === "blocked" ? "stopped" : "look";
   });
-  const order: Records[] = ["unsure", "on_its_way", "waits", "look", "stopped", "paid"], says = order.find((k) => said.includes(k))!;
-  return { says, n: said.filter((x) => x === says).length };
+  const order: Records[] = ["unsure", "on_its_way", "waits", "look", "stopped", "rejected", "paid"], says = order.find((k) => said.includes(k))!;
+  return { says, n: said.filter((x) => x === says).length, rejected: said.includes("rejected") };
 }
 
 const left = (r: Row, now: Date): number => (r.state === "open" ? Math.max(0, Date.parse(r.ends_at) - now.getTime()) : 0);
@@ -157,7 +161,7 @@ const unseen = (sql: Sql, tenantId: string, by: string, of?: string): Promise<Ro
 async function asked(sql: Sql, r: Row, now: Date, bare = false) {
   const u = await sql.first<{ role: string }>("SELECT role FROM users WHERE tenant_id = ? AND id = ?", [r.tenant_id, r.asked_of]), all = r.state === "here" ? await people(sql, r.tenant_id) : [];
   return { id: r.id, state: r.state, person: await nameOf(sql, r.tenant_id, r.asked_of), role: u?.role ?? null, person_id: r.asked_of, code: r.state === "open" ? r.code : null, left_ms: left(r, now), ended_at: r.ended_at, why: r.state === "none" ? r.why : null, told: r.told ? r.told.split(" ") : [], stage: `/key/s/${r.stage_id}`,
-    same: all.some((x) => x.id === r.asked_of && x.same), new_key: r.state === "here" && !!r.key_made && Date.parse(r.asked_at) - Date.parse(r.key_made) < NEW_KEY_MS, warned: warnedOf(r), not_me: r.state === "not_me" ? null : (await unseen(sql, r.tenant_id, r.asked_by, r.asked_of))?.id ?? null,
+    same: all.some((x) => x.id === r.asked_of && x.same), new_key: r.state === "here" && !!r.key_made && Date.parse(r.asked_at) - Date.parse(r.key_made) < NEW_KEY_MS, warned: warnedOf(r), late: longAgo(r), not_me: r.state === "not_me" ? null : (await unseen(sql, r.tenant_id, r.asked_by, r.asked_of))?.id ?? null,
     money: r.amount && !bare ? { amount: r.amount, currency: r.currency!, ...await recordsOf(new TenantDb(sql, r.tenant_id), r.amount, r.currency!) } : null };
 }
 
@@ -176,14 +180,15 @@ async function tell(c: KeyCtx, r: Row, asks: string): Promise<string[]> {
   return went;
 }
 
-/** Tells whoever asked that it was not their colleague, unless the notice to the owners reached them already: they may have closed the page long ago. */
+/** Tells whoever asked, while they still have access, that it was not their colleague, unless the notice to the owners reached them already: they may have closed the page long ago. */
 async function tellAsker(c: KeyCtx, r: Row, who: string, had: boolean): Promise<boolean> {
-  const { sql, alerts, outbound, headless } = c.env, to = await sql.first<{ email: string | null; lang: string | null }>("SELECT u.email, COALESCE(u.language, t.language) AS lang FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ? AND u.erased_at IS NULL", [r.tenant_id, r.asked_by]), nl = to?.lang === "nl", at = `${r.asked_at.slice(0, 16).replace("T", " ")} UTC`;
+  const { sql, alerts, outbound, headless } = c.env, to = await sql.first<{ email: string | null; lang: string | null }>("SELECT u.email, COALESCE(u.language, t.language) AS lang FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE u.tenant_id = ? AND u.id = ? AND u.erased_at IS NULL", [r.tenant_id, r.asked_by]), nl = to?.lang === "nl", late = longAgo(r), at = `${r.asked_at.slice(0, 16).replace("T", " ")} UTC`;
+  if (!to || (await isDeactivated(sql, r.tenant_id, r.asked_by))) return false;
   const tried = await Promise.allSettled([
-    pushTo({ sql, ...(outbound ? { outbound } : {}), ...(headless?.vapid ? { vapid: headless.vapid } : {}) }, r.tenant_id, r.asked_by, { title: "Purser", body: nl ? "Dat was niet je collega. Hang op en betaal niets." : "That was not your colleague. Hang up and pay nothing.", url: "/key", ttl: 86_400 }, c.now).then((n) => n > 0),
-    !had && to?.email && alerts?.email ? alerts.email.send({ to: to.email, tenant: r.tenant_id, idempotencyKey: `key-check-not-me:${r.id}`, subject: nl ? `[Purser] ${who} zegt: dat ben ik niet` : `[Purser] ${who} says: that is not me`,
-      text: nl ? `${who} zegt: dat ben ik niet. Je vroeg om de sleutel op ${at}.\n\nHang op als je nog in dat gesprek zit. Bel ${who} op een nummer dat je al had. Betaal niets van wat er in dat gesprek is gevraagd.\n\nDeze vraag betaalde niets. Dit bericht keurt niets goed en bevat geen link.`
-        : `${who} says: that is not me. You asked for the key at ${at}.\n\nHang up if you are still in that call. Call ${who} on a number you already had. Pay nothing that was asked for in that call.\n\nThis question paid nothing. This notice approves nothing and carries no link.` }).then((x) => x.ok) : Promise.resolve(had),
+    pushTo({ sql, ...(outbound ? { outbound } : {}), ...(headless?.vapid ? { vapid: headless.vapid } : {}) }, r.tenant_id, r.asked_by, { title: "Purser", body: nl ? `Dat was niet je collega. ${late ? "Betaal niets." : "Hang op en betaal niets."}` : `That was not your colleague. ${late ? "Pay nothing." : "Hang up and pay nothing."}`, url: "/key", ttl: 86_400 }, c.now).then((n) => n > 0),
+    !had && to.email && alerts?.email ? alerts.email.send({ to: to.email, tenant: r.tenant_id, idempotencyKey: `key-check-not-me:${r.id}`, subject: nl ? `[Purser] ${who} zegt: dat ben ik niet` : `[Purser] ${who} says: that is not me`,
+      text: nl ? `${who} zegt: dat ben ik niet. Je vroeg om de sleutel op ${at}.\n\n${late ? "Dat was niet je collega. Betaal niets." : "Hang op als je nog in dat gesprek zit."} Bel ${who} op een nummer dat je al had. Betaal niets van wat er in dat gesprek is gevraagd.\n\nDeze vraag betaalde niets. Dit bericht keurt niets goed en bevat geen link.`
+        : `${who} says: that is not me. You asked for the key at ${at}.\n\n${late ? "That was not your colleague. Pay nothing." : "Hang up if you are still in that call."} Call ${who} on a number you already had. Pay nothing that was asked for in that call.\n\nThis question paid nothing. This notice approves nothing and carries no link.` }).then((x) => x.ok) : Promise.resolve(had),
   ]);
   return tried.some((x) => x.status === "fulfilled" && x.value);
 }
@@ -247,11 +252,11 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
     { method: "GET", path: "/v1/its-me/stage/{id}", need: "public", summary: "What everybody in the meeting may see of one question, by its own address: { state, name (a first name), code while it is open, left_ms, ended_at }. No company, no amount and nobody else's name. Ten minutes after the end only { state: over, ended_at }: how a question ended says nothing in another call.", run: async (c) => {
       const r = await by(c, "stage_id", "stage"); if (r instanceof Response) return r;
       if (r.ended_at && c.now.getTime() - Date.parse(r.ended_at) >= STAGE_MS) return kit.json(200, { state: "over", name: null, code: null, left_ms: 0, ended_at: r.ended_at });
-      return kit.json(200, { state: r.state, name: firstName(await nameOf(c.env.sql, r.tenant_id, r.asked_of)), code: r.state === "open" ? r.code : null, left_ms: left(r, c.now), ended_at: r.ended_at });
+      return kit.json(200, { state: r.state, name: firstName(await nameOf(c.env.sql, r.tenant_id, r.asked_of)), code: r.state === "open" ? r.code : null, left_ms: left(r, c.now), ended_at: r.ended_at, ...(longAgo(r) ? { late: true } : {}) });
     } },
     { method: "GET", path: "/v1/its-me/answer/{id}", need: "public", summary: "What the person who is asked sees, by the address only they were sent: who asks, how long it stands, and the facts that go into what they sign; not_me: whether \"that is not me\" is still heard, which it is for a day after no key came. Never the digits. It answers nothing by itself: that takes their passkey.", run: async (c) => {
       const r = await by(c, "answer_id", "look"); if (r instanceof Response) return r;
-      return kit.json(200, { state: r.state, not_me: hearsNotMe(r, c.now), why: r.state === "none" ? r.why : null, warned: warnedOf(r), by: await nameOf(c.env.sql, r.tenant_id, r.asked_by), name: firstName(await nameOf(c.env.sql, r.tenant_id, r.asked_of)), left_ms: left(r, c.now), ended_at: r.ended_at, sign: { company: r.tenant_id, check: r.id, asked_by: r.asked_by, asked_of: r.asked_of, asked_at: r.asked_at, ends_at: r.ends_at } });
+      return kit.json(200, { state: r.state, not_me: hearsNotMe(r, c.now), why: r.why, warned: warnedOf(r), by: await nameOf(c.env.sql, r.tenant_id, r.asked_by), name: firstName(await nameOf(c.env.sql, r.tenant_id, r.asked_of)), left_ms: left(r, c.now), ended_at: r.ended_at, sign: { company: r.tenant_id, check: r.id, asked_by: r.asked_by, asked_of: r.asked_of, asked_at: r.asked_at, ends_at: r.ends_at } });
     } },
     { method: "POST", path: "/v1/its-me/answer/{id}", need: "public", summary: "Answer it: { answer: here with the two digits of the call, or not_me; credential_id, assertion }, the asked person's own sign-in passkey over SHA-256(\"purser/its-me/v1\" || SHA-256 of the statement). \"not_me\" tells every owner, the CFO and the asker, answers in warned how far that went, and is heard for a day after no key came. 401 for any other passkey, 409 once it is answered, 410 when its time is over (for \"here\" after three minutes), 422 for other digits than those of the call. It signs nobody in, and approves and pays nothing.", run: async (c) => {
       const r = await by(c, "answer_id", "answer"); if (r instanceof Response) return r;
@@ -270,15 +275,17 @@ export function keyRoutes<C extends KeyCtx>(kit: Kit<C>): KeyRoute<C>[] {
       const proof = { statement, credential_id: b.credential_id, signature: JSON.stringify(b.assertion) }, over = () => kit.json(409, { error: "this was answered already", code: "answered" });
       if (b.answer === "not_me") {
         // In time, or after no key came; also when the one became the other just now.
-        if (!(await endIt(sql, r, "not_me", c.now, { ...proof, why: null })) && !(await endIt(sql, r, "not_me", c.now, { ...proof, why: null }, "none"))) return over();
+        if (!(await endIt(sql, r, "not_me", c.now, proof)) && !(await endIt(sql, r, "not_me", c.now, proof, "none"))) return over();
+        // As it is now: `why` says how it had ended before this answer, if it had.
+        const now = (await sql.first<Row>("SELECT * FROM key_checks WHERE tenant_id = ? AND id = ?", [r.tenant_id, r.id])) ?? r;
         const who = await nameOf(sql, r.tenant_id, r.asked_of), asks = await nameOf(sql, r.tenant_id, r.asked_by);
         const out = await tellEveryOwner(c.env, r.tenant_id, { kind: "key_check.not_me", actor: r.asked_of, hook: "security.key_check_not_me", deciders: true, detail: { person: r.asked_by, check: r.id },
-          say: `${who} says: that is not me. ${asks} was in a call with somebody who claimed to be ${who}, and asked for the key at ${r.asked_at.slice(0, 16).replace("T", " ")} UTC.\n\nWhat to do now: call ${asks} on a number you already had. Pay nothing that was asked for in that call, and look in Purser whether anything waits that nobody here knows.\nThis question paid nothing. An owner or the CFO can stop all payments in Purser, in Settings.\n\nThis notice approves nothing and carries no link.` }, c.now);
+          say: `${who} says: that is not me. ${asks} was in a call with somebody who claimed to be ${who}, and asked for the key at ${r.asked_at.slice(0, 16).replace("T", " ")} UTC.${now.why === "back" ? ` ${asks} took the question back before this answer: perhaps the wrong person was asked.` : ""}\n\nWhat to do now: call ${asks} on a number you already had. Pay nothing that was asked for in that call, and look in Purser whether anything waits that nobody here knows.\nThis question paid nothing. An owner or the CFO can stop all payments in Purser, in Settings.\n\nThis notice approves nothing and carries no link.` }, c.now);
         // Only what went out is said to have gone: to the others who decide here, and to whoever asked.
         const went = new Set(out.emails.filter((x) => x.status === "sent").map((x) => x.owner)), others = out.owners.filter((x) => x !== r.asked_of && x !== r.asked_by), n = others.filter((x) => went.has(x)).length;
-        const warned: Warned = { owners: !others.length ? "nobody" : n === others.length ? "all" : n ? "some" : "none", asker: await tellAsker(c, r, who, went.has(r.asked_by)) };
+        const warned: Warned = { owners: !others.length ? "nobody" : n === others.length ? "all" : n ? "some" : "none", asker: await tellAsker(c, now, who, went.has(r.asked_by)) };
         await db.change(db.update("key_checks", { id: r.id }, { warned: `${warned.owners}${warned.asker ? " asker" : ""}` }));
-        return kit.json(200, { state: "not_me", warned });
+        return kit.json(200, { state: "not_me", why: now.why, warned });
       }
       if (b.code !== r.code) {
         // The signature was theirs, and the digits were not those of the call. Counted in one write, so that several at once are not one.
