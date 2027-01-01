@@ -259,6 +259,24 @@ describe("one receipt of goods carries one payment", () => {
     expect((await Promise.all([say(w, press), say(w, press)])).map((r) => r.ok)).toEqual([true, false]);
     expect(both(w, a, b)).toEqual(["ready", "ready"]); expect(w.host.purchaseOrders().orders[0]!.received).toBe("795.00");
   });
+  it("what came in is not noted on top of what somebody else noted since, also where there is room for it", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "900.00"); const press = { person, do: "receive" as const, po_no: "PO-118", amount: "400.00", seen: "0.00" };
+    expect(await say(w, press)).toMatchObject({ ok: true });
+    expect(await say(w, press)).toMatchObject({ ok: false, reason: expect.stringMatching(/noted by somebody else in the meantime/) }); expect(w.host.purchaseOrders().orders[0]!.received).toBe("400.00");
+  });
+  it("words that cannot be read are no reason to guess: no order is offered by its amount", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "900.00", "900.00"); const a = await w.file({ who: "hout", no: "HL-54", total: "250.00" }); await w.scan(a, null);
+    w.order("PO-119", "hout", "250.00", "250.00"); await say(w, { person, do: "add", po_no: "PO-7", vendor: SUPPLIERS.staal.name, currency: "EUR", amount: "5.00" }); await w.settled();
+    expect(w.rows("ap.case_made").at(-1)).toMatchObject({ subject: a, payload: { step: "cannot_tell", down: true } }); expect(w.view(a).case).toBeUndefined();
+  });
+  it("a link is not taken back once the invoice is filed for payment, and what it uses up stays", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "500.00"); const a = await w.file({ who: "hout", no: "HL-55", total: "120.00" }); await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a });
+    for (const [status, proposal] of [["ready", "P-1"], ["waiting_cfo", null], ["paid", null]]) {
+      w.db.prepare("UPDATE ap_invoices SET status = ?, proposal_id = ? WHERE id = ?").run(status, proposal, a);
+      expect(await say(w, { person, do: "unlink", invoice_id: a }), String(status)).toMatchObject({ ok: false, reason: expect.stringMatching(/filed for payment, paid or closed/) }); expect(w.view(a).linked_order).toMatchObject({ can: false });
+    }
+    expect(w.host.purchaseOrders().orders[0]).toMatchObject({ invoiced: "120.00", invoices: [a] }); expect(w.rows("po.unlinked")).toEqual([]);
+  });
   it("a wrong link is undone by a person while nothing of it is filed for payment: the invoice waits again", async () => {
     const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "500.00"); const a = await w.file({ who: "hout", no: "HL-53", total: "120.00" });
     expect(await say(w, { person, do: "unlink", invoice_id: a })).toMatchObject({ ok: false });
