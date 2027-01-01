@@ -74,7 +74,7 @@
       "values": {}
     },
     {
-      "name": "readers", "told": "AZURE_READERS", "what": "Two AI models of Azure read the invoices in Claude's place. A scan waits for a person until their way of reading one was measured", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
+      "name": "readers", "told": "AZURE_READERS", "what": "Two AI models of Azure read what comes in as an invoice, in Claude's place. A scan waits for a person until their way of reading one was measured", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-(openai|documents)-",
       "values": {
         "read": { "is": "model", "must": true },
