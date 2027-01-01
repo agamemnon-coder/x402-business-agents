@@ -220,6 +220,14 @@ function propDomain(m: Method, ...props: (keyof typeof PROPS)[]): string | null 
   return null;
 }
 
+/** One result field for a reader that judges it otherwise (./exchangeSays.ts): `by` is the server it names, `named` whether it names one at all. */
+export function fieldMethods(h: { name: string; value: string }): { by: string; named: boolean; methods: { name: string; result: string; text: string }[] | null } {
+  const f = readField(h), first = (plainField(h.value) ?? "").trim().split(/[\s;]/)[0]!;
+  return { by: f.by.includes("=") ? "" : f.by, named: !first.includes("="), methods: f.methods };
+}
+/** Whether a DMARC result names exactly this domain in header.from, once. */
+export const alignedOnce = (m: { name: string; result: string; text: string }, domain: string): boolean => propDomain(m, "header.from") === domain;
+
 /** The topmost result field of the message, and the topmost of the other kind (ARC or plain). */
 function topResults(hs: readonly { name: string; value: string }[]): { top: ResultField; other: ResultField | null; broken: boolean } | null {
   const all = hs.filter((h) => h.name === "arc-authentication-results" || h.name === "authentication-results");
@@ -279,6 +287,9 @@ export function envelopeShown(raw: Uint8Array, trusted: string = TRUSTED_AUTHSER
   const r = topResults(headersOf(raw));
   if (!r || r.broken || r.top.by !== trusted) return null;
   const spf = [r.top, ...(r.other?.by === trusted ? [r.other] : [])].map((f) => (f.methods ?? []).filter((m) => m.name === "spf"));
+  // Cloudflare says SPF twice, as its own documentation shows: once for the server's greeting (smtp.helo), which names no
+  // mailbox, and once for the envelope. Only the second is about who handed the mail on; a result that names neither is unsure.
+  for (const s of spf) for (let i = s.length - 1; i >= 0; i--) if (/\ssmtp\.helo\s*=/i.test(s[i]!.text) && !/\ssmtp\.mailfrom\s*=/i.test(s[i]!.text)) s.splice(i, 1);
   if (!spf[0]!.length) return null;
   let at = "";
   for (const m of spf.flat()) {

@@ -13,6 +13,31 @@ A bill that a colleague forwards from an address of the company is never one of 
 The address works once the platform has set up the mail domain ([owner-setup.md](owner-setup.md), "E-mail inbox").
 Until then Settings says "not routed" and "Your connections" says "not available yet".
 
+## The short way: Outlook.com to a paid invoice
+
+With an ordinary Outlook.com address, no licence and nobody's permission. In Purser Cloud, **Settings**, **Company**, the card
+**Connect your mailbox** shows your address, these steps, and turns by itself when the first mail is in.
+
+1. Purser: **Settings**, **Company**, **Connect your mailbox**, **Copy**.
+2. outlook.com in the browser: the gear, **Mail**, **Rules**, **Add new rule**. Name: Purser.
+3. Condition: **Subject includes** `invoice`. **Add another condition**: **Has attachment**.
+4. Action: **Redirect to**, the copied address. Not **Forward to**: then you are the sender. **Save**.
+5. From another address, one that nobody signs in to Purser with, mail an invoice (PDF) to your Outlook address.
+6. Look at the card. "The mail server confirmed who sent it": go on. "Could not confirm": see below.
+7. Purser: pay this first invoice yourself. From then on this supplier, this account and this address are known.
+8. **Security**, **Paid by itself**: set the most for one invoice, a day and together, and sign it with your passkey.
+9. Mail the next invoice, with another number and amount. Nobody presses anything.
+
+Test money only. What makes an invoice wait all the same: [payment-controls.md](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed).
+
+**When the sender could not be confirmed.** Outlook.com hands the mail on under its own name (SRS), so only the supplier's own
+signature (DKIM) still shows who wrote it. It is missing when the supplier's domain signs nothing, or when the mailbox changed the
+mail on the way. Microsoft's documentation does not say that a rule leaves it whole, and one of its engineers wrote in 2017 that it
+did not; the card shows it for your own mail. Such an invoice waits for a person, every time. Where the domain's own rules ask
+receivers to refuse such mail, Cloudflare turns it away and nothing comes in at all. Then let that supplier mail straight to
+your Purser address, or use Gmail. The card also shows what Microsoft had written of the sender. That is only told, and ends no hold
+([`exchangeSays`](../../src/lib/exchangeSays.ts)).
+
 What is built and what is not (20 Nov 2026):
 
 - **Built, tested with stand-ins:** the address per company, a daily quota (500 messages, 500 MB), duplicates queued
@@ -31,6 +56,9 @@ What is built and what is not (20 Nov 2026):
   more waits, and is filed on a later day by itself: at the next daily job for a sender that passed the checks, unless
   many other such senders, or many companies' e-mail, wait before it
   ([cloud.md](../cloud.md), "Fair use").
+- **Built, tested with made-up mails as the providers document them (1 Jan 2027):** the whole way of a mail that Outlook.com,
+  Microsoft 365, Gmail or iCloud hands on, from the raw message to a payment by the signed rule
+  ([cloud-mailbox.test.ts](../../test/cloud-mailbox.test.ts)).
 - **Not tested live:** the mail domain is routed since 18 December (`in.purseragent.com`, [cloud.md](../cloud.md)), and no
   invoice forwarded from Gmail or Outlook is on record yet.
 
@@ -38,8 +66,8 @@ What is built and what is not (20 Nov 2026):
 
 1. Gmail, the gear, **See all settings**, **Forwarding and POP/IMAP**, **Add a forwarding address**: enter the
    company's Purser address. Gmail sends a confirmation code to that address.
-2. Purser Cloud, Settings, Company: the code appears there ("Gmail's forwarding confirmation code: 123456789"), within
-   a minute. Only the code and the Gmail address are read from that message; its links are never shown.
+2. Purser Cloud, Settings, Company, **Connect your mailbox**: the code appears there ("Gmail's code for you@gmail.com:
+   123456789"), within a minute. Only the code and the Gmail address are read from that message; its links are never shown.
 3. Back in Gmail, enter the code and **Verify**.
 4. Forward invoices only, not all your mail: Gmail search box, **Show search options**, "Has the words":
    `(filename:pdf OR filename:xml) (invoice OR factuur OR rechnung)`, "Has attachment" ticked, **Create filter**, **Forward it to** the
@@ -61,9 +89,18 @@ another address" (Gmail, End User Access) must be on.
 1. Outlook on the web, the gear, **Mail**, **Rules**, **Add new rule**.
 2. Condition: **Has attachment**, and add **Subject includes** `invoice` (or `factuur`).
 3. Action: **Redirect to** the Purser address (Redirect keeps the supplier as the sender; Forward makes you the sender).
-   **Save**. No confirmation code is sent.
+   **Save**. No confirmation code is sent, as far as Microsoft's pages say.
 
-Or forward everything: the gear, **Mail**, **Forwarding**, **Enable forwarding**, the Purser address, keep a copy.
+Or hand on everything: the gear, **Mail**, **Forwarding and IMAP**, **Enable forwarding**, the Purser address, keep a copy. Not
+both: with forwarding on, a rule that redirects may not work. A rule does not look in **Junk Email**, so look there when nothing comes.
+
+## iCloud Mail
+
+1. icloud.com/mail, **Settings**, **Rules**, the plus. Give the rule a name.
+2. Under **Message**: the subject contains `invoice`. Under **Action**: forward to the Purser address. **Add**.
+
+Apple says a new rule can take 15 minutes. **Mail Forwarding** in the same place hands on everything. Whether Apple keeps the
+supplier's signature whole is not on record; the card shows it.
 
 ## Microsoft 365 (Outlook for work)
 
