@@ -9,6 +9,7 @@
 // Cloudflare never loads this file (test/azure-readers.test.ts); a host on Azure hands readersFor's reader to
 // the Worker and the engine, with the words that go with it (./elsewhere.ts).
 
+import type Anthropic from "@anthropic-ai/sdk";
 import type { Asker } from "../ap/read.js";
 import { SecondReadingSchema, type SecondReading } from "../ap/secondReader.js";
 import type { Read } from "../claude/reader.js";
@@ -17,9 +18,10 @@ import type { DB } from "../db/open.js";
 import type { Budget } from "../engine/budget.js";
 import type { AiStop } from "../lib/aiChain.js";
 import { aiName } from "../lib/readBy.js";
+import { agentsModel, azureAgents } from "./agents.js";
 import type { AzureDeps, Evaluated } from "./askOnce.js";
 import { DOCUMENT_AUDIENCE, DOCUMENT_READER, DocumentIntelligenceReader } from "./documentIntelligence.js";
-import { AZURE_SCAN_EVALUATED, AZURE_TEXT_EVALUATED } from "./evaluated.js";
+import { AZURE_AGENTS_EVALUATED, AZURE_SCAN_EVALUATED, AZURE_TEXT_EVALUATED } from "./evaluated.js";
 import type { TokenSource } from "./http.js";
 import { AzureOpenAiReader, OPENAI_AUDIENCE, tooDear } from "./openai.js";
 import { azureModelId, azureSettings, scanTurns, type AzureSettings } from "./settings.js";
@@ -62,10 +64,10 @@ export function azureAsker(db: DB, s: AzureSettings, tokens: AzureTokens, deps: 
   };
 }
 
-export type AzureReaders = { on: false; why: string } | { on: true; /** Whether the two also read a scan. */ scans: boolean; reader: (db: DB, budget: Budget, o: { stop?: AiStop }) => Asker };
+export type AzureReaders = { on: false; why: string } | { on: true; /** Whether the two also read a scan. */ scans: boolean; /** The model for the three agents, where one of the two passed as each of them (./agents.ts). */ agents: string | null; reader: ((db: DB, budget: Budget, o: { stop?: AiStop }) => Asker) & { agents?: (o: { stop?: AiStop }) => Anthropic } };
 
 /** What a host on Azure has from its settings: a reader for the engine, or why there is none. Throws where the settings are not right. */
-export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFor: TokensFor, o: { /** The most one action may spend here, in micro-USD (cloud/src/pilotReads.ts PILOT_CLAUDE_CAPS.action_micros, or the owner's own switch). */ actionMicros: number; fetcher?: typeof fetch; recorded?: boolean; evaluated?: Evaluated }): AzureReaders {
+export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFor: TokensFor, o: { /** The most one action may spend here, in micro-USD (cloud/src/pilotReads.ts PILOT_CLAUDE_CAPS.action_micros, or the owner's own switch). */ actionMicros: number; fetcher?: typeof fetch; recorded?: boolean; evaluated?: Evaluated; /** The models that may decide as an agent. */ deciders?: readonly string[] }): AzureReaders {
   const s = azureSettings(env);
   if (!s) return { on: false, why: "no Azure reader is named" };
   if (!(o.recorded ?? fallbackRecorded("microsoft-azure"))) return { on: false, why: "Microsoft's row in docs/compliance/third-parties.json is not recorded in full" };
@@ -74,5 +76,7 @@ export function readersFor(env: { AZURE_READERS?: string | undefined }, tokensFo
   const scans = evaluated.scan.includes(scanPlan(s)), dear = tooDear(s, o.actionMicros, scans);
   if (dear) throw new Error(`AZURE_READERS cannot be used: ${dear}`);
   const tokens = tokensOf(tokensFor);
-  return { on: true, scans, reader: (db, budget, on) => azureAsker(db, s, tokens, { budget, evaluated, ...on, ...(o.fetcher ? { fetcher: o.fetcher } : {}) }) };
+  const via = o.fetcher ? { fetcher: o.fetcher } : {}, deciders = o.deciders ?? AZURE_AGENTS_EVALUATED, agent = agentsModel(s, deciders);
+  const reader = (db: DB, budget: Budget, on: { stop?: AiStop }) => azureAsker(db, s, tokens, { budget, evaluated, ...on, ...via });
+  return { on: true, scans, agents: agent ? azureModelId(agent) : null, reader: agent ? Object.assign(reader, { agents: (on: { stop?: AiStop }) => azureAgents(s.openai.endpoint, agent, { tokens: tokens.openai, evaluated: deciders, ...on, ...via }) }) : reader };
 }

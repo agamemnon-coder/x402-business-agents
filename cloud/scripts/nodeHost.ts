@@ -2,7 +2,7 @@
 //   main.mjs        the program, the Worker's code and the engines in one file
 //   public/         the static files (npx tsx cloud/scripts/pdfjs.ts writes them first)
 //   migrations/     the cloud's migrations
-//   node_modules/   better-sqlite3: a compiled module cannot go into the file
+//   node_modules/   better-sqlite3: a compiled module cannot go into the file; and unpdf, which a process of its own opens (cloud/node-host/pdf.ts)
 // Run: npx tsx cloud/scripts/pdfjs.ts && npx tsx cloud/scripts/nodeHost.ts [folder, default out/node-host]
 //
 // Built by the Worker's own rules (cloud/wrangler.jsonc: alias, define, text modules, zod without its languages, the
@@ -54,6 +54,8 @@ export async function buildNodeHost(out: string, publicDir: string = join(CLOUD,
   const sqlite = dirname(createRequire(import.meta.url).resolve("better-sqlite3/package.json")), to = join(out, "node_modules/better-sqlite3");
   for (const part of ["package.json", "LICENSE", "lib"]) cpSync(join(sqlite, part), join(to, part), { recursive: true });
   for (const f of new Set(["linux-x64", "linux-arm64", `${process.platform}-${process.arch}`])) cpSync(join(sqlite, "prebuilds", `${f}.node`), join(to, "prebuilds", `${f}.node`));
+  const unpdf = resolve(CLOUD, "../node_modules/unpdf");
+  for (const part of ["package.json", "LICENSE", "dist"]) cpSync(join(unpdf, part), join(out, "node_modules/unpdf", part), { recursive: true });
   writeFileSync(join(out, "package.json"), `${JSON.stringify({ name: "purser-node-host", private: true, type: "module" })}\n`);
   return Object.keys(metafile.inputs).filter((f) => !f.includes("node_modules/"));
 }

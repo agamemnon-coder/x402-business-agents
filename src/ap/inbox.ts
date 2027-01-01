@@ -31,6 +31,7 @@ import { outsideRecord } from "../policy/outsideRecord.js";
 import { mayHaveReachedBank } from "../policy/conversions.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
+import { ownModelOf } from "../claude/models.js";
 import { apAgentsOn } from "../config/agents.js";
 import { COMPANY } from "../config/brand.js";
 import { VENDOR_GL } from "../config/gl.js";
@@ -151,7 +152,7 @@ interface CodeChecks { c: InvoiceCase | null; findings: Finding[] }
 async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string, askedBy?: AskedBy): Promise<CheckerOutcome | null> {
   if (!first.c) return null;
   // Checked again and nothing changed: what Claude decided on this very case stands, and nothing is asked.
-  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha)) : null;
+  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha), ownModelOf(deps.claude)?.id) : null;
   if (before) return before;
   return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(askedBy ? { askedBy } : {}), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
 }

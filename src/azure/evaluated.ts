@@ -16,3 +16,9 @@ export const AZURE_SCAN_EVALUATED: readonly string[] = [];
 // invoice and answering a person are two jobs, so a model of the lists above is not on this one. test/azure-ask-eval.test.ts
 // holds the list to the record. None yet.
 export const AZURE_ASK_EVALUATED: readonly string[] = [];
+/**
+ * Decide on an invoice as the Checker, the Coder and the Payer do (npm run eval:azure-agents, which writes
+ * docs/evals/azure-agents.json): one list, and a model is on it only when it passed as each of the three. None yet: until one
+ * has, code decides alone there. test/azure-agents.test.ts holds the list to the record.
+ */
+export const AZURE_AGENTS_EVALUATED: readonly string[] = [];
