@@ -26,7 +26,7 @@ import { isEml } from "../../src/lib/mailFile.js";
 import { noFormula } from "../../src/lib/csv.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
-import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
+import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, ofMany, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import { randomToken } from "./crypto.js";
 import { noteEngineCompany } from "./edge/autopilot.js";
@@ -105,13 +105,6 @@ export const outside = (s: unknown, n = 80): string => noFormula(plain(typeof s 
 const shaped = (s: unknown, re: RegExp): string => (typeof s === "string" && re.test(s) ? s : "");
 /** A credit note a person accepted is booked and waits for nobody, whatever its checks said (./consoleToday.ts cnIn). */
 const settled = (b: Record<string, unknown>): boolean => !!b.credit_accepted_at || !!(b.credit_note && typeof b.credit_note === "object" && (b.credit_note as { accepted?: unknown }).accepted);
-
-/** Rows about many invoices, some at a time: D1 takes at most 100 values in one query. */
-async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = [];
-  for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
-  return out;
-}
 
 const findingsOf = (b: Record<string, unknown>): NonNullable<HeldInvoice["findings"]> =>
   (Array.isArray(b.findings) ? b.findings as unknown[] : []).filter((f): f is { code: string; level?: string } => !!f && typeof f === "object" && typeof (f as { code?: unknown }).code === "string");

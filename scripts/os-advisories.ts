@@ -6,10 +6,13 @@
 //   npm run os:advisories                    the newest updates compose on kojipkgs against the pinned one
 //   npm run os:advisories -- --check         exits 1 when a Critical or Important advisory affects the image, 2 when
 //                                            Fedora's feed could not be read (nothing was looked at then)
+//   npm run os:advisories -- --pin           moves the pin to the newest compose: its name and hash in pins/inputs.env, and
+//                                            the security advisories it already holds in pins/updates-security.txt
 // .github/workflows/os-advisories.yml runs the check every week.
 //
-// The pinned compose's repomd.xml is checked against its pinned SHA-256, and each updateinfo against the checksum its
-// repomd.xml gives. The feed's text is data: only fixed fields and CVE ids are taken from it. Which packages the image
+// Fedora keeps an updates compose for about ten days, so what the pinned one already held is written down when it is
+// pinned (pins/updates-security.txt) and never asked for again. The list must name the pinned compose and its hash. The
+// newest compose's updateinfo is checked against the checksum its repomd.xml gives. The feed's text is data: only fixed fields and CVE ids are taken from it. Which packages the image
 // carries: pins/packages.lock once the build machine has written it (every dependency), until then the packages
 // mkosi.conf and its profiles name (dependencies such as glibc are then not matched; the record says which).
 
@@ -21,6 +24,7 @@ import { zstdDecompressSync } from "node:zlib";
 
 const APPLIANCE = "appliance";
 const OUT = "docs/security/os-advisories.json";
+const INPUTS = join(APPLIANCE, "pins/inputs.env"), HELD = join(APPLIANCE, "pins/updates-security.txt");
 
 export interface Advisory { id: string; type: string; severity: string; issued: string; cves: string[]; packages: string[]; names: string[] }
 
@@ -51,10 +55,24 @@ export function parseUpdateinfo(xml: string): Advisory[] {
   return out;
 }
 
-/** Security advisories in the newer feed that the pinned compose's feed does not have. */
-export function newSecurity(pinned: Advisory[], latest: Advisory[]): Advisory[] {
-  const had = new Set(pinned.map((a) => a.id));
+/** Security advisories in the newer feed that the pinned compose did not hold yet. */
+export function newSecurity(held: readonly string[], latest: Advisory[]): Advisory[] {
+  const had = new Set(held);
   return latest.filter((a) => a.type === "security" && !had.has(a.id));
+}
+
+/** What the pinned compose already held, as pins/updates-security.txt says it. */
+export const heldText = (compose: string, repomdSha: string, feed: Advisory[]): string =>
+  `# The security advisories that the pinned updates compose already holds (npm run os:advisories -- --pin writes this).\n`
+  + `compose ${compose}\nrepomd-sha256 ${repomdSha}\n${feed.filter((a) => a.type === "security").map((a) => a.id).sort().join("\n")}\n`;
+
+/** The list read back: an error when it is of another compose than the pinned one, or holds anything but advisory ids. */
+export function readHeld(text: string, compose: string, repomdSha: string): string[] {
+  const lines = text.split("\n").filter((l) => l && !l.startsWith("#"));
+  if (lines[0] !== `compose ${compose}` || lines[1] !== `repomd-sha256 ${repomdSha}`) throw new Error(`${HELD} is not of the pinned compose ${compose}: run npm run os:advisories -- --pin`);
+  const ids = lines.slice(2);
+  if (!ids.length || ids.some((i) => !ID.test(i))) throw new Error(`${HELD} holds no advisory, or a line that is none`);
+  return ids;
 }
 
 /** Those that name a package the image carries, sorted by id. */
@@ -93,28 +111,50 @@ async function get(url: string): Promise<Buffer> {
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
   return Buffer.from(await r.arrayBuffer());
 }
-async function updateinfo(base: string, compose: string, repomdSha?: string): Promise<Advisory[]> {
+async function updateinfo(base: string, compose: string): Promise<{ repomdSha: string; feed: Advisory[] }> {
   const root = `${base}/updates/${compose}/compose/Everything/x86_64/os`;
   const repomd = await get(`${root}/repodata/repomd.xml`);
-  if (repomdSha && sha256(repomd) !== repomdSha) throw new Error(`${compose}: repomd.xml is not the pinned one`);
   const block = repomd.toString().match(/<data type="updateinfo">([\s\S]*?)<\/data>/)?.[1] ?? "";
   const href = block.match(/<location href="(repodata\/[0-9a-f]{64}-updateinfo\.xml\.zst)"/)?.[1];
   const sum = block.match(/<checksum type="sha256">([0-9a-f]{64})<\/checksum>/)?.[1];
   if (!href || !sum) throw new Error(`${compose}: no updateinfo in repomd.xml`);
   const zst = await get(`${root}/${href}`);
   if (sha256(zst) !== sum) throw new Error(`${compose}: updateinfo does not match its repomd.xml checksum`);
-  return parseUpdateinfo(zstdDecompressSync(zst).toString("utf8"));
+  const feed = parseUpdateinfo(zstdDecompressSync(zst).toString("utf8"));
+  if (!feed.some((a) => a.type === "security")) throw new Error(`${compose}: no security advisory in its updateinfo`);
+  return { repomdSha: sha256(repomd), feed };
+}
+
+/** pins/inputs.env with the updates compose moved; every other line as it was. */
+export function movedPin(env: string, compose: string, repomdSha: string): string {
+  const set = (text: string, key: string, value: string): string => {
+    const re = new RegExp(`^${key}=.*$`, "gm");
+    if ((text.match(re) ?? []).length !== 1) throw new Error(`${INPUTS} does not name ${key} once`);
+    return text.replace(re, `${key}=${value}`);
+  };
+  return set(set(env, "FEDORA_UPDATES_COMPOSE", compose), "FEDORA_UPDATES_REPOMD_SHA256", repomdSha);
 }
 
 async function main(): Promise<void> {
-  const env = Object.fromEntries(readFileSync(join(APPLIANCE, "pins/inputs.env"), "utf8").split("\n").map((l) => l.match(/^([A-Z_0-9]+)=(.*)$/)).filter(Boolean).map((m) => [m![1]!, m![2]!]));
-  const base = env.FEDORA_COMPOSE_BASE!, rel = env.FEDORA_RELEASE!, pinnedCompose = env.FEDORA_UPDATES_COMPOSE!;
+  const env = Object.fromEntries(readFileSync(INPUTS, "utf8").split("\n").map((l) => l.match(/^([A-Z_0-9]+)=(.*)$/)).filter(Boolean).map((m) => [m![1]!, m![2]!]));
+  const base = env.FEDORA_COMPOSE_BASE!, rel = env.FEDORA_RELEASE!, pinnedCompose = env.FEDORA_UPDATES_COMPOSE!, pinnedSha = env.FEDORA_UPDATES_REPOMD_SHA256!;
   const listing = (await get(`${base}/updates/`)).toString();
   const latestCompose = [...new Set([...listing.matchAll(new RegExp(`Fedora-${rel}-updates-(\\d{8})\\.(\\d+)`, "g"))].map((m) => m[0]))].sort().pop();
   if (!latestCompose) throw new Error("no updates compose listed");
-  const [pinned, latest] = await Promise.all([updateinfo(base, pinnedCompose, env.FEDORA_UPDATES_REPOMD_SHA256), updateinfo(base, latestCompose)]);
+  if (process.argv.includes("--pin")) {
+    const status = (await get(`${base}/updates/${latestCompose}/STATUS`)).toString().trim();
+    if (!/^FINISHED(_INCOMPLETE)?$/.test(status)) throw new Error(`${latestCompose} is not finished (${status.replace(/[^A-Z_]/g, "").slice(0, 30)})`);
+    const now = await updateinfo(base, latestCompose);
+    writeFileSync(HELD, heldText(latestCompose, now.repomdSha, now.feed));
+    writeFileSync(INPUTS, movedPin(readFileSync(INPUTS, "utf8"), latestCompose, now.repomdSha));
+    console.log(`the pin is ${latestCompose}, repomd.xml ${now.repomdSha}: build and test the image before a release (appliance/SUPPLY-CHAIN.md)`);
+    return;
+  }
+  const held = readHeld(readFileSync(HELD, "utf8"), pinnedCompose, pinnedSha);
+  if (!listing.includes(`${pinnedCompose}/`)) console.log(`${pinnedCompose} has left Fedora's host: the image builds from a mirror of it, or from a newer pin`);
+  const { feed: latest } = await updateinfo(base, latestCompose);
   const image = imagePackageNames();
-  const fresh = newSecurity(pinned, latest);
+  const fresh = newSecurity(held, latest);
   const hit = affecting(fresh, image);
   const day = (c: string) => Date.parse(`${c.match(/(\d{4})(\d{2})(\d{2})\.\d+$/)!.slice(1, 4).join("-")}T00:00:00Z`);
   const record = {

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import { buildNodeHost } from "../../cloud/scripts/nodeHost.js";
 import { writeEdgeAssets } from "../../cloud/src/edgeAssets.js";
 import { ORIGIN, RP } from "./cloud.js";
+import { listOfToday } from "./listOfToday.js";
 
 /** The static files as npx tsx cloud/scripts/pdfjs.ts writes them, into a folder of the test's own. */
 export function publicFolder(dir: string): string {
@@ -22,10 +23,11 @@ export function publicFolder(dir: string): string {
   return dir;
 }
 
-/** The program, built into `dir`/app, and the repository's files it is made of. */
+/** The program, built into `dir`/app, and the repository's files it is made of. Its sanctions list is as if it was fetched today: these servers run on the real clock (./listOfToday.ts). */
 export async function built(dir: string): Promise<{ app: string; inputs: string[] }> {
-  const app = join(dir, "app");
-  return { app, inputs: await buildNodeHost(app, publicFolder(join(dir, "public"))) };
+  const app = join(dir, "app"), files = publicFolder(join(dir, "public")), list = listOfToday();
+  writeFileSync(join(files, "assets/sanctions-list.json"), list.text);
+  return { app, inputs: await buildNodeHost(app, files, [{ name: "list-of-today", setup(b) { b.onLoad({ filter: /\/docs\/evidence\/sanctions\/record\.json$/ }, () => ({ loader: "json", contents: list.record })); } }]) };
 }
 
 const key = (n: number): string => Buffer.alloc(32, n).toString("base64");

@@ -1,5 +1,5 @@
 // Phase D: Max's own hub (a Worker) and his Cardputer. Two switches, both off by default:
-//   HUB_PUSH_ENABLED=on       Purser pushes its last runs to the hub (src/hub/push.ts)
+//   HUB_PUSH_ENABLED=on       Purser pushes its last runs to the hub (src/hub/client.ts)
 //   HUB_DECISIONS_ENABLED=on  the hub's decision is an extra gate before an approved proposal runs (src/hub/gate.ts)
 // The hub's address (HUB_URL) and its token (HUB_PUSH_TOKEN) come from the environment only. Neither is ever logged,
 // stored in the ledger, or sent anywhere but in the request to the hub itself.

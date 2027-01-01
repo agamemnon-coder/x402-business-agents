@@ -12,7 +12,7 @@ const rows = (db: ReturnType<typeof openDb>) => db.prepare("SELECT po_no, vendor
 describe("importing purchase orders from a CSV export", () => {
   it("takes every order and its receipt, in the export's own words (Exact's Dutch headers, semicolons, quoted names)", () => {
     const db = openDb(":memory:");
-    const csv = '﻿Ordernummer;Leverancier;Valuta;Bedrag;Ontvangen\r\nPO-1001;"Bergtex Textil GmbH";EUR;1850,00;1850,00\r\nPO-1002;"Acme; Holz ""AG""";EUR;99.5;\r\n';
+    const csv = '\uFEFFOrdernummer;Leverancier;Valuta;Bedrag;Ontvangen\r\nPO-1001;"Bergtex Textil GmbH";EUR;1850,00;1850,00\r\nPO-1002;"Acme; Holz ""AG""";EUR;99.5;\r\n';
     expect(importPurchaseOrdersCsv(db, csv, { by: "anna", source: "Exact Online" }, now)).toEqual({ added: 2, received: 1 });
     expect(rows(db)).toEqual([
       { po_no: "PO-1001", vendor: "Bergtex Textil GmbH", currency: "EUR", ordered_cents: 185000, received_cents: 185000 },

@@ -12,12 +12,12 @@
 // It has no payables folder: the ledger must have its own document store (src/ap/docStore.ts useDocStore) before a
 // host is made over it, so no file is ever written.
 import { DocUnopenable } from "../db/ledgerSeal.js";
-import { accountMark, AccountsHeld, sameAccount } from "../db/accountMark.js";
+import { accountMark, AccountsHeld, isMarked, sameAccount } from "../db/accountMark.js";
 import { openColumn } from "../db/sealedColumns.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
 import { cashCheck, type CashView } from "../ap/cashCheck.js";
-import { ledgerHistory } from "../ap/checks.js";
+import { ledgerHistory, useCompanyName } from "../ap/checks.js";
 import { isOwnBill, ownCheckStands, ownDebit, recheckOwnBills, type OwnDebit } from "../ap/ownBills.js";
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
@@ -70,7 +70,7 @@ import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from ".
 import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { addressOf } from "../lib/mailAuth.js";
+import { keptSender } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -109,7 +109,7 @@ import { sendBack } from "../policy/sendBack.js";
 import { payoutUnderWay } from "../policy/signedApproval.js";
 import { adoptableRow, adoptionRefused } from "../payouts/adoptable.js";
 import { rowConflict } from "../payouts/rowConflict.js";
-import { anyThrown, copyLinks, familyFileThrown, thrownFileWarnings, type CopyLinks } from "../ap/billFamily.js";
+import { anyThrown, copyLinks, thrownFileWarnings, type CopyLinks } from "../ap/billFamily.js";
 import { secureTimes } from "../time/secureClock.js";
 import { confirmPolicyWait, openPolicyWaits, policyWaitOf, policyWaitRefusal, WAIT_STOPPED, waitingChanges, type AskedWait, type PolicyWait, type SecondPerson } from "../policy/loosenWait.js";
 import { sodChanges } from "../policy/policySod.js";
@@ -143,7 +143,7 @@ import { BANK_FILE_FORMAT, BANK_FILE_KIND, bankFileOf, begunWithoutFile, type Ba
 import { ownBankWords, type BankAnswer, type FlaggedLine } from "../lib/ownBankWords.js";
 import { laterPaymentRefusal, NOT_NOTED, outsideOf } from "../payouts/outside.js";
 import { payeesUnreadable } from "../policy/payeeAtBank.js";
-import { unmatchedLines, unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
+import { unmatchedWarning, type UnmatchedLine } from "../payouts/unmatchedLines.js";
 import { fileToThrow, throwAwayFile } from "../payouts/thrownAway.js";
 import { bankFileFacts, clearOwnBankCheck, FILE_READ_EVENT, fileMaybeBooked, fileReadRefusal, fileWarning, givesBack, openFlags, ownAccountView, ownBankState, reopens, setOwnAccount, type OwnAccountView, type OwnBankState } from "../payouts/ownBank.js";
 import type { ProofBundle } from "../proof/bundle.js";
@@ -186,6 +186,9 @@ import { matchReceipt } from "../agents/receivables.js";
 import { markSecureTimeUnavailable, SECURE_TIME_UNAVAILABLE_IN_ENGINE } from "../time/secureClock.js";
 import { addFoundPhone, addSupplierContact, CALLBACK_OUTCOMES, callbackTask, ensureCallbackTables, finderRefusal, openCallbackTask, PrintedOnBill, recordCallbackOutcome, standingConfirmation, statementToSign, unreachableFor, type CallbackOutcome, type CallbackTask, callbackRefusal } from "../policy/callbackVerify.js";
 import { accountTokens } from "../ap/accountToken.js";
+import { maskedReading } from "../ap/public.js";
+import { strayLines } from "../ap/strayLines.js";
+import type { Peer } from "../ap/supplierQuestion.js";
 import { invoicesNaming, type PersonFound } from "../ap/personSearch.js";
 import { contactPerson, eraseContactPerson, type ContactErasure, type ContactPerson } from "../policy/callbackVerify.js";
 import { type AccountDenied, accountDenied, BILL_CALL_STAYS, billCallsNaming, billCallToSign, billNumberRefusal, recordBillCall, recordWithdrawal, withdrawToSign } from "../policy/billCall.js";
@@ -487,6 +490,8 @@ export const CONFIRMATION_SILENT = "whether an alert channel was told what was s
 export interface FindingView {
   level: string; code: string; message: string;
   twin_of?: string;
+  /** rejected_before: the invoice a person took in the place of the refused one (src/ap/checkerCore.ts Finding). */
+  replaced_by?: string;
   /** An owner looked at this one and carried on (src/ap/holdClearance.ts): it stands as a note. */
   cleared?: true;
   signals?: { code: string; detail: string; asked?: string; on_file?: string }[];
@@ -518,6 +523,16 @@ export interface ReconExceptionView {
 }
 /** How many purchase orders one company's engine keeps. */
 const PO_MAX = 20_000;
+
+/** Which invoices of the list: only these, only what came in from this moment on, none in these states; each narrows it further. */
+export interface InvoicesAsked { ids?: readonly string[]; since?: string; without?: readonly string[] }
+
+/** One reading of the ledger, start to end without a pause: a question asked again for every invoice is prepared once. */
+function preparedOnce<T>(db: DB, read: () => T): T {
+  const own = Object.getOwnPropertyDescriptor(db, "prepare"), real = db.prepare, kept = new Map<string, ReturnType<DB["prepare"]>>();
+  db.prepare = ((sql: string) => { let s = kept.get(sql); if (!s) kept.set(sql, s = real.call(db, sql) as ReturnType<DB["prepare"]>); return s; }) as DB["prepare"];
+  try { return read(); } finally { if (own) Object.defineProperty(db, "prepare", own); else delete (db as { prepare?: unknown }).prepare; }
+}
 
 export interface InvoiceView {
   id: string; status: string; status_words: string; payable: boolean; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; read_by: string;
@@ -906,6 +921,7 @@ export class EngineHost {
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
+    useCompanyName(deps.db, deps.company.name);
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;
@@ -1407,12 +1423,29 @@ export class EngineHost {
     setSetting(db, "treasury", "eur_obligations", after, now);
   }
 
-  invoices(): InvoiceView[] {
+  /** The invoices, or a part of them: what is not asked for is left out before anything else is looked up about it. */
+  invoices(o: InvoicesAsked = {}): InvoiceView[] {
+    const ids = o.ids && new Set(o.ids), without = new Set(o.without ?? []), from = o.since === undefined ? null : Date.parse(o.since);
+    if (ids?.size === 0) return [];
     // One reading of the ledger for the whole list, not one for each invoice.
-    const all = apInvoices(this.deps.db), held = heldBills(this.deps.db), naming = namingIndex(all), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
-    const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
-    const named = this.namedOnce();
-    return all.map((i) => this.view(i, held, naming, links, history, named));
+    return preparedOnce(this.deps.db, () => {
+      const every = apInvoices(this.deps.db), all = every.filter((i) => (!ids || ids.has(i.id)) && !without.has(i.status) && (from === null || Date.parse(i.received_at) >= from)); if (!all.length) return [];
+      const held = heldBills(this.deps.db), naming = namingIndex(every), links = anyThrown(this.deps.db) ? copyLinks(this.deps.db) : undefined;
+      const history = all.some(isOwnBill) ? ledgerHistory(this.deps.db) : undefined;
+      const named = this.namedOnce();
+      return all.map((i) => this.view(i, held, naming, links, history, named));
+    });
+  }
+
+  /** The short row of every invoice: what it takes to see which belong together (cloud/src/sameBill.ts), and nothing looked up about any of them. An account is its token, as the company's copy holds it. */
+  peers(): Peer[] {
+    const { db } = this.deps, token = isMarked(db) ? (sha: string) => accountMark(db, sha) : accountTokens(db), known = new Map<string, string>();
+    return apInvoices(db).map((i) => {
+      // Worked out once for all invoices that ask for the same account in the same words.
+      const r = i.unopened ? null : i.reading, k = r && JSON.stringify([r.iban, r.account_number, r.routing_type, r.routing_value, r.bic, r.bank_country, r.currency, r.vendor]); let account = k ? known.get(k) : "";
+      if (account === undefined) { account = ""; try { const sha = maskedReading(r!).account_sha256; account = sha && token(sha); } catch { /* not known now: then only the name tells */ } known.set(k!, account); }
+      return { id: i.id, status: i.status, vendor: i.vendor, received_at: i.received_at, ...(i.issue_date ? { issue_date: i.issue_date } : {}), ...(account ? { account } : {}), ...(i.doc_kind === "credit_note" ? { credit_note: true } : {}) };
+    });
   }
 
   /** The bills whose number a credit note names (../ap/fraudFacts.ts), read when something first asks for them and then kept: one view, or one list of them, reads them once at most. */
@@ -1461,6 +1494,7 @@ export class EngineHost {
   private findingView(f: ApInvoiceRow["findings"][number]): FindingView {
     const out: FindingView = { level: f.level, code: f.code, message: f.detail };
     if (f.twin_of) out.twin_of = f.twin_of;
+    if (f.replaced_by) out.replaced_by = f.replaced_by;
     if (f.cleared) out.cleared = true;
     if (f.signals?.length) out.signals = f.signals.map((x) => ({ ...x }));
     const id = f.of ?? f.twin_of;
@@ -1567,11 +1601,7 @@ export class EngineHost {
   }
 
   /** The bank's lines without a reference that this bill could be of (src/payouts/unmatchedLines.ts); none for a bill that is paid or refused. */
-  private strayLines(inv: ApInvoiceRow, links?: CopyLinks): UnmatchedLine[] {
-    if (inv.status === "paid" || inv.status === "rejected" || inv.status === "paid_elsewhere") return [];
-    const at = inv.proposal_id ? ownBankState(this.deps.db, inv.proposal_id)?.state : undefined;
-    return unmatchedLines(this.deps.db, { ...inv, iban: inv.unopened ? undefined : inv.reading.iban }, { settled: at === "booked" || at === "confirmed", filed: at !== undefined || familyFileThrown(this.deps.db, inv.id, links) });
-  }
+  private strayLines(inv: ApInvoiceRow, links?: CopyLinks): UnmatchedLine[] { return strayLines(this.deps.db, inv, links); }
 
   private side(inv: ApInvoiceRow): InvoiceSide {
     const p = this.deps.db.prepare("SELECT beneficiary_id, iban_last4 FROM beneficiaries WHERE status = 'ACTIVE' AND lower(name) = lower(?) ORDER BY beneficiary_id LIMIT 1").get(inv.vendor) as { beneficiary_id: string; iban_last4: string } | undefined;
@@ -1683,9 +1713,10 @@ export class EngineHost {
    * so, and `settled` what followed (the proposal comes back EXECUTED, or FAILED with the reason in settled.error).
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
+   * `personFirst`: why a person looks at it whatever the limit; it only ever makes this stricter.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
@@ -1698,7 +1729,7 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {
@@ -4478,10 +4509,10 @@ export class EngineHost {
   knownMailSender(address: string): "paid" | "on_file" | null {
     const a = address.toLowerCase(), { db } = this.deps;
     if (!a.includes("@")) return null;
-    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from') AS sender, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
+    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from_address') AS address, json_extract(d.meta_json, '$.from') AS line, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
       FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
-      WHERE i.status <> 'rejected' AND (instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0 OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a) as { id: string; status: string; source: string; sender: string | null; auth: string | null; printed: string | null }[];
-    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && addressOf(r.sender ?? "") === a);
+      WHERE i.status <> 'rejected' AND (json_extract(d.meta_json, '$.from_address') = ? OR (json_extract(d.meta_json, '$.from_address') IS NULL AND instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0) OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a, a) as { id: string; status: string; source: string; address: string | null; line: string | null; auth: string | null; printed: string | null }[];
+    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && keptSender(r) === a);
     if (wrote.some((r) => r.status === "paid")) return "paid";
     const onFile = db.prepare("SELECT 1 FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?");
     return [...wrote, ...rows.filter((r) => r.source !== "email" && r.printed?.split(" ").includes(a))].some((r) => {

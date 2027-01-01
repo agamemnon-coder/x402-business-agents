@@ -213,6 +213,8 @@ export const FINDING_SENTENCES: Readonly<Record<string, readonly Sentence[]>> = 
   ],
   "finding.rejected_before": [
     ["^the PDF inside this file is that of (.+), which was rejected before; a person decides whether this one is to be paid$", "de pdf in dit bestand is die van $1, en die is eerder afgewezen; iemand beslist of deze wel betaald wordt"],
+    // Said by the page itself, when a person takes the corrected invoice in its place (cloud/src/consoleQuestion.ts).
+    ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person \\(rejected on the payables page: replaced by (AP-\\d+)\\)(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, wordt niet betaald, omdat $4 ervoor in de plaats komt; iemand beslist of dit exemplaar anders is"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person \\(([\\s\\S]+)\\)(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen (“$4”); iemand beslist of dit exemplaar anders is"],
     ["^(\\S+), invoice (.+?) from ([\\s\\S]+), was rejected by a person(?:; what was read of it cannot be opened now, .+?)?; a person decides whether this copy is any different$", "$1, factuur $2 van $3, is door iemand afgewezen; iemand beslist of dit exemplaar anders is"],
   ],

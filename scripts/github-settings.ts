@@ -11,7 +11,8 @@
 //   npm run github:settings                 reads everything (the owner's token) and writes the record
 //   npm run github:settings -- --check      weekly, by .github/workflows/github-settings.yml: the record's age (at most 45
 //                                           days), the rulesets as anyone may read them, held to the record, and the
-//                                           environments: one the record lacks, or that is open, is a failure
+//                                           environments as they are today (as the record says, when GitHub does not
+//                                           answer that): one that is missing, or open, is a failure
 // test/github-settings.test.ts holds the committed record to githubSettingsProblems(): nothing that matters is off.
 import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -120,7 +121,7 @@ export function whatIsNew(was: GithubSettings, now: GithubSettings): string[] {
 }
 
 /** Why the record may not be leaned on; [] when it is young enough, says who guards the environments, and the rulesets anyone can read still match it. */
-export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord | null; tags: RulesetRecord | null }, now: Date): string[] {
+export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord | null; tags: RulesetRecord | null; environments?: GithubSettings["environments"] }, now: Date): string[] {
   const out: string[] = [];
   const days = (now.getTime() - Date.parse(rec.taken_at)) / 86_400_000;
   if (!(days >= 0)) out.push("the record has no readable date");
@@ -130,7 +131,8 @@ export function staleProblems(rec: GithubSettings, live: { main: RulesetRecord |
     const shown = (r: RulesetRecord | null) => r && JSON.stringify([r.enforcement, r.target, r.rules, r.required_checks]);
     if (shown(was) !== shown(is)) out.push(`${what} is not the recorded one any more`);
   }
-  const e = rec.environments;
+  // Anyone may read who guards the environments of a public repository, so today's answer goes before the record's.
+  const e = live.environments === undefined || unread(live.environments) ? rec.environments : live.environments;
   if (e === undefined || unread(e)) out.push("the record does not say what guards the environments that hold the secrets: the owner runs npm run github:settings with a token that may read them, and commits the record (docs/repo-settings.md)");
   else out.push(...environmentProblems(e));
   return out;
@@ -201,7 +203,8 @@ function readSettings(now: Date): GithubSettings {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const was = JSON.parse(readFileSync(OUT, "utf8")) as GithubSettings;
   if (process.argv.includes("--check")) {
-    const stale = staleProblems(was, rulesets(), new Date());
+    const environments = maybe(() => summary.environments(gh(`repos/${REPO}/environments?per_page=100`) as never));
+    const stale = staleProblems(was, { ...rulesets(), environments }, new Date());
     for (const p of stale) console.log(`::error title=GitHub's settings::${p}`);
     console.log(`${OUT}: taken ${was.taken_at.slice(0, 10)}, ${stale.length} problem(s)`);
     process.exit(stale.length ? 1 : 0);

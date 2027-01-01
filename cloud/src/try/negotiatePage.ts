@@ -25,8 +25,6 @@ import { sceneOf } from "../../../src/negotiate/negotiate.js";
 import { BOT_SOLVER_JS } from "./botCheck.js";
 
 export const NEGOTIATE_PATH = "/try/negotiate";
-/** The link's words, on /try's finish and in the site's "More". */
-export const NEGOTIATE_LINK = "Watch agents negotiate";
 
 /** Every word of the page (tests read them). */
 export const NEGOTIATE_COPY = {

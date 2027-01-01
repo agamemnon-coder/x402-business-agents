@@ -144,6 +144,8 @@ const NL: Record<string, string> = {
   "sandbox.reset": "De sandbox van het bedrijf is leeggemaakt",
   "ask.switched_on": "Ask Purser is voor het bedrijf aangezet",
   "ask.switched_off": "Ask Purser is voor het bedrijf uitgezet",
+  "question.no_other": "Iemand zei dat er geen andere verbeterde factuur meer komt van een leverancier",
+  "question.not_same": "Iemand zei dat twee facturen van een leverancier twee verschillende zijn, nadat om een verbeterde was gevraagd",
   "bill_call.noted": "Iemand noteerde een telefoontje met een leverancier over een tegengehouden factuur",
   "bill_call.withdrawn": "Een notitie dat een rekening niet van de leverancier is, is ingetrokken",
   "bill_call.refused": "Een notitie van een telefoontje met een leverancier is geweigerd",

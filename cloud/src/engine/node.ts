@@ -232,16 +232,17 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       status: async () => (await host()).status(),
       seed: async () => (await host()).seed(),
       upload: async (doc) => (await host()).upload(doc),
-      invoices: async () => { const h = await host(); await h.askSupplierBank(); return h.invoices(); },
+      invoices: async (o) => { const h = await host(); await h.askSupplierBank(); return h.invoices(o); },
+      peers: async () => (await host()).peers(),
       finder: async (paid, refused) => (await host()).finder(paid, refused),
       statement: async (id, paid, refused, unsure) => (await host()).statement(id, paid, refused, unsure),
       statementText: async (text, paid, refused, unsure) => (await host()).statementText(text, paid, refused, unsure),
       invoice: async (id) => { const h = await host(); await h.askSupplierBank(); return h.invoice(id); },
       // 16 Nov: the agent's own payment within the limit, once paid, also asked of the Airwallex sandbox (./livePayout.ts withAlonePayout).
-      propose: async (invoiceId, via, from) => {
+      propose: async (invoiceId, via, from, personFirst) => {
         // v1.7.0 (agent identity): an outside agent's key id on the proposal, checked before anything is filed and written
         // in the proposal's own transaction (2 Dec, should-fix 6; src/engine/requestedBy.ts).
-        const out = await told(await (await acts()).propose(invoiceId, via, from));
+        const out = await told(await (await acts()).propose(invoiceId, via, from, personFirst));
         const { host: h, db, payoutNotes, trial } = await engines.get(tenantId)!;
         return withAlonePayout(out, (id) => h.terms(id), (proposalId, termsSha256, terms) => sandboxPayout({
           company: tenantId, proposalId, termsSha256, terms, source: trial ? null : env.livePayout?.source ?? null, allowed: env.livePayout?.allowed ?? (async () => false), db, stopped: () => halted(db),

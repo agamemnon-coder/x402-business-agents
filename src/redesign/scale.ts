@@ -20,7 +20,6 @@ import { NOT_IN_BAND } from "./liveTry.js";
 import { apiTrail } from "../airwallex/apiTrail.js";
 /** The band's words for the Airwallex figure: the same count as /airwallex/calls. */
 export const AWX_CALLS_LABEL = "Airwallex sandbox API calls in the run records";
-import { REPO_BLOB } from "./metalStory.js";
 import { esc, icon } from "./ui.js";
 import { shortDay } from "../proof/recordDate.js";
 
@@ -134,16 +133,6 @@ export function scaleStats(f: ScaleFigures = scaleFigures()): ScaleStat[] {
   return out;
 }
 
-/**
- * Home's "On record" band (judge panel, 13 Nov: six figures read as number soup): the three strongest, each with its
- * link: the tests CI runs, the live runs and the refusals on record. /proof's strip keeps every figure.
- */
-const HOME_SCALE: readonly string[] = ["tests passing", "sandbox and testnet runs", "refusals on record"];
-/** Home's refusals label (jury review, 15 Nov): the count is every run's, not the main run's 16 stops beside it. */
-export const HOME_REFUSALS_LABEL = "refusals across all runs, on record";
-export const homeScaleStats = (stats: ScaleStat[] = scaleStats()): ScaleStat[] =>
-  stats.filter((s) => HOME_SCALE.includes(s.label)).map((s) => (s.label === "refusals on record" ? { ...s, label: HOME_REFUSALS_LABEL } : s));
-
 const fmt = (n: number) => n.toLocaleString("en-GB");
 
 /** The band: big figures that count up when in view (src/redesign/stats.ts COUNT_JS), each a link to its source. */
@@ -155,7 +144,6 @@ export function scaleBandHtml(stats: ScaleStat[] = scaleStats(), label = "What r
 
 /** Where the band's figures come from, as the block names them (data-rec). */
 export const SCALE_SOURCES = `${TEST_SUMMARY} docs/runs docs/demo docs/evals`;
-export const SCALE_SOURCE_URL = `${REPO_BLOB}docs/runs`;
 
 export const SCALE_CSS = `
 ul.scale { list-style: none; margin: 12px 0 20px; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
@@ -178,6 +166,3 @@ ul.scale[data-look="strip"] small { margin: 0; font-size: 14px; line-height: 1.3
 @media (max-width: 900px) { ul.scale[data-look="strip"] { grid-template-columns: repeat(3, minmax(0, 1fr)); } ul.scale[data-look="strip"] li:nth-child(3n + 1) { border-left: 0; } ul.scale[data-look="strip"] li:nth-child(n + 4) { border-top: 1px solid var(--border); } }
 @media (max-width: 560px) { ul.scale[data-look="strip"] { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.scale[data-look="strip"] li { border-left: 0; border-top: 1px solid var(--border); } ul.scale[data-look="strip"] li:nth-child(-n + 2) { border-top: 0; } ul.scale[data-look="strip"] li:nth-child(2n) { border-left: 1px solid var(--border); } ul.scale[data-look="strip"] a { padding: 14px 14px 12px; } ul.scale[data-look="strip"] b { font-size: 24px; } }
 `;
-
-/** Only for a note under the band: where to check each figure, in words. */
-export const SCALE_NOTE = "Computed from the run records, the run logs and the last full test run when the site was built. Sandbox, testnet and test money only.";

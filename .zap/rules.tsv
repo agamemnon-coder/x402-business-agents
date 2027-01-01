@@ -16,24 +16,20 @@
 10063	OUTOFSCOPE	^https://purseragent\.com/assets/[^?#]*\.js$
 # Informational 10027: suspicious comments. Accepted: every match was read; explanatory comments, no secret.
 10027	IGNORE	(Information Disclosure - Suspicious Comments)
-# Informational 10031: user-controllable attribute on /lab?run=. False positive: the parameter is not reflected.
-10031	OUTOFSCOPE	^https://purseragent\.com/lab\?run=.*$
-# Informational 10031 (12 Dec 2026, issue #635): /pilot-scope?... False positive: the page is static (src/redesign/pilotScope.ts pilotScopePage()
-# takes no input); ZAP submits the form and finds its own fixed option values (airwallex-sandbox, supplier-invoices, no-wrong-payment)
-# in the page's checkboxes. A value of ZAP's own (ZAP, or a quote) is never in the response; the form is read in the browser only.
-10031	OUTOFSCOPE	^https://purseragent\.com/pilot-scope\?.*$
-# Informational 10031 (24 Dec 2026, issue #728): /pilot?lang=nl. False positive: the page's <html lang> is "nl" when the
-# parameter is exactly nl and "en" for anything else (cloud/src/try/pilotFivePage.ts); the parameter's text is never
-# written into the page. This one URL only; test/zap-rules.test.ts sends hostile values and finds none of them back.
-10031	OUTOFSCOPE	^https://purseragent\.com/pilot\?lang=nl$
-# Informational 10031 (27 Dec 2026): /try/full?lang=nl. The same: <html lang> is "nl" when the parameter is exactly nl and "en"
-# for anything else (cloud/src/tryPage.ts tryPageResponse). This one URL only, with the same test.
-10031	OUTOFSCOPE	^https://purseragent\.com/try/full\?lang=nl$
-# Informational 10031 (27 Dec 2026, issue #728): /rob?... and /pilot?ref=rob. False positive: /rob is one fixed page (worker/src/core.ts
-# pageResponse() takes no parameter); ZAP submits its form and finds the form's own example values. ref is not written into /pilot either
-# (ZAP matched "rob" in the word robots). test/zap-rules.test.ts sends hostile values to both and finds none of them back.
-10031	OUTOFSCOPE	^https://purseragent\.com/rob\?.*$
-10031	OUTOFSCOPE	^https://purseragent\.com/pilot\?ref=rob$
+# Informational 10031 (IGNORE since 1 Jan 2027, issue #728): "user controllable HTML attribute, potential XSS". The rule
+# compares text: an attribute that starts with a parameter's value is an alert, so ?ref=rob matches <meta name="robots">, ?lang=nl
+# matches <html lang="nl"> and a form's own example values match themselves. It was filtered address by address and came back with
+# each new link; and a filter that removes every instance still fails the baseline (10098 below). What it looks for is held in code
+# instead, on every public page and with hostile values: test/zap-rules.test.ts finds nothing a visitor sends in any answer.
+10031	IGNORE	(User Controllable HTML Element Attribute)
+# Low 10096 (1 Jan 2027, issue #728): "Timestamp Disclosure - Unix" on /books and /t0-readback.json. False positive: the numbers are
+# amounts in cents, of the recorded read-back and of the demo's ledger accounts (a ten-digit amount looks like a time).
+# test/zap-rules.test.ts fails when a public page carries such a number that is no amount.
+10096	IGNORE	(Timestamp Disclosure - Unix)
+# Informational 10050 (1 Jan 2027, issue #728): a stylesheet of the portal, "retrieved from cache". By design: a file whose name holds
+# the hash of its bytes is the same for everyone and kept a year; every page that shows anything of a company is no-store.
+# test/zap-rules.test.ts holds both.
+10050	IGNORE	(Retrieved from Cache)
 # Low 10055 (27 Dec 2026, issue #728): "report-uri is deprecated in favor of report-to". By design: both are sent, because browsers
 # without report-to send their reports only to report-uri (cloud/src/baseHeaders.ts REPORT_TO). The rule also covers a weak policy, so
 # test/zap-rules.test.ts holds that in code: no unsafe-inline, unsafe-eval, wildcard or missing default-src on these pages.
@@ -62,9 +58,3 @@
 # published so an agent can read the demo books; and /auth/pilot/<provider>/start sets the sign-in's own ten-minute
 # cookie (worker/src/pilotSignin.ts: __Host-, HttpOnly, Secure, SameSite=Lax). test/zap-rules.test.ts pins both.
 10112	IGNORE	(Session Management Response Identified)
-# Low 10017 and Medium 90003 (21 Dec 2026): one script from another host, Cloudflare Web Analytics' beacon, on public pages
-# (worker/src/webAnalytics.ts). It has no integrity hash because Cloudflare changes the file without a version; the
-# page's CSP allows that one host and no other. Accepted for pages that only inform. test/zap-rules.test.ts fails when a
-# page carries any other outside script.
-10017	IGNORE	(Cross-Domain JavaScript Source File Inclusion)
-90003	IGNORE	(Sub Resource Integrity Attribute Missing)

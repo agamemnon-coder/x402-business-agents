@@ -23,8 +23,13 @@
 // NL, api, Expired and BRAND_LOGOS (cloud/src/connectionsView.ts).
 
 import { ALTA_AGENTS, CARD_ART_CSS, CARD_PRESETS, DEFAULT_STYLE, FEATHER_D, LOGO_MAX, PRESET_NAMES, RELIEF } from "./agentCardArt.js";
+import { PAPER_ROSTER } from "./agentRoster.js";
 import { AUTHORITY_JS } from "./authorityView.js";
+import { PAPER_CAN, PAPER_DID, type PaperAgent } from "./consoleData.js";
+import { PAPER_NL } from "./consoleNl.js";
 
+/** The three without a card in both languages, each with all it needs to be shown: the page keeps the one it is in. */
+const PAPERS = (["en", "nl"] as const).map((l) => [l, PAPER_ROSTER.map((a) => { const id = a.id as PaperAgent; return l === "nl" ? { ...a, ...PAPER_NL[id] } : { ...a, did: PAPER_DID[id], ...PAPER_CAN[id] }; })]);
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 export const WALLET_JS = AUTHORITY_JS + String.raw`
@@ -173,11 +178,14 @@ function tilt(card){const st=card.style;
     st.setProperty('--ry',((px-.5)*10).toFixed(2)+'deg');st.setProperty('--rx',((.5-py)*8).toFixed(2)+'deg')});
   card.addEventListener('pointerleave',()=>{card.classList.remove('lit');for(const k of ['--rx','--ry'])st.removeProperty(k)})}
 
+${/* The three that read and book, and hold no card (./agentRoster.ts PAPER_ROSTER): with this page only, not in the first script. */""}
+const PAPER_W=` + json(Object.fromEntries(PAPERS)) + String.raw`;
 ${/* --- The deck's model: one entry per agent, from the roster and the company's records -------------------------------- */""}
 function deckAgents(recs,CV,demo){
-  const byId=new Map((recs||[]).map((a)=>[a.id,a]));
-  const extra=(recs||[]).filter((a)=>!ROSTER.some((r)=>r.id===a.id)).map((a)=>({id:a.id,name:a.name,team:'payables',role:a.role||'',job:a.job||'',model:(a.models||[])[0]||null,model_note:'',limit:'',switch:null,code:[]}));
-  const all=[...ROSTER,...extra].map((r)=>{const rec=byId.get(r.id)||null;const live=CV&&(CV.agents||[]).find((x)=>x.agent===r.id)||null;
+  const PAPERS=PAPER_W[NL?'nl':'en'],byId=new Map((recs||[]).map((a)=>{const p=PAPERS.find((x)=>x.id===a.id);${/* Their words come with this page, in its language; what they did is the record's. */""}
+    return [a.id,p?Object.assign({},a,{name:p.name,role:p.role,job:p.job,may:p.may,may_not:p.may_not,decisions:(a.decisions||[]).map((d)=>Object.assign({},d,{text:p.did}))}):a]}));
+  const known=[PAPERS[0],PAPERS[1],...ROSTER.flatMap((r)=>r.id==='checker'?[r,PAPERS[2]]:[r])],extra=(recs||[]).filter((a)=>!known.some((r)=>r.id===a.id)).map((a)=>({id:a.id,name:a.name,team:'payables',role:a.role||'',job:a.job||'',model:(a.models||[])[0]||null,model_note:'',limit:'',switch:null,code:[]}));
+  const all=[...known,...extra].map((r)=>{const rec=byId.get(r.id)||null;const live=CV&&(CV.agents||[]).find((x)=>x.agent===r.id)||null;
     const c=rec&&rec.card,lc=live&&live.card;
     ${/* An agent the records do not name yet may still hold a live sandbox card (its panel is in the drawer). */""}
     const status=rec?String(rec.status).replace(/[^a-z]/g,''):lc?(lc.status==='ACTIVE'?'active':'paused'):'off';
@@ -228,22 +236,22 @@ function lastOf(x){
   if(d)return el('span',d.outcome==='declined'?'dk-no':'',[d.text.replace(/\s*\(code's fallback, no model\)$/,'').replace(/\.$/,''),', ',el('time','',dday(d.at))]);
   return el('span','',dw('l_none'))}
 function openDrawer(x,ctx){
-  const r=x.r,rec=x.rec,f=x.face;
-  const card=f.last4?metalCard(f):noCard(dw(x.live?'no_yet':'no_card'));
+  const r=x.r,rec=x.rec,f=x.face,paper=PAPER_W[NL?'nl':'en'].some((a)=>a.id===r.id);
+  const card=f.last4?metalCard(f):paper?null:noCard(dw(x.live?'no_yet':'no_card'));
   const L=x.live&&ctx.CV?liveCardPanel(x.live,ctx.CV,!!(rec&&rec.card)):null;
   ${/* One button: what its card needs now, else the way to have the card on a phone, else what this agent can show. */""}
-  const phone=rec?phoneBtn(x,ctx):null,see=r.see&&r.id!=='sourcing'?(()=>{const a=el('a','btn ghost2',[ic('play'),r.see.label==='Watch a negotiation'?dw('nego'):r.see.label]);a.href=r.see.href;return a})():null;
+  const phone=rec&&!paper?phoneBtn(x,ctx):null,see=r.see&&r.id!=='sourcing'?(()=>{const a=el('a','btn ghost2',[ic('play'),r.see.label==='Watch a negotiation'?dw('nego'):r.see.label]);a.href=r.see.href;return a})():null;
   const main=L&&L.main||(f.last4?phone:null)||see||phone,rest=[...(L?L.acts:[]),phone,see].filter((b)=>b&&b!==main);
   const whole=(s)=>s.replace(/[.,]00$/,''),m=(c)=>whole((f.currency?cur(f.currency)+gap(f.currency):'')+cents(c));
   ${/* The month's limit is on the card above; said here only when the policy and the card differ. */""}
-  const P=x.live&&x.live.policy,pol=P&&{per:whole(eurc(P.per_tx_cents)),month:whole(eurc(P.monthly_cents))},lim=x.live&&!x.live.card?(f.last4?dw(P&&P.monthly_cents===f.month?'l_lim_v':'l_lim_m',pol):t('cs.cards.none',pol)):f.per&&f.month?dw('l_lim_v',{per:m(f.per)}):t('cs.agents.no_card');
+  const P=x.live&&x.live.policy,pol=P&&{per:whole(eurc(P.per_tx_cents)),month:whole(eurc(P.monthly_cents))},lim=x.live&&!x.live.card?(f.last4?dw(P&&P.monthly_cents===f.month?'l_lim_v':'l_lim_m',pol):t('cs.cards.none',pol)):f.per&&f.month?dw('l_lim_v',{per:m(f.per)}):paper?r.limit+'.':t('cs.agents.no_card');
   const line=(k,v)=>el('div','',[el('dt','',dw(k)),el('dd','',v)]);
   const lines=el('dl','dk-lines',[f.pays?line('l_pays',f.pays.charAt(0).toUpperCase()+f.pays.slice(1)):null,line('l_lim',lim),x.at?line('l_last',lastOf(x)):null]);
   const facts=el('dl','dk-facts',[el('dt','',dw('model_h')),el('dd','',[r.model||x.face.model?el('span','dk-mod',[dkLogo('claude')?dkImg(dkLogo('claude'),'Claude'):null,el('span','mono',x.face.model)]):el('span','sub',dw('code_only')),r.model_note?el('span','sub',r.model_note):null,
       x.face.ran.some((m)=>m!==x.face.model)?el('span','sub',dw('ran',{m:x.face.ran.join(', ')})):null]),
     x.face.last4?el('dt','',dw('issuer_h')):null,x.face.last4?el('dd','',el('span','dk-mod',dkLogo('airwallex')?[el('span','dk-plate',dkImg(dkLogo('airwallex'),'Airwallex')),el('span','','sandbox')]:[el('span','',dw('issuer'))])):null,
     ALTA_AGENTS.includes(r.id)?el('dt','',dw('alta_h')):null,ALTA_AGENTS.includes(r.id)?el('dd','',el('span','dk-mod',[dkLogo('alta')?dkImg(dkLogo('alta'),nx('Alta (formerly Metal)')):null,el('span','',dw('alta'))])):null,
-    r.limit&&!(rec&&rec.card)?el('dt','',dw('limit_h')):null,r.limit&&!(rec&&rec.card)?el('dd','',r.limit):null]);
+    r.limit&&!paper&&!(rec&&rec.card)?el('dt','',dw('limit_h')):null,r.limit&&!paper&&!(rec&&rec.card)?el('dd','',r.limit):null]);
   const R=rec?agentRecord(rec,ctx.demo,x.live):{rows:[],more:[]};
   const tok=rec&&ctx.P?partnerTokenBlock(ctx.P,rec.id):null;
   ${/* 13 Dec 2026 (the registry, cloud/src/consoleRegistry.ts): what sat under each card on the page is here: its authority,
@@ -252,7 +260,7 @@ function openDrawer(x,ctx){
   const nego=r.id==='sourcing'?negoBand():null;
   ${/* What a specialist asks for waits behind one line: first the card's own record and its other buttons, then what the agent
      may do, its decisions, its model, passport, what it learns, its token, its place in the code. */""}
-  const auth=authorityOf(r.id);auth.open=true;
+  const auth=paper?null:authorityOf(r.id);if(auth)auth.open=true;
   const code=codeBlock(r),part=(h,node)=>node?el('section','dk-part',[el('h3','',h),node]):null;
   const more=el('details','rg-fold dk-more',[el('summary','',[agrw('it'),ic('chevron-down')]),el('div','rg-fb',[L?L.tech:null,rest.length?el('div','dk-acts',rest):null,...R.rows,part(dw('m_model'),facts),pass,...R.more.map(([h,n])=>part(h,n)),part(dw('m_auth'),auth),part(dw('m_token'),tok),nego,code?part(dw('code_h'),code.querySelector('.rs-hb')):null])]);
   const d=dialog('dk-drawer'+(f.last4?' has-card':''),f.name,[card,f.last4?cardState(f):null,el('p','dk-job',rgJob(x)),L?L.say:null,lines,el('div','dk-do',[main,L?L.out:null]),more]);

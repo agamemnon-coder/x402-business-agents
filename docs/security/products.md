@@ -46,8 +46,8 @@ GitHub Action (`packages/pq-scan/action.yml`) runs it with every action pinned b
   dates (`purser.test.ts`). Purser's own settings are [`/.pq-scan.json`](../../.pq-scan.json).
 - Limits: it reads source text with patterns, so it sees the cryptography a repository names, not what a library does
   underneath, and nothing of keys, certificates or the TLS of other hosts. Python, Go and Java/Kotlin are regex stubs.
-- What it found on Purser: browser scripts inside TypeScript strings (`cloud/src/console.ts`, `cloud/src/vaultView.ts`,
-  and `cloud/src/keyLogView.ts` since key transparency) call `crypto.subtle.digest('SHA-256', ...)` in single quotes,
+- What it found on Purser: browser scripts inside TypeScript strings (`cloud/src/console.ts`, and
+  `cloud/src/keyLogView.ts` since key transparency) call `crypto.subtle.digest('SHA-256', ...)` in single quotes,
   which `scripts/cbom.ts`'s double-quote patterns did not look for, so the committed CBOM missed those files under
   SHA-256. Fixed on 4 December 2026: the generator's patterns accept any quote style, and the CBOM lists them.
 

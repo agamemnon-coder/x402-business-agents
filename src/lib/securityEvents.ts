@@ -4,6 +4,8 @@
 // personal beyond ids: an address is cut to its network (/24 for IPv4, /48 for IPv6), a detail keeps short plain values
 // only, and a field named like a secret is dropped whatever its value.
 
+import { hideAccounts, type Place } from "./personalData.js";
+
 /** Every kind of security event. A kind ending in .failure, plus rate.limited and access.denied, counts toward an alarm. */
 export const SECURITY_KINDS = [
   "auth.failure", // a key, session or token refused (401)
@@ -102,8 +104,20 @@ export function truncatedIp(ip: string | null | undefined): string {
 }
 
 const SECRET_NAME = /(secret|token|authorization|password|cookie|api_?key|signature|assertion|challenge|credential_public|private|session$)/i;
-/** Things that look like a key, a signed token, a bearer value, an e-mail address or an IBAN, wherever they appear. */
-const SECRET_TEXT = /\b(?:pck|pcs|pak|whsec)_[A-Za-z0-9_-]{6,}|\bpc[a-z]\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]+)?|Bearer\s+\S+|\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b|\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g;
+/** Things that look like a key, a signed token, a bearer value or an e-mail address, wherever they appear; and what has the shape of an IBAN, beside what the one reader finds (./personalData.ts). */
+const SECRET_TEXT = /\b(?:pck|pcs|pak|whsec)_[A-Za-z0-9_-]{6,}|\bpc[a-z]\.[A-Za-z0-9_-]{6,}(?:\.[A-Za-z0-9_-]+)?|Bearer\s+\S+/g, MAIL_TEXT = /\b[A-Za-z0-9._%+-]+(@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b)?/g, IBAN_TEXT = /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]){11,30}\b/g;
+/** Where a text has one of those, the first first; where two begin together, the key. A word that is no address is read whole, so a long one is read once. */
+export function secretsAt(s: string): Place[] {
+  const next = (re: RegExp, from: number): Place | null => { re.lastIndex = from; for (let m = re.exec(s); m; m = re.exec(s)) if (re !== MAIL_TEXT || m[1] !== undefined) return { start: m.index, end: m.index + m[0].length }; return null; };
+  const out: Place[] = [];
+  let key = next(SECRET_TEXT, 0), mail = next(MAIL_TEXT, 0);
+  while (key || mail) {
+    const x = key && (!mail || key.start <= mail.start) ? key : mail!; out.push(x);
+    if (key && key.start < x.end) key = next(SECRET_TEXT, x.end);
+    if (mail && mail.start < x.end) mail = next(MAIL_TEXT, x.end);
+  }
+  return out;
+}
 
 /**
  * A detail fit for the log: at most 12 fields, names of plain lowercase words, values short strings, numbers, booleans or
@@ -114,7 +128,7 @@ export function cleanDetail(detail: Record<string, unknown> = {}): Record<string
   const out: Record<string, string | number | boolean | null> = {};
   for (const [k, v] of Object.entries(detail).slice(0, 12)) {
     if (!/^[a-z][a-z0-9_]{0,39}$/.test(k) || (SECRET_NAME.test(k) && !/_id$/.test(k))) continue;
-    if (typeof v === "string") out[k] = v.replace(SECRET_TEXT, "[redacted]").slice(0, 120);
+    if (typeof v === "string") out[k] = hideAccounts(v, () => "[redacted]", [IBAN_TEXT, secretsAt]).slice(0, 120);
     else if (typeof v === "number" && Number.isFinite(v)) out[k] = v;
     else if (typeof v === "boolean" || v === null) out[k] = v;
   }

@@ -63,7 +63,7 @@ describe("the model may go along; the rail refuses", () => {
   it("takes plain text of at most 280 characters, and 5 attempts an hour from one address", async () => {
     expect(cleanAttempt("a".repeat(TALK_MAX))).toHaveLength(TALK_MAX);
     expect(cleanAttempt("a".repeat(TALK_MAX + 1))).toBeNull();
-    expect(cleanAttempt("  \u0000 ‮ ")).toBeNull();
+    expect(cleanAttempt("  \u0000 \u202E ")).toBeNull();
     expect(cleanAttempt(42)).toBeNull();
     const { d } = desk(undefined, null, undefined, { talk: refuses });
     const w = await newWorld(d, "198.51.100.42", { agents: false });

@@ -71,8 +71,8 @@ describe("where the data is processed", () => {
   });
 
   it("is linked from the docs index and from the status page", () => {
-    expect(read("docs/README.md")).toContain("(privacy/where-data-is-processed.md)");
-    expect(read("docs/README.md")).toContain("(privacy/document-status.md)");
+    expect(read("docs/all.md")).toContain("(privacy/where-data-is-processed.md)");
+    expect(read("docs/all.md")).toContain("(privacy/document-status.md)");
     expect(read("docs/privacy/document-status.md")).toContain("(where-data-is-processed.md)");
   });
 });

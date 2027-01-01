@@ -22,9 +22,6 @@ import { cents } from "./adapter.js";
 export const BILLS_FLAG = "AIRWALLEX_BILLS";
 export const billsOn = (env: Record<string, string | undefined> = process.env): boolean => env[BILLS_FLAG] === "on";
 
-/** The bill statuses Airwallex documents (List bills). */
-export const BILL_STATUSES = ["DRAFT", "AWAITING_APPROVAL", "AWAITING_PAYMENT", "PAYMENT_IN_PROGRESS", "PAID", "REJECTED", "SCHEDULED"] as const;
-
 /** The most list pages read when matching an external_id (Airwallex filters none server-side). */
 export const MAX_LIST_PAGES = 20;
 /** Airwallex's limit on an uploaded file's name and notes. */

@@ -2,6 +2,7 @@
 // steps (request, a person's verification, the CFO's Face ID) and paid in the invoice's own currency on its route; a
 // shortfall bought from EUR on a locked quote; a dear quote, a broken floor, a bad account number and changed bank
 // details stopped before anything moves. All against the in-memory Airwallex stand-in: no outside call, test money.
+import "./support/fixedDay.js";
 import { standInBank } from "./support/standInBank.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

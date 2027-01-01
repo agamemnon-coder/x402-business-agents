@@ -54,8 +54,8 @@ function nothingOut(q: Request, payouts: readonly { over: boolean; answered: boo
   return q.read && (q.began === 0 || q.closed > q.began || q.failedAtBank > q.began);
 }
 
-/** Rows of many subjects, some at a time: D1 takes at most 100 values in one query. */
-async function some<T>(ids: string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
+/** Rows about many ids, some at a time: D1 takes at most 100 values in one query. */
+export async function ofMany<T>(ids: readonly string[], read: (some: { in: string[] }) => Promise<T[]>): Promise<T[]> {
   const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
   return out;
 }
@@ -77,7 +77,7 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
     const r: Request = { read: false, began: 0, ended: 0, closed: 0, failedAtBank: 0, restored: false, sentAs: null, batch: null, found: [] }; m.set(pid, r); owners.set(pid, [...(owners.get(pid) ?? []), r]); };
   for (const b of bills) { requests.set(b.id, new Map()); if (b.proposal_id) add(b.id, b.proposal_id); }
   // The invoice's own moves name each request it was filed under, and when the engine took it back with nothing out.
-  for (const r of bySeq(await some([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject })))) {
+  for (const r of bySeq(await ofMany([...bill.keys()], (subject) => db.select<Row>("audit_rows", { event: "ap.status", subject })))) {
     const p = obj(r.payload_json), m = requests.get(r.subject)!;
     if (typeof p.proposal_id === "string") add(r.subject, p.proposal_id);
     // src/ap/pay.ts syncPayments gives it back only when no payout of that request is open: ready, or held without it.
@@ -96,7 +96,7 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
       q.found = q.found.filter((f) => !ends.some((e) => e === f.check || !!e && typeof e === "object" && (e as { check?: unknown }).check === f.check && String((e as { reason?: unknown }).reason).slice(0, 400) === f.reason)); }
   } };
   const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "payment.rationale", SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE, BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
-  const of = async (ids: string[], event: string[]) => bySeq(await some(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject })));
+  const of = async (ids: string[], event: string[]) => bySeq(await ofMany(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject })));
   const own = await of([...owners.keys()], events);
   for (const r of own) for (const q of owners.get(r.subject)!) { q.read = true; if (r.event === "proposal.approved") q.batch = batchOf(r) ?? q.batch; }
   // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id. Both are read in the log's one order: a line that
@@ -107,8 +107,8 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   for (const r of bySeq([...own, ...more])) read(r, [...new Set([...(owners.get(r.subject) ?? []), ...(stops.includes(r.event) ? lines.get(r.subject) ?? [] : [])])]);
 
   // Every payout of these invoices, and the request each belongs to (the register names it).
-  const pays = await some([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));
-  const named = new Map((await some(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
+  const pays = await ofMany([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));
+  const named = new Map((await ofMany(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
   // A file's rows carry its request id; what a person said the bank did with it, the request's own.
   const filed = pays.filter((p) => p.status.toLowerCase() === "filed"), took = new Map<string, boolean>();
   /** One that this ledger has no row for (src/payouts/goesUpAs.ts) is of no request it has, and says nothing of any. */
@@ -131,12 +131,20 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   return out;
 }
 
-/** Invoices as the API answers them, each that is not paid with `unsettled`: of a paid one nobody asks it. */
-export async function withUnsettled<T extends { id: string }>(db: TenantDb, items: readonly T[]): Promise<(T & { unsettled?: Unsettled[] })[]> {
-  const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown };
+/** Whether what is left open of an invoice that does not wait for a signature means that a payment of it may be out, and nobody knows: all of it, but for the file for the company's own bank that it stands on, which says its own state. ./stands.ts asks this of every such invoice. */
+export const leftOpen = (i: { status?: unknown; proposal_id?: unknown }, unsettled: readonly Unsettled[]): boolean => unsettled.some((x) => !(i.status === "bank_file" && x.proposal_id === i.proposal_id));
+/** A line on the bank's statement that looks like a payment of it (src/payouts/unmatchedLines.ts). */
+export const hasBankLine = (i: { unmatched_lines?: unknown }): boolean => Array.isArray(i.unmatched_lines) && i.unmatched_lines.length > 0;
+
+/** Invoices as the API answers them, each that is not paid with `unsettled`: of a paid one nobody asks it. And `may_be_out` on a ready one that may be paid already, by the same two questions as ./stands.ts mayBeOut: Home counts it under no "ready to pay". */
+export async function withUnsettled<T extends { id: string }>(db: TenantDb, items: readonly T[]): Promise<(T & { unsettled?: Unsettled[]; may_be_out?: true })[]> {
+  const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown; unmatched_lines?: unknown };
   const at = await unsettledOf(db, items.filter((i) => of(i).status !== "paid").map((i) => ({ id: i.id, status: String(of(i).status ?? ""), proposal_id: typeof of(i).proposal_id === "string" ? of(i).proposal_id as string : null })));
-  return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u } : i; });
+  return items.map((i) => { const u = at.get(i.id); return u ? { ...i, unsettled: u, ...(of(i).status === "ready" && (leftOpen(of(i), u) || hasBankLine(of(i))) ? { may_be_out: true as const } : {}) } : i; });
 }
+
+/** Why such an invoice is left out of a batch: the words of the page, too. */
+export const MAYBE_PAID = "it may have been paid already: look at your bank first";
 
 /** What a page says beside the button that signs `proposalId`: another request of the invoice is known to be out, or nobody knows.
  *  Its own request, while it waits for a signature, has not begun: a record that says it did (a ledger that came back from an
@@ -149,17 +157,26 @@ export function earlierOf(unsettled: readonly Unsettled[], proposalId: string): 
 
 /** The kinds that pay an invoice; a batch holds only these. */
 const PAYS_INVOICE: ReadonlySet<string> = new Set(["invoice_payment", "supplier_payment", "bank_file_payment", "payment_batch"]);
-interface Signable { id: string; kind: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
-/** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
- *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. An invoice that is
- *  paid or in a file in that copy, or that nobody names, is not known. Display only: the engine decides. */
-export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
-  if (p.status !== "PENDING_APPROVAL" || !PAYS_INVOICE.has(p.kind)) return p;
+export interface Signable { id: string; kind: string; status: string; batch_card?: { lines: readonly { id: string }[] } }
+export interface BillsAsked { ids: string[]; at: Map<string, string>; done: Set<string> }
+type Known = () => Promise<readonly { id: string; proposal?: { id: string } | null }[]>;
+/** The invoice of each request in a proposal that waits, by the request's id, and those that are paid or in a file in the company's copy. Null: it pays no invoice, or waits no more. */
+export async function billsAsked(db: TenantDb, p: Signable, engine: Known): Promise<BillsAsked | null> {
+  if (p.status !== "PENDING_APPROVAL" || !PAYS_INVOICE.has(p.kind)) return null;
   const ids = p.batch_card ? p.batch_card.lines.map((l) => l.id) : [p.id], at = new Map<string, string>(), done = new Set<string>();
   const named = async (status: string[]): Promise<void> => { for (const i of await db.select<{ id: string; status: string; body_json: string }>("invoices", { status: { in: status } })) {
     const q = obj(i.body_json).proposal_id; if (typeof q === "string" && ids.includes(q)) { at.set(q, i.id); if (i.status !== "waiting_cfo") done.add(q); } } };
   await named(["waiting_cfo"]); if (at.size < ids.length) await named(["paid", "bank_file"]);
   if (at.size < ids.length) for (const i of await engine()) if (i.proposal && ids.includes(i.proposal.id)) at.set(i.proposal.id, i.id);
+  return { ids, at, done };
+}
+
+/** A proposal that waits for a signature, with `earlier` for its invoice, or for the invoice of each line of a batch. `engine`: the
+ *  engine's own invoices, asked only for one filed so lately that the company's copy does not name it yet. An invoice that is
+ *  paid or in a file in that copy, or that nobody names, is not known. Display only: the engine decides. `had`: the invoices, where the caller read them already. */
+export async function withEarlier<T extends Signable>(db: TenantDb, p: T, engine: Known, had?: BillsAsked): Promise<T & { earlier?: { proposal_id: string; state: Earlier }[] }> {
+  const asked = had ?? await billsAsked(db, p, engine); if (!asked) return p;
+  const { ids, at, done } = asked;
   const open = await unsettledOf(db, [...at].map(([proposal_id, id]) => ({ id, status: "waiting_cfo", proposal_id })));
   const earlier = ids.flatMap((proposal_id) => { const id = at.get(proposal_id), state = (id ? earlierOf(open.get(id)!, proposal_id) : "unknown") ?? (done.has(proposal_id) ? "unknown" : null); return state ? [{ proposal_id, state }] : []; });
   return earlier.length ? { ...p, earlier } : p;

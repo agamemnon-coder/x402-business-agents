@@ -137,7 +137,7 @@ describe("1. DisposableVMs for untrusted files", () => {
     expect(parseOutput(Buffer.concat([head({ v: 1, pages: 1, text_bytes: 0 }), page(6000, 1)]))).toMatchObject({ ok: false, code: "bad_page" });
     expect(parseOutput(Buffer.concat([head({ v: 1, pages: 2, text_bytes: 0 }), page(2, 2)]))).toMatchObject({ ok: false, code: "truncated" });
     expect(parseOutput(Buffer.concat([head({ v: 1, pages: 0, text_bytes: 0, error: "CalledProcessError" })]))).toMatchObject({ ok: false, code: "guest_error" });
-    expect(sanitizeText(Buffer.from("IBAN NL91‮ABNA​0417\u0007\n"))).toBe("IBAN NL91ABNA0417\n");
+    expect(sanitizeText(Buffer.from("IBAN NL91\u202EABNA\u200B0417\u0007\n"))).toBe("IBAN NL91ABNA0417\n");
     expect(inputImage("pdf", Buffer.from("%PDF-")).subarray(0, 25).toString()).toBe("PURSER-DISPVM-IN1 pdf 5\n\0");
     expect(activeContent(pagesToPdf([{ width: 3, height: 2, rgb: Buffer.alloc(18, 9) }]))).toEqual([]);
   });

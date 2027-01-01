@@ -15,7 +15,7 @@ export type RequestLine = { [K in (typeof REQUEST_LINE_FIELDS)[number]]: K exten
  * A path without the secret it may carry (24 Dec 2026): a shared pilot report's link (/pilot/r/<link>, cloud/src/try/pilotFive.ts)
  * opens the report for whoever holds it, so the line says only that one was asked for. The link's own shape goes anywhere.
  */
-export const withoutLink = (path: string): string => path.replace(/^\/pilot\/r\/.+$/s, "/pilot/r/{link}").replace(/[A-Za-z0-9_-]{16,}\.\d{6,}\.[A-Za-z0-9_-]{16,}/g, "{link}");
+export const withoutLink = (path: string): string => path.replace(/^\/pilot\/r\/.+$/s, "/pilot/r/{link}").replace(/(?<![A-Za-z0-9_-])[A-Za-z0-9_-]{16,}\.\d{6,}\.[A-Za-z0-9_-]{16,}/g, "{link}");
 
 /** At most this many characters of a path are logged: a log line stays short. */
 export const PATH_MAX = 200;

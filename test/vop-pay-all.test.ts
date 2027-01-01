@@ -1,6 +1,7 @@
 // "Pay all" asks the payee's bank as a single Pay does (an outside reading, 24 Dec 2026): with payee.vop on, each payment's
 // payee is checked before the batch is filed. One whose bank says the account is another's stays out with the reason, and
 // the rest of the list goes on. Offline: the payees' bank is a table.
+import "./support/fixedDay.js";
 import { describe, expect, it } from "vitest";
 import type { NameCheck } from "../src/airwallex/payeeName.js";
 import { LICENSOR } from "../src/config/payees.js";

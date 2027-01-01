@@ -5,6 +5,7 @@
 // Asked only for a paper those words leave as "other", so every paper they know keeps its kind. When in doubt: not a
 // bill, and the paper stays what it was. Pure: no database, no model. The words are the document's: data, they can only
 // make the paper held, never end the hold (billWordsFinding comes from how the paper was filed, not from its text).
+import { accountsSpaced } from "../lib/iban.js";
 import { namesACompany, skeleton } from "../policy/fraudCore.js";
 import type { Finding } from "./checkerCore.js";
 import { classifyFallback } from "./classify.js";
@@ -90,7 +91,7 @@ const named = (cell: string): boolean => {
 export function plainlyABill(text: string, company: string): boolean {
   if (classifyFallback(text) !== "other") return false;
   const lines = text.split(/\r?\n/).filter((l) => l.trim() && l.length <= LINE);
-  const head = lines.slice(0, HEAD_LINES).flatMap((l) => l.replace(/\t/g, "    ").split(/ {3,}/)).map((c) => fold(joined(c))).filter(Boolean);
+  const head = lines.slice(0, HEAD_LINES).flatMap((l) => accountsSpaced(l).replace(/\t/g, "    ").split(/ {3,}/)).map((c) => fold(joined(c))).filter(Boolean);
   // From somebody to somebody, about something: a memo or a letter.
   if (["van", "from", "von"].some((w) => head.some((c) => c.startsWith(`${w}:`))) && head.some((c) => /^(?:betreft|onderwerp|subject|betreff):/.test(c))) return false;
   // What stands after "Geachte heer" is a letter's own words, no heading.

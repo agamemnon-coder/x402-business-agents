@@ -1,9 +1,10 @@
 // Where the payment of an invoice stands, from the company's own copy of the record: the one rule that the first screen (./portalHome.ts),
 // Ask Purser, the AI clients, Teams, a flow and every paper read, so that no two of them say different things of one payment. In a file of
 // its own, as those that count invoices (./pilotFigures.ts) and that show them both need it. It only reads.
-import { bySeq, openRequests, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
+import { bySeq, hasBankLine, leftOpen, ofMany as ofSubjects, openRequests, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf, type Bill } from "./billState.js";
 import type { TenantDb } from "./tenant.js";
 
+export { ofMany as ofSubjects } from "./billState.js";
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {}; } catch { return {}; } };
 const sub = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
@@ -30,12 +31,6 @@ export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "runni
 const STAND_EVENTS = ["proposal.cosigned", "proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
   "payment.held_unconfirmed", "payment.hold_released", "guard.hold_set", "guard.hold_lifted", "execution.blocked", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex", SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE];
 interface Seen { half: boolean; signed: boolean; alone: boolean; run: boolean; failed: boolean; untold: boolean; guarded: boolean; refused: boolean; restored: boolean; check: string | null; byGuard: boolean; batch: string | null }
-
-/** Rows about many proposals, some at a time: D1 takes at most 100 values in one query. */
-export async function ofSubjects<T>(ids: string[], read: (subject: { in: string[] }) => Promise<T[]>): Promise<T[]> {
-  const out: T[] = []; for (let i = 0; i < ids.length; i += 60) out.push(...await read({ in: ids.slice(i, i + 60) }));
-  return out;
-}
 
 /** What the audit log's rows say of each proposal, in their order. */
 async function seenOf(db: TenantDb, ids: string[]): Promise<Map<string, Seen>> {
@@ -101,7 +96,7 @@ export async function standsOf(db: TenantDb, items: readonly { id: string; statu
   const out = await paymentStands(db, items.filter((i) => i.status === "waiting_cfo").map((i) => ({ id: i.id, body_json: JSON.stringify({ proposal_id: i.proposal_id ?? null }) })));
   const rest = items.filter((i) => i.status !== "waiting_cfo" && i.status !== "paid" && i.status !== "paid_elsewhere"), at = new Map(rest.map((i) => [i.id, i]));
   for (const [id, u] of await unsettledOf(db, rest.map((i) => ({ id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null })))) {
-    const i = at.get(id)!; if (u.some((x) => !(i.status === "bank_file" && x.proposal_id === i.proposal_id))) out.set(id, { stand: "unfinished" });
+    if (leftOpen(at.get(id)!, u)) out.set(id, { stand: "unfinished" });
   }
   return out;
 }
@@ -113,7 +108,18 @@ export async function paidTwice(db: TenantDb, items: readonly { id: string; stat
 }
 
 /** Of these invoices those of which a payment may be out, and nobody knows (`unfinished`): never to be said to wait, to be stopped, or not to be paid. */
-export async function unsureOf(db: TenantDb, rows: readonly { id: string; status: string; body_json: string }[]): Promise<Set<string>> {
-  const at = await standsOf(db, rows.map((r) => ({ id: r.id, status: r.status, proposal_id: str(obj(r.body_json).proposal_id) || null })));
-  return new Set([...at].filter(([, s]) => s.stand === "unfinished").map(([id]) => id));
+export const unsureOf = (db: TenantDb, rows: readonly { id: string; status: string; body_json: string }[]): Promise<Set<string>> => unsure(db, rows.map((r) => ({ id: r.id, status: r.status, proposal_id: str(obj(r.body_json).proposal_id) || null })));
+/** The same, where the caller has the request it was last filed under. */
+export async function unsure(db: TenantDb, bills: readonly Bill[]): Promise<Set<string>> {
+  return new Set([...await standsOf(db, bills)].filter(([, s]) => s.stand === "unfinished").map(([id]) => id));
+}
+/**
+ * Of these invoices of the engine, the ready ones of which a payment may be out: by the company's own copy (unsure), or because a line on the
+ * bank's statement looks like it. The one answer to "may it go into a batch": the payment day gives these no box (./payday.ts), Home counts
+ * them under no "ready to pay" (./billState.ts withUnsettled) and POST /v1/engine/batch leaves them out. Asked once for a whole list.
+ */
+export async function mayBeOut(db: TenantDb, all: readonly { id: string; status: string; proposal?: { id: string } | null; unmatched_lines?: readonly unknown[] }[]): Promise<Set<string>> {
+  const ready = all.filter((i) => i.status === "ready"), out = await unsure(db, ready.map((i) => ({ id: i.id, status: i.status, proposal_id: i.proposal?.id ?? null })));
+  for (const i of ready) if (hasBankLine(i)) out.add(i.id);
+  return out;
 }

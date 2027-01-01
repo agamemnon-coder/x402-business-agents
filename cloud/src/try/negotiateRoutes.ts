@@ -77,7 +77,6 @@ export function reasonWords(reason: CappedReason | "not_set_up" | "failed", deta
   }
 }
 
-export const NEGOTIATE_ROUTE = "POST /v1/try/negotiate";
 const Body = z.object({ invoice_id: z.string().min(1).max(80).optional() }).strict();
 const Str = (max: number) => z.string().max(max);
 // An agent's offer key: Ed25519 alone (before 4 Dec) or hybrid, with its suite, company and ML-DSA public key (an

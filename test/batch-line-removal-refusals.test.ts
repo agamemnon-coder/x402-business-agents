@@ -3,6 +3,7 @@
 // untouched. test/payment-batch.test.ts covers the removal that works and its replay; this file is every refusal: the
 // wrong kind of proposal, no line named, a batch no longer waiting, a passkey not enrolled or revoked, a line that is
 // not a proposal id, and a correctly signed removal of a line the batch does not hold. Test money only; no network.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

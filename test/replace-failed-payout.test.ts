@@ -5,6 +5,7 @@
 // one a person cancelled at Airwallex, one that was paid and came back, a replacement whose own outcome is not known.
 // Against both Airwallex stand-ins: the in-memory one (src/redteam/airwallex.ts) and the REST one behind the real client
 // and adapter (src/chaos/standInAirwallex.ts). Breaks if any path pays the invoice twice.
+import "./support/fixedDay.js";
 import { audit } from "../src/audit/log.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AirwallexRest } from "../src/airwallex/adapter.js";

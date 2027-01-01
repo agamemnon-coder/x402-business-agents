@@ -23,8 +23,9 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
 const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
-/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. */
-const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts"];
+/** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. 31 Dec: and the
+ * one list of what an audit row may show (pure; it imports two small modules of src/lib), so "who said what" lets nothing else out (cloud/src/whoSaid.ts); and the question to a supplier (cloud/src/questions.ts), which imports from src/lib/ alone. */
+const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/ap/supplierQuestion.ts", "src/claude/pricing.ts", "src/engine/events.ts"];
 /** The engine's ledger. The cloud's own reports already use the ledger's pure modules (accounts, vat, reports). */
 const CLOUD_LEDGER = ["src/ledger/accounts.ts", "src/ledger/reports.ts", "src/ledger/vat.ts"];
 
@@ -89,7 +90,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
       // The daily renewal of the sanctions list (24 Dec): its XML parser is loaded only when the job runs.
       "cloud/src/sanctionsRenewal.ts -> cloud/src/sanctionsFetch.ts",
       // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
-      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
+      "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts",
+      // Whether two names are one supplier's (31 Dec): the policy's own rule, pure, loaded on a company's first question to a supplier.
+      "cloud/src/sameBill.ts -> src/policy/fraudCore.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
@@ -178,11 +181,12 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // gzipped, under 1 KB over 4.65. The limit in MB stays.
   // 1 January 2027: 14.27 MB. What a payout goes up to the cloud as has one rule (src/payouts/goesUpAs.ts), and one passkey made on an open invoice signs at
   // once: 14,952,982 bytes, 288 over 14.26. The gzipped limit stays.
-  // The same day: 14.28 MB. A batch at the bank that this ledger does not hold is over only by its own word, and the bill it may have paid has a way out (src/payouts/openBatches.ts,
-  // src/ap/paidElsewhere.ts): 14,965,230 bytes, 2 KB over 14.27; and 4.67 MiB, for 4,887,102 bytes gzipped, under 1 KB over 4.66.
-  it("stays under 14.28 MB, and under 4.67 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // The same day: 14.42 MB and 4.72 MiB. The question to a supplier, who said what of an invoice, the payment day, and that two invoices may be one
+  // bill, each with its page and its words in two languages: 15,096,761 bytes, 4,934,591 gzipped.
+  // And with the payment repairs of that day joined (a batch at the bank is over only by its own word, a bill it may have paid has a way out): 15,123,179 bytes, 3 KB over 14.42. 14.5 MB; the gzipped limit stays.
+  it("stays under 14.5 MB, and under 4.72 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.28 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.67 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.5 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.72 * 1024 * 1024);
   });
 });

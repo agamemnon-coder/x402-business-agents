@@ -8,6 +8,7 @@
 
 import type { DB } from "../db/open.js";
 import { negotiatedOriginal, negotiatedOriginals, sameBill, type LedgerParty } from "../lib/invoiceKey.js";
+import { holdsAccounts } from "../lib/personalData.js";
 import { fourEyes } from "../policy/fourEyes.js";
 import { counterpartyAllowed, halted, paused } from "../policy/rules.js";
 import { stopped } from "../policy/velocity.js";
@@ -293,5 +294,7 @@ export function assertSafeBody(body: HubBody, secrets: string[] = []): void {
   // A run's world id is "w-" and 10 hex characters of a hash (worldId), which can be all digits by chance: it is checked
   // as that shape, and the patterns run over the body with it set aside (CI, 27 Nov: one world in about 50 tripped them).
   const scanned = JSON.stringify({ ...body, runs: body.runs.map((r) => ({ ...r, id: r.id.replace(WORLD_PREFIX, "w-/") })) });
+  // In whatever form it is written: each text on its own, as it is before JSON writes its tabs in two signs.
+  if (body.runs.some((r) => [r.agent, r.what, r.rule].some((t) => holdsAccounts(t)))) throw new Error("hub body: contains what looks like an IBAN");
   for (const [name, re] of FORBIDDEN) if (re.test(scanned)) throw new Error(`hub body: contains what looks like ${name}`);
 }

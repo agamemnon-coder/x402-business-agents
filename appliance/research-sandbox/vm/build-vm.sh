@@ -47,7 +47,7 @@ rm -rf "$INPUTS_DIR/staging" && mkdir -p "$INPUTS_DIR/staging"
 git -C "$REPO_DIR" archive "$staging_commit" | tar -x -C "$INPUTS_DIR/staging"
 jq -e '.scripts.staging' "$INPUTS_DIR/staging/package.json" >/dev/null ||
     die "the repository has no \"staging\" npm script (appliance/CONTRACT.md §7): the sandbox has no target to start"
-(cd "$INPUTS_DIR/staging" && npm ci --no-audit --no-fund)
+(cd "$INPUTS_DIR/staging" && npm ci --ignore-scripts --no-audit --no-fund)
 
 # 3. The root file system (mkosi, offline after the package download from the pinned composes), then erofs.
 (cd "$vmdir" && mkosi --force --sandbox-tree="$INPUTS_DIR/sandbox-tree" --tools-tree-sandbox-tree="$INPUTS_DIR/sandbox-tree" build)

@@ -923,7 +923,7 @@ describe("checkCoding: the check of the final answer", () => {
     expect(checkCoding(c, coding(lines, "Packaging goes to goods. Literature goes to software. Both are coded with the rate the line states."))).toBe("Not recorded: give the CFO one or two plain sentences, 20 characters at least and at most 400 characters, with no markup; this was 3 sentences and 99 characters.");
     expect(checkCoding(c, coding(lines, "Fine."))).toContain("this was 1 sentence and 5 characters");
     expect(checkCoding(c, coding(lines, "Booked as <b>goods</b> from the supplier."))).toContain("Not recorded: give the CFO one or two plain sentences");
-    expect(checkCoding(c, coding(lines, `Booked as goods.‮ The rest is hidden from the reader.`))).toContain("Not recorded");
+    expect(checkCoding(c, coding(lines, `Booked as goods.\u202E The rest is hidden from the reader.`))).toContain("Not recorded");
     expect(checkCoding(c, coding(lines, "x".repeat(5000)))).toContain("5000 characters");
   });
 

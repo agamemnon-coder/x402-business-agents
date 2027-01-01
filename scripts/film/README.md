@@ -44,3 +44,13 @@ npx tsx scripts/film/render.ts cuts shots x > cuts.json && python3 scripts/film/
 A new look of a screen: run `portal.ts` with that screen's name, look at the still, render only the parts it is in
 (delete those `p….mkv` files and run `render.ts video` again). The places where a card stands up from its page are
 fractions of the window in `scenes.js`. Keep the output outside the repository.
+
+## A walk as a film (31 December 2026)
+
+`walk.ts` makes a film without sound out of a browser check that keeps its frames: the real pages of `npm run local`, one sentence over
+each part, and "test money" in sight throughout. The first is the way of one wrong invoice up to one signature on the payment day:
+
+```sh
+FILM_DIR=/tmp/frames npx tsx test/browser/question-to-payday.check.ts "" nl
+npx tsx scripts/film/walk.ts /tmp/frames walk.mp4 nl
+```

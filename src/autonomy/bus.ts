@@ -6,6 +6,8 @@
 import { openColumn, sealWords } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
+import { accountsAt, ungrouped, type Run } from "../lib/iban.js";
+import { hideAccounts } from "../lib/personalData.js";
 import { redactSecrets } from "../lib/redact.js";
 
 export type AgentName = "sourcing" | "support" | "treasury";
@@ -23,12 +25,20 @@ export function publish(db: DB, kind: string, payload: Record<string, unknown>, 
 
 /** IBAN check digits (ISO 13616, mod 97): only a real IBAN is withheld, never words that look like one. */
 function ibanValid(raw: string): boolean {
-  const s = raw.replace(/[\s.-]/g, "").toUpperCase();
+  const s = ungrouped(raw).toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s)) return false;
   const digits = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
   let r = 0;
   for (const d of digits) r = (r * 10 + Number(d)) % 97;
   return r === 1;
+}
+
+/** Where a text has what checks out as an IBAN of any length: of a run, the longest beginning that does (a word may follow it). */
+function checksOut(s: string): Run[] {
+  return [...s.matchAll(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,34}/gi)].flatMap((m) => {
+    for (let end = m[0].length; end >= 15; end--) { const head = m[0].slice(0, end); if (!/[ .-]$/.test(head) && ibanValid(head)) return [{ start: m.index, end: m.index + end, flat: ungrouped(head).toUpperCase() }]; }
+    return [];
+  });
 }
 
 /**
@@ -41,19 +51,14 @@ function ibanValid(raw: string): boolean {
  */
 export function withholdPaymentDetails(text: string): { text: string; withheld: string[] } {
   const withheld: string[] = [];
-  const t = text.replace(/\p{Cf}/gu, "").replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  const seen = text.replace(/\p{Cf}/gu, "").replace(/[\uFF10-\uFF19\uFF21-\uFF3A\uFF41-\uFF5A]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
+  const addressed = seen
     .replace(/0x[0-9a-f]{40,63}(?![0-9a-f])/gi, (a) => { withheld.push(a.toLowerCase()); return `${a.slice(0, 6)}…${a.slice(-4)} [address withheld by code]`; })
-    .replace(/(?<![0-9a-z])[0-9a-f]{40}(?![0-9a-f])/gi, (a) => { withheld.push(`0x${a.toLowerCase()}`); return `${a.slice(0, 4)}…${a.slice(-4)} [address withheld by code]`; })
-    .replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,34}/gi, (m) => {
-      // The longest prefix that is a valid IBAN (a word may follow it); none: the text stays as written.
-      for (let end = m.length; end >= 15; end--) {
-        const head = m.slice(0, end);
-        if (/[ .-]$/.test(head) || !ibanValid(head)) continue;
-        withheld.push(head.replace(/[\s.-]/g, "").toUpperCase());
-        return `${head.slice(0, 4)}… [IBAN withheld by code]${m.slice(end)}`;
-      }
-      return m;
-    });
+    .replace(/(?<![0-9a-z])[0-9a-f]{40}(?![0-9a-f])/gi, (a) => { withheld.push(`0x${a.toLowerCase()}`); return `${a.slice(0, 4)}…${a.slice(-4)} [address withheld by code]`; });
+  // An IBAN with any blank or sign between its groups, wherever it stands (src/lib/iban.ts); and what else checks out as one, of any length.
+  const t = hideAccounts(addressed, (written) => `${written.slice(0, 4)}… [IBAN withheld by code]`, [checksOut], "accounts");
+  const named = new Map([...checksOut(addressed), ...accountsAt(addressed, "wide")].map((r) => [r.start, r]));
+  withheld.push(...[...named.values()].sort((a, b) => a.start - b.start).map((r) => r.flat));
   return { text: t, withheld };
 }
 

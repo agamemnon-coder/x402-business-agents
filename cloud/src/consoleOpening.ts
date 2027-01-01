@@ -50,7 +50,7 @@ function pwOpening(){return PO||(PO=pwPlay().finally(()=>{PO=null}))}
 ${/** From Help, once more. Where there is no welcome, the first steps. */""}
 function playAgain(){if(!ME)return;if(PO_OFF)return go('#/welcome');pwOpening().then(()=>{if(PO_OFF)go('#/welcome')})}
 ${/** The welcome itself (openingView): where the portal is served in parts, a file of its own, and then this brings it (docs/portal-parts.md). */ ""}
-const pwFilm=(name)=>typeof partsOf==='function'?partsOf(name).then(()=>PART_VIEW[name]):Promise.resolve(openingView);
+const pwFilm=(name)=>typeof partsOf==='function'?partsOf(name).then(()=>PART_VIEW[name]):Promise.resolve(name==='openingView'?openingView:null);
 ${/** The first screen: thank you, and the one button. Pressed before the rest is in, it waits for it; when that does not come, the page under it is the page. */""}
 async function pwPlay(){
   const calm=WL_CALM(),said=el('div','po-said',[poMax(),poH(poS('h1')),el('p','',poS('p1'))]),next=el('button','po-go',[el('span','',poS('go')),ic('arrow-right')]),dots=el('div','po-dots',[el('i','on'),el('i')]),mark=document.querySelector('.abrand .mk'),brand=el('div','po-brand',[mark?mark.cloneNode(true):null,el('b','','Purser')]),txt=el('div','po-txt',[brand,said,el('div','po-bar',[next,dots])]),win=el('div','po-win'),d=el('dialog','po',[win,txt]);

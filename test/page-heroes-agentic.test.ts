@@ -72,8 +72,8 @@ describe("docs/agentic-banking.md's picture and header", () => {
     for (const j of jumps) expect({ j, heading: own.has(j.slice(1)) }).toEqual({ j, heading: true });
   });
 
-  it("is linked from docs/README.md", () => {
-    expect(read("docs/README.md")).toContain("[agentic-banking.md](agentic-banking.md)");
+  it("is linked from docs/all.md, the list of every document", () => {
+    expect(read("docs/all.md")).toContain("[agentic-banking.md](agentic-banking.md)");
   });
 });
 

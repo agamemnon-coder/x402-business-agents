@@ -533,9 +533,9 @@ describe("S3: notes say who wrote them and go once they no longer hold", () => {
 describe("R8: the supplier's name a model gives is checked and cleaned", () => {
   const claude = (vendor: string): Asker => ({ ask: async () => ({ value: { ...parseApFallback(EN), vendor }, source: "claude", model: "test-model", note: "" }) }) as unknown as Asker;
   it("control and bidi characters are stripped, and the name is capped at 120 characters", async () => {
-    const { reading } = await readDocument(db, claude("‮Bergtex Textil GmbH​"), EN, "a".repeat(64));
+    const { reading } = await readDocument(db, claude("\u202EBergtex Textil GmbH\u200B"), EN, "a".repeat(64));
     expect(reading.vendor).toBe("Bergtex Textil GmbH");
-    const long = parseApFallback(`‮RLO Supplier\u0007 Ltd ${"x".repeat(200)}\n${EN}`).vendor;
+    const long = parseApFallback(`\u202ERLO Supplier\u0007 Ltd ${"x".repeat(200)}\n${EN}`).vendor;
     expect(long).toMatch(/^RLO Supplier Ltd x+$/);
     expect(long.length).toBeLessThanOrEqual(120);
   });
@@ -548,7 +548,7 @@ describe("R8: the supplier's name a model gives is checked and cleaned", () => {
   });
 
   it("vault folder names and the ERP's validation refuse control and bidi characters", () => {
-    expect(safeSegment("Berg‮tex​ GmbH\u0007")).toBe("Bergtex GmbH");
-    expect(validateVendor({ id: "v1", name: "Bergtex‮ GmbH", currency: "EUR" } as Vendor).join(" ")).toMatch(/control or direction/);
+    expect(safeSegment("Berg\u202Etex\u200B GmbH\u0007")).toBe("Bergtex GmbH");
+    expect(validateVendor({ id: "v1", name: "Bergtex\u202E GmbH", currency: "EUR" } as Vendor).join(" ")).toMatch(/control or direction/);
   });
 });

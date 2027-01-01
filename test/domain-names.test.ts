@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkNames, EXPECTED_ZONE } from "../src/domainCheck/names.js";
-import { TYPE_CODE, type RRType } from "../src/domainCheck/checks.js";
+import { DOH_URL_IN_CI, TYPE_CODE, type RRType } from "../src/domainCheck/checks.js";
 import { ctWatch, namesIn, type CtEntry } from "../src/ops/ctWatch.js";
 
 type Rec = [type: RRType, data: string];
@@ -72,9 +72,13 @@ describe("the daily run", () => {
     expect(namesIn(D, [e, e])).toEqual([`app.${D}`]);
     expect((await ctWatch(async () => ({ ok: true, status: 200, json: async () => [e] }), new Date("2026-12-10T00:00:00Z"))).names).toEqual([`app.${D}`]);
   });
-  it("may reach the resolver, and holds no secret", () => {
+  it("may reach the resolver it asks, under the name the runner's firewall lets through, and holds no secret", () => {
     const wf = readFileSync(".github/workflows/ct-watch.yml", "utf8");
-    expect(wf).toContain("cloudflare-dns.com:443");
+    // 1 Jan 2027: every look at DNS failed since 27 Dec. Harden-Runner gives cloudflare-dns.com an address it then drops.
+    expect(DOH_URL_IN_CI).toBe("https://one.one.one.one/dns-query");
+    expect(wf).toContain(`${new URL(DOH_URL_IN_CI).hostname}:443`);
+    expect(wf).not.toContain("cloudflare-dns.com:443");
+    expect(readFileSync("src/ops/ctWatch.ts", "utf8")).toContain("liveNet(fetch, DOH_URL_IN_CI)");
     expect(wf).not.toMatch(/secrets\./);
   });
 });

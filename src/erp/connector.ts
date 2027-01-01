@@ -2,6 +2,8 @@
 // transport (fetch, or a recording one for dry runs and tests), errors mapped to a few kinds the sync runner can act
 // on, and redaction so a request can be printed without its credentials.
 
+import { ungrouped } from "../lib/iban.js";
+import { hideAccounts } from "../lib/personalData.js";
 import type { JournalEntry, ObjectKind, Payment, PurchaseInvoice, Vendor } from "./model.js";
 
 export const CONNECTOR_NAMES = ["exact", "bc", "odoo", "moneybird"] as const;
@@ -118,8 +120,7 @@ export function redactRequest(req: HttpRequest): HttpRequest {
   let body = req.body;
   if (body instanceof Uint8Array) body = `[${body.length} bytes]`;
   else if (body !== undefined) {
-    body = body
-      .replace(/([A-Z]{2}\d{2}[A-Z0-9]{10,30})/g, (iban) => `${iban.slice(0, 4)}…${iban.slice(-4)}`)
+    body = hideAccounts(body, (iban) => { const x = ungrouped(iban); return `${x.slice(0, 4)}…${x.slice(-4)}`; }, [/[A-Z]{2}\d{2}[A-Z0-9]{10,30}/g])
       .replace(/("(?:Attachment|attachmentContent|datas|password|client_secret|refresh_token)"\s*:\s*)"[^"]*"/g, '$1"[redacted]"')
       .replace(/(<string>)([A-Za-z0-9+/=]{200,})(<\/string>)/g, "$1[base64 redacted]$3")
       .replace(/(client_secret|refresh_token|code)=[^&]*/g, "$1=[redacted]");

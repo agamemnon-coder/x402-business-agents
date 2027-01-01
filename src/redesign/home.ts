@@ -75,8 +75,6 @@ export function whyCompanyHtml(): string {
 
 /** The heading's markup: HERO, the owner's one constant (src/config/brand.ts); it wraps where the width asks. */
 export const homeHeadingHtml = (): string => `<h1>${esc(HERO)}</h1>`;
-/** The README's opening sentence (test/first-screen.test.ts holds the two equal). */
-export const HOME_SUB = IDEA;
 /** Why, in two sentences, with both limits of the claim: above the limit, and the exact amount. */
 export const HOME_LEAD = "AI agents can make mistakes. So above your limit, nothing is paid until you sign the exact amount with Face ID.";
 /** Beside the demo (its own button, and the header's) the first screen offers the next step: the pilot's form. */

@@ -12,7 +12,9 @@ USBGuard's base policy, auditd rules for the vault and the keys, the screen lock
 integrity, the tamper seal), and the [security panel](#the-security-panel). Tested here; nothing of it has run on the
 ThinkPad yet ("Not done", at the end of each section).
 
-**Written, tested and built here, not yet booted.** As of 4 December 2026 (branch `purser-os-workstation`): the code
+**Written, tested and built here. A first build started on a ThinkPad on 19 December 2026**: commit `45a7b17c` says what that
+showed and what it fixed; there is no run record of it in [runs/](../runs/README.md). The build of [v2.1.1](../releases/v2.1.1.md) has
+not run on a laptop yet. As of 4 December 2026 (branch `purser-os-workstation`): the code
 and its 54 tests run here; the image's Purser layer was built here on Fedora's small bootc base and passed
 `bootc container lint`; the full desktop image (about 8 GB unpacked) is built by the `workstation-image` workflow, not
 here. What runs only on the ThinkPad is listed at the end. The pictures below: the apps are the real pages with

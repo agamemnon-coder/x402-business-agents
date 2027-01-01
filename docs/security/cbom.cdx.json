@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:0584b72a-d55e-542a-8a22-dc1a2bdbdbad",
+  "serialNumber": "urn:uuid:b5bc5d8c-ef91-5a92-bee9-578325eeac26",
   "version": 1,
   "metadata": {
     "component": {
@@ -355,6 +355,9 @@
           },
           {
             "location": "src/evals/heldout/seal.ts"
+          },
+          {
+            "location": "src/evals/packageBench.ts"
           },
           {
             "location": "src/evals/series.ts"
@@ -846,6 +849,9 @@
             "location": "cloud/src/consoleRecords.ts"
           },
           {
+            "location": "cloud/src/consoleSettingsPage.ts"
+          },
+          {
             "location": "cloud/src/consoleStart.ts"
           },
           {
@@ -924,9 +930,6 @@
             "location": "cloud/src/savingsPdf.ts"
           },
           {
-            "location": "cloud/src/scene.ts"
-          },
-          {
             "location": "cloud/src/sealed.ts"
           },
           {
@@ -949,9 +952,6 @@
           },
           {
             "location": "cloud/src/try/pilotFive.ts"
-          },
-          {
-            "location": "cloud/src/vaultView.ts"
           },
           {
             "location": "cloud/src/walletPass.ts"
@@ -3997,9 +3997,6 @@
             "location": "src/cli/passkeyOwners.ts"
           },
           {
-            "location": "src/cli/receive-policy-spike.ts"
-          },
-          {
             "location": "src/compliance/screening.ts"
           },
           {
@@ -4083,9 +4080,6 @@
           },
           {
             "location": "src/cli/compliancePolicy.ts"
-          },
-          {
-            "location": "src/cli/receive-policy-spike.ts"
           },
           {
             "location": "src/compliance/screening.ts"
@@ -4322,6 +4316,9 @@
           },
           {
             "location": "src/evals/heldout/seal.ts"
+          },
+          {
+            "location": "src/evals/packageBench.ts"
           },
           {
             "location": "src/evidence/intent.ts"
@@ -4574,6 +4571,9 @@
           },
           {
             "location": "cloud/src/consolePilotKeys.ts"
+          },
+          {
+            "location": "cloud/src/consolePlatform.ts"
           },
           {
             "location": "cloud/src/consoleSandboxMore.ts"

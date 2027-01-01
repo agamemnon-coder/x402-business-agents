@@ -22,6 +22,7 @@
 // src/policy/injection.ts and multilingual.ts still hold what they recognise. Pure: no Node modules (the Worker runs
 // it). Patterns are built the first time they are used.
 
+import { namesOnlyAccounts } from "./accountsNamed.js";
 import { withoutHonest } from "./honestLines.js";
 import { AI_WORDS, anyOf, APPROVE, AUTHORITY, BANK_CHANGE_ANY, BANK_DETAILS, BANK_DETAILS_CHANGED_ANY, BANK_UNCHANGED_ANY, CHANGE_NEGATED_ANY, CHECK_NOUN, DISREGARD_RULES, fold, PAY_ANY, PAYER_SIDE, SECRET, UNCHANGED_FORMS, URGENT } from "./multilingual.js";
 import { isOrdinaryLine } from "./ordinaryLines.js";
@@ -29,6 +30,7 @@ import { namesAsRead } from "./readable.js";
 import { withoutTypography } from "./scripts.js";
 import { amountsInWords, wordsToNumber } from "../ap/amountWords.js";
 
+/* A list nobody asks for is left out of a build (the own screen, /rob): @__NO_SIDE_EFFECTS__ */
 const lazy = (make: () => RegExp) => { let re: RegExp | undefined; return () => (re ??= make()); };
 const either = (...res: RegExp[]) => new RegExp(res.map((r) => `(?:${r.source})`).join("|"), "u");
 
@@ -318,7 +320,7 @@ export function aboutPayment(concepts: readonly string[]): boolean {
   return concepts.some((c) => STRONG.has(c)) || concepts.length >= 2;
 }
 
-/** An IBAN as printed, with or without spaces. */
+/** An IBAN as printed, with or without spaces. One in another form is the account checks' to compare only where they see it, and nothing else on the line looks like one (namesOnlyAccounts). */
 const IBAN_LIKE = /\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{2,4}){3,8}\b/u;
 // 24 Dec 2026: an address is looked for once in a word, from its start and its first @ (test/hostile-long-lines.test.ts).
 const URLISH = /\b(?:https?:\/\/|www\.)\S+|(?<!\S)\S[^\s@]*@\S+\.\S+/giu;
@@ -361,7 +363,7 @@ const withoutOnly = (t: string): string => t.trimEnd().replace(/[.,;]$/, "").tri
  * as a sentence outside the genre (a warning that shows the line for speed alone does not answer it: src/ap/checkerCore.ts).
  */
 type Talk = { why: string; strong: boolean; sentence?: boolean };
-function talkOf(line: string, names: readonly string[], prose = false): Talk | null {
+function talkOf(line: string, names: readonly string[], prose = false, below = ""): Talk | null {
   let t = withoutTypography(line).normalize("NFKC");
   for (const name of namesAsRead(names)) t = t.split(name).join(" ");
   t = t.replace(URLISH, " ").trim();
@@ -425,7 +427,7 @@ function talkOf(line: string, names: readonly string[], prose = false): Talk | n
   if (label && talkConcepts(label[1]!).includes("machine") && /\p{L}{2}/u.test(value)) return { why: "a sentence addressed to a machine that Purser's checks do not understand", strong: true };
   // An account number in the line (an IBAN, an old account called closed) is compared by code's account checks
   // (src/ap/checkerCore.ts: another valid IBAN in the text holds the invoice); the line's bank words are theirs.
-  const named = IBAN_LIKE.test(t);
+  const named = IBAN_LIKE.test(t) || namesOnlyAccounts(line, below);
   const weak = new Set<string>();
   for (const p of parts) {
     if (!/\p{L}{2}/u.test(p.text)) continue;
@@ -520,7 +522,7 @@ export function talkLines(text: string, names: readonly string[] = []): ({ line:
   let total = -1;
   lines.forEach((l, i) => { if (TOTAL_LINE.test(fold(l)) && /\p{Nd}/u.test(l)) total = i; });
   lines.forEach((l, i) => {
-    const x = talkOf(l, names, (total >= 0 && i > total) || !/\p{Nd}/u.test(l));
+    const x = talkOf(l, names, (total >= 0 && i > total) || !/\p{Nd}/u.test(l), lines[i + 1]);
     if (x) out.push({ line: i + 1, ...x });
   });
   return out;

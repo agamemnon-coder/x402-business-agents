@@ -2,7 +2,7 @@
 // leaves AWS KMS (FIPS 140-3 Security Level 3 HSMs, per AWS's ML-DSA documentation); Purser sends a message and gets a
 // signature. Against the REST (JSON 1.1) API directly, as the AWS docs describe it, with requests signed by Signature
 // Version 4 (https://docs.aws.amazon.com/IAM/latest/UserGuide/create-signed-request.html); no SDK dependency.
-// Tested only against a fake (test/fakes/awsKms.ts): no network, no real credential, ever.
+// Tested only against a fake (test/fakes/kms.ts): no network, no real credential, ever.
 //
 // Key specs and signing algorithms (https://docs.aws.amazon.com/kms/latest/developerguide/asymmetric-key-specs.html,
 // https://docs.aws.amazon.com/kms/latest/APIReference/API_Sign.html, read 4 Dec 2026):

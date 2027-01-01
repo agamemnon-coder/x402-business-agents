@@ -10,6 +10,8 @@
 // amount, a currency amount, an IBAN or an account number, or with any of the caller's own sensitive strings (the
 // payee's name, the amount, the account's last digits), is refused and nothing is sent. No Node API: the Worker runs it.
 
+import { holdsAccounts } from "./personalData.js";
+
 /** The only fields a push may have. */
 export const PUSH_FIELDS = ["type", "title", "body", "url", "ref"] as const;
 /** A push is a short notice; anything longer is refused. */
@@ -46,7 +48,7 @@ export function pushPayloadRefusal(payload: string, sensitive: readonly (string 
     if (k === "ref" && !/^[0-9a-f]{32,64}$/.test(x)) return "the push's ref is an opaque digest (32 to 64 lowercase hex)";
   }
   const text = fields.filter(([k]) => k !== "ref").map(([, x]) => x as string).join("\n");
-  if (IBAN.test(text) || IBAN.test(text.replace(/\s+/g, ""))) return "the push carries what reads as an IBAN: a push says only that something waits";
+  if (holdsAccounts(text) || IBAN.test(text) || IBAN.test(text.replace(/\s+/g, ""))) return "the push carries what reads as an IBAN: a push says only that something waits";
   if (AMOUNT.test(text) || CURRENCY_AMOUNT.test(text)) return "the push carries what reads as an amount: a push says only that something waits";
   if (LONG_DIGITS.test(text)) return "the push carries a long number (an account or card number?): a push says only that something waits";
   if (ACCOUNT_WORDS.test(text)) return "the push names an account's or a payment's details: a push says only that something waits";

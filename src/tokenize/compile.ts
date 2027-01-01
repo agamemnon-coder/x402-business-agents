@@ -1,6 +1,6 @@
 // Compiles contracts/PurserInvoiceToken.sol (and the in-memory *USDZ stand-in, contracts/TestUsdStandIn.sol) with the
 // pinned solc (0.8.36, EVM cancun as for the passkey verifier, optimizer on) against the pinned OpenZeppelin 5.6.1 into
-// contracts/<Name>.json: ABI, creation bytecode, compiler and the source's SHA-256. test/tokenize-contract.test.ts
+// contracts/<Name>.json: ABI, creation bytecode, compiler and the source's SHA-256. test/tokenize.test.ts
 // compiles again and must get the same bytecode, so the committed artifact is exactly what the source makes.
 // Run: npx tsx src/tokenize/compile.ts
 
