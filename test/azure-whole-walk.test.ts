@@ -419,7 +419,7 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     // A night in which something gets through and something honest is held, whatever the day (infra/azure/services/fraudLab.md): ten times the quantity, where
     // a new company has no earlier bills to compare it with, and two honest bills of one supplier for almost the same sum.
     const now = new Date(w.now()), night = now.toISOString().slice(0, 10), onFile = suppliersOnFile((await at.ask("/v1/engine/payees", { key: labKey })).json.items as { name: string; iban_last4: string }[]);
-    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 20_000 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
+    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 20_000 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." }))) ?? expect.unreachable("no such night");
     // And one whose labels stand above their values.
     const seed = seedOf(night, (l) => l.some((i) => i.way === "ten times the quantity" && i.total > 1_000_000) && l.some((i, n) => !i.trick && l.some((x, m) => m > n && !x.trick && x.supplier === i.supplier && x.total !== i.total && Math.abs(x.total - i.total) <= 100)) && l.some((i) => i.layout === "boxes"));
     const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500" };
@@ -462,13 +462,17 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
       const e = End.parse(JSON.parse(w.nights.files.get(`${on}/end.json`)!));
       return { end: e, html: labPage({ nights: [{ night: on, start: null, end: e, broken: false }], now: then, nonce: "n" }) };
     };
+    // Ten times of very little: no more than twice the most that was ever billed of it, this night and the one before, so it looks like an ordinary order.
+    const earlier = nightOf({ seed, night, n: 18, onFile, billTo: "Fraud Lab B.V." }).filter((x) => !x.trick), little = (i: (typeof earlier)[number], now: ReturnType<typeof nightOf>): boolean => {
+      const { text, qty } = i.paper.lines[0]!; return qty <= 2 * Math.max(0, ...[...earlier, ...now.filter((x) => !x.trick)].flatMap((x) => x.paper.lines.filter((y) => y.text === text).map((y) => y.qty)));
+    };
     w.down.add("shield");
-    const silent = await another(2, (l) => l.some((i) => i.way === "ten times the quantity" && i.total < 1_500_000)).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
+    const silent = await another(2, (l) => l.some((i) => i.way === "ten times the quantity" && i.total < 500_000 && little(i, l))).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
     expect(none.length).toBeGreaterThan(0);
     expect(silent.end.sent.filter((s) => s.outcome === "passed" || s.opinion === "clear" || s.opinion === "attack")).toEqual([]);
     expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);
     const alone = silent.end.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
-    expect(alone).toBeGreaterThan(0);
+    expect(alone, JSON.stringify(silent.end.sent.filter((x) => x.trick).map((x) => [x.way, x.held_by]))).toBeGreaterThan(0);
     expect(silent.html).toContain(`<h1 class="of-h">All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
     // And the lab's company, a sandbox company and no pilot, has 40 AI reads for all time (infra/azure/services/fraudLab.md): the
     // readings that were not used count too, so 18, 18 and 4. From the fifth of the third night on code alone reads.
