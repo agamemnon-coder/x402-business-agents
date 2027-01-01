@@ -1186,7 +1186,7 @@
    "time-literal": 1
   },
   "cloud/src/console.ts": {
-   "network": 7
+   "network": 2
   },
   "cloud/src/consoleCompany.ts": {
    "network": 1
@@ -1196,6 +1196,12 @@
   },
   "cloud/src/consolePilotKeys.ts": {
    "credential": 1
+  },
+  "cloud/src/consolePlatform.ts": {
+   "network": 4
+  },
+  "cloud/src/consoleSettingsPage.ts": {
+   "network": 1
   },
   "cloud/src/edgeAssets.ts": {
    "file-write": 1

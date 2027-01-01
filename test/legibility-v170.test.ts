@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import { proofPage } from "../src/redesign/proof.js";
 import { readFileSync } from "node:fs";
+import { consoleText } from "./support/consoleText.js";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
@@ -27,7 +28,7 @@ describe("legible small print", () => {
   });
 
   it("the company address's suffix (.purser) reads in the text colour", () => {
-    const con = read("cloud/src/console.ts");
+    const con = consoleText();
     expect(/\.addr span \{[^}]*color: var\(--text\)/.test(con)).toBe(true);
   });
 });

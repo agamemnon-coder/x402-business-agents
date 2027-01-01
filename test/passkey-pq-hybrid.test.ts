@@ -36,6 +36,7 @@ import { PQ_LEG_JS, PQ_PRF_SALT_HEX_UI } from "../cloud/src/pqHybridUi.js";
 import { PAY_BODY_MAX_BYTES } from "../cloud/src/try/engineRoutes.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PrfAuthenticator } from "./support/prfAuthenticator.js";
+import { consoleText } from "./support/consoleText.js";
 
 const RP = "kit11.example.workers.dev";
 const ORIGIN = `https://${RP}`;
@@ -292,7 +293,7 @@ describe("hybrid by default: \"require hybrid approvals\" per company", () => {
 
   it("the console binds a new key's worker leg by default, labels the fallback, and prompts the upgrade when a classical key's ceremony gives a PRF output", async () => {
     const { PQ_HYBRID_JS } = await import("../cloud/src/pqHybridUi.js");
-    const page = readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8");
+    const page = consoleText();
     expect(page).toContain("const pq=r&&r.credential_id?await pqAfterCreate(r.credential_id,made):{kind:'classical'};");
     expect(page).toContain("clientExtensionResults:noPrfResults(c.getClientExtensionResults())");
     // Every approval ceremony asks for the PRF: the emergency stop directly and, through approvalCredential

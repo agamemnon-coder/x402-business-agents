@@ -26,6 +26,7 @@ import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { CREDENTIAL_MAX_BYTES, PAY_BODY_MAX_BYTES } from "../cloud/src/try/engineRoutes.js";
 import { ADMIN_TOKEN, ORIGIN as CLOUD_ORIGIN, RP as CLOUD_RP, testCloud, type TestCloud } from "./support/cloud.js";
 import { PqAuthenticator, type PqAlg } from "./support/pqAuthenticator.js";
+import { consoleText } from "./support/consoleText.js";
 
 const RP = "kit11.example.workers.dev";
 const ORIGIN = `https://${RP}`;
@@ -97,11 +98,12 @@ describe("the COSE key, exactly as RFC 9964 defines it", () => {
   it("asks the browser for ML-DSA-87, -65, -44 first and ES256, RS256 after: every engine enrolment page and the relay", () => {
     expect(PASSKEY_ALGORITHMS).toEqual([-50, -49, -48, -7, -257]);
     const literal = `pubKeyCredParams:[${PASSKEY_ALGORITHMS.map((a) => `{type:'public-key',alg:${a}}`).join(",")}]`;
-    const count = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8").split(literal).length - 1;
+    const times = (text: string) => text.split(literal).length - 1;
+    const count = (f: string) => times(readFileSync(new URL(`../${f}`, import.meta.url), "utf8"));
     // /try has two: the first passkey, and the one it offers to make when the phone has none yet (22 Dec 2026).
-    expect({ console: count("cloud/src/console.ts"), try: count("cloud/src/tryPage.ts"), negotiate: count("cloud/src/try/negotiatePage.ts") }).toEqual({ console: 2, try: 2, negotiate: 1 });
+    expect({ console: times(consoleText()), try: count("cloud/src/tryPage.ts"), negotiate: count("cloud/src/try/negotiatePage.ts") }).toEqual({ console: 2, try: 2, negotiate: 1 });
     // ES256 alone where the verifier is ES256 alone (a Cloud sign-in key, the relay's MFA sign-in, the /try desk Worker).
-    expect(readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8")).toContain("pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection");
+    expect(consoleText()).toContain("pubKeyCredParams:[{type:'public-key',alg:-7}],authenticatorSelection");
     expect(readFileSync(new URL("../worker/src/core.ts", import.meta.url), "utf8")).toContain("[-50, -49, -48, -7, -257].map((alg) => ({ type: \"public-key\", alg }))");
   });
 });
