@@ -51,7 +51,7 @@ describe("what the strict reader refuses", () => {
 
 describe("what it reads", () => {
   it("a BOM, a UTF-8 declaration, comments, CDATA, references and namespaced attributes", () => {
-    const xml = "﻿<?xml version='1.0' encoding='UTF-8'?>\n<!-- a supplier's note -->\n<inv:Invoice xmlns:inv=\"urn:inv\" xmlns:c=\"urn:c\" c:id=\"7\" xml:lang=\"nl\">\n<c:Note><![CDATA[a < b]]> &amp; &#233;&#x20AC;</c:Note><!-- inside --><c:Note/></inv:Invoice>";
+    const xml = "\uFEFF<?xml version='1.0' encoding='UTF-8'?>\n<!-- a supplier's note -->\n<inv:Invoice xmlns:inv=\"urn:inv\" xmlns:c=\"urn:c\" c:id=\"7\" xml:lang=\"nl\">\n<c:Note><![CDATA[a < b]]> &amp; &#233;&#x20AC;</c:Note><!-- inside --><c:Note/></inv:Invoice>";
     const root = parseXmlStrict(new TextEncoder().encode(xml));
     expect(root).toMatchObject({ ns: "urn:inv", local: "Invoice", line: 3 });
     expect(root.attrs).toEqual(expect.arrayContaining([{ ns: "urn:c", local: "id", value: "7" }, { ns: "http://www.w3.org/XML/1998/namespace", local: "lang", value: "nl" }]));

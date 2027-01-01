@@ -391,7 +391,7 @@ describe("the check of the agent's proposal", () => {
     expect(check(caseOf(), "One sentence here. A second one here. And a third one here.")).toMatchObject({ ok: false, rule: "shape", why: expect.stringContaining("this was 3 sentences") });
     expect(check(caseOf(), `Paying today is right because ${"it really is ".repeat(40)}so.`)).toMatchObject({ ok: false, rule: "shape" });
     expect(check(caseOf(), "Paying today <b>keeps</b> the balance above its floor.")).toMatchObject({ ok: false, rule: "shape" });
-    expect(check(caseOf(), "Paying today keeps the balance‮ above its floor.")).toMatchObject({ ok: false, rule: "shape" });
+    expect(check(caseOf(), "Paying today keeps the balance\u202E above its floor.")).toMatchObject({ ok: false, rule: "shape" });
   });
 
   it("does not count the dots of the case's own names as sentence ends", () => {

@@ -100,7 +100,7 @@ describe("asks only record", () => {
   });
 
   it("refuses an ask with control characters or unknown fields (untrusted text is data, parsed strictly)", async () => {
-    expect((await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "a‮b" } } })).status).toBe(400);
+    expect((await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "a\u202Eb" } } })).status).toBe(400);
     expect((await c.req("POST", "/v1/headless/asks", { key: t.key, body: { kind: "pause_agent", terms: { agent: "all", reason: "x", approve: true } } })).status).toBe(400);
   });
 });

@@ -29,7 +29,7 @@ window { background: #08131f; color: #f2f6f7; font-family: Inter; }
 .touch { color: #f2f6f7; background: #16324a; border-radius: 12px; padding: 14px 18px; font-size: 17px; font-weight: 600; }
 entry { font-size: 20px; min-height: 48px; }
 `;
-const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").slice(0, 160);
+const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/g, " ").slice(0, 160);
 
 /** The payment's rows as a person reads them: the same function as src/prompt.ts promptRows, held equal by a test. */
 function promptRows(proposal, fields, expires) {

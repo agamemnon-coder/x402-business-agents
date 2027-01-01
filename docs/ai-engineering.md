@@ -88,6 +88,8 @@ one comment on the pull request, replaced on each push.
   (`--permission-mode default`): the change is written out as files before Claude runs. A second job, with no model key and no checkout, alone may write to
   the pull request: it posts the comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote
   from Claude's structured output.
+- **By the base commit's rules:** the rules, what Claude Code loads by itself and the two scripts after it come from the
+  commit the pull request goes into, never from the pull request.
 - **Why this action (4 December 2026):** until then the review used `anthropics/claude-code-security-review`, whose
   API check pinged a retired model, the Claude 3.5 Haiku snapshot of October 2024, written into its code, with this
   repository's key whatever model it was told to use; when that ping failed, it turned its false-positive filter off
@@ -157,6 +159,21 @@ stands.
   no longer finds is closed by code scanning, so a person who confirmed one keeps it open in a private security
   advisory.
 - **Bounded:** at most 50 turns and 40 minutes a week.
+
+### The files that steer an editor or an AI tool
+
+A file such as `CLAUDE.md`, `.claude/`, `.mcp.json`, `.vscode/`, `.devcontainer/` or `.npmrc` tells a tool what to do, or
+makes it start something, before a person has read a line. So each one in this repository is on one list with its reason
+([`scripts/workshop-doors.ts`](../scripts/workshop-doors.ts)), held by hash in
+[security/config-integrity.json](security/config-integrity.json), and security-sensitive in
+[CODEOWNERS](../.github/CODEOWNERS), so that a change to one needs a threat model. CI looks before it installs anything,
+and is red for:
+
+- any such file that is not on the list, in any folder;
+- a hook in one of them, a task that runs when the folder opens, a dev container command on the person's own machine, or a
+  `package.json` of ours with an install script;
+- a character nobody can see, in any text git tracks: direction marks, zero-width characters, tags. Code writes them as an
+  escape (`node scripts/workshop-doors.ts --fix`). The exceptions are written attacks and their records, each with a reason.
 
 ### Beside the other checks
 

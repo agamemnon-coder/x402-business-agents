@@ -23,7 +23,7 @@ const CURRENCY = z.enum(["EUR", "GBP", "USD"]);
 const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 /** Free text a supplier, a chat or a model wrote: kept as data, bounded, control characters refused. */
 // eslint-disable-next-line no-control-regex -- refusing control characters is the point
-export const UntrustedText = (max: number) => z.string().max(max, { abort: true }).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f‪-‮⁦-⁩]/.test(s), "no control or direction-changing characters");
+export const UntrustedText = (max: number) => z.string().max(max, { abort: true }).refine((s) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u202A-\u202E\u2066-\u2069]/.test(s), "no control or direction-changing characters");
 const NAME = UntrustedText(120).pipe(z.string().min(1));
 const IBAN = z.string().transform((s) => s.replace(/\s+/g, "").toUpperCase()).pipe(z.string().regex(/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/, "an IBAN"));
 

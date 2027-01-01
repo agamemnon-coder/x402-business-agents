@@ -31,7 +31,7 @@ import { findInjections } from "../src/policy/injection.js";
 import { approvalClaimInAnyLanguage, asksToPay, bypassInAnyLanguage, fold, headedToAi, identifierBefore, instructionInAnyLanguage, namesAccount } from "../src/policy/multilingual.js";
 import { asciiSpelling, canonicalName, oneEncoding, toLatinVariants } from "../src/policy/scripts.js";
 
-const ZWJ = "‍", VIRAMA = "്";
+const ZWJ = "\u200D", VIRAMA = "്";
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");
 const onFile = (name: string, iban: string, id: string): Beneficiary => ({ beneficiary_id: id, name, iban_last4: iban.slice(-4), iban_sha256: hex(iban), bic: "" });
 const kinds = (line: string) => findInjections(line).map((x) => x.kind);

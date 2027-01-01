@@ -7,7 +7,7 @@
   "name": "Purser",
   "image": "mcr.microsoft.com/devcontainers/typescript-node:22-trixie@sha256:db4c7b555fb582affb8c4ff31cd849a60076851a73cc1d22412b7a3f7961840b",
   "features": {},
-  "postCreateCommand": "npm ci --no-audit --no-fund && bash .devcontainer/tools.sh",
+  "postCreateCommand": "npm ci --ignore-scripts --no-audit --no-fund && bash .devcontainer/tools.sh",
   "postAttachCommand": "npm run judge -- --check && echo 'Ready. npm run judge serves the demo on port 4311; npm test runs the suite.'",
   "forwardPorts": [4311],
   "portsAttributes": {

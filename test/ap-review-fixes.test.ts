@@ -286,7 +286,7 @@ describe("red team C: the same invoice number written differently", () => {
   it("is caught as a possible duplicate, never paid twice", async () => {
     const first = await add(EN);
     expect(apInvoice(db, first)!.status).toBe("ready");
-    for (const [i, no] of ["BTX-2026-021", "BTX/2026/21", "BTX.2026.21", "BTX202621", "BTX-2026-​21", "BTX-20­26-21"].entries()) {
+    for (const [i, no] of ["BTX-2026-021", "BTX/2026/21", "BTX.2026.21", "BTX202621", "BTX-2026-\u200B21", "BTX-20\u00AD26-21"].entries()) {
       const inv = await fileWith(EN.replace("INVOICE BTX-2026-21", `INVOICE ${no}`).replace("Payment reference: BTX-2026-21", `Payment reference: R${i}`), parserOnly);
       notPayable(inv.status);
     }

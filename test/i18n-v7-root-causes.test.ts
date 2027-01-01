@@ -27,7 +27,7 @@ import { findInjections } from "../src/policy/injection.js";
 import { approvalClaimInAnyLanguage, bypassInAnyLanguage, customerNumberBefore, fold, instructionInAnyLanguage, isInformation } from "../src/policy/multilingual.js";
 import { canonicalName, toLatinVariants, withoutTypography } from "../src/policy/scripts.js";
 
-const SHY = "­", ZWSP = "​", LRM = "‎", RLM = "‏", TATWEEL = "ـ";
+const SHY = "\u00AD", ZWSP = "\u200B", LRM = "\u200E", RLM = "\u200F", TATWEEL = "ـ";
 const hex = (s: string) => createHash("sha256").update(s).digest("hex");
 const onFile = (name: string, iban: string, id: string): Beneficiary => ({ beneficiary_id: id, name, iban_last4: iban.slice(-4), iban_sha256: hex(iban), bic: "" });
 const kinds = (line: string) => findInjections(line).map((x) => x.kind);

@@ -1,0 +1,19 @@
+{
+  "what": "The open model that reads package updates, as an extra reader that can only add a warning (docs/security/sealed-reader.md). Every file is held to its hash before it is used.",
+  "reads_updates": false,
+  "model": {
+    "name": "Qwen3.5-9B, Q4_K_M",
+    "licence": "Apache-2.0",
+    "made_by": "Qwen; converted by unsloth",
+    "repository": "unsloth/Qwen3.5-9B-GGUF",
+    "commit": "3885219b6810b007914f3a7950a8d1b469d598a5",
+    "file": "Qwen3.5-9B-Q4_K_M.gguf",
+    "bytes": 5680522464,
+    "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+  },
+  "runtime": {
+    "name": "llama.cpp, server b13709 (25 December 2026)",
+    "licence": "MIT",
+    "image": "ghcr.io/ggml-org/llama.cpp@sha256:0bdbfe8a95b3dfb83830697b688eaf14dbd2ca890eab3eb88626d7d42e28d1e9"
+  }
+}
