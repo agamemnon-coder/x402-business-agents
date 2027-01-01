@@ -51,7 +51,12 @@ too. When that ping failed, its `findings_filter.py` turned the Claude false-pos
 
 The owner's rule: no old or small model in security review or red-team work, ever. So the review now runs through
 `anthropics/claude-code-action`, the action `@claude` and the weekly audit already use, which sends only the model it
-is given, and Claude applies the false-positive rules itself. A test,
+is given, and Claude applies the false-positive rules itself.
+
+**One exception, by the owner's word of 1 January 2027: an open model may read beside it, as an extra reader that can
+only add a warning.** It reads what is inside a package update, which no Claude review reads, and never Purser's own
+code for this review. It replaces no review by a current Claude model, turns nothing green, clears nothing, and blocks
+nothing ([sealed-reader.md](sealed-reader.md)). A test,
 [`test/model-ids.test.ts`](../../test/model-ids.test.ts), reads every workflow and all of `src/` and `cloud/src/` and
 fails on any Claude model id that is not current (a `claude-3` id, a `claude-<family>-4` id, a dated snapshot), and on
 any workflow that uses `anthropics/claude-code-security-review` again.

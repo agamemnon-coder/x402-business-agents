@@ -68,6 +68,7 @@ export function startsItself(path: string, text: string): string | null {
 
 // Direction marks, zero-width and filler characters, tags, variation selectors but the two that pick an emoji's look,
 // and control characters but tab, line feed, form feed and carriage return.
+// eslint-disable-next-line no-control-regex, no-misleading-character-class
 const UNSEEN = /[\u0000-\u0008\u000B\u000E-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0D\uFEFF\uFFA0\uFFF9-\uFFFB\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}]|[\uFE0E\uFE0F]{2,}/gu;
 /** Inside a word of a script that is spelled with joiners (Sinhala, Persian ...) a joiner is a letter's shape. */
 const SPELLED = /(?<=[\u0600-\u1AFF\uA800-\uABFF][\p{M}]?)[\u200C\u200D](?=[\u0600-\u1AFF\uA800-\uABFF])/gu;

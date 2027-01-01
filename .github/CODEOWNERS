@@ -112,6 +112,8 @@
 /scripts/ai-review-comment.ts @agamemnon-coder
 /scripts/ai-refused.ts @agamemnon-coder
 /scripts/package-contents.ts @agamemnon-coder
+/scripts/sealed-reader.ts @agamemnon-coder
+/.github/sealed-reader/ @agamemnon-coder
 
 # Deployment: the Workers' configurations, CI and release workflows, dependency and toolchain pins.
 /cloud/wrangler.jsonc @agamemnon-coder

@@ -27,7 +27,7 @@ export const CONFIG_PATHS = [
   "scripts/pr-threat-model.ts", "scripts/pr-change-ticket.ts", "scripts/deploy.ts", "docs/security/code-scan.json",
   // File by file, not by folder: a person's own .claude/settings.local.json is not a change of ours.
   ...Object.keys(STEERS), ".github/claude-security/", "scripts/workshop-doors.ts", "scripts/ai-review-comment.ts", "scripts/ai-refused.ts",
-  "scripts/package-contents.ts",
+  "scripts/package-contents.ts", "scripts/sealed-reader.ts", ".github/sealed-reader/",
 ];
 // Not here: package.json and the lockfiles, which Dependabot changes on its own; npm holds them by their integrity
 // hashes and OSV-Scanner, npm audit and the SBOM check them. In a workflow, an action pinned by commit is hashed without

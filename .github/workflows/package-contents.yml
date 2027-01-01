@@ -10,6 +10,9 @@
 #
 # The script comes from the base commit, so a change cannot rewrite what reads it. Red when something must be read by a
 # person first; not a required check, so that person decides.
+#
+# reader: the open model (sealed-reader.yml), an extra reader that can only add a warning. Off until its own measurement
+# says that it helps (.github/sealed-reader/model.json, reads_updates; test/sealed-reader.test.ts holds it to the record).
 name: package-contents
 on:
   pull_request:
@@ -28,12 +31,14 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read # the two lockfiles
+    outputs:
+      reader: ${{ steps.reader.outputs.on }}
     steps:
       - name: Harden the runner (block all but the listed hosts)
         uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
         with:
           egress-policy: block
-          # GitHub (checkout, setup-node's download), Node's download, npm's archives.
+          # GitHub (checkout, setup-node's download, the pieces for the reader), Node's download, npm's archives.
           allowed-endpoints: >
             github.com:443
             api.github.com:443
@@ -41,6 +46,8 @@ jobs:
             release-assets.githubusercontent.com:443
             nodejs.org:443
             registry.npmjs.org:443
+            pipelines.actions.githubusercontent.com:443
+            results-receiver.actions.githubusercontent.com:443
       # GitHub's merge of the pull request into its base; HEAD^1 is the base.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,4 +78,28 @@ jobs:
             done
           done
       - name: What is new inside
-        run: node "$RUNNER_TEMP/read/package-contents.ts" "$RUNNER_TEMP/read/before" "$RUNNER_TEMP/read/after"
+        run: node "$RUNNER_TEMP/read/package-contents.ts" "$RUNNER_TEMP/read/before" "$RUNNER_TEMP/read/after" --pieces "$RUNNER_TEMP/read/pieces.json"
+      - name: Does the open model read too?
+        id: reader
+        if: ${{ !cancelled() && hashFiles('.github/sealed-reader/model.json') != '' }}
+        run: |
+          on="$(git show HEAD^1:.github/sealed-reader/model.json 2>/dev/null | jq -r '.reads_updates == true' || echo false)"
+          if [ "$on" = true ] && [ -s "$RUNNER_TEMP/read/pieces.json" ] && [ "$(jq length "$RUNNER_TEMP/read/pieces.json")" -gt 0 ]; then echo "on=true" >> "$GITHUB_OUTPUT"; fi
+      - name: The new lines, for the reader (a day)
+        if: ${{ !cancelled() && steps.reader.outputs.on == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-pieces
+          path: ${{ runner.temp }}/read/pieces.json
+          if-no-files-found: error
+          retention-days: 1
+
+  reader:
+    name: An open model reads it too
+    needs: contents
+    if: ${{ !cancelled() && needs.contents.outputs.reader == 'true' }}
+    permissions:
+      contents: read # the reader's script and its pins, from the base commit
+    uses: ./.github/workflows/sealed-reader.yml
+    with:
+      pieces: package-pieces

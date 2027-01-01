@@ -60,7 +60,8 @@ holds each to the SHA-512 in the lockfile, unpacks it in memory with limits, and
 | Code that looks for keys and talks to the network | It brings in another package |
 
 It is not a required check: a red one asks for a person, and that person decides. It finds what it knows, so a quiet table
-is not a promise. The table stands in the run's summary and not in a comment,
+is not a promise; how much it finds, and how seldom it is wrong, is measured in
+[security/sealed-reader.md](security/sealed-reader.md). The table stands in the run's summary and not in a comment,
 because a comment needs a token that may write, and this job reads what strangers wrote. The check is the base commit's, so
 a pull request cannot rewrite what reads it.
 
