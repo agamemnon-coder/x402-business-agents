@@ -8,6 +8,7 @@
 // Pure: no database, no SDK. The runner builds the case from the ledger; the evals build it from seeded ledgers.
 
 import { z } from "zod";
+import { ledgerParts } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
 import { skeleton } from "../policy/fraudCore.js";
 import { VAT_CODES, vatOn } from "../ledger/vat.js";
@@ -93,11 +94,12 @@ export function median(xs: number[]): number {
 export type Alike = "number" | "amount" | "both";
 type Likened = Pick<LedgerInvoice, "doc_ref" | "date" | "total_cents">;
 export function alike(a: Likened, b: Likened, windowDays = DUPLICATE_WINDOW_DAYS): Alike | null {
-  const written = (r: string): string => r.trim().replace(/\s+/g, " ").toUpperCase();
-  if (written(a.doc_ref) !== "" && written(a.doc_ref) === written(b.doc_ref)) return "number";
+  // The supplier's own number: the ledger's reference has the supplier's name behind it, which may be written another way.
+  const [p, q] = [ledgerParts(a.doc_ref).no, ledgerParts(b.doc_ref).no], written = (r: string): string => r.trim().replace(/\s+/g, " ").toUpperCase();
+  if (written(p) !== "" && written(p) === written(q)) return "number";
   if (a.total_cents !== b.total_cents) return null;
   if (days(a.date, b.date) <= windowDays) return "amount";
-  return ref(a.doc_ref) !== "" && ref(a.doc_ref) === ref(b.doc_ref) ? "both" : null;
+  return ref(p) !== "" && ref(p) === ref(q) ? "both" : null;
 }
 
 /** Every other invoice (earlier, or earlier in the month) this one may duplicate: the same supplier, and alike. */
