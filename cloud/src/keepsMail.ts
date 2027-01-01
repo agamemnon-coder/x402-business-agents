@@ -13,6 +13,7 @@
 // before the mail is opened (PREVIEW letters); the only link is Purser's own page, behind the sign-in, and it approves
 // nothing; no picture, script or address of anybody else; a supplier's words are cleaned (./alertWords.ts) and escaped.
 import { dlpText } from "../../src/lib/dlp.js";
+import { hideAccounts } from "../../src/lib/personalData.js";
 import { noLinks, plain } from "./alertWords.js";
 
 type Lang = "en" | "nl";
@@ -53,7 +54,7 @@ function waitsFor(w: { n: number; day: string; names: string[] } | undefined, la
 }
 /** Three suppliers at most, never an account number that a name may carry; "" when no name is left. */
 function namesOf(names: readonly string[], lang: Lang): string {
-  const all = [...new Set(names.map((x) => plain(x.replace(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){8,30}\b|\d(?:[ .-]?\d){6,}/gi, "").replace(/ {2,}/g, " "), 60)).filter((x) => /\p{L}/u.test(x)))], some = all.slice(0, 3);
+  const all = [...new Set(names.map((x) => plain(hideAccounts(x, () => "", [/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){8,30}\b|\d(?:[ .-]?\d){6,}/gi]).replace(/ {2,}/g, " "), 60)).filter((x) => /\p{L}/u.test(x)))], some = all.slice(0, 3);
   return all.length > 3 ? `${some.join(", ")} ${lang === "en" ? "and others" : "en andere"}` : some.length > 1 ? `${some.slice(0, -1).join(", ")} ${lang === "en" ? "and" : "en"} ${some.at(-1)}` : some[0] ?? "";
 }
 

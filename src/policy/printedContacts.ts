@@ -11,12 +11,13 @@ import { openColumn } from "../db/sealedColumns.js";
 import { ibanSha } from "../agents/invoice.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
-import { IBAN_LENGTHS, ibanValid } from "../lib/iban.js";
+import { accountsAt, IBAN_LENGTHS, ibanValid, plainSigns, standsAlone } from "../lib/iban.js";
 import { fewMarks } from "../lib/marks.js";
 
 /**
  * The text with its real IBANs blanked out: a country code with a registered length, two check digits, then exactly that
- * many characters in groups of any single spacing, passing the mod-97 check (src/lib/iban.ts). Nothing else is taken:
+ * many characters in groups of any single spacing, or in groups of four with other blanks or signs between them (the one
+ * list), passing the mod-97 check (src/lib/iban.ts). Nothing else is taken:
  * not the words or the phone number after an IBAN, not letters that only look like a country code ("Ph49 30 …"), so a
  * number written next to an account is still read as a number.
  * `printed`: the text is a document's, so an account counts only as one is printed: in one piece or in groups of four,
@@ -45,12 +46,14 @@ export function withoutIbans(text: string, printed = false): string {
     for (let k = m.index; k < i; k++) out[k] = " ";
     start.lastIndex = i;
   }
+  // One with other blanks or signs is always held to that, and stands on its own: a telephone number has dots and strokes too.
+  for (const r of accountsAt(text)) if (standsAlone(text, r) && asPrinted(text.slice(r.start, r.end))) for (let k = r.start; k < r.end; k++) out[k] = " ";
   return out.join("");
 }
 /** The countries whose accounts are digits only. */
 const DIGITS_ONLY = new Set(["AT", "BE", "CZ", "DE", "DK", "EE", "ES", "FI", "HR", "HU", "IS", "LT", "NO", "PL", "PT", "RS", "SE", "SI", "SK"]);
 const asPrinted = (iban: string): boolean => {
-  const groups = iban.split(" ");
+  const groups = plainSigns(iban).split(/[\s.-]+/);
   return groups.every((g, i) => (i < groups.length - 1 ? g.length === 4 : groups.length === 1 || g.length <= 4)) && (!DIGITS_ONLY.has(iban.slice(0, 2).toUpperCase()) || !/[A-Za-z]/.test(iban.slice(2)));
 };
 const EMAIL = /[^\s@<>()"',;:]{1,64}@[^\s@<>()"',;:]{1,190}\.[a-z]{2,24}/gi;

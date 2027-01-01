@@ -44,7 +44,7 @@ export function caseItem(c: Case): Item {
 
 /** The questions in what somebody wrote: each sentence with a question mark, else the whole when it is short. Quoted lines are Purser's own. */
 export function questionsIn(text: string): string[] {
-  const own = text.split("\n").filter((l) => !/^\s*>/.test(l)).join("\n").replace(/https?:\/\/\S+|\S+@\S+/g, " ").trim(), asked = sentences(own).map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => /\?\W*$/.test(s) && s.length >= 8 && s.length <= 300);
+  const own = text.split("\n").filter((l) => !/^\s*>/.test(l)).join("\n").replace(/https?:\/\/\S+|(?<!\S)\S+@\S+/g, " ").trim(), asked = sentences(own).map((s) => s.replace(/\s+/g, " ").trim()).filter((s) => /\?\W*$/.test(s) && s.length >= 8 && s.length <= 300);
   return asked.length ? [...new Set(asked)].slice(0, 3) : own.length >= 8 && own.length <= 200 ? [own.replace(/\s+/g, " ")] : [];
 }
 const DUTCH = /\b(?:de|het|een|hoe|wat|wie|waar|kan|kunnen|jullie|uw|jouw|wij|ik|niet|voor|met|zijn|wordt|werkt|waarom|welke|hoeveel)\b/gi;
@@ -96,7 +96,7 @@ export function answer(question: string, find: Find, sender: Sender, name = ""):
 /** A question as it may be kept for an answer page: refused with an address, a number, an account or a name of a record in it. */
 export function ideaRefusal(question: string, names: readonly string[]): Words | null {
   const q = question.toLowerCase();
-  if (/\S+@\S+|https?:|www\.|\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,}|\d{4,}/i.test(question)) return { en: "Take out the address or number first.", nl: "Haal eerst het adres of nummer eruit." };
+  if (/\S@\S|https?:|www\.|\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,}|\d{4,}/i.test(question)) return { en: "Take out the address or number first.", nl: "Haal eerst het adres of nummer eruit." };
   const has = names.flatMap((n) => [n, ...n.split(/\s+/)]).map((n) => n.toLowerCase()).filter((n) => n.length > 3).find((n) => new RegExp(`(?<![\\p{L}\\p{N}])${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").test(q));
   return has ? { en: `Take out the name first: "${has}".`, nl: `Haal eerst de naam eruit: "${has}".` } : null;
 }

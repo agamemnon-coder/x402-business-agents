@@ -41,7 +41,7 @@ const cents = z.union([z.number().finite(), z.string().regex(/^-?\d{1,12}(\.\d{1
   .refine((n) => Math.abs(n) < 1e12 && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6, "not an exact amount in cents")
   .transform((n) => Math.round(Math.abs(n) * 100));
 const id = z.string().min(1).max(128);
-const when = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), "not a date").transform((s) => new Date(s).toISOString());
+const when = z.string().max(40, { abort: true }).refine((s) => !Number.isNaN(Date.parse(s)), "not a date").transform((s) => new Date(s).toISOString());
 
 const Event = z.object({
   id, card_transaction_id: id, lifecycle_id: id.nullish(), card_id: id.nullish(),

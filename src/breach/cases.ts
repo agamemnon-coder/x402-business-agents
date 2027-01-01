@@ -1,6 +1,7 @@
 // The breach desk's rules, as plain functions of what was recorded (no database, no clock of its own): the four
 // questions, what they freeze, which clocks run, and the ONE next step. cloud/src/breach/ keeps the record and does the
 // freezing; this file only decides, so a test can hold every decision.
+import { holdsAccounts } from "../lib/personalData.js";
 import { SUPERVISOR_HOURS, type Words } from "./law.js";
 
 export const KINDS = ["our_device", "device", "api_key", "account", "supplier", "wrong_recipient", "unknown"] as const;
@@ -243,9 +244,9 @@ export function openEnds(s: CaseState): string[] {
 
 /** What looks like a person's data in a note: an e-mail address, an account number, a phone number, or a key. Null: nothing found. A name cannot be found by code, so the form says so. */
 export function personalIn(text: string): "email" | "iban" | "phone" | "key" | null {
-  if (/[^\s@]+@[^\s@]+\.[^\s@]{2,}/.test(text)) return "email";
+  if (/[^\s@]@[^\s@]+\.[^\s@]{2,}/.test(text)) return "email";
   if (/\b(?:pck|pcs|pak|pas|pau|whsec|sk)[_.-][A-Za-z0-9_-]{6,}/.test(text)) return "key";
-  if (/\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,30}\b/.test(text)) return "iban";
+  if (/\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,30}\b/.test(text) || holdsAccounts(text)) return "iban";
   if (/(?<![\d-])(?:\+|00?)[1-9](?:[ ()-]?\d){7,12}(?!\d)/.test(text)) return "phone";
   return null;
 }

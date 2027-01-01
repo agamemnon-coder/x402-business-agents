@@ -10,6 +10,7 @@
 // card number appears: the records hold none, and redact() masks anything shaped like one (test/airwallex-api-trail.test.ts).
 
 import { readFileSync } from "node:fs";
+import { hideAccounts } from "../lib/personalData.js";
 import { termsHash, type Terms } from "../lib/terms.js";
 import { soaks } from "./soakRecords.js";
 import { countOf } from "../redesign/ui.js";
@@ -392,11 +393,10 @@ export function trailRuns(): TrailRun[] {
 
 /** Mask anything shaped like a secret, a full account number or a card number. The records hold none; this is a guard. */
 export function redact(s: string): string {
-  return s
-    .replace(/\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}\b/g, "[token removed]")
-    .replace(/\b(?:sk|pk|api|key)_[A-Za-z0-9]{12,}\b/g, "[key removed]")
-    .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, "[account removed]")
-    .replace(/\b(?:\d[ -]?){13,19}\b/g, (m) => (m.replace(/\D/g, "").length >= 13 ? "[number removed]" : m));
+  const digits = (m: string): number => m.replace(/\D/g, "").length;
+  return hideAccounts(s.replace(/\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{10,}\b/g, "[token removed]").replace(/\b(?:sk|pk|api|key)_[A-Za-z0-9]{12,}\b/g, "[key removed]"),
+    (m, read) => (read || /[A-Z]/i.test(m) ? "[account removed]" : "[number removed]"),
+    [/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/g, (t) => [...t.matchAll(/\b(?:\d[ -]?){13,19}\b/g)].filter((m) => digits(m[0]) >= 13).map((m) => ({ start: m.index, end: m.index + m[0].length }))]);
 }
 
 export function apiTrail(): Trail {

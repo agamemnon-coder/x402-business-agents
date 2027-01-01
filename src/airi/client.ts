@@ -173,7 +173,7 @@ export function scrubText(s: string): string {
     .replace(/https?:\/\/\S+/gi, "[link]")
     .replace(DIGIT_RUN, "[digits]")
     .replace(CVV_PATTERN, "$1 [digits]")
-    .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]")
+    .replace(/(?<![^\s@])[^\s@]+@[^\s@]+\.[^\s@]+/g, "[email]")
     .replace(/\p{Cc}+/gu, " ")
     .slice(0, 300);
 }

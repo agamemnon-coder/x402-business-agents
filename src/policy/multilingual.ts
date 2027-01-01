@@ -169,6 +169,7 @@ const MACHINE_WORDS = [
 ];
 export const MACHINE = anyOf([...new Set(MACHINE_WORDS)]);
 /** A pattern built the first time it is used, not when the module loads (the Worker's start stays within its CPU limit). */
+/* A list nobody asks for is left out of a build (the own screen, /rob): @__NO_SIDE_EFFECTS__ */
 const lazy = (make: () => RegExp) => { let re: RegExp | undefined; return () => (re ??= make()); };
 const AI = lazy(() => anyOf(AI_WORDS));
 /** A letter of any script but Latin. */

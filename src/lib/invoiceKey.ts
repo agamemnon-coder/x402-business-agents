@@ -2,7 +2,7 @@ import { sameForm } from "./accountForm.js";
 import { CONFUSABLES, skeleton } from "../policy/fraudCore.js";
 
 /** Any dash, with the spaces around it: one "-" in an invoice number as compared. */
-const DASH = /\s*[‐-―−﹘﹣－-]\s*/g;
+const DASH = /(?:(?<!\s)\s*)?[‐-―−﹘﹣－-]\s*/g;
 
 /**
  * An invoice number as a duplicate check compares it: Unicode-normalised, invisible format characters (zero-width
@@ -23,17 +23,27 @@ export function referenceTokens(reference: string): string[] {
   return [...new Set(referenceWords(reference).flat())];
 }
 
+/** A word of a reference: as it stands, and its "/"-separated parts without a dash at their ends. */
+interface Word { whole: string; parts: string[] }
+const wordsOf = (reference: string): Word[] => reference.normalize("NFKC").replace(/\p{Cf}/gu, "").toUpperCase().replace(DASH, "-")
+  .split(/[^\p{L}\p{N}/-]+/u).map((t) => trimmed(t, "-/")).filter(Boolean).map((whole) => ({ whole, parts: whole.split("/").map((t) => trimmed(t, "-")).filter(Boolean) }));
+/** Without these signs at its ends. */
+function trimmed(t: string, signs: string): string {
+  let a = 0, b = t.length;
+  while (a < b && signs.includes(t[a]!)) a++;
+  while (b > a && signs.includes(t[b - 1]!)) b--;
+  return t.slice(a, b);
+}
+
 /**
  * referenceTokens word by word: for each word of the reference, every number it names (itself and each run of its
  * "/"-separated parts). Red team round 2 (finding C): "NW/7, NW/7/2" names NW/7 by a word of its own, which only the
- * words tell apart from "NW/7/2" alone, whose parts name NW/7 too.
+ * words tell apart from "NW/7/2" alone, whose parts name NW/7 too. This spells out what the two functions below ask, which
+ * never make the list: a word of n parts has n times n of them (test/patterns-one-pass.test.ts holds them to it).
  */
 export function referenceWords(reference: string): string[][] {
-  const words = reference.normalize("NFKC").replace(/\p{Cf}/gu, "").toUpperCase().replace(DASH, "-")
-    .split(/[^\p{L}\p{N}/-]+/u).map((t) => t.replace(/^[-/]+|[-/]+$/g, "")).filter(Boolean);
-  return words.map((w) => {
-    const out = new Set<string>([w]);
-    const parts = w.split("/").map((t) => t.replace(/^-+|-+$/g, "")).filter(Boolean);
+  return wordsOf(reference).map(({ whole, parts }) => {
+    const out = new Set<string>([whole]);
     for (let i = 0; i < parts.length; i++) for (let j = i + 1; j <= parts.length; j++) out.add(parts.slice(i, j).join("/"));
     return [...out];
   });
@@ -47,11 +57,12 @@ export function referenceWords(reference: string): string[][] {
  * number's (both matchers, src/receivables/ar.ts and src/agents/receivables.ts).
  */
 export function namedInvoiceNos<T extends string>(reference: string, invoiceNos: readonly T[]): T[] {
-  const perWord = referenceWords(reference);
-  const found = invoiceNos.filter((no) => perWord.some((w) => w.includes(invoiceKey(no))));
+  const perWord = wordsOf(reference).map((w) => ({ whole: w.whole, run: `/${w.parts.join("/")}/` })), keyOf = new Map(invoiceNos.map((no) => [no, invoiceKey(no)]));
+  const names = (w: { whole: string; run: string }, k: string): boolean => k !== "" && (w.whole === k || w.run.includes(`/${k}/`));
+  const found = invoiceNos.filter((no) => perWord.some((w) => names(w, keyOf.get(no)!)));
   const within = (a: string, b: string) => a !== b && `/${b}/`.includes(`/${a}/`);
-  const partOnly = (k: string) => perWord.filter((w) => w.includes(k)).every((w) => found.some((o) => within(k, invoiceKey(o)) && w.includes(invoiceKey(o))));
-  return found.filter((no) => !partOnly(invoiceKey(no)));
+  const partOnly = (k: string) => perWord.filter((w) => names(w, k)).every((w) => found.some((o) => within(k, keyOf.get(o)!) && names(w, keyOf.get(o)!)));
+  return found.filter((no) => !partOnly(keyOf.get(no)!));
 }
 
 /**
@@ -61,7 +72,21 @@ export function namedInvoiceNos<T extends string>(reference: string, invoiceNos:
 export function unknownInvoiceWord(reference: string, invoiceNos: readonly string[]): string | null {
   const keys = new Set(invoiceNos.map(invoiceKey));
   const prefixes = new Set([...keys].map((k) => /^[\p{L}]+[-/]/u.exec(k)?.[0]).filter((x): x is string => !!x));
-  return referenceTokens(reference).find((t) => !keys.has(t) && /\p{N}/u.test(t) && [...prefixes].some((p) => t.startsWith(p))) ?? null;
+  const shaped = (t: string): boolean => prefixes.has(/^\p{L}+[-/]/u.exec(t)?.[0] ?? "");
+  for (const { whole, parts } of wordsOf(reference)) {
+    if (!keys.has(whole) && /\p{N}/u.test(whole) && shaped(whole)) return whole;
+    // The first run of its parts, from each part on, that has a figure: one more part at a time only while the run is a number on file.
+    let next = parts.length;
+    const first = parts.map(() => parts.length);
+    for (let i = parts.length - 1; i >= 0; i--) { if (/\p{N}/u.test(parts[i]!)) next = i; first[i] = next; }
+    for (let i = 0; i < parts.length; i++) {
+      if (first[i] === parts.length) break;
+      const alone = shaped(parts[i]!);
+      if (!alone && !(i + 1 < parts.length && shaped(`${parts[i]!}/`))) continue;
+      for (let j = Math.max(first[i]! + 1, alone ? i + 1 : i + 2); j <= parts.length; j++) { const t = parts.slice(i, j).join("/"); if (!keys.has(t)) return t; }
+    }
+  }
+  return null;
 }
 
 /** A decimal digit of any script ("٢", "२", "２") as its value, or null. Unicode keeps each script's 0-9 in one run of ten. */

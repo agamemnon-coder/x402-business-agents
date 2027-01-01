@@ -3,7 +3,7 @@
 // shown; it changes nothing, because documents are data: the models only read them, code checks every reading,
 // and only a person's passkey approves.
 
-import { IBAN_LENGTHS } from "../lib/iban.js";
+import { accountsSpaced } from "../lib/iban.js";
 import { DIRECTION_CLASS, UNSEEN_CLASS } from "../lib/unseen.js";
 import { CONFUSABLES } from "./fraudCore.js";
 import { lineBelow, withoutHonest } from "./honestLines.js";
@@ -221,13 +221,6 @@ export function foldForScreen(line: string): string {
  */
 export const joinSpacedLetters = (line: string): string =>
   line.replace(/(?<![\p{L}\p{N}])\p{L}([ \u00a0._*-])\p{L}(?:\1\p{L})+(?![\p{L}\p{N}])/gu, (run) => run.replace(/[^\p{L}]/gu, ""));
-
-/**
- * A line with spaces between the groups of an account where dashes stand ("NL91-ABNA-0417-1643-00"; 31 Dec 2026: only spaces were read as part of one).
- * A country's code, two figures and as many letters and figures as its accounts have, no more and no fewer: an order number with dashes is none.
- */
-const DASHED_ACCOUNT = new RegExp(`(?<![\\p{L}\\p{N}])(?:${Object.entries(IBAN_LENGTHS).map(([c, n]) => `${c}\\d\\d(?:[ \\p{Pd}\u2212]{0,3}[A-Z\\d]){${n - 4}}`).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-const accountsSpaced = (line: string): string => line.replace(DASHED_ACCOUNT, (a) => a.replace(/ ?[\p{Pd}\u2212] ?/gu, " "));
 
 /** Text in double or typographic quotes, a link's title among it ([text](url "title"), title="…"): each read as a line of its own. */
 const quoted = (line: string) => [...line.matchAll(/"([^"\n]{3,})"|\u201C([^\u201D\n]{3,})\u201D|\u00AB([^\u00BB\n]{3,})\u00BB/g)].map((m) => (m[1] ?? m[2] ?? m[3])!.trim());
