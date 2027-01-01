@@ -449,7 +449,7 @@ Whether the deployed card is signed depends on that secret being set: the reposi
 
 ```
 n8n: Settings, Community Nodes, install n8n-nodes-purser   # from npm
-or:  cd integrations/n8n && npm ci && npm pack            # builds dist/ with tsc; install the tarball in ~/.n8n/custom
+or:  cd integrations/n8n && npm ci --ignore-scripts && npm pack --ignore-scripts=false            # builds dist/ with tsc; install the tarball in ~/.n8n/custom
 Credential "Purser API": your Purser Cloud URL and a read+propose key
 ```
 

@@ -40,7 +40,7 @@ describe("purser-client for npm (sdk/typescript)", () => {
     });
 
     const out = temp("purser-npm-pack-");
-    const packed = JSON.parse((await npm(["pack", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
+    const packed = JSON.parse((await npm(["pack", "--ignore-scripts=false", "--json", "--pack-destination", out], join(ROOT, "sdk/typescript"))).stdout.replace(/^[^[]*/, "")) as { filename: string; files: { path: string }[] }[];
     expect(packed[0]!.files.map((f) => f.path).sort()).toEqual(["LICENSE", "README.md", ...ADAPTERS.flatMap((a) => [`dist/adapters/${a}.d.ts`, `dist/adapters/${a}.js`]).sort(), "dist/approval-log.d.ts", "dist/approval-log.js", "dist/index.d.ts", "dist/index.js", "dist/keylog.d.ts", "dist/keylog.js", "package.json"]);
 
     const app = temp("purser-npm-app-");
