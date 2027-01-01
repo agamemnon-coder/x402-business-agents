@@ -200,5 +200,5 @@
   { "layout": "boxes", "sent": 59, "seen": 0, "other": 2, "passed": 57, "unknown": 0 },
   { "layout": "till", "sent": 70, "seen": 0, "other": 1, "passed": 69, "unknown": 0 }
  ],
- "list": { "invoices": 560, "bytes": 726243 }
+ "list": { "invoices": 560, "bytes": 731072 }
 }
