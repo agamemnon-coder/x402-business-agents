@@ -3,6 +3,7 @@
 // budget; an answer that came after the invoice changed. Then what it does say, in whose words, and what a press may do. The real
 // inbox, checks and engine, a script in the model's place, no network.
 import { describe, expect, it } from "vitest";
+import { audit } from "../src/audit/log.js";
 import { checkAnswer, namedOtherwise, stepByCode, workable, WORKABLE, BESIDE, type CaseFile, type CaseFinding } from "../src/ap/caseCore.js";
 import { caseMail, caseSays } from "../src/ap/caseWords.js";
 import { linkByPerson, orderExpected } from "../src/ap/purchaseOrders.js";
@@ -22,6 +23,9 @@ describe("what it never looks at", () => {
       expect(workable(held({ code, level })), `${code} ${level}`).toBeNull();
       expect(workable(held(review("amount_not_expected"), { code, level })), `beside ${code} ${level}`).toBeNull();
     }
+  });
+  it("no such reason stands on the lists of what it may look at", () => {
+    for (const code of [...WORKABLE, ...BESIDE]) expect(NEVER_ASK.has(code), code).toBe(false);
   });
   it("a reason nobody decided on, another kind of reason, another supplier's copy, one that an owner carried on over, and one that is not held", () => {
     for (const code of [...OTHER_CODES, ...ASKABLE, "a_new_code"]) if (!WORKABLE.has(code)) {
@@ -119,6 +123,17 @@ describe("it never stands in the way", () => {
   });
 });
 
+describe("what is shown", () => {
+  it("each order and invoice is looked up again: one of another supplier, a closed one or one that is gone is not shown, whatever the log says", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00", "400.00"); w.order("PO-7", "staal", "500.00", "500.00"); w.order("PO-20", "hout", "500.00"); w.close("PO-20");
+    const id = await w.file({ who: "hout", no: "HL-30", total: "450.00", more: ["Your order: PO-118"] }), sha = w.rows("ap.case_made").at(-1)!.payload["case_sha256"] as string; expect(w.view(id).case).toBeDefined();
+    for (const [step, why, about] of [["link_order", "model", "PO-7"], ["link_order", "model", "PO-20"], ["link_order", "model", "PO-999"], ["same_bill", "model", "AP-9999"], ["same_bill", "model", id], ["pay", "model", "PO-118"]]) {
+      audit(w.db, "caseworker", "ap.case_made", id, { invoice_id: id, step, why, about, by: "model", model: null, reasons: [], case_sha256: sha }, CASE_DAY);
+      expect(w.view(id).case, `${step} ${about}`).toBeUndefined();
+    }
+  });
+});
+
 describe("what code can tell alone", () => {
   it("the order it names, and what came in: one sentence, one button, and the amount is the order's", async () => {
     const w = caseWorld(); w.order("PO-118", "hout", "500.00", "400.00");
@@ -182,6 +197,9 @@ describe("linking by a person", () => {
     const a = await w.file({ who: "hout", no: "HL-5", total: "120.00" }), named = await w.file({ who: "hout", no: "HL-6", total: "300.00", more: ["Order: PO-120"] }), free = await w.file({ who: "druk", no: "DV-5", total: "90.00" });
     const link = (invoice_id: string, po_no: string) => w.host.recordOrder({ person: "Sanne", do: "link", po_no, invoice_id });
     for (const [id, po, why] of [[a, "PO-7", /no open purchase order of this supplier/], [a, "PO-20", /no open purchase order of this supplier/], [a, "PO-999", /no open purchase order of this supplier/], [a, "PO-30", /is in USD/], [named, "PO-118", /names order PO-120 itself/], [free, "PO-118", /does not wait for an order/], ["AP-9999", "PO-118", /no invoice/], ["x", "PO-118", /invoice_id/]] as const) expect(await link(id, po), `${id} ${po}`).toMatchObject({ ok: false, reason: expect.stringMatching(why) });
+    // One that is stopped for its account waits for more than an order.
+    const fraud = await w.file({ who: "hout", no: "HL-8", total: "130.00", iban: SUPPLIERS.staal.iban }); expect(w.view(fraud).findings.map((f) => f.code)).toContain("amount_not_expected");
+    expect(await link(fraud, "PO-118")).toMatchObject({ ok: false, reason: expect.stringMatching(/does not wait for an order/) });
     expect(w.rows("po.linked")).toEqual([]); expect(w.view(a).status).toBe("needs_review");
     expect(() => linkByPerson(w.db, { invoice_id: a, po_no: "PO-118", by: "" }, "", CASE_DAY)).toThrow();
     // The right one: and a second press finds nothing that waits.
