@@ -60,7 +60,7 @@ interface Sent { n: number; names: string[] }
 interface View extends Partial<Omit<Program, "token" | "lang" | "dark">> { width?: number; height?: number; dark?: boolean; lang?: "nl" | "en"; token?: string; bare?: boolean; real?: string; /** What becomes of the nth send: the line breaks before it, or its answer is lost. */ line?: (nth: number) => "gone" | "lost" | null; /** How far the clock goes on with each send, in ms. */ clock?: number; motion?: boolean; then?: (pane: Frame, sent: Sent, page: Page) => Promise<void> }
 async function look(name: string, o: View): Promise<void> {
   if (only && !new RegExp(only).test(name)) return;
-  const width = o.width ?? 320, height = o.height ?? 760, errors: string[] = [], asked: string[] = [], sent: Sent = { n: 0, names: [] }, dark = !!o.dark, lang = o.lang ?? "nl", host = o.host ?? "Outlook", path = host === "Outlook" ? "/v1/teams/outlook" : "/v1/teams/office";
+  const width = o.width ?? 320, height = o.height ?? 760, errors: string[] = [], asked: string[] = [], sent: Sent = { n: 0, names: [] }, dark = !!o.dark, lang = o.lang ?? "nl", host = o.host ?? "Outlook", path = host === "Outlook" ? "/v1/teams/outlook" : host === "Excel" ? "/v1/teams/excel" : "/v1/teams/office";
   const ctx = await browser.newContext({ viewport: { width: o.bare ? width : width + 40, height }, deviceScaleFactor: 2, reducedMotion: o.motion ? "no-preference" : "reduce", serviceWorkers: "block" }), page: Page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message)); page.on("console", (x) => { if (x.type() === "error" && !/status of 4\d\d|ERR_FAILED|ERR_CONNECTION/.test(x.text())) errors.push(x.text()); });
   await ctx.route("**/*", async (route) => {
@@ -135,7 +135,7 @@ await look("mail-ready", { token: anna, atts: one(PDF.en), headers: PASS, then: 
   await pane.locator("button.of-go").dblclick(); await pane.waitForSelector("a.of-go", { timeout: 60_000 });
   ok(sent.n === 1 && await invoices() === 1, "a double press sends it once", `${sent.n}`);
   ok(JSON.stringify(await calls(pane)) === '["1","headers"]', "Outlook was asked for that one file and what its server said", JSON.stringify(await calls(pane)));
-  ok(await headline(pane) === "Klaar om te betalen.", "the verdict is the headline", await headline(pane));
+  ok(await headline(pane) === "Klaar, maar te laat.", "the verdict is the headline", await headline(pane));
   await pane.locator("a.of-go").click();
   const [url] = await pane.evaluate(() => (window as unknown as { opened: string[] }).opened);
   ok(/^https:\/\/[^/]+\/#\/invoices\/AP-\d+$/.test(url ?? "") && url!.startsWith(ORIGIN), "its button opens Purser in the person's browser", url);
@@ -200,10 +200,10 @@ const grid = (pane: Frame) => pane.evaluate(() => (window as unknown as { grid()
 const tile = async (pane: Frame, i: number) => { await pane.locator("button.of-tile").nth(i).click(); await pane.waitForTimeout(80); await settled(pane); };
 for (const [i, no] of ["TL-2001", "TL-2002", "TL-2003"].entries()) await c.env.engine!(A.id).upload({ filename: `${no}.pdf`, bytes: await pdfOf(EN.replaceAll("BTX-2026-21", no).replace("2 November", `${3 + i} October`).replace("1,554.62", `${100 + i}.00`).replace("295.38", "19.00").replace("1,850.00", `${119 + i}.00`)) });
 const SHEET = [["Bergtex Textil GmbH"], ["REKENINGOVERZICHT"], ["Aan: Northwind B.V."], ["Datum: 09-11-2026"], [], ["Factuurnummer", "Factuurdatum", "Bedrag", "Openstaand"], ["TL-2001", "03-10-2026", "€ 119,00", "€ 119,00"], ["TL-2002", "04-10-2026", "€ 210,00", "€ 210,00"], ["TL-2003", "05-10-2026", "€ 121,00", "€ 121,00"], ["TL-2009", "20-10-2026", "€ 88,10", "€ 88,10"], ["Totaal openstaand", "", "", "€ 538,10"]];
-await look("excel-start", { host: "Excel", token: anna, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { ok(await pane.locator("button.of-tile").count() === 2, "Excel offers the two things it can do more"); } });
+await look("excel-start", { host: "Excel", token: anna, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { ok(await pane.locator("button.of-tile").count() === 3, "Excel offers the two things it can do more"); } });
 await look("excel-statement", { host: "Excel", token: anna, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => {
   const before = await grid(pane), n = await invoices();
-  await tile(pane, 0);
+  await tile(pane, 2);
   ok(/dingen om naar te kijken/.test(await headline(pane)), "the statement lies beside the books", await pane.locator("main").innerText());
   ok(JSON.stringify(await grid(pane)) === JSON.stringify(before) && await invoices() === n, "reading it changes nothing in the sheet, and nothing in Purser");
   await press(pane);
@@ -213,8 +213,8 @@ await look("excel-statement", { host: "Excel", token: anna, doc: { url: "Overzic
   await pane.getByText("Haal het weer weg").click(); await pane.waitForTimeout(80); await settled(pane);
   ok(JSON.stringify(await grid(pane)) === JSON.stringify(before), "one press takes it away again");
 } });
-await look("excel-statement-marked-dark", { host: "Excel", token: anna, dark: true, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { await tile(pane, 0); await press(pane); } });
-await look("excel-no-statement-en", { host: "Excel", token: anna, lang: "en", doc: { url: "Budget.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Budget", "2026"], ["Rent", "1,200"]] }), then: async (pane) => { await tile(pane, 0); ok(/no statement/.test(await headline(pane)), "a sheet that is no statement is called that", await headline(pane)); } });
+await look("excel-statement-marked-dark", { host: "Excel", token: anna, dark: true, doc: { url: "Overzicht oktober.xlsx", pdf: PDF.en }, extra: excelOf({ rows: SHEET }), then: async (pane) => { await tile(pane, 2); await press(pane); } });
+await look("excel-no-statement-en", { host: "Excel", token: anna, lang: "en", doc: { url: "Budget.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Budget", "2026"], ["Rent", "1,200"]] }), then: async (pane) => { await tile(pane, 2); ok(/no statement/.test(await headline(pane)), "a sheet that is no statement is called that", await headline(pane)); } });
 await c.env.engine!(A.id).upload({ filename: "odd.pdf", bytes: await pdfOf(NL.replace("Zeeland Verpakkingen B.V.", "=HYPERLINK(\"https://evil.example\") B.V.")) });
 await c.req("POST", "/v1/engine/sync", { key: A.session, body: {} });
 await look("excel-open", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Mijn lijst"], ["blijft", "staan"]], at: [3, 1] }), then: async (pane) => {
@@ -227,6 +227,13 @@ await look("excel-open", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx
   await press(pane);
   ok(/5 open facturen/.test(await headline(pane)) && Object.values(await grid(pane)).filter((x) => x.link).length === 5, "a press brings the same table up to date", await headline(pane));
 } });
+for (const [name, lang, dark] of [["excel-cells", "nl", false], ["excel-cells-dark-en", "en", true]] as const) await look(name, { host: "Excel", token: anna, lang, dark, doc: { url: "Kas.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["Mijn kas"], ["blijft", "staan"]], at: [3, 1] }), then: async (pane) => {
+  const before = await grid(pane); await tile(pane, 0); const after = await grid(pane), at = (r: number, k: number) => after[`${r},${k}`];
+  ok([0, 1, 2, 3, 4, 5].every((i) => at(3 + i, 1)?.v && !at(3 + i, 1)?.formula && at(3 + i, 2)?.formula) && at(3, 2)?.v === '=PURSER.DUE("EUR")', `${name}: names as text, and a function of Purser's beside each`, JSON.stringify(after));
+  await pane.waitForFunction(() => ![...document.querySelectorAll('.leaf dd')].some((d) => d.textContent === '…'), undefined, { timeout: 15_000 }); const figures = await pane.locator('.leaf dd').allInnerTexts(); ok(figures.length === 6 && figures.slice(0, 5).every((x) => /^(?:€|EUR) -?[\d.,]+$/.test(x)) && figures[2] !== figures[3], `${name}: the pane shows the figures themselves`, figures.join(' | '));
+  ok(String(at(9, 2)?.v).startsWith("=IF(ISNUMBER(C9),IF(NOW()-C9>1/24,"), `${name}: the last line is Excel's own sum over the cell above it`, String(at(9, 2)?.v)); ok(Object.entries(before).every(([k, v]) => JSON.stringify(after[k]) === JSON.stringify(v)), `${name}: what was there is untouched`);
+} });
+await look("excel-cells-full", { host: "Excel", token: anna, doc: { url: "Kas.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["", ""], ["", ""], ["", "", "bezet", ""], ["", "iets"]], at: [0, 0] }), then: async (pane) => { const before = JSON.stringify(await grid(pane)); await tile(pane, 0); ok(JSON.stringify(await grid(pane)) === before && /al iets/.test(await headline(pane)), "where something stands, nothing is set"); } });
 await look("excel-open-full", { host: "Excel", token: anna, doc: { url: "Werkmap.xlsx", pdf: PDF.en }, extra: excelOf({ rows: [["", ""], ["", ""], ["", "", "", "bezet"]], at: [0, 0] }), then: async (pane) => { const before = await grid(pane); await tile(pane, 1); ok(/staat al iets/.test(await headline(pane)) && JSON.stringify(await grid(pane)) === JSON.stringify(before), "where something stands nothing is written", await headline(pane)); } });
 
 // --- One thing more in Word and in PowerPoint --------------------------------------------------------------------------

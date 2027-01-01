@@ -191,6 +191,7 @@ module teams 'services/teams.bicep' = if (contains(on, 'teams')) {
     messages: values.?teams.?messages ?? true
     botLocation: values.?teams.?where ?? 'westeurope'
     botName: 'purser-${uniqueString(resourceGroup().id)}'
+    host: '${names.app}.${environment.properties.defaultDomain}'
     serverId: server.id
     serverClientId: server.properties.clientId
     serverPrincipalId: server.properties.principalId

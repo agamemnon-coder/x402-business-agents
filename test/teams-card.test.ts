@@ -100,4 +100,13 @@ describe("the card", () => {
     expect(b.asked).toEqual(["GET /v1/teams"]);
     expect(b.card.textContent).toContain("nothing changed");
   });
+  const ROOM = { id: "r_made-up-1", by: "Anna <img>", since: "2026-12-10T09:00:00Z", day: "2026-12-11", trouble: null };
+  it("payment day in a chat: the question, where there is one, is the one thing to do, and only a press says yes; it ends with one press", async () => {
+    let chat: object = { offer: { id: "r_made-up-1", added_at: "2026-12-14T09:12:00Z" }, room: null };
+    const { card: el, asked } = await card(() => ({ ...ON, chat }), { answers: { "POST /v1/teams/room": () => { chat = { offer: null, room: ROOM }; return ok({ ...ON, chat }); }, "DELETE /v1/teams/room/r_made-up-1": () => { chat = { offer: null, room: null }; return ok({ ...ON, chat }); } } });
+    expect(el.textContent).toContain("Show your payment day in that chat?"); expect(el.textContent).toContain("Everybody in that chat can read it"); expect(asked).toEqual(["GET /v1/teams"]);
+    await press(tags(el, "button").find((b) => b.textContent === "Show it there")); expect(asked.at(-1)).toBe('POST /v1/teams/room {"id":"r_made-up-1"}'); expect(el.textContent).toContain("Anna <img>"); expect(el.textContent).toContain("11 December"); expect(tags(el, "img")).toHaveLength(0);
+    await press(tags(el, "button").find((b) => b.textContent === "Stop showing it")); expect(asked.at(-1)).toBe("DELETE /v1/teams/room/r_made-up-1"); expect(el.textContent).toContain("Add Purser to it");
+  });
+  it("a server that cannot show it says nothing of it", async () => { expect((await card(() => ({ ...ON, chat: null }))).card.textContent).not.toContain("Payment day in a chat"); });
 });

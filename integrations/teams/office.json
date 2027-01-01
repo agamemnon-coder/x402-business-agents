@@ -63,7 +63,6 @@
           "requirements": {
             "scopes": [
               "document",
-              "workbook",
               "presentation"
             ]
           },
@@ -81,6 +80,41 @@
               "view": "office"
             }
           ]
+        },
+        {
+          "requirements": {
+            "scopes": [
+              "workbook"
+            ],
+            "capabilities": [
+              {
+                "name": "SharedRuntime",
+                "minVersion": "1.1"
+              }
+            ]
+          },
+          "id": "PurserExcel",
+          "type": "general",
+          "code": {
+            "page": "https://{{HOST}}/v1/teams/excel",
+            "script": "https://{{HOST}}/v1/teams/excel/cells.js"
+          },
+          "lifetime": "long",
+          "actions": [
+            {
+              "id": "openExcel",
+              "type": "openPage",
+              "displayName": "To Purser"
+            }
+          ],
+          "customFunctions": {
+            "allowCustomDataForDataTypeAny": true,
+            "namespace": {
+              "id": "PURSER",
+              "name": "PURSER"
+            },
+            "metadataUrl": "https://{{HOST}}/v1/teams/excel/cells.json"
+          }
         }
       ],
       "ribbons": [
@@ -149,7 +183,6 @@
           "requirements": {
             "scopes": [
               "document",
-              "workbook",
               "presentation"
             ]
           },
@@ -201,6 +234,67 @@
                         "description": "Hand in this document as an invoice, or a pile you drop here, and see what the checks say. It approves and pays nothing."
                       },
                       "actionId": "openOffice"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "requirements": {
+            "scopes": [
+              "workbook"
+            ]
+          },
+          "contexts": [
+            "default"
+          ],
+          "tabs": [
+            {
+              "builtInTabId": "TabHome",
+              "groups": [
+                {
+                  "id": "purserExcel",
+                  "label": "Purser",
+                  "icons": [
+                    {
+                      "size": 16,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                    },
+                    {
+                      "size": 32,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                    },
+                    {
+                      "size": 80,
+                      "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                    }
+                  ],
+                  "controls": [
+                    {
+                      "id": "purserExcelOpen",
+                      "type": "button",
+                      "label": "Purser",
+                      "icons": [
+                        {
+                          "size": 16,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/16"
+                        },
+                        {
+                          "size": 32,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/32"
+                        },
+                        {
+                          "size": 80,
+                          "url": "https://{{HOST}}/v1/teams/outlook/icon/80"
+                        }
+                      ],
+                      "supertip": {
+                        "title": "Your books in this workbook",
+                        "description": "Figures that stay true (=PURSER.DUE()), what is open, and a supplier's statement beside your books. It pays nothing."
+                      },
+                      "actionId": "openExcel"
                     }
                   ]
                 }
