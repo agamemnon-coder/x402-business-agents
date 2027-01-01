@@ -12,6 +12,10 @@ import { capabilityRefusal, forbiddenTools, roleOf } from "../src/agentSeparatio
 import { HELPER_AGENT_TOOLS } from "../src/policy/principals.js";
 import { CASE_AGAIN_MS } from "../src/engine/casework.js";
 import { recheck } from "../src/ap/inbox.js";
+import { codeRequires } from "../src/ap/checkerCore.js";
+import { invoiceCase } from "../src/ap/checks.js";
+import { apInvoice } from "../src/ap/store.js";
+import { findingNl } from "../src/ui/i18n.js";
 import { linkedOrder } from "../src/ap/purchaseOrders.js";
 import { holdWays } from "../src/lib/holdClear.js";
 import { CFO_FINDINGS } from "../src/policy/simulate.js";
@@ -379,6 +383,45 @@ describe("a closed order lets nothing go", () => {
     await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a }); expect(w.view(a).linked_order).toMatchObject({ po_no: "PO-118" });
     await close(w, "PO-118"); await w.settled(); expect(w.view(a).linked_order).toBeUndefined(); expect(w.view(a).case).toMatchObject({ step: "link_order", act: { do: "link", po_no: "PO-119" } });
     expect(await say(w, { person, do: "link", po_no: "PO-119", invoice_id: a })).toMatchObject({ ok: true }); expect(w.view(a)).toMatchObject({ status: "ready", linked_order: { po_no: "PO-119" } });
+  });
+  it("a correction of the name or the amount and back leaves it: what never came in is said again, whether the order was closed before, between or after", async () => {
+    const told = { level: "review", message: "order PO-118 is closed; EUR 400.00 of this bill never came in" }, no = SUPPLIERS.hout.name;
+    for (const [field, other, own] of [["vendor", "Houtwerf Lumen Noord B.V.", no], ["total", "90.00", "500.00"]] as const) for (const when of ["before", "between"]) {
+      const w = caseWorld(), fix = (v: string) => w.host.correctInvoice({ person, user: "u_1", invoice_id: a, fields: { [field]: v, ...(field === "total" ? { subtotal: v, tax: "0.00" } : {}) } });
+      w.order("PO-118", "hout", "500.00", "100.00"); const a = await w.file({ who: "hout", no: "HL-91", total: "500.00", more: ["Your order: PO-118"] });
+      if (when === "before") { await close(w, "PO-118"); expect(shut(w, a)).toMatchObject(told); }
+      expect(await fix(other)).toMatchObject({ ok: true }); if (when === "between") await close(w, "PO-118");
+      expect(await fix(own)).toMatchObject({ ok: true }); expect(shut(w, a), `${field} ${when}`).toMatchObject(told);
+      await recheck(w.db, { now: () => CASE_DAY }, [a]); expect(shut(w, a), `${field} ${when}, looked at again`).toMatchObject(told); expect(holdWays(w.view(a).findings.map((f) => ({ code: f.code, level: f.level, detail: f.message }))).reasons.map((r) => r.code)).toContain("order_closed");
+    }
+  });
+  it("a corrected bill that waited once, whose goods came in before its order was closed, is not held for that", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00", "100.00"); const a = await w.file({ who: "hout", no: "HL-92", total: "500.00", more: ["Your order: PO-118"] });
+    await w.host.correctInvoice({ person, user: "u_1", invoice_id: a, fields: { due_date: "2027-02-01" } }); await say(w, { person, do: "receive", po_no: "PO-118", amount: "400.00" }); await close(w, "PO-118");
+    expect(w.view(a).findings.filter((f) => f.level === "review").map((f) => f.code)).toEqual(["corrected"]); expect(shut(w, a)).toBeUndefined();
+    // Nor one that a person linked to the other order that it names, with the goods of that one in, when the first is closed.
+    w.order("PO-120", "hout", "300.00"); w.order("PO-121", "hout", "300.00", "300.00"); const b = await w.file({ who: "hout", no: "HL-98", total: "300.00", more: ["Your orders: PO-120 and PO-121"] });
+    await w.host.correctInvoice({ person, user: "u_1", invoice_id: b, fields: { due_date: "2027-02-01" } }); expect(await say(w, { person, do: "link", po_no: "PO-121", invoice_id: b })).toMatchObject({ ok: true });
+    await close(w, "PO-120"); expect(w.view(b).findings.filter((f) => f.level === "review").map((f) => f.code)).toEqual(["corrected"]);
+  });
+  it("a new bill that names a closed order, with no open one left, is not held and gets that remark: it asks a signature", async () => {
+    for (const line of ["Your order: PO-118", "Uw referentie: PO 118"]) { const w = caseWorld(); w.order("PO-118", "hout", "500.00", "100.00"); await close(w, "PO-118");
+      const id = await w.file({ who: "hout", no: "HL-93", total: "400.00", more: [line] }), says = [{ code: "order_closed", level: "warn", message: "It names order PO-118, which is closed." }];
+      expect(w.view(id).status).toBe("ready"); expect(w.view(id).findings).toMatchObject(says); await recheck(w.db, { now: () => CASE_DAY }, [id]); expect(w.view(id).status).toBe("ready"); expect(w.view(id).findings).toMatchObject(says);
+      expect(findingNl({ code: "order_closed", detail: says[0]!.message })).toBe("Er staat order PO-118 op, en die is gesloten."); expect(caseSays({ step: "ask_colleague", why: "closed_order", about: "PO-118" }, { closed: "PO-118", fitting: [], invoice: { currency: "EUR", total: 40_000 } } as never, "en")!.h).toBe(says[0]!.message);
+      const alone = codeRequires({ ...invoiceCase(w.db, apInvoice(w.db, id)!.reading, "", { docSha: "x", now: CASE_DAY, selfId: id }), policy: { ...invoiceCase(w.db, apInvoice(w.db, id)!.reading, "", { docSha: "x", now: CASE_DAY, selfId: id }).policy, aloneLimit: { currency: "EUR", amount: "5000.00" } } } as never, apInvoice(w.db, id)!.findings);
+      expect(alone).toMatchObject({ action: "ask_cfo", by: "order_closed" }); expect(CFO_FINDINGS.has("order_closed")).toBe(true); }
+  });
+  it("the honest last bill after a closing has no remark: its goods came in and nobody asked for them yet; the next one on them has", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00", "500.00"); const first = await w.file({ who: "hout", no: "HL-94", total: "100.00", more: ["Your order: PO-118"] }); await close(w, "PO-118");
+    const last = await w.file({ who: "hout", no: "HL-95", total: "400.00", more: ["Your order: PO-118"] }), more = await w.file({ who: "hout", no: "HL-96", total: "60.00", more: ["Your order: PO-118"] });
+    for (const again of [async () => undefined, () => recheck(w.db, { now: () => CASE_DAY }, [more, last, first])]) { await again(); expect([first, last, more].map((id) => [w.view(id).status, !!shut(w, id)])).toEqual([["ready", false], ["ready", false], ["ready", true]]); }
+    expect(w.host.purchaseOrders().orders[0]).toMatchObject({ invoiced: "500.00", invoices: [first, last] });
+  });
+  it("no remark beside an open order that it names too and that fits, nor for another supplier's closed order", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "500.00"); w.order("PO-119", "hout", "400.00", "400.00"); w.order("PO-77", "staal", "10.00"); await close(w, "PO-118"); await close(w, "PO-77");
+    expect(w.view(await w.file({ who: "hout", no: "HL-97", total: "400.00", more: ["Your orders: PO-118 and PO-119"] }))).toMatchObject({ status: "ready", findings: [] });
+    expect(w.view(await w.file({ who: "druk", no: "DV-97", total: "40.00", more: ["Your order: PO-77"] })).findings.some((f) => f.code === "order_closed")).toBe(false);
   });
   it("only a person's passkey over that very reason ends it, and its payment asks a signature then", () => {
     const f = { code: "order_closed", level: "review", detail: "order PO-118 is closed; EUR 400.00 of this bill never came in" };

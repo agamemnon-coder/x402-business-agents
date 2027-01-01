@@ -222,9 +222,10 @@ export const ORDER_CLOSED = "order_closed";
  * That finding, for a bill that the order check holds or held when it was last checked; null: no order it may have waited for was closed since it came in, or
  * it is now about an open one that it names alone or that a person linked it to. So goods that come in on its own order, and a person's link, free it as before.
  * An order closed before the bill came in holds nothing: by the order of the audit log, for a clock may step back. `holds`: the order check holds it now too: of an open order that it names, that says more.
- * `was`: the order this finding named before; it stands also where the log does not reach back to its closing.
+ * `was`: the order this finding named before; it stands also where the log does not reach back to its closing. `waits`: it waited until this very check; else
+ * it did once, before a person corrected it (waitedBefore): then it holds only what did not come in, and not one that draws on an open order since.
  */
-export function closedWhileHeld(db: DB, inv: { id: string; vendor: string; currency: string; total: string }, text: string, holds: boolean, was?: string): { code: typeof ORDER_CLOSED; level: "review"; detail: string; po_no: string } | null {
+export function closedWhileHeld(db: DB, inv: { id: string; vendor: string; currency: string; total: string }, text: string, { holds, waits, was }: { holds: boolean; waits: boolean; was?: string | undefined }): { code: typeof ORDER_CLOSED; level: "review"; detail: string; po_no: string } | null {
   if (!hasTables(db)) return null;
   const f = ordersFor(db, inv.vendor, text), old = ordersFor(db, inv.vendor, text, "CLOSED"), all = [...old.open, ...old.unsure];
   if (!all.length) return null;
@@ -236,10 +237,32 @@ export function closedWhileHeld(db: DB, inv: { id: string; vendor: string; curre
   // Open orders are left: only what its own text says of a closed one counts beside them.
   if ((f.open.length || f.unsure.length) && !its) return null;
   if (f.named.length !== 1 && linkedOrder(db, inv.id)) return null;
+  if (!waits && f.open.some((o) => o.po_no === drew)) return null;
   const of = its ?? shut.find((o) => o.po_no === drew) ?? shut[0];
   if (!of) return null;
-  const sure = !!its || of.po_no === drew, short = sure && of.currency === inv.currency && AMOUNT.safeParse(inv.total).success ? toCents(inv.total) - Math.max(0, of.received_cents - drawn(db, of.po_no, inv.id)) : 0;
+  const sure = !!its || of.po_no === drew;
+  if (!waits && sure && leftFor(db, of, inv)) return null;
+  const short = sure && of.currency === inv.currency && AMOUNT.safeParse(inv.total).success ? toCents(inv.total) - Math.max(0, of.received_cents - drawn(db, of.po_no, inv.id)) : 0;
   return { code: "order_closed", level: "review", po_no: of.po_no, detail: `order ${of.po_no} is closed${short > 0 ? `; ${of.currency} ${fromCents(short)} of this bill never came in` : sure ? "; a person looks whether this bill is still right" : ", and nobody said which order this bill is for"}` };
+}
+
+/** Whether a person corrected this bill while it waited for its order (./correct.ts): with another name or amount that is no more to be seen on the bill. */
+export const waitedBefore = (db: DB, invoiceId: string): boolean =>
+  !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'ap.corrected' AND subject = ? AND json_extract(payload_json, '$.waited_for_order') = 1 LIMIT 1").get(invoiceId);
+/** Whether what came in on this order, and no other bill asked, covers the bill. */
+const leftFor = (db: DB, o: OrderRow, inv: { id: string | null; currency: string; total: string }): boolean =>
+  o.currency === inv.currency && AMOUNT.safeParse(inv.total).success && toCents(inv.total) <= o.received_cents - drawn(db, o.po_no, inv.id);
+/** The closed order that a bill names where it is about no open one, and whether its goods came in and are still to be asked for: the honest last bill. */
+function closedOf(db: DB, inv: { id: string | null; vendor: string; currency: string; total: string }, text: string): { order: OrderRow; fits: boolean } | null {
+  if (orderOf(db, ordersFor(db, inv.vendor, text), inv.id)) return null;
+  const old = ordersFor(db, inv.vendor, text, "CLOSED"), named = old.open.filter((o) => namesOrder(text, o.po_no)), drew = inv.id ? (db.prepare("SELECT po_no FROM purchase_order_invoices WHERE invoice_id = ?").get(inv.id) as { po_no: string } | undefined)?.po_no : undefined;
+  const fit = named.filter((o) => leftFor(db, o, inv)), order = fit.find((o) => o.po_no === drew) ?? fit[0] ?? named[0] ?? old.unsure.find((o) => namesOrder(text, o.po_no));
+  return order ? { order, fits: fit.length > 0 } : null;
+}
+/** A bill that never waited and names an order that is closed (1 Jan 2027): a remark, not a hold. It is never paid without a signature; the words are the Caseworker's (./caseWords.ts). */
+export function closedNote(db: DB, inv: { id: string | null; vendor: string; currency: string; total: string }, text: string): { code: typeof ORDER_CLOSED; level: "warn"; detail: string; po_no: string } | null {
+  const c = hasTables(db) ? closedOf(db, inv, text) : null;
+  return c && !c.fits ? { code: "order_closed", level: "warn", po_no: c.order.po_no, detail: `It names order ${c.order.po_no}, which is closed.` } : null;
 }
 
 /** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */
@@ -287,11 +310,11 @@ export function orderExpected(db: DB, vendor: string, text: string, currency = "
  * Records that a stored invoice draws on the one open order it is about (orderOf: its total, in the order's currency), once. One that
  * is about none, or several, draws on nothing new: what it drew before stays drawn. When the order it is about is another one now (the
  * one it names was recorded later, or one of two was closed), what it drew moves there, in the same step as the check that says so
- * (./inbox.ts). Called by the inbox right after the invoice is stored or checked.
+ * (./inbox.ts). The last bill of an order that was closed after its goods came in draws on that one, so the next bill on them is told apart. Called by the inbox right after the invoice is stored or checked.
  */
 export function linkInvoiceToOrder(db: DB, invoiceId: string, vendor: string, text: string, total: string, currency: string, now: Date): void {
   if (!hasTables(db)) return;
-  const o = orderOf(db, ordersFor(db, vendor, text), invoiceId);
+  const last = closedOf(db, { id: invoiceId, vendor, currency, total }, text), o = orderOf(db, ordersFor(db, vendor, text), invoiceId) ?? (last?.fits ? last.order : null);
   if (o) draw(db, invoiceId, o, total, currency, now);
 }
 function draw(db: DB, invoiceId: string, o: OrderRow, total: string, currency: string, now: Date): void {
