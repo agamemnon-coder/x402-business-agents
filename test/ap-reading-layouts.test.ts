@@ -1,6 +1,7 @@
 // How a paper looks says nothing about whether it may be paid (1 Jan 2027). In the fraud lab's rehearsal about half of the honest invoices were held for nothing: the
 // supplier's name and "Rechnung" on one line were read as one name, and a number and two dates under their headings were not read in German, in French, or with a month
 // in words. Every layout of the lab is read here field by field, in four languages, and a forged twin of each is stopped for what it is.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { honestPaper, looksLike } from "../cloud/node-host/azure/fraudLabInvoices.js";
 import { LAYOUTS, paperPdf, type Paper } from "../cloud/node-host/azure/fraudLabPaper.js";
@@ -84,4 +85,11 @@ describe("every layout of the fraud lab", () => {
       for (const [what, twin, code] of twins) { const n = needs(await textOf(twin, layout)); expect([lang, what, n.need === "pay", n.codes.includes(code) ? code : n.codes]).toEqual([lang, what, false, code]); }
     }
   }, 120_000);
+});
+
+describe("the two layouts nobody made it read", () => {
+  it("stand on the page with the figures of their record", () => {
+    const at = (f: string): string => readFileSync(new URL(`../infra/azure/services/${f}`, import.meta.url), "utf8"), page = at("fraudLab.md"), rows = (JSON.parse(at("fraudLab-unseen.json")) as { layouts: { honest: number; held_for_nothing: number; forged: number; seen: number; other: number; passed: number }[] }).layouts;
+    expect(rows).toHaveLength(2); for (const r of rows) expect(page).toContain(` | ${[r.honest, r.held_for_nothing, r.forged, r.seen, r.other, r.passed].join(" | ")} |`);
+  });
 });

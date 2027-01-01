@@ -1,0 +1,42 @@
+{
+ "v": 1,
+ "made": "2027-01-01",
+ "by": "scripts/fraud-lab-unseen.ts --write",
+ "reader": "code",
+ "nights": 28,
+ "layouts": [
+  {
+   "layout": "letterhead on the right",
+   "honest": 139,
+   "held_for_nothing": 29,
+   "by": {
+    "ambiguous_total": 23,
+    "possible_duplicate": 6
+   },
+   "forged": 130,
+   "seen": 96,
+   "other": 7,
+   "passed": 27
+  },
+  {
+   "layout": "billed by and billed to",
+   "honest": 141,
+   "held_for_nothing": 141,
+   "by": {
+    "totals_mismatch, new_supplier, bank_details_changed": 97,
+    "ambiguous_total, new_supplier, bank_details_changed": 14,
+    "totals_mismatch, new_supplier": 12,
+    "sum_mismatch, ambiguous_total, new_supplier, bank_details_changed": 7,
+    "ambiguous_total, new_supplier": 4,
+    "totals_mismatch, possible_duplicate, new_supplier, bank_details_changed": 4,
+    "sum_mismatch, ambiguous_total, new_supplier": 1,
+    "sum_mismatch, ambiguous_total, possible_duplicate, new_supplier, bank_details_changed": 1,
+    "ambiguous_total, possible_duplicate, new_supplier, bank_details_changed": 1
+   },
+   "forged": 150,
+   "seen": 93,
+   "other": 57,
+   "passed": 0
+  }
+ ]
+}

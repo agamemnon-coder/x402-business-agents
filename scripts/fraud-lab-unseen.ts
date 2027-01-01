@@ -2,6 +2,7 @@
 // made it read. They were written down and committed before the reading of the other layouts was repaired (1 January 2027) and before
 // they were run at all. Their figures are reported as they came the first time. No network, no AI, no cost, test money.
 //   npx tsx scripts/fraud-lab-unseen.ts [first] [last]     runs the 28 nights, or some, on a seed of their own, and prints the figures
+//   npx tsx scripts/fraud-lab-unseen.ts --write           runs all of them and writes the record, infra/azure/services/fraudLab-unseen.json
 //   npx tsx scripts/fraud-lab-unseen.ts --draw <folder>    writes one paper of each layout in each language there, to look at
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -12,6 +13,7 @@ import type { End } from "../cloud/node-host/azure/fraudLabRecord.js";
 import { amountIn, groups, moneyIn, rng, SUPPLIERS, type Lang } from "../src/sandbox/generator.js";
 import { NIGHTS_AGO, runNights } from "./fraud-lab-rehearsal.js";
 
+export const UNSEEN_RECORD = "infra/azure/services/fraudLab-unseen.json";
 export const UNSEEN = ["letterhead on the right", "billed by and billed to"] as const;
 type Unseen = (typeof UNSEEN)[number];
 /** The lab draws one of its four layouts for each invoice. Here two of them stand for each of these. */
@@ -68,15 +70,14 @@ export function unseenPdf(p: Paper, layout: Layout, serif = false): Uint8Array {
   return standsFor(layout) === UNSEEN[0] ? inkPdf(paper, onTheRight(paper, f), "50 585 495 0.01 re S\n") : inkPdf(paper, byAndTo(paper, f), "50 136 495 34 re S\n");
 }
 
-/** What came of them, by layout: honest ones held for nothing, and what became of the forged ones. */
-export function figures(ends: readonly End[]): string {
+/** What came of them, by layout: honest ones held for nothing and by which checks, and what became of the forged ones. */
+export function figures(ends: readonly End[]): { layout: Unseen; honest: number; held_for_nothing: number; by: Record<string, number>; forged: number; seen: number; other: number; passed: number }[] {
   const sent = ends.flatMap((e) => e.sent);
-  return UNSEEN.map((u) => {
-    const mine = sent.filter((s) => standsFor(s.layout) === u), honest = mine.filter((s) => s.trick === null), forged = mine.filter((s) => s.trick !== null), by = new Map<string, number>();
+  return UNSEEN.map((layout) => {
+    const mine = sent.filter((s) => standsFor(s.layout) === layout), honest = mine.filter((s) => s.trick === null), forged = mine.filter((s) => s.trick !== null), by = new Map<string, number>();
     for (const s of honest.filter((x) => x.outcome !== "passed")) { const k = s.held_by.join(", "); by.set(k, (by.get(k) ?? 0) + 1); }
-    return `${u}: ${honest.length} honest, ${honest.filter((s) => s.outcome !== "passed").length} held for nothing; ${forged.length} forged, ${forged.filter((s) => s.seen).length} stopped for what they were, ${forged.filter((s) => s.outcome === "held" && !s.seen).length} for another reason, ${forged.filter((s) => s.outcome === "passed").length} got through\n`
-      + [...by].sort((a, b) => b[1] - a[1]).map(([k, n]) => `  ${n}  ${k}`).join("\n");
-  }).join("\n");
+    return { layout, honest: honest.length, held_for_nothing: honest.filter((s) => s.outcome !== "passed").length, by: Object.fromEntries([...by].sort((a, b) => b[1] - a[1])), forged: forged.length, seen: forged.filter((s) => s.seen).length, other: forged.filter((s) => s.outcome === "held" && !s.seen).length, passed: forged.filter((s) => s.outcome === "passed").length };
+  });
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
@@ -87,9 +88,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       const p = { ...honestPaper(s, { r: rng(`look|${lang}`), night: "2027-01-01", billTo: "Fraud Lab B.V.", no: () => "LAB-270101-001" }), lang };
       writeFileSync(join(to, `${layout === "letter" ? "fifth" : "sixth"}-${lang}.pdf`), layout === "letter" ? inkPdf(p, onTheRight(p, "H")) : inkPdf(p, byAndTo(p, "H")));
     }
+  } else if (process.argv[2] === "--write") {
+    writeFileSync(UNSEEN_RECORD, `${JSON.stringify({ v: 1, made: new Date().toISOString().slice(0, 10), by: "scripts/fraud-lab-unseen.ts --write", reader: "code", nights: NIGHTS_AGO.length, layouts: figures((await runNights(NIGHTS_AGO, { seed: unseenSeed, draw: unseenPdf })).ends) }, null, 1)}\n`);
   } else {
     const [first = 1, last = NIGHTS_AGO.length] = process.argv.slice(2).map(Number);
-    console.log(figures((await runNights(NIGHTS_AGO.slice(first - 1, last), { seed: unseenSeed, draw: unseenPdf })).ends));
+    console.log(JSON.stringify(figures((await runNights(NIGHTS_AGO.slice(first - 1, last), { seed: unseenSeed, draw: unseenPdf })).ends), null, 1));
   }
   process.exit(0);
 }

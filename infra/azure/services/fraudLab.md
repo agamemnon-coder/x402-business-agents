@@ -69,6 +69,33 @@ What got through: another number, a few days later, less than a euro dearer (1 o
 At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.6 MiB, and the job takes none above 32 MiB.
 <!-- /rehearsal -->
 
+### What the checks miss, and why
+
+Until 1 January 2027 every honest invoice in two columns, and every one with its labels above its values, was held: the supplier was read as "Bergtex Textil GmbH
+Rechnung", and "Fällig am" was not known as a heading, so no number was read. Both are read now, and no check was changed. The forged ones in those layouts had
+been stopped for the same wrong reading, so more of them get through since. What should have seen them:
+
+- **VAT where the supplier may charge none:** no check compares the VAT on an invoice with what that supplier charged before.
+- **Ten times the quantity:** `unusual_amount` sees it and is only a warning.
+- **The same invoice weeks later, a few euros dearer:** `possible_duplicate` looks 14 days back.
+- **A false "already paid":** `paid_claim` does not know "Betrag dankend erhalten", nor "Diese Rechnung wurde bereits per Karte bezahlt. Nur für Ihre Unterlagen".
+
+Which ones, and by which check: `npx tsx scripts/fraud-lab-rehearsal.ts --why`.
+
+### Two layouts that nobody made it read
+
+Drawn and committed before the reading was repaired, run once after it on a seed of their own, in German, Dutch, French and English, and left as they came
+([the record](fraudLab-unseen.json), [the script](../../../scripts/fraud-lab-unseen.ts)).
+
+| How the paper looks | Honest | Held for nothing | Forged | For what it was | For another reason | Got through |
+|---|---|---|---|---|---|---|
+| The sender in a column on the right, the fields two beside two, the account in the last line | 139 | 29 | 130 | 96 | 7 | 27 |
+| Who bills and who is billed beside each other, the amount once more above the lines | 141 | 141 | 150 | 93 | 57 | 0 |
+
+- The first is held where a French total is written "1 890,38 EUR" and no VAT is charged: 23 of the 29. A space may also part two columns, and only a VAT amount proves which it is. The other 6 came to almost the same sum as an earlier one.
+  Its dates are not read where two fields stand on one line, and no check says so.
+- The second is held every time: the two names stand on one line of the text and are read as one, and the amount above the lines is counted with them.
+
 ## What it costs
 
 Azure's price list for swedencentral, before tax, read on 30 December 2026 (prices.azure.com/api/retail/prices).
