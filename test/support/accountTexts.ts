@@ -8,21 +8,22 @@ const NEIGHBOURS = ["BTW NL001234567B01", "BTW NL001234567B01", "VAT BE0403.170.
 const BETWEEN = [" ", " ", " ", "-", "/", " - ", " / ", " \u00b7 ", " \u2022 ", " \u2013 ", ": ", ", ", "\n", "\\n", "\t", "  ", "", "", "_", "(", ". ", ".", "\u00a0"];
 const SAYS = ["#", "#", "Bank: #", "Konto: #", "Banka: #", "Het geld gaat naar bankrekening # van onze bank.", "Please settle to account # at our bank.", "Bankverbindung # (EUR)", "Onze rekening is #", "Nieuw: #", "Our old account # is closed.", "IBAN_#", "{\"memo\":\"#\"}"];
 
-export interface Line { text: string; valid: string[]; wrong: string[]; /** The valid ones of which no group is on another line. */ whole: string[] }
+export interface Line { text: string; valid: string[]; wrong: string[]; /** The valid ones of which no group is on another line. */ whole: string[]; /** Of those: with letters of a bank in them, or with no letter or figure right before them but the word IBAN. */ apart: string[] }
 export function lines(seed: number): () => Line {
   let a = seed >>> 0;
   const rnd = (): number => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!, flat = (s: string): string => s.replace(/ /g, "");
   return () => {
-    const out: Line = { text: "", valid: [], wrong: [], whole: [] }, n = 1 + Math.floor(rnd() * 5);
+    const out: Line = { text: "", valid: [], wrong: [], whole: [], apart: [] }, n = 1 + Math.floor(rnd() * 5);
     for (let i = 0; i < n; i++) {
-      let part = pick(NEIGHBOURS);
+      let part = pick(NEIGHBOURS), own = "";
       if (rnd() < .5) {
         const right = rnd() < .8, it = pick(right ? VALID : WRONG), join = pick(JOINS), size = rnd() < .75 ? 4 : 1 + Math.floor(rnd() * 8);
-        (right ? out.valid : out.wrong).push(flat(it)); if (right && !/[\n\\]/.test(join)) out.whole.push(flat(it));
+        (right ? out.valid : out.wrong).push(flat(it)); if (right && !/[\n\\]/.test(join)) { out.whole.push(flat(it)); own = flat(it); }
         part = flat(it).match(new RegExp(`.{1,${size}}`, "g"))!.join(join); if (rnd() < .12) part = part.toLowerCase();
       }
-      out.text += (i ? pick(BETWEEN) : "") + part;
+      const to = i ? pick(BETWEEN) : ""; if (own && (/^(?:NL|IT|GB|MT)/.test(own) || !/[A-Za-z\d]$/.test(out.text + to) || /IBAN$/.test(out.text + to))) out.apart.push(own);
+      out.text += to + part;
     }
     out.text = pick(SAYS).replace("#", () => out.text);
     return out;

@@ -37,12 +37,12 @@ const flat = (s: string): string => s.replace(/\\u[\da-f]{4}|\\[tnr]/g, "").repl
 const left = (accounts: readonly string[], text: string): Set<string> => { const out = new Set<string>(); for (const t of text.split(/\*{4}|[…[\]]/).map(flat)) for (const a of accounts) for (let i = 4; i + 6 <= a.length; i++) if (t.includes(a.slice(i, i + 6))) out.add(a.slice(i, i + 6)); return out; };
 
 /** What is wrong with one line, in words; none: nothing. */
-export function wrongWith({ text, valid, wrong, whole }: Line): string[] {
+export function wrongWith({ text, valid, wrong, whole, apart }: Line): string[] {
   const out: string[] = [], lost = (was: readonly string[], now: readonly string[]): boolean => was.some((x) => !now.includes(x));
   for (const old of [false, true]) if (lost(before.ibansIn(text, old), ibansIn(text, old))) out.push(`ibansIn(${old}) lost one`);
   if (lost(before.accountsPrinted(text), accountsPrinted(text))) out.push("accountsPrinted lost one");
   if (lost(before.foreignIbans(text, "x"), foreignIbans(text, "x"))) out.push("foreignIbans lost one");
-  if (lost(whole, ibansIn(text, true))) out.push("ibansIn does not see one that stands on one line");
+  if (lost(apart, ibansIn(text, true))) out.push("ibansIn does not see one that stands on one line");
   for (const line of text.split("\n")) if (!before.IBAN_LIKE.test(line) && namesOnlyAccounts(line)) {
     // Without the accounts the check returns, nothing on the line looks like one.
     const seen = ibansIn(line); let rest = line; for (const r of accountsAt(line).filter((x) => seen.includes(x.flat)).reverse()) rest = `${rest.slice(0, r.start)} : ${rest.slice(r.end)}`;
@@ -67,7 +67,7 @@ const KNOWN: readonly string[] = [
 ];
 describe("the one scanner of accounts", () => {
   it.each(KNOWN)("%j: nothing is lost, and nothing is shown that was hidden", (text) => {
-    const all = [...VALID, ...WRONG].map((x) => x.replace(/ /g, "")), here = all.filter((a) => flat(text).includes(a)); expect(wrongWith({ text, valid: here.filter((a) => VALID.some((v) => v.replace(/ /g, "") === a)), wrong: here.filter((a) => WRONG.some((v) => v.replace(/ /g, "") === a)), whole: [] })).toEqual([]);
+    const all = [...VALID, ...WRONG].map((x) => x.replace(/ /g, "")), here = all.filter((a) => flat(text).includes(a)); expect(wrongWith({ text, valid: here.filter((a) => VALID.some((v) => v.replace(/ /g, "") === a)), wrong: here.filter((a) => WRONG.some((v) => v.replace(/ /g, "") === a)), whole: [], apart: [] })).toEqual([]);
     // A telephone number beside it is hidden in the cloud's log wherever it was.
     if (before.redact(text).endsWith("[phone]")) expect(redact(text)).toMatch(/\[phone\]$/);
   });

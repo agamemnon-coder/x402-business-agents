@@ -11,9 +11,13 @@ import { ACCOUNT_SIGNS, ibanValid, isAccount, runsIn, standsAlone, type Run } fr
  *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
 const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
 
-const BLANK_OR_SIGN = new RegExp(`[\\s${ACCOUNT_SIGNS}]`, "u");
-/** The text as it is read, also where it is JSON or quotes some: a tab, an end of a line, a blank or a sign that is written as an escape is that many blanks, so the text keeps its length. */
-const asRead = (s: string): string => (!s.includes("\\") ? s : s.replace(/\\(?:u[\da-fA-F]{4}|.)/g, (e) => (/^\\[tnrf]$/.test(e) || (e.length === 6 && BLANK_OR_SIGN.test(String.fromCharCode(parseInt(e.slice(2), 16)))) ? " ".repeat(e.length) : e)));
+const BLANK_OR_SIGN = new RegExp(`[\\s\\p{Cf}${ACCOUNT_SIGNS}]`, "u");
+/** The text as it is read, also where it is JSON or quotes some: a tab, an end of a line, a blank or a sign that is written as an escape is that many blanks, and so is a sign without a width; a full-width letter or figure is a plain one. The text keeps its length. Behind
+ *  two backslashes (JSON in JSON, or a path) an n, t, r or f that can be the beginning of an account is a letter. */
+const asRead = (s: string): string => {
+  const plain = /[\p{Cf}\uff10-\uff5a]/u.test(s) ? s.replace(/\p{Cf}/gu, (c) => " ".repeat(c.length)).replace(/[\uff10-\uff19\uff21-\uff3a\uff41-\uff5a]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)) : s;
+  return !plain.includes("\\") ? plain : plain.replace(/\\+(?:u[\da-fA-F]{4}|.)/g, (e, at: number) => ((/^\\+[tnrf/]$/.test(e) && (e.length === 2 || !/^[a-z]\d\d/i.test(plain.slice(at + e.length, at + e.length + 3)))) || (/u.{4}$/.test(e) && BLANK_OR_SIGN.test(String.fromCharCode(parseInt(e.slice(-4), 16)))) ? " ".repeat(e.length) : e));
+};
 
 /** Which runs are taken: an account that checks out always; and "capitals": also one in capitals with a wrong check number; "any": also in lower case. */
 export type Taken = "accounts" | "capitals" | "any";
@@ -34,7 +38,7 @@ function hidden(s: string, which: Taken): Run[] {
   if (!/(?:\d\D*){6}/.test(s) || !/[a-z][\W_]*[a-z][\W_]*\d[\W_]*\d/i.test(s)) return [];
   const ids = s.includes("-") ? [...s.matchAll(ID)] : [];
   let id = 0;
-  return runsIn(s, true).filter((r) => {
+  return runsIn(s, "wide").filter((r) => {
     while (id < ids.length && ids[id]!.index + 36 <= r.start) id++;
     if (id < ids.length && ids[id]!.index <= r.start) return false;
     if (isAccount(r)) return !inDigest(s, r);

@@ -49,29 +49,38 @@ const LINE_END = /[\n\r\u2028\u2029]/, WORD = /[\p{L}\d]/u;
 export interface Run { start: number; end: number; flat: string }
 /**
  * Every such run in a text, from every place where one can begin: also behind a sign or a letter, inside another one and right after it, so nothing that is
- * found, or that turns out to be no account, takes what follows it along. `lines`: also over the end of a line. Each place reads at most 34 letters and
+ * found, or that turns out to be no account, takes what follows it along. `lines`: also over the end of a line; "wide", to hide them: also an account with an
+ * upright stroke, a colon or a comma in it. Each place reads at most 34 letters and
  * figures, so a text of twice the length takes twice as long.
  */
-export function runsIn(s: string, lines = false): Run[] {
+export function runsIn(s: string, lines: boolean | "wide" = false): Run[] {
   const out: Run[] = [];
   for (let i = 0; i < s.length; i++) {
-    let flat = "", end = i, size = 2;
+    let flat = "", end = i, size = 2, wide = false;
     for (let j = i; j < s.length && flat.length < size; j++) {
       const c = s[j]!;
       // Two letters, two figures, and then either.
       if ((flat.length < 2 ? /[a-z]/i : flat.length < 4 ? /\d/ : /[a-z\d]/i).test(c)) { flat += c.toUpperCase(); end = j + 1; if (flat.length === 2) size = IBAN_LENGTHS[flat] ?? 0; }
+      else if (flat && lines === "wide" && /[|:,]/.test(c)) wide = true;
       else if (!flat || !GAP.test(c) || (!lines && LINE_END.test(c))) break;
     }
-    if (size > 2 && flat.length === size) out.push({ start: i, end, flat });
+    const r = { start: i, end, flat };
+    if (size > 2 && flat.length === size && (!wide || (isAccount(r) && asWritten(s, r)))) out.push(r);
   }
   return out;
 }
 /** Whether a run is an account: letters and figures where that country's accounts have them, and the check number right. */
 export const isAccount = (r: Run): boolean => SHAPE[r.flat.slice(0, 2)]!.test(r.flat) && ibanValid(r.flat);
 /** The accounts in a text, each where it stands: they may overlap. */
-export const accountsAt = (s: string, lines = false): Run[] => runsIn(s, lines).filter(isAccount);
+export const accountsAt = (s: string, lines: boolean | "wide" = false): Run[] => runsIn(s, lines).filter(isAccount);
 /** Whether a run stands on its own: no letter or figure right before it or behind it, and its country in one piece. */
 export const standsAlone = (s: string, r: Run): boolean => /^[a-z]{2}/i.test(s.slice(r.start, r.end)) && !WORD.test((s[r.start - 1] ?? "") + (s[r.end] ?? ""));
+/**
+ * Whether a run is written as an account is, and not as a short word with numbers behind it ("no. 4567260574 - 26-03-2026", "de 12-3188-6261"): its country
+ * begins a word, also right behind the word IBAN, and a figure follows it at once, unless all of it stands in ones or twos. With letters of a bank in their
+ * place ("NL - 44 RABO ...") it is one in any form.
+ */
+export const asWritten = (s: string, r: Run): boolean => { const t = s.slice(r.start, r.end); return /\[A-Z\]/.test(SHAPE[r.flat.slice(0, 2)]!.source) || ((/^[a-z]{2}\d/i.test(t) || t.split(GAPS).every((g) => g.length < 3)) && /(^|[^\p{L}\d]|IBAN)$/iu.test(s.slice(Math.max(0, r.start - 4), r.start))); };
 
 /** A text in which what may be an account has one space where signs or more blanks stand ("NL91-ABNA-0417-1643-00"): the rules that read words know it so. */
 export function accountsSpaced(s: string): string {

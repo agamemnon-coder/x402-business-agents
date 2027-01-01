@@ -76,7 +76,7 @@ const realDay = (d: string): boolean => DAY.test(d) && !Number.isNaN(Date.parse(
 
 /** The IBANs a text names that are not the one on file. */
 export function foreignIbans(text: string, onFile: string): string[] {
-  const found = [text, accountsSpaced(text)].flatMap((t) => t.match(IBAN_IN_TEXT) ?? []).map(normIban).filter((x) => x.length >= 15 && x.length <= 34).concat(accountsAt(text, true).map((r) => r.flat));
+  const found = [text, accountsSpaced(text)].flatMap((t) => t.match(IBAN_IN_TEXT) ?? []).map(normIban).filter((x) => x.length >= 15 && x.length <= 34).concat(accountsAt(text, "wide").map((r) => r.flat));
   return [...new Set(found.filter((x) => x !== onFile))];
 }
 

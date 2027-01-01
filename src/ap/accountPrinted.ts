@@ -3,7 +3,7 @@
 // bank's name before it. Behind the word IBAN it is taken as printed, also with a wrong check digit, so the checks hold
 // the bill. Without that word only an account that is whole and right (country, length, check digits) counts, and only when
 // the page has one: two different ones, or the customer's own in a direct debit, are left to a person. Pure text.
-import { IBAN_LENGTHS, ibanValid, isAccount, plainSigns, runsIn, ungrouped } from "../lib/iban.js";
+import { asWritten, IBAN_LENGTHS, ibanValid, isAccount, plainSigns, runsIn, ungrouped } from "../lib/iban.js";
 import { directDebitClaim } from "../policy/directDebit.js";
 
 /** Between the characters of an account: one blank, or one dot, dash or middle dot. " - " ends it: words follow. */
@@ -17,11 +17,11 @@ const THEIR_OWN = /(?:van|from|von) (?:uw|your|ihrem|je) (?:bank)?(?:rekening|ac
 export const bare = (s: string): string => ungrouped(s).toUpperCase();
 const cut = (run: string): string => { const len = IBAN_LENGTHS[run.slice(0, 2)]; return len && run.length >= len ? run.slice(0, len) : run; };
 
-/** With up to three blanks, dots or dashes between two signs: so an account was first read, by its length and check number alone, and that still counts. */
-const AS_FIRST = /^([A-Za-z\d][ \t.\u00b7-]{0,3})+$/;
+/** With at most one blank behind its country, and up to three blanks, dots or dashes between two signs after its check figures: so an account was first read, by its length and check number alone, and that still counts. */
+const AS_FIRST = /^[A-Za-z]{2}[ \t]?\d\d([ \t.\u00b7-]{0,3}[A-Za-z\d])+$/;
 /** Every whole and right account on the page, once each, with or without a label, in every form the one scanner knows (src/lib/iban.ts). One that runs on into more letters or digits is another number. */
 export const accountsPrinted = (text: string): string[] => [...new Set(runsIn(text)
-  .filter((r) => !/[A-Za-z\d]/.test((text[r.start - 1] ?? "") + (text[r.end] ?? "")) && (isAccount(r) || (ibanValid(r.flat) && AS_FIRST.test(text.slice(r.start, r.end))))).map((r) => r.flat))];
+  .filter((r) => !/[A-Za-z\d]/.test((text[r.start - 1] ?? "") + (text[r.end] ?? "")) && ((isAccount(r) && asWritten(text, r)) || (ibanValid(r.flat) && AS_FIRST.test(text.slice(r.start, r.end))))).map((r) => r.flat))];
 
 /** The account to pay: the one behind the word IBAN, else the only one the page prints, else "". */
 export function accountToPay(text: string): string {

@@ -6,7 +6,7 @@
 import { openColumn, sealWords } from "../db/sealedColumns.js";
 import { audit, type Actor } from "../audit/log.js";
 import type { DB } from "../db/open.js";
-import { accountsAt, ungrouped } from "../lib/iban.js";
+import { accountsAt, ungrouped, type Run } from "../lib/iban.js";
 import { hideAccounts } from "../lib/personalData.js";
 import { redactSecrets } from "../lib/redact.js";
 
@@ -34,9 +34,9 @@ function ibanValid(raw: string): boolean {
 }
 
 /** Where a text has what checks out as an IBAN of any length: of a run, the longest beginning that does (a word may follow it). */
-function checksOut(s: string): { start: number; end: number }[] {
+function checksOut(s: string): Run[] {
   return [...s.matchAll(/\b[A-Z]{2}\d{2}(?:[ .-]?[A-Z0-9]){11,34}/gi)].flatMap((m) => {
-    for (let end = m[0].length; end >= 15; end--) { const head = m[0].slice(0, end); if (!/[ .-]$/.test(head) && ibanValid(head)) return [{ start: m.index, end: m.index + end }]; }
+    for (let end = m[0].length; end >= 15; end--) { const head = m[0].slice(0, end); if (!/[ .-]$/.test(head) && ibanValid(head)) return [{ start: m.index, end: m.index + end, flat: ungrouped(head).toUpperCase() }]; }
     return [];
   });
 }
@@ -57,8 +57,8 @@ export function withholdPaymentDetails(text: string): { text: string; withheld: 
     .replace(/(?<![0-9a-z])[0-9a-f]{40}(?![0-9a-f])/gi, (a) => { withheld.push(`0x${a.toLowerCase()}`); return `${a.slice(0, 4)}…${a.slice(-4)} [address withheld by code]`; });
   // An IBAN with any blank or sign between its groups, wherever it stands (src/lib/iban.ts); and what else checks out as one, of any length.
   const t = hideAccounts(addressed, (written) => `${written.slice(0, 4)}… [IBAN withheld by code]`, [checksOut], "accounts");
-  const named = new Map([...checksOut(addressed), ...accountsAt(addressed, true)].map((r) => [r.start, r]));
-  withheld.push(...[...named.values()].sort((a, b) => a.start - b.start).map((r) => ungrouped(addressed.slice(r.start, r.end)).toUpperCase()));
+  const named = new Map([...checksOut(addressed), ...accountsAt(addressed, "wide")].map((r) => [r.start, r]));
+  withheld.push(...[...named.values()].sort((a, b) => a.start - b.start).map((r) => r.flat));
   return { text: t, withheld };
 }
 
