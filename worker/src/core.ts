@@ -1,4 +1,4 @@
-// The relay between Max's phone and the runner (tier 2 item 5), as plain logic over a SQL handle so it runs in a
+// The relay between the owner's phone and the runner (tier 2 item 5), as plain logic over a SQL handle so it runs in a
 // Cloudflare Durable Object and in Node tests alike. It stores the last state the runner pushed, queues what the
 // phone submits, and shows the runner's verdict. It holds no key and approves nothing: the runner verifies every
 // signature itself. Its own checks (origin, hash, queue and rate limits, the enrolment code) only refuse early.
@@ -145,13 +145,13 @@ export interface Pages {
   answers?: Record<string, { page: string; csp: string }>;
   /** /status, under "More" too (src/redesign/status.ts): its one script reads this Worker's own /health; absent in a bundle built before it. */
   status?: string;
-  /** /t0 (owner, 12 Nov): Purser's books in T:0's ledger. */
+  /** /t0: Purser's books in T:0's ledger. */
   t0?: string;
   /** /airwallex/calls (15 Nov): every Airwallex sandbox API call in the run records; absent in a bundle built before it. */
   awxCalls?: string;
   /** /partners/airwallex (30 Nov, src/redesign/partnersAirwallex.ts), no script; absent in a bundle built before it. */
   partnersAirwallex?: string;
-  /** /books (owner, 12 Nov): the bookkeeping with AI agents, from the run records. */
+  /** /books: the bookkeeping with AI agents, from the run records. */
   books?: string;
   /** The redesign's public pages (Home, Watch, Proof), no key needed; absent in a bundle built before them. */
   home?: string;
@@ -1058,7 +1058,7 @@ export class Relay {
       const h = this.opts.runnerExpected === false && this.opts.liveRun !== true
         ? retiredHealth(ok, securityOk, info?.synced_at ?? null)
         : path === "/health/live" ? publicHealth(ok, info?.age_ms ?? null) : publicStatus(ok, info?.age_ms ?? null, { liveRun: this.opts.liveRun, lastSync: info?.synced_at ?? null });
-      // Section 6 (Max, 7 Nov): today's spend on /try/sign's live agents, against its daily budget, on /health.
+      // Section 6: today's spend on /try/sign's live agents, against its daily budget, on /health.
       const live = path === "/health" ? await this.liveAgentsToday() : null;
       // Whether a security alarm was raised in the last 24 hours, as one boolean (v1.7.0): counts per rule told anyone
       // how near a threshold their own attempts were. The counts are behind the viewer key (/api/security).

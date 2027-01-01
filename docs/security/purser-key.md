@@ -1,7 +1,8 @@
 # Purser Key: the firmware emulator
 
 *4 December 2026. Software: the Purser Key's firmware run on a computer. Nothing here ran on hardware, and no figure
-below was measured on a microcontroller. Test money only: every screen shows fictional terms.*
+below was measured on a microcontroller. On 19 December the same firmware ran on a development key
+([record](../runs/2026-12-19-purser-key-solo2-hardware.md)). Test money only: every screen shows fictional terms.*
 
 The Purser Key is Purser Security's own approval device: it shows a payment on its own screen and signs only what it
 shows, with a classical and a post-quantum signature in one press. Its design (hardware, architecture, protocol,
