@@ -147,6 +147,15 @@ describe("what Purser says in words, here and to another AI, over a payment that
     const f = await bill({ status: "bank_file", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }]);
     expect((await route(f.id)).structuredContent.route).toBe("bank_file"); expect(await ask(`Is ${f.id} paid?`)).toMatch(/only your bank's statement/);
   });
+  it("a batch that was stopped over another payment, and its line: only what came after that answers it", async () => {
+    const at = async (...evs: Ev[]) => { const b = `B-${n + 1}`; return (await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P", { batch: { id: b } }], ...evs], [{ id: "r1", status: "failed", proposal: "P" }])).why; };
+    const stop: Ev = ["execution.blocked", "B", { check: "paid_before_restore", reason: "r" }], clear: Ev = ["execution.lookup_clear", "P", { ends: ["paid_before_restore"] }], went: Ev[] = [["proposal.executing", "P"], ["proposal.executed", "P"]];
+    expect(await at(stop)).toEqual(["P another"]);
+    // Looked up and not found, or sent after all and failed at the bank: nothing of it is out.
+    expect(await at(stop, clear)).toEqual([]); expect(await at(stop, ...went)).toEqual([]);
+    // Stopped after that: that is not answered yet.
+    expect(await at(clear, stop)).toEqual(["P another"]); expect(await at(...went, stop)).toEqual(["P another"]);
+  });
   it("what the record shows did not go out is not said to be uncertain: a line of a batch that never began, and a payout the bank marked failed", async () => {
     const batch: Ev[] = [["proposal.approved", "B"], ["proposal.executing", "B"], ["proposal.failed", "B"]], signed: Ev = ["proposal.approved", "P", { batch: { id: "B" } }], sent: Ev[] = [["proposal.executing", "P"], ["proposal.failed", "P"]];
     const line = async (...more: Ev[]) => { const at = `B-${n + 1}`; return bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), [signed[0], signed[1], { batch: { id: at } }], ...batch, ...more]); };
