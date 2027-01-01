@@ -32,11 +32,11 @@ export function vatNotExpected(c: InvoiceCase, same: readonly HistoryInvoice[]):
   const r = c.invoice.reading;
   const line = vatOf(r) === "charged" ? null : c.invoice.text.split("\n").map((l) => l.trim()).find((l) => l.length <= 200 && OTHER_NAMES.test(l));
   if (vatOf(r) !== "charged" && !line) return null;
-  const taken = same.filter(counts), charged = taken.some((x) => x.vat === "charged" && settled(x)), before = taken.filter((x) => x.vat === "none"), who = cleanText(r.vendor, 80) || "this supplier", asks = line ? "" : ` ${r.currency} ${r.tax}`.trimEnd();
+  const taken = same.filter(counts), charged = taken.some((x) => x.vat === "charged" && settled(x)), before = taken.filter((x) => x.vat === "none"), who = cleanText(r.vendor, 80) || "this supplier";
   if (charged) return null;
-  if (before.length) return { code: "vat_not_expected", level: "review", of: before.at(-1)!.id, detail: `This bill charges${asks} VAT. ${who} charged none on ${before.length === 1 ? "its earlier bill" : `its ${before.length} earlier bills`}. Ask the supplier why before you pay: VAT that was not due is not paid back by the tax office.` };
+  if (before.length) return { code: "vat_not_expected", level: "review", of: before.at(-1)!.id, detail: `${line ? "This bill charges VAT" : `This bill charges ${r.currency} ${r.tax} VAT`}. ${who} charged none on ${before.length === 1 ? "its earlier bill" : `its ${before.length} earlier bills`}. Ask the supplier why before you pay: VAT that was not due is not paid back by the tax office.` };
   if (line) return null;
   const country = vatIdCountry(r.vat_id), home = c.company.country;
   if (home !== COMPANY_COUNTRY || !country || country === home || !EU_COUNTRIES.includes(country) || itemLines(c.invoice.text).some((l) => TAXED_THERE.test(l))) return null;
-  return { code: "vat_not_expected", level: "warn", detail: `This bill charges${asks} VAT, and ${who} has a VAT number of another EU country (${country}). Between businesses there is mostly no VAT on such a bill: you account for it yourself. Ask the supplier before you pay.` };
+  return { code: "vat_not_expected", level: "warn", detail: `This bill charges ${r.currency} ${r.tax} VAT, and ${who} has a VAT number of another EU country (${country}). Between businesses there is mostly no VAT on such a bill: you account for it yourself. Ask the supplier before you pay.` };
 }

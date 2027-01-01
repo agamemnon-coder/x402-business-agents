@@ -65,7 +65,9 @@ export function farAboveUsual(c: InvoiceCase, same: readonly HistoryInvoice[]): 
     const were = measure(found, LINE_ABOVE_LARGEST).known;
     const top = Math.max(...were.map((x) => x.cents)), often = i.n !== null && were.every((x) => x.n !== null) ? Math.max(...were.map((x) => x.n!)) : null;
     const times = were.length >= LINE_MANY_EARLIER ? LINE_ABOVE_LARGEST_MANY : LINE_ABOVE_LARGEST;
-    if (i.cents > top * times && (often === null || i.n! > often * times)) return { code: "far_above_usual", level: "review", detail: `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)}${often === null ? "" : ` for ${i.n}`}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)}${often === null ? "" : ` for ${often}`}. Check how many were ordered.` };
+    if (i.cents > top * times && (often === null || i.n! > often * times)) return { code: "far_above_usual", level: "review", detail: often === null
+      ? `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)}. Check how many were ordered.`
+      : `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)} for ${i.n}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)} for ${often}. Check how many were ordered.` };
   }
   return null;
 }

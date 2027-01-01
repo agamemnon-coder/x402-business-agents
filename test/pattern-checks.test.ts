@@ -78,6 +78,12 @@ describe("an amount, or one line of it, far above all before", () => {
     const big = (state: HistoryInvoice["state"]): HistoryInvoice => earlier({ no: "B-98", date: "2026-12-01", lines: [["Linen fabric", 90, 10_000]] }, state), next: Bill = { no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] };
     expect(held(next, [...few(12), big("ready")])).toEqual(["far_above_usual"]); expect(held(next, [...few(12), big("paid")])).toEqual([]);
   });
+  it("with fewer than five paid, one that is far above the others and not paid is no measure either, for a line and for the total", () => {
+    const ready = few(12).map((x) => ({ ...x, state: "ready" as const })), big = (words: string): HistoryInvoice => earlier({ no: "B-98", date: "2026-12-01", lines: [[words, 90, 10_000]] }, "ready");
+    expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] }, [...ready, big("Linen fabric")])).toEqual(["far_above_usual"]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Silk", 100, 10_000]] }, [...ready, big("Velvet")])).toEqual(["far_above_usual"]);
+    // And a line of a total that is ordinary: the same thing, 30 of it, where one unpaid bill had 40 and all others 2.
+    const two = few(12, () => 2).map((x) => ({ ...x, state: "ready" as const })); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Wool thread", 60, 1_500]] }, [...two, earlier({ no: "B-98", date: "2026-12-01", lines: [["Wool thread", 50, 1_500]] }, "ready")])).toEqual(["far_above_usual"]);
+  });
   it("where five bills were paid, the usual is the middle of those alone: bills that only came in do not raise it", () => {
     const paid = few(6), raised = Array.from({ length: 12 }, (_, i) => earlier({ no: `C-${i + 1}`, date: on("2026-06-05", i * 9), lines: [["Linen fabric", 45, 10_000]] }, "ready"));
     expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 60, 10_000]] }, [...paid, ...raised])).toEqual(["far_above_usual"]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Silk", 60, 10_000]] }, [...paid, ...raised])).toEqual(["far_above_usual"]);
