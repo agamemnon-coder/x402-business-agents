@@ -27,10 +27,10 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { plainCents } from "../policy/withinLimit.js";
 
 /** Why an invoice waits, in one word; the sentence for a person is the page's (cloud/src/selfPayView.ts). */
-export type SelfPayWhy = "off" | "not_signed" | "source" | "sender" | "sender_new" | "supplier" | "finding" | "over_limit" | "day_cap" | "same_bill" | "stopped" | "several_in_mail" | "not_payable" | "not_known";
-export type SelfPayAnswer = { outcome: "paid" | "sent"; proposal_id: string } | { outcome: "waits"; why: SelfPayWhy; proposal_id?: string };
+export type SelfPayWhy = "off" | "not_signed" | "source" | "sender" | "sender_new" | "supplier" | "finding" | "over_limit" | "day_cap" | "same_bill" | "stopped" | "several_in_mail" | "not_payable" | "not_known" | "own_domain";
+export type SelfPayAnswer = { outcome: "paid" | "sent"; proposal_id: string } | { outcome: "waits"; why: SelfPayWhy; proposal_id?: string; /** Code approved this payment and it may still be made, so nobody tries again and its place in the day is not free. */ may_still_pay?: true };
 /** Where the rule stands: on and since when it is signed, and how much of today is used. */
-export interface SelfPayState { on: boolean; signed: string | null; today: number; most_a_day: number; today_cents: number; each_cents: number; day_cents: number; /** The ledger says a rule and no signature stands behind it. */ unsigned: boolean; /** The business day `today` counts. */ day: string; /** Of one invoice that was asked about: why it would wait, or null. */ refused?: SelfPayWhy | null }
+export interface SelfPayState { on: boolean; signed: string | null; today: number; most_a_day: number; today_cents: number; each_cents: number; day_cents: number; /** The ledger says a rule and no signature stands behind it. */ unsigned: boolean; /** The business day `today` counts. */ day: string; /** Of one invoice that was asked about: why it would wait, or null. */ refused?: SelfPayWhy | null; /** The company's own mail domain, where the signed rule names one. */ own?: string }
 
 export const SELF_PAY_STARTED = "ap.self_pay_started", SELF_PAID = "ap.self_paid", SELF_PAY_WAITS = "ap.self_pay_waits";
 /** An invoice is tried right after it came in. One that has been here longer waits for a person, whoever asks. */
@@ -59,7 +59,7 @@ const said = (db: DB, event: string, invoiceId: string): boolean => !!db.prepare
 
 export function selfPayState(db: DB, now: Date): SelfPayState {
   const f = selfPayInForce(db), day = businessDay(now), used = startedOn(db, day);
-  return { on: f.rule !== null, signed: f.signed?.at ?? null, today: used.length, most_a_day: f.rule?.a_day ?? 0, today_cents: sum(used), each_cents: f.rule?.each_cents ?? 0, day_cents: f.rule?.day_cents ?? 0, unsigned: f.unsigned, day };
+  return { on: f.rule !== null, signed: f.signed?.at ?? null, today: used.length, most_a_day: f.rule?.a_day ?? 0, today_cents: sum(used), each_cents: f.rule?.each_cents ?? 0, day_cents: f.rule?.day_cents ?? 0, unsigned: f.unsigned, day, ...(f.rule?.own ? { own: f.rule.own } : {}) };
 }
 
 /**

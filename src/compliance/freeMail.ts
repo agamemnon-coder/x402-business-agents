@@ -1,0 +1,3 @@
+// Mail services where anybody can have an address: none of these is one company's own domain. Without imports, so the rules read it
+// too (../policy/rules.ts). Not every such service there is: one that is missing here is taken for a company's own.
+export const FREE_MAIL: ReadonlySet<string> = new Set(["gmail.com", "googlemail.com", "outlook.com", "outlook.nl", "hotmail.com", "hotmail.nl", "live.nl", "live.com", "msn.com", "yahoo.com", "icloud.com", "me.com", "proton.me", "protonmail.com", "gmx.com", "gmx.net", "gmx.de", "web.de", "aol.com", "ziggo.nl", "home.nl", "upcmail.nl", "casema.nl", "kpnmail.nl", "hetnet.nl", "planet.nl", "xs4all.nl", "mail.ru", "yandex.ru", "yandex.com"]);

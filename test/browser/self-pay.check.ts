@@ -94,7 +94,7 @@ ok(paid.status === "paid" && !!paid.self_paid, "the supplier's next invoice was 
   await ctx.close();
 }
 await w.set("ap.self_pay", writeSelfPay("250.00", 5, "1000.00"));
-const LINES = [[paid.id, /^Paid by itself, within the rule you signed on /, /^Vanzelf betaald, binnen de regel die jij op .* tekende\.$/], [two.id, /^Not paid by itself\. The mail brought more than this one invoice\.$/, /^Niet vanzelf betaald\. In de mail zat meer dan deze ene factuur\.$/], [unknown.id, /^Not paid by itself\. From this address/, /^Niet vanzelf betaald\. Vanaf dit adres/]] as const;
+const LINES = [[paid.id, /^Paid by itself, within the rule you signed on /, /^Vanzelf betaald, binnen de regel die jij op .* tekende\.$/], [two.id, /^Not paid by itself\. The mail brought more than this one invoice\. A digital signature counts as another file too\.$/, /^Niet vanzelf betaald\. In de mail zat meer dan deze ene factuur\. Ook een digitale handtekening telt als een ander bestand\.$/], [unknown.id, /^Not paid by itself\. From this address/, /^Niet vanzelf betaald\. Vanaf dit adres/]] as const;
 for (const [id, en, nl] of LINES) for (const lang of ["en", "nl"] as const) {
   const { ctx, p, errors } = await open(`/invoices/${id}`, ".sp-line", lang, "light", 390), said = (await p.locator(".sp-line").textContent())!.replace(/\u00a0/g, " ");
   ok((lang === "en" ? en : nl).test(said) && errors.length === 0, `${id} ${lang}: ${said}`);
@@ -113,6 +113,20 @@ for (const [lang, scheme, width] of [["en", "light", 1440], ["nl", "light", 390]
       if (name === "row") { await p.locator("#ss-self").getByRole("button", { name: lang === "nl" ? "Wijzig" : "Change" }).click(); await p.locator("#ss-self").scrollIntoViewIfNeeded(); await p.waitForTimeout(150); await p.screenshot({ path: join(shots, `form-${lang}-${scheme}-${width}.png`) }); } }
     await ctx.close();
   }
+}
+// A company of which Purser knows no mail domain of its own: the row says what to do, and the form asks for it.
+await c.env.sql.run("UPDATE users SET email = NULL WHERE tenant_id = ?", [w.t.id]);
+for (const [lang, width] of [["en", 1440], ["nl", 390]] as const) {
+  const { ctx, p, errors } = await open("/security-settings", "#ss-self", lang, "light", width), row = p.locator("#ss-self");
+  ok(await row.locator(".sp-hint").getByText(lang === "en" ? "Tell Purser your company's own mail domain." : "Vertel Purser het eigen maildomein van je bedrijf.").isVisible(), `${lang}: it says that the own mail domain is missing`);
+  await row.getByRole("button", { name: lang === "en" ? "Change" : "Wijzig" }).click();
+  const own = row.getByLabel(lang === "en" ? "Your company's own mail domain" : "Het eigen maildomein van je bedrijf");
+  await own.fill("gmail"); await row.getByRole("button", { name: lang === "en" ? "Save" : "Opslaan" }).click();
+  ok(await row.getByText(lang === "en" ? "A domain of your own" : "Een eigen domein").isVisible(), `${lang}: what is no domain is not sent`);
+  await own.fill("anna@northwind.example"); if (shots) { await p.waitForTimeout(200); await row.screenshot({ path: join(shots, `own-domain-${lang}-${width}.png`) }); }
+  if (lang === "nl") { await row.getByRole("button", { name: "Opslaan" }).click(); await row.getByRole("link").waitFor(); ok(await sign() === "approved" && (await state()).own === "northwind.example", "signed, the rule names it"); }
+  ok(errors.length === 0, `no error on the page (${errors.join("; ")})`);
+  await ctx.close();
 }
 await b.close(); server.closeAllConnections(); server.close(); c.close();
 say(failed ? `${failed} failed` : "all good");

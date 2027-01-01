@@ -25,7 +25,7 @@ import { boundText, clearCheckOther, throwFileOther, HoldChallengeBody, HoldProo
 import { BadRequest } from "../read.js";
 import { sentSince } from "../questions.js";
 import { mayBeOut } from "../stands.js";
-import { withSelfPay } from "../selfPayRun.js";
+import { ownMail, withSelfPay } from "../selfPayRun.js";
 import { doublesOf, PERSON_UNREAD, personFirst, withDouble } from "../sameBill.js";
 import { billsAsked, MAYBE_PAID, withEarlier, withUnsettled } from "../billState.js";
 import { INVOICES_STAY, notFound, PERSON_SEARCH_MIN, SEARCHED } from "../../../src/lib/personSearch.js";
@@ -1563,7 +1563,11 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const paid = due ? await e.retry(c.params[0]!) : null;
       return json(200, { released: c.params[0]!, status: paid ? paid.status : "waits_in_window", settled: paid?.settled ?? null, ...(out.cooldown_until ? { cooldown_until: out.cooldown_until } : {}) });
     }) },
-    { method: "GET", path: "/v1/engine/policy/security", summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, and the rule by which invoices that come by mail are paid by themselves (ap.self_pay, with self_pay: on, when it was signed and how much of today is used), each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }.", need: "read", run: on(async (_c, e) => json(200, await e.securitySettings())) },
+    { method: "GET", path: "/v1/engine/policy/security", summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, and the rule by which invoices that come by mail are paid by themselves (ap.self_pay, with self_pay: on, when it was signed and how much of today is used; own_mail: the mail domains Purser takes for the company's own), each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }.", need: "read", run: on(async (c, e) => {
+      const s = await e.securitySettings();
+      // Which mail domains Purser takes for the company's own: where it knows none, nothing that comes by mail is paid by itself.
+      return json(200, s.self_pay ? { ...s, self_pay: { ...s.self_pay, own_mail: await ownMail(c.env.sql, c.caller!.tenantId, s.self_pay.own) } } : s);
+    }) },
     { method: "POST", path: "/v1/engine/policy/security", summary: "Change the Security settings (a signed-in person with a fresh passkey check; never a key): { changes: [{ key, to }] } of the area's keys only. What tightens applies at once and is audited (policy.changed, tightened_at_once). The limit an agent pays alone (ap.alone_eur) counts only once signed: any change of it is a policy change for the CFO's passkey. What loosens needs a fresh passkey assertion (x-purser-step-up; the sign-in alone does not count) and then goes as a policy change the CFO signs with the passkey over its exact terms; above approval.policy_sod_eur a second person signs too, and whoever asked never approves it. Every change is told to every owner. Answers { applied, proposed, proposal }; 403 step_up_required for a loosening without the fresh assertion (nothing changed), 409 with the reason when refused.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);
       const b = await kit.body(c, SecurityChangeBody, 8_000);
@@ -1576,7 +1580,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       const list = (cs: { key: string; from: string; to: string }[]) => cs.map((x) => `${x.key}: ${x.from || "not set"} -> ${x.to || "not set"}`).join("; ").slice(0, 900) || null;
       if (out.applied.length) await kit.tellOwners?.(c, "security_settings.tightened", { person: user, changes: list(out.applied) });
       if (out.proposal) await kit.tellOwners?.(c, "security_settings.change_proposed", { person: user, proposal: out.proposal.id, changes: list(out.proposed) });
-      return json(200, { applied: out.applied, proposed: out.proposed, proposal: out.proposal });
+      return json(200, { applied: out.applied, proposed: out.proposed, proposal: out.proposal, ...(out.not_kept ? { not_kept: out.not_kept } : {}) });
     }) },
     { method: "POST", path: "/v1/engine/policy/cooldown", summary: "Propose the CFO's cancel window (off by default): { minutes } of 0, 5, 10, 15 or 30. With it set, an approved payment waits that long before it is paid, so the CFO can read the confirmation sent to the company's alert targets and cancel it (POST /v1/engine/proposals/{id}/cancel). Answers { proposal }, a policy change the CFO approves with the passkey; nothing changes before that. A session only.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);

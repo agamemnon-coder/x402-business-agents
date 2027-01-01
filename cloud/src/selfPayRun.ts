@@ -57,7 +57,7 @@ export async function afterFiled(env: SelfPayEnv, tenantId: string, invoiceIds: 
     await env.sql.exec(SELF_PAY_RUNS_TABLE);
     if (from === "made_here") sandbox = (await companyMode(env.sql, tenantId))?.sandbox === true;
     else if (!o.sender) no = "sender";
-    else if (await ownAddress(env.sql, tenantId, o.sender)) no = "source";
+    else no = await whoseMail(env.sql, tenantId, o.sender, state.own);
   } catch (e) { failed("the rule", e); return ids.map(() => waits("not_known")); }
   const out: SelfPayAnswer[] = [];
   for (const id of ids) {
@@ -94,8 +94,8 @@ async function one(env: SelfPayEnv, tenantId: string, engine: EngineApi, state: 
   if (room.changes !== 1) return tell(waits("day_cap"));
   // No answer leaves the row "started": it may have been paid, so it keeps its place and a person looks.
   const a = await inTime(engine.selfPay(id), env.answerMs);
-  // Approved and stopped half way: it may still pay, so its place is not given back.
-  return tell(a, a.outcome === "waits" && a.why === "stopped" && !!a.proposal_id);
+  // Whether it may still pay is the engine's to say: then its place is not given back.
+  return tell(a, a.outcome === "waits" && a.may_still_pay === true);
 }
 
 /** What the "Pay" route asks before the engine, each doubt a no. Throws where something cannot be read. */
@@ -119,15 +119,24 @@ async function asked(env: SelfPayEnv, tenantId: string, engine: EngineApi, inv: 
   return (await doublesOf(db, now, { ids: [inv.id], engine })).has(inv.id) ? "same_bill" : null;
 }
 
+/** The mail domains that are the company's own, as far as Purser knows: of its members' addresses, of its identity check, and the one the signed rule names. A mail service for everybody is none. */
+export async function ownMail(sql: Sql, tenantId: string, named?: string): Promise<string[]> {
+  const kyb = await kybOf(sql, tenantId);
+  const all = [...(await members(sql, tenantId)).map((m) => m.split("@")[1] ?? ""), ...(kyb ? [kyb.company_domain, kyb.signatory_email_domain] : []), named ?? ""];
+  return [...new Set(all.map((d) => (d ?? "").toLowerCase().replace(/^https?:\/\/|\/$/g, "")).filter((d) => d && !FREE_MAIL.has(d)))];
+}
+const bare = (a: string): string => a.toLowerCase().trim().replace(/\+[^@]*@/, "@");
+const members = async (sql: Sql, tenantId: string): Promise<string[]> => (await sql.all<{ email: string | null }>("SELECT email FROM users WHERE tenant_id = ?", [tenantId])).flatMap((u) => (u.email ? [bare(u.email)] : []));
+
 /**
- * Whether an address is the company's own: a member's, one at the domain its identity check or a member's address names (but
- * for a free mail service), or under it. Whoever forwards a bill from there is not its supplier, whatever was paid before.
+ * Why a mail from this address starts nothing, or null. It is the company's own ("source"): a member's, or one at a domain of its
+ * own, or above or under it. Whoever forwards a bill from there is not its supplier, whatever was paid before. And where no domain
+ * of its own is known at all ("own_domain") that cannot be told of anybody, so nothing is paid by itself until somebody says which it is.
  */
-async function ownAddress(sql: Sql, tenantId: string, address: string): Promise<boolean> {
-  const bare = (a: string): string => a.toLowerCase().trim().replace(/\+[^@]*@/, "@"), domain = address.split("@")[1]!;
-  const members = (await sql.all<{ email: string | null }>("SELECT email FROM users WHERE tenant_id = ?", [tenantId])).flatMap((u) => (u.email ? [bare(u.email)] : [])), kyb = await kybOf(sql, tenantId);
-  const domains = [...members.map((m) => m.split("@")[1] ?? ""), ...(kyb ? [kyb.company_domain, kyb.signatory_email_domain] : [])].map((d) => (d ?? "").toLowerCase().replace(/^https?:\/\/|\/$/g, "")).filter((d) => d && !FREE_MAIL.has(d));
-  return members.includes(bare(address)) || domains.some((d) => domain === d || domain.endsWith(`.${d}`) || d.endsWith(`.${domain}`));
+async function whoseMail(sql: Sql, tenantId: string, address: string, named?: string): Promise<SelfPayWhy | null> {
+  const domain = address.split("@")[1]!, domains = await ownMail(sql, tenantId, named);
+  if ((await members(sql, tenantId)).includes(bare(address)) || domains.some((d) => domain === d || domain.endsWith(`.${d}`) || d.endsWith(`.${domain}`))) return "source";
+  return domains.length ? null : "own_domain";
 }
 
 /** The row of this very document; an invoice of the same number in an engine that was put back is another one. */

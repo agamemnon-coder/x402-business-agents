@@ -19,7 +19,8 @@ export const PORTAL_BUDGET = {
     // 29 December 2026: it shows the invoice's own PDF now, drawn in the PDF frame, with each value marked where it stands (practiceDoc; was 13,000).
     // The same day: its list ticks what was done anywhere in the pilot (24 bytes over 15,100).
     // 1 January 2027: the rule by which invoices are paid by themselves, with its form (../selfPayView.ts; was 12,000, as any screen).
-    securitySettingsView: 12_250,
+    // The same day (was 12,250): where no mail domain of the company's own is known, the field that names it.
+    securitySettingsView: 12_500,
     sandboxView: 15_150, liveView: 14_600, airwallexView: 13_500,
     // 29 December 2026: an invoice for who has none at hand, made in the page as a small PDF with today's date (../consoleOwn.ts
     // ownSample, 3,300 bytes), and the paper at the end that keeps the name one's own invoice has (was 12,000, as any screen).
@@ -56,8 +57,8 @@ export const PORTAL_BUDGET = {
     // 25 December 2026: a bill's call to its supplier and the booked lines' own codes.
     // 30 December 2026 (was 62,400): the question about a credit note, a booked bill as a UBL file, and what became of a note that holds a bill.
     // overviewView: 1 Jan 2027, was 48,900: one closed line for the questions to suppliers, one for what may be paid already, and the way to the payment day.
-    // invoiceView: 1 Jan 2027, last, was 64,100: who paid an invoice that nobody pressed Pay for, or why it waits, in one sentence (../selfPayView.ts). Before: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
-    invoiceView: 64_950, suppliersView: 17_000, payeeView: 16_000,
+    // invoiceView: 1 Jan 2027, last, was 64,950: three of those sentences say what to do. Before, was 64,100: who paid an invoice that nobody pressed Pay for, or why it waits, in one sentence (../selfPayView.ts). Before: 1 Jan 2027, was 63,000: where the question to its supplier and who said what stand, and that it may be the same bill as another one. Before: 30 Dec 2026, was 62,900: a paper that may be a statement of account carries the way to its comparison.
+    invoiceView: 65_150, suppliersView: 17_000, payeeView: 16_000,
     // The security events and the list of what was done about them; since 25 December the data-breach desk's line.
     securityView: 21_900,
     // 25 December 2026: the record of data breaches with its 72-hour clock, and who gets the company's data; since the same

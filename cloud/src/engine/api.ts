@@ -158,7 +158,7 @@ export interface EngineApi {
    * A change there: what tightens applies at once (audited); what loosens needs `freshPasskey` and then goes as a policy
    * change the CFO signs with the passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
    */
-  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }>;
+  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null; not_kept?: string } | { ok: false; code: string; reason: string }>;
   /** The CFO's cancel window (approval.cooldown_minutes) as a policy change to approve with the passkey; `by` as for proposeSecondKey. */
   proposeCooldown(minutes: number, by?: string, byId?: string): Promise<{ ok: true; proposal: ProposalView } | { ok: false; reason: string }>;
   /** The signed changes that make a rule less strict and wait a day, or for a second person (src/policy/loosenWait.ts). */

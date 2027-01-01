@@ -1802,10 +1802,14 @@ export class EngineHost {
     return this.act(async (): Promise<SelfPayAnswer> => {
       const now = this.now(), inv = apInvoice(db, invoiceId), id = selfPaidBy(db, invoiceId) ?? (inv?.proposal_id && mayStillPay(db, inv.proposal_id) ? inv.proposal_id : null);
       if (id) {
-        // Code approved it, whatever went wrong since. Where it stands is the bank's to say, never this answer's: what did not
-        // leave is a person's now, and it keeps its place in the day all the same.
+        // Code approved it, whatever went wrong since. Where it stands is the bank's to say, never this answer's. While it may still
+        // be paid it keeps its place in the day. One that the execution guard declined can not: it is a person's, as any that waits.
         if (inv?.status === "paid" && inv.proposal_id === id) return { outcome: "paid", proposal_id: id };
-        return payoutUnderWay(db, id) ? { outcome: "sent", proposal_id: id } : { outcome: "waits", why: "stopped", proposal_id: id };
+        if (payoutUnderWay(db, id)) return { outcome: "sent", proposal_id: id };
+        if (mayStillPay(db, id)) return { outcome: "waits", why: "stopped", proposal_id: id, may_still_pay: true };
+        noteSelfWaits(db, invoiceId, "stopped", id, now);
+        await this.tell();
+        return { outcome: "waits", why: "stopped", proposal_id: id };
       }
       const proposal = out.ok ? out.proposal.id : inv?.proposal_id ?? null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
       const why: SelfPayWhy = out.ok ? whyDeclined(out.alone_declined?.by) : again ?? "not_payable";
@@ -2088,14 +2092,16 @@ export class EngineHost {
    * audited; what loosens is refused without `freshPasskey`, and with it goes as a policy change the CFO signs with the
    * passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
    */
-  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
+  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null; /** The rule for paying by itself changed here too and was not noted outside the engine: said of that rule alone. */ not_kept?: string } | { ok: false; code: string; reason: string }> {
     return this.act(async () => {
       const out = changeSecuritySettings(this.deps.db, changes, { ...a, ...(await this.waitFor(a.by, a.byId)) }, this.now());
       // Taken back or made stricter, and not written down outside this ledger: it holds here, and "done" would promise that it also
       // holds after a restore. So that is said, also where it was asked for again and nothing is left to change.
-      if (changes.some((c) => c.key === SELF_PAY_KEY) && !(await this.keepRule())) return { ok: false as const, code: "not_kept", reason: NOT_KEPT };
+      const unkept = changes.some((c) => c.key === SELF_PAY_KEY) && !(await this.keepRule());
+      if (unkept && changes.every((c) => c.key === SELF_PAY_KEY)) return { ok: false as const, code: "not_kept", reason: NOT_KEPT };
       if (!out.ok) return out;
-      return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
+      // With other settings in the same request it speaks for that rule alone: those are answered as they went.
+      return { ...(unkept ? { not_kept: NOT_KEPT } : {}), ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
     });
   }
 
