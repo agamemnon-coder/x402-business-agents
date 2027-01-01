@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Verify: offline, no keys](docs/assets/badges/verify-offline~2C_no_keys-007f78.svg)](#how-to-verify-it-yourself)&nbsp;[![License: MIT](docs/assets/badges/license-MIT-007f78.svg)](LICENSE)
 
-**1 · [Take the tour on /judge](https://kit11.max-31b.workers.dev/judge)** &nbsp;·&nbsp; **2 · [Try it on /try](https://kit11.max-31b.workers.dev/try)** (test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://kit11.max-31b.workers.dev/proof)**
+**1 · [Take the tour on /judge](https://purseragent.com/judge)** &nbsp;·&nbsp; **2 · [Try it on /try](https://purseragent.com/try)** (test money) &nbsp;·&nbsp; **3 · [See the proof on /proof](https://purseragent.com/proof)**
 
 [The 2-minute path](#the-2-minute-path) · [Real or sandbox](#what-is-real-and-what-is-sandbox) · [Verify it](#how-to-verify-it-yourself) · [Submitted vs now](#what-you-judged-and-what-came-after) · [On Azure](#the-second-purser-on-microsoft-azure) · [The honest limits](#the-honest-limits)
 
@@ -33,12 +33,12 @@ flowchart LR
   A & C --> P["3 · /proof<br/>every figure<br/>with its record"]
 ```
 
-1. **[/judge](https://kit11.max-31b.workers.dev/judge)** opens the judge tour on Home: seven stops (the film, /try,
+1. **[/judge](https://purseragent.com/judge)** opens the judge tour on Home: seven stops (the film, /try,
    Purser Cloud as a guest, Alta, Visa, T:0 and the proof), each with one sentence on what to look at.
-2. **[/try](https://kit11.max-31b.workers.dev/try)**: your own test company. Claude reads a sample invoice; a small one
+2. **[/try](https://purseragent.com/try)**: your own test company. Claude reads a sample invoice; a small one
    the agent pays alone, within its limit; above the limit you sign the exact terms with your own passkey (Face ID on
    an iPhone); then change one cent of what you signed and see it refused, with nothing paid.
-3. **[/proof](https://kit11.max-31b.workers.dev/proof)**: every figure with its record, organised by the questions a
+3. **[/proof](https://purseragent.com/proof)**: every figure with its record, organised by the questions a
    judge asks; each tile opens the run record it is read from.
 
 ## What is real, and what is sandbox
@@ -52,7 +52,7 @@ flowchart LR
 | Claude (the agents and the invoice reader) | |
 
 Every run, live or simulated, is listed with its record in [docs/runs/README.md](docs/runs/README.md) and on
-[/runs](https://kit11.max-31b.workers.dev/runs).
+[/runs](https://purseragent.com/runs).
 
 ## How to verify it yourself
 
@@ -65,7 +65,7 @@ npm run verify-approval      # the owner's real passkey approval of 7 November, 
 ```
 
 Change one cent in a copy of that receipt and `npm run verify-receipt -- tampered.json` says NOT VALID. Any proof file
-downloaded from /try checks on [/verify](https://kit11.max-31b.workers.dev/verify) and with `npm run verify-bundle`.
+downloaded from /try checks on [/verify](https://purseragent.com/verify) and with `npm run verify-bundle`.
 
 ## What you judged, and what came after
 
@@ -113,10 +113,10 @@ bill was paid twice, none without its signature and none was lost; one way to lo
 - No independent security review yet: the OWASP ASVS Level 2 assessment is a self-assessment, and no third party has tested its security. ([docs/security/asvs-l2.md](docs/security/asvs-l2.md))
 - No production money: the Airwallex sandbox, Alta testnet and Airi's test card only; test money throughout.
 - No second human approver yet: one CFO passkey signs; where a run shows a second approver, it is simulated (a labelled test passkey).
-- No customers: no pilots and no revenue yet.
+- No customers: no pilot has run yet, and there is no revenue.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
 Also: only routes connected to Purser are protected (a wallet or card an agent reaches outside Purser is not); the red
 team's figures are our own scripted attacks, not an independent penetration test. The questions people ask, answered
-briefly: [/security](https://kit11.max-31b.workers.dev/security#judge-questions) and "Questions people ask" in
+briefly: [/security](https://purseragent.com/security#judge-questions) and "Questions people ask" in
 [the README in full](docs/readme-in-full.md#the-business-hypothesis).

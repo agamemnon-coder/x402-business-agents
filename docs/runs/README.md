@@ -8,14 +8,14 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Live runs: 40](../assets/badges/live_runs-40-007f78.svg)](#every-live-run)&nbsp;[![Last live run: 26 Nov 2026](../assets/badges/last_live_run-26_Nov_2026-007f78.svg)](#every-live-run)&nbsp;[![Partial runs: 2; rehearsals and dry runs: 3](../assets/badges/not_counted_as_live-2_partial_~C2~B7_3_rehearsals-46596a.svg)](#partial-runs)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
-[Every live run](#every-live-run) · [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) · [/runs on the site](https://kit11.max-31b.workers.dev/runs)
+[Every live run](#every-live-run) · [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) · [/runs on the site](https://purseragent.com/runs)
 
 </div>
 
 | At a glance | Record |
 |---|---|
 | **40 live runs**; what is simulated is said per run | the table below, generated from the records by `src/redesign/runs.ts` (`npx tsx src/cli/runs-readme.ts`) |
-| **Last live run:** 26 Nov 2026. | [/runs](https://kit11.max-31b.workers.dev/runs) on the site: the same list |
+| **Last live run:** 26 Nov 2026. | [/runs](https://purseragent.com/runs) on the site: the same list |
 | **2 partial runs, 3 rehearsals and dry runs**, not counted as live | [Partial runs](#partial-runs) · [Rehearsals and dry runs](#rehearsals-and-dry-runs) |
 
 <img src="../assets/charts/live-runs-per-rail.svg" alt="Live runs per rail, counted from the table below (scripts/repo-charts.ts)" width="720">

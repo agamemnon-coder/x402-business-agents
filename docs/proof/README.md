@@ -8,14 +8,14 @@
 
 [![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![Format: purser.proof-bundle/v1](../assets/badges/format-purser.proof--bundle~2Fv1-007f78.svg)](../../src/proof/bundle.ts)&nbsp;[![Checks: 7, the same in the browser and offline](../assets/badges/checks-7~2C_browser_and_offline-007f78.svg)](#check-one)&nbsp;[![Tamper matrix: from badges/tamper-matrix.json](../assets/badges/tamper_matrix-894~2F894_refused-007f78.svg)](../evidence/tamper-matrix.md)&nbsp;[![Samples: one paid, one refused](../assets/badges/samples-1_paid_~C2~B7_1_refused-007f78.svg)](#the-two-samples-here)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
-[What it holds](#what-it-holds) · [Check one](#check-one) · [The two samples](#the-two-samples-here) · [/verify](https://kit11.max-31b.workers.dev/verify) · [Tamper matrix](../evidence/tamper-matrix.md)
+[What it holds](#what-it-holds) · [Check one](#check-one) · [The two samples](#the-two-samples-here) · [/verify](https://purseragent.com/verify) · [Tamper matrix](../evidence/tamper-matrix.md)
 
 </div>
 
 | At a glance | Record |
 |---|---|
 | Format `purser.proof-bundle/v1`: the signed terms, the passkey's signature, the decision, the ledger entries | [src/proof/bundle.ts](../../src/proof/bundle.ts) |
-| **7 checks**, the same code in the browser and offline | [/verify](https://kit11.max-31b.workers.dev/verify) · `npm run verify-bundle` |
+| **7 checks**, the same code in the browser and offline | [/verify](https://purseragent.com/verify) · `npm run verify-bundle` |
 | **2 samples** from the live /try, 15 Nov 2026: EUR 1,850.00 paid; EUR 1,850.01 refused | [try-paid.json](try-paid.json) · [try-refused.json](try-refused.json) |
 | Every signed field of both samples (and of the other signed files committed here) changed by one step: every changed copy refused, 0 accepted | [tamper-matrix.md](../evidence/tamper-matrix.md) · `npm run tamper-matrix` |
 
@@ -38,7 +38,7 @@ There are no secrets and no personal data: a test company and test money only.
 
 | Where | How |
 |---|---|
-| In a browser | Drop it on [/verify](https://kit11.max-31b.workers.dev/verify): no server call; WebCrypto, and the site's own ML-DSA code, on your device |
+| In a browser | Drop it on [/verify](https://purseragent.com/verify): no server call; WebCrypto, and the site's own ML-DSA code, on your device |
 | Offline | `npm run verify-bundle -- docs/proof/try-paid.json`: exit 0 when every check passes, 1 when one fails |
 
 Both run the same code. The checks:
@@ -109,6 +109,6 @@ own verifier.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../assets/anim/one-cent-dark.svg"><img src="../assets/anim/one-cent-light.svg" alt="Animated: one changed cent breaks the signature. EUR 1,850.00 to Bergtex Textil GmbH hashes to f168e40f…ec5d, which the CFO's passkey signed: paid. The same signature sent with EUR 1,850.01 hashes to aa4e2b59…0aca: refused. The /try samples of 15 Nov 2026, test money." width="100%"></picture>
 
-Both pass every line on the live [/verify](https://kit11.max-31b.workers.dev/verify) and with `npm run verify-bundle`.
+Both pass every line on the live [/verify](https://purseragent.com/verify) and with `npm run verify-bundle`.
 `npx tsx test/browser/proof.check.ts --live --write` makes them again; without `--live` it runs the same walk on this
 machine, on `localhost`.

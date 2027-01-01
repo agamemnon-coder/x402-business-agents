@@ -9,7 +9,7 @@ import { posix } from "node:path";
 import { describe, expect, it } from "vitest";
 import { AFTER, FACTS, INVARIANTS, PAGES, RELEASES, pageTop, projectSvgs, releaseName, withTop } from "../scripts/page-heroes/project.js";
 import { chipDate } from "../scripts/page-heroes/root.js";
-import { header } from "../scripts/changelog.js";
+import { header, titled } from "../scripts/changelog.js";
 import { pagePicture, stripTags, svgRules } from "../scripts/page-kit.js";
 import { READ_TOOLS } from "../cloud/src/claude/mcp.js";
 import { shieldsForm } from "../src/ui/ownBadges.js";
@@ -150,6 +150,12 @@ describe("what the pictures and badges state is the code's and the records'", ()
     expect(commands).toContain("verify-money-path.md");
   });
 
+  it("CHANGELOG.md: a merge without a title gets its pull request's, and no line is a branch's name", () => {
+    const at = { date: "2026-12-27", pr: 7 };
+    expect(titled([{ ...at, branch: "claude/x-1", title: "claude/x-1" }, { ...at, branch: "claude/x-2", title: "Kept as merged" }, { ...at, branch: "claude/x-3", title: "claude/x-3" }], (pr) => (pr === 7 ? " The real\n title " : "")).map((m) => m.title)).toEqual(["The real title", "Kept as merged", "The real title"]);
+    expect(titled([{ ...at, branch: "claude/x-1", title: "claude/x-1" }], () => "")[0]!.title).toBe("claude/x-1");
+    expect(read("CHANGELOG.md").split("\n").filter((l) => /\/pull\/\d+\) [\w.-]+\/[\w.-]+$/.test(l))).toEqual([]);
+  });
   it("CHANGELOG.md: each release is a row of ROADMAP.md with that date, and its pull requests are the count its notes give", () => {
     const roadmap = read("ROADMAP.md").split("\n").filter((l) => /^\| [^|]*`v[^|]*\| /.test(l)).map((l) => l.split("|").map((c) => c.trim()));
     for (const r of RELEASES) {
