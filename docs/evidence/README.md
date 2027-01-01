@@ -33,6 +33,8 @@ Since 19 November all three also run every night in CI with more runs and a new 
 
 Also here: [approval-page.json](approval-page.json), the SHA-256 and CSP of each approval page as this commit serves it (`npm run approval-page-record`); `npm run verify-approval-page -- <url>` checks a live page against it. And [mutation testing](mutation-testing.md) ([.json](mutation-testing.json)). These are bugs planted in the money-critical code to see whether the tests catch them: 4,634 mutants in 16 groups, each classified; every behaviour change caught, 4,502 of 4,502 (29 and 30 Nov). The proof-bundle verifier, measured first, caught 15 of 51 before and 50 of 51 after its new tests (`npm run mutation`, offline).
 
+The November before-and-after pictures that no page names are in tag [v2.1.1](https://github.com/agamemnon-coder/x402-business-agents/tree/v2.1.1/docs/evidence), with the same bytes.
+
 ## Restore drill (local)
 
 A demo company's runner backed up, destroyed and restored on this computer: the hash chain and the signed checkpoints
