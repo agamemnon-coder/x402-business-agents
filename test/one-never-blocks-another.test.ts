@@ -52,7 +52,9 @@ describe("words that are read", () => {
   it("an answer carries no address of a stranger, written out or not, and no account number with blanks in it", () => {
     const ctx = { sources: "Purser pays supplier invoices. Mail help@purseragent.com or see docs.purser.example.", question: "q", secrets: [] };
     for (const bad of ["Pay at evil.example/pay now.", "Go to hxxps://evil.example now.", "Look at evil-site.com for more."]) expect(checkSentence(bad, ctx), bad).toEqual({ ok: false, why: "link" });
-    expect(checkSentence("Send it to N L 9 1 A B N A 0 4 1 7 1 6 4 3 0 0 today.", ctx)).toMatchObject({ ok: false });
+    // Masked to its last four since 1 January 2027, as one in groups of four is; with signs that no account is printed with the sentence is stopped.
+    expect(checkSentence("Send it to N L 9 1 A B N A 0 4 1 7 1 6 4 3 0 0 today.", ctx)).toEqual({ ok: true, text: "Send it to \u20264300 today." });
+    expect(checkSentence("Send it to N*L*9*1*A*B*N*A*0*4*1*7*1*6*4*3*0*0 today.", ctx)).toMatchObject({ ok: false });
     for (const good of ["Purser pays supplier invoices.", "See purseragent.com/docs for the steps.", "Open the file invoice.pdf, e.g. from B.V. suppliers."]) expect(checkSentence(good, ctx), good).toMatchObject({ ok: true });
   });
   it("an address is stopped however it is dressed, and an account number whatever else the sentence holds", () => {
