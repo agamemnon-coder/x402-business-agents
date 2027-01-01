@@ -61,6 +61,10 @@ const COLUMNS = {
   book_codes: ["kind", "theirs", "ours", "name", "updated_at", "updated_by"],
   book_export_codes: ["kind", "key", "name", "code", "updated_at", "updated_by"],
   book_exports: ["n", "at", "by_user", "format", "what", "scope", "from_day", "to_day", "bills", "credits", "entries", "sha256", "items_json", "left_json"],
+  // That a supplier was asked for a better invoice, the payment day, and what the company was told (31 Dec; ./questions.ts, ./payday.ts).
+  supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same", "no_other_at", "no_other_by"],
+  payday_settings: ["weekday", "hour", "brief", "set_by", "set_at"],
+  told_messages: ["key", "at"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored
@@ -281,6 +285,17 @@ export class TenantDb {
       if (rows.length > opts.max) return { rows: rows.slice(0, opts.max), cut: true };
       if (page.length < n) return { rows, cut: false };
     }
+  }
+
+  /**
+   * A few words of every invoice, read out of its stored body by the database itself: the whole bodies of a company's invoices are not
+   * brought over to find the handful that belong together (./sameBill.ts). A body that cannot be read gives its columns alone.
+   */
+  async invoicePeers(): Promise<{ id: string; vendor: string; status: string; received_at: string; issue_date: string | null; account: string | null; credit: number }[]> {
+    const of = (path: string) => `json_extract(b, '$.${path}')`;
+    return this.sql.all(`SELECT id, vendor, status, received_at, ${of("issue_date")} AS issue_date, COALESCE(NULLIF(${of("reading.account_token")}, ''), NULLIF(${of("reading.account_sha256")}, '')) AS account,
+      COALESCE(${of("doc_kind")} = 'credit_note', 0) OR COALESCE(${of("credit_note")}, 0) NOT IN (0, '') AS credit
+      FROM (SELECT id, vendor, status, received_at, CASE WHEN json_valid(body_json) THEN body_json ELSE '{}' END AS b FROM invoices WHERE tenant_id = ?)`, [this.tenantId]);
   }
 
   async one<T>(table: Table, where: Where): Promise<T | null> {
@@ -597,6 +612,15 @@ export class TenantDb {
     const mine = { created_by_user: userId, cancelled_at: null, id: { op: "<>" as const, v: but } };
     return [this.update("enrolments", { ...mine, used_at: null }, { cancelled_at: at }),
       this.update("enrolments", { ...mine, used_at: { op: ">=", v: new Date(Date.parse(at) - REDEEMING_MS).toISOString() } }, { cancelled_at: at })];
+  }
+
+  /** An answer's guard (./questions.ts): the row still holds the answers this one was added to, when it commits. Another one came in between: WriteConflict, and it is read again. `asking`: and nobody said yet that no other one is coming. */
+  sameAnswersGuard(invoiceId: string, n: number, notSame: string | null, at: string, asking = false): Stmt {
+    const t = this.tenantId;
+    return {
+      sql: `INSERT INTO push_log (tenant_id, id, by_key, at) VALUES (?, ?, (SELECT 'same-answers' FROM supplier_questions WHERE tenant_id = ? AND invoice_id = ? AND n = ? AND not_same IS ?${asking ? " AND no_other_at IS NULL" : ""}), ?)`,
+      params: [t, `q_${at}_${crypto.randomUUID()}`, t, invoiceId, n, notSame, at],
+    };
   }
 
   /** An owner enrolment's guard for a caller that is not a signed-in owner: no owner has a passkey when it commits. */

@@ -2,7 +2,7 @@
 // pair's proof, a proof used twice, for another address or method, five minutes old or of another key is refused; the example
 // published in RFC 9449 verifies; the TypeScript client sends it; and a key made without one works as before.
 import { readFileSync } from "node:fs";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkProof, DPOP_SCHEMA, MAX_AGE_S, pruneProofs, thumbprint } from "../cloud/src/dpop.js";
 import { accessToken } from "../cloud/src/auth.js";
 import { newDpopKey, Purser, type DpopKey } from "../sdk/typescript/src/index.js";
@@ -27,7 +27,7 @@ beforeEach(async () => {
   expect([r.status, r.json.dpop_jkt]).toEqual([201, mine.dpop_jkt]);
   key = r.json.api_key as string;
 });
-afterEach(() => c.close());
+afterEach(() => { c.close(); vi.useRealTimers(); });
 
 describe("a key bound to a key pair", () => {
   it("opens with a proof for this very request, each time a new one; and not without: as a Bearer, or with the scheme and no proof", async () => {
@@ -78,10 +78,11 @@ describe("a key bound to a key pair", () => {
   });
 
   it("the TypeScript client sends the proof, a new one for a second try, and is refused without its pair", async () => {
+    // The client signs with the time of its own machine: the day of the key, which ends ninety days after it.
+    vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now });
     const seen: string[] = [];
     let fail = true;
     const fetch = async (u: string, i?: RequestInit) => { seen.push(new Headers(i?.headers).get("dpop") ?? ""); if (fail) { fail = false; return new Response("{}", { status: 503, headers: { "retry-after": "0" } }); } return c.fetch(u, i); };
-    c.clock.now = new Date();
     expect(await new Purser({ baseUrl: ORIGIN, apiKey: key, fetch, dpop: mine.key }).me()).toBeTruthy();
     expect(new Set(seen).size).toBe(2);
     await expect(new Purser({ baseUrl: ORIGIN, apiKey: key, fetch: c.fetch }).me()).rejects.toMatchObject({ status: 401 });

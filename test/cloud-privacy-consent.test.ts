@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import { PRIVACY_NOTICE } from "../cloud/src/privacy.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { signIn, signInAssertion, testCloud } from "./support/cloud.js";
+import { consoleText } from "./support/consoleText.js";
 
 const b64u = (u: Uint8Array) => Buffer.from(u).toString("base64url");
 
@@ -35,7 +36,7 @@ describe("the privacy notice, accepted before a passkey is enrolled", () => {
 
   it("the console asks for it: an unticked box keeps the passkey button off, and the version ticked is sent", async () => {
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync(new URL("../cloud/src/console.ts", import.meta.url), "utf8");
+    const src = consoleText();
     expect(src).toMatch(/box\.type='checkbox'/);
     expect(src).toMatch(/b\.disabled=true;box\.onchange=\(\)=>\{b\.disabled=!box\.checked\|\|was\}/);
     const signIn = readFileSync(new URL("../cloud/src/consoleSignIn.ts", import.meta.url), "utf8");

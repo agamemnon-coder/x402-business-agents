@@ -1,4 +1,4 @@
-// The end card, the books effect and the partner lines (src/try/endCard.ts, books.ts, partners.ts) against a real
+// The end card and the books effect (src/try/endCard.ts, books.ts) against a real
 // visitor's company on the Node engine (test money, a simulated bank): the signature the engine accepted verifies in
 // the browser's own code, and a one-cent change after signing does not; P&L and VAT before and after come from the
 // ledger's report code over the company's posted lines; expected against the agents shows a mismatch, never hides it.
@@ -7,12 +7,13 @@ import { ledgerInvoiceNo } from "../src/ap/ledgerKey.js";
 import { ledgerRef } from "../cloud/src/try/extraEngineRoutes.js";
 import { booksEffect, booksEffectHtml, quarterOf, T0_ROW } from "../src/try/books.js";
 import { compareExpect, decisionOf, END_CARD_VERIFY_JS, END_VERDICT, endCardHtml, endSteps, MONEY_STAYED, seedLinks, STEP_ORDER } from "../src/try/endCard.js";
-import { BANNED_PARTNER_WORDS, partnerLine, type Screen } from "../src/try/partners.js";
 import { profitAndLossFrom } from "../src/ledger/reports.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { ADMIN_TOKEN, ORIGIN, RP, testCloud, type TestCloud } from "./support/cloud.js";
 
 type Verify = (i: unknown) => Promise<{ ok: boolean; verdict: string; checks: { check: string; ok: boolean; detail: string }[] }>;
+/** Words no line about a partner may use. */
+const BANNED_PARTNER_WORDS = /\b(endorsed|endorses|endorsement|certified|certifies|approved by|partnered with|official partner)\b/i;
 const verifyTermsSignature = new Function(`${END_CARD_VERIFY_JS}\nreturn verifyTermsSignature;`)() as Verify;
 
 let c: TestCloud;
@@ -144,37 +145,9 @@ describe("expected against the agents", () => {
   });
 });
 
-describe("the partner line per screen", () => {
-  it("names only what ran for this visitor, in plain words", () => {
-    expect(partnerLine("at_work", { read_by: "claude:claude-sonnet-5-5" })!.text).toBe("Claude claude-sonnet-5-5 read this invoice; Purser's code checked it.");
-    expect(partnerLine("at_work", { read_by: "parser" })!.text).toBe("Purser's code read this invoice (Claude not used).");
-    expect(partnerLine("at_work", {})).toBeNull();
-    expect(partnerLine("pay", { pay: { outcome: "paid", sandbox_calls: 0 } })!.text).toBe("Paid on the simulated bank (test money).");
-    expect(partnerLine("pay", { pay: { outcome: "paid", sandbox_calls: 2 } })!.text).toMatch(/Airwallex sandbox \(test money\)/);
-    expect(partnerLine("pay", { pay: { outcome: "refused", sandbox_calls: 0 } })!.text).not.toMatch(/Airwallex/);
-    expect(partnerLine("books", {})).toEqual({ text: T0_ROW.text, href: T0_ROW.href });
-  });
+describe("the end card's words", () => {
   it("never says endorsed, certified or approved by", () => {
-    const facts = [{}, { read_by: "parser" }, { read_by: "claude-scan:claude-haiku-5-5" }, { pay: { outcome: "paid", sandbox_calls: 1 } }, { pay: { outcome: "refused", sandbox_calls: 0 } }];
-    for (const screen of ["invoice", "at_work", "approve", "pay", "books", "company"] as Screen[]) {
-      for (const f of facts) expect(partnerLine(screen, f)?.text ?? "").not.toMatch(BANNED_PARTNER_WORDS);
-    }
     for (const text of [T0_ROW.text, MONEY_STAYED, END_VERDICT.ok, END_VERDICT.bad]) expect(text).not.toMatch(BANNED_PARTNER_WORDS);
     expect("approved by Visa").toMatch(BANNED_PARTNER_WORDS);
-  });
-});
-
-describe("the 30-second tour", () => {
-  it("has at most four short steps, the why first, and every one skippable", async () => {
-    const { TOUR_STEPS, tourHtml, TOUR_JS } = await import("../src/try/tour.js");
-    expect(TOUR_STEPS.length).toBeLessThanOrEqual(4);
-    expect(TOUR_STEPS[0]!.text).toBe("Limits in a prompt can be talked out of. Signatures can't.");
-    const words = TOUR_STEPS.map((s) => `${s.title} ${s.text}`).join(" ").split(/\s+/).length;
-    expect(words).toBeLessThanOrEqual(65);
-    expect(tourHtml()).toContain('id="tour-skip"');
-    expect(tourHtml()).toMatch(/<aside[^>]* hidden>/);
-    expect(TOUR_JS).toMatch(/try \{ return localStorage\.getItem/);
-    expect(TOUR_JS).toMatch(/try \{ localStorage\.setItem/);
-    for (const s of TOUR_STEPS) expect(`${s.title} ${s.text}`).not.toMatch(BANNED_PARTNER_WORDS);
   });
 });

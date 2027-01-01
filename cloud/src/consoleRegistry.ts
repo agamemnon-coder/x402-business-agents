@@ -34,6 +34,9 @@ export const REGISTRY_WORDS = {
     pass_open: "Passport and A2A receipts", kya: "KYA card (signed)", pass_line: "{per} a payment · {day} a day · {month} a month · until {d}",
     a2a_n: "{n} signed requests reserved · {a} asks to the CFO", a2a_load: "Reading its agent-to-agent activity…", nego_h: "Negotiation replay",
     design: "Card design", awx: "Open the Airwallex page",
+    mo: "This month: {s}.", mo_in: "In {m}: {s}.", once: "once", twice: "twice", times: "{n} times", mo_ten: "The newest ten.",
+    again: "read again {n}", differed: "two readers differed {n}", stricter: "code was stricter than the Checker {n}", own_plan: "Purser used its own plan {n}",
+    again_h: "Read again by a stronger model", differed_h: "Two readers read something else", stricter_h: "Code was stricter than the Checker", own_plan_h: "The Payer's plan was not used",
   },
   nl: {
     words: ["Geen", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen"],
@@ -51,6 +54,9 @@ export const REGISTRY_WORDS = {
     pass_open: "Paspoort en A2A-ontvangstbewijzen", kya: "KYA-kaart (getekend)", pass_line: "{per} per betaling · {day} per dag · {month} per maand · tot {d}",
     a2a_n: "{n} getekende verzoeken gereserveerd · {a} verzoeken aan de CFO", a2a_load: "Activiteit tussen agents wordt gelezen…", nego_h: "Onderhandeling terugkijken",
     design: "Kaartontwerp", awx: "Open de Airwallex-pagina",
+    mo: "Deze maand: {s}.", mo_in: "In {m}: {s}.", once: "één keer", twice: "twee keer", times: "{n} keer", mo_ten: "De laatste tien.",
+    again: "{n} opnieuw gelezen", differed: "{n} lazen twee lezers iets anders", stricter: "{n} was code strenger dan de Controleagent", own_plan: "{n} gebruikte Purser zijn eigen plan",
+    again_h: "Opnieuw gelezen door een sterker model", differed_h: "Twee lezers lazen iets anders", stricter_h: "Code was strenger dan de Controleagent", own_plan_h: "Het plan van de Betaalagent is niet gebruikt",
   },
 } as const;
 
@@ -88,6 +94,11 @@ function rgPassBlock(p){
     if(a.links&&a.links.kya){const k=el('a','btn ghost2',[ic('file-check'),agrw('kya')]);k.href=a.links.kya;k.target='_blank';k.rel='noopener';open.after(k)}})
     .catch((e)=>{if(e instanceof Expired)return;counts.remove()});
   return box}
+${/* How often the team did not agree this month (./consoleData.ts monthOf): one line, and behind it the invoices, each a link. No line when they always did. */""}
+function rgMonth(M,now){if(!M)return null;const K=['again','differed','stricter','own_plan'].filter((k)=>M[k].n);
+  const s=K.map((k)=>agrw(k,{n:agrw(['','once','twice'][M[k].n]||'times',{n:rgNum(M[k].n).toLowerCase()})})).join(', '),here=new Date(now).toISOString().slice(0,7)===M.month;
+  return el('details','rg-fold rg-mo',[el('summary','',[agrw(here?'mo':'mo_in',{s,m:MONTHS[Number(M.month.slice(5))-1]+' '+M.month.slice(0,4)}),ic('chevron-down')]),el('div','rg-fb',K.map((k)=>el('section','',[el('h3','',agrw(k+'_h')),
+    el('ul','',M[k].invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)})),M[k].n>M[k].invoices.length&&M[k].invoices.length>9?el('p','sub',agrw('mo_ten')):null])))])}
 async function agentsView(q){const onPage=running();
   title(t('cs.nav.agents'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
@@ -134,7 +145,7 @@ async function agentsView(q){const onPage=running();
   const working=items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
   const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):agrw('h_0');
   if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',agrw('lede'))]),withCard.length?deck.designBtn:null]),
-    list,lines(plain),items.length?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
+    list,lines(plain),rgMonth(r.month,now),items.length?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
     idle.length?fold(idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),lines(idle)):null,
     items.length?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));
   DECK_REDRAW=()=>{draw();drawCards()};
@@ -160,6 +171,7 @@ ${/* The Agents page (cloud/src/consoleRegistry.ts): the cards, a sentence each,
 .rg-fold { border-top: 1px solid var(--border); } .rg-fold:last-child { border-bottom: 1px solid var(--border); }
 .rg-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 60px; font-size: 17px; font-weight: 600; } .rg-fold > summary::-webkit-details-marker { display: none; } .rg-fold > summary .ic svg { width: 18px; height: 18px; transition: transform .2s; } .rg-fold[open] > summary .ic svg { transform: rotate(180deg); }
 .rg-fb { display: grid; gap: 20px; padding: 4px 0 24px; min-width: 0; } .rg-box { overflow-x: auto; }
+.rg-mo { margin-top: 34px; } .signed-in #view .rg-fold.rg-mo > summary { font-weight: 400 !important; gap: 16px; line-height: 1.45; } .rg-mo + .rg-fold { border-top: 0; } .rg-mo[open] + .rg-fold { border-top: 1px solid var(--border); } #view .rg-mo > .rg-fb { padding-top: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); } .rg-mo h3 { margin: 0 0 8px; font-size: 16px; } .rg-mo ul { list-style: none; margin: 0; padding: 0; } .rg-mo a { display: block; padding: 7px 0; font-size: 16px; overflow-wrap: anywhere; }
 .rg-name { display: grid; gap: 2px; min-width: 0; } .rg-name b { font-weight: 500; }
 .rg-table tr.rg-dim .rg-name b { color: var(--muted); }
 .rg-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--text); }

@@ -4,6 +4,7 @@
 // fee, the CFO policy rule and version it ran under, and the approval that covered it. Every value must come from the
 // record (the signed terms, the approval row, the policy version, the transfer row), never be written by hand. Breaks
 // if a payment ends without its rationale, if a value disagrees with the record, or if a refusal loses its reason.
+import "./support/fixedDay.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { invoiceDetail } from "../src/ap/detail.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";

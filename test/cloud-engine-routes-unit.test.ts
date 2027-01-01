@@ -49,6 +49,7 @@ function tenantDb(rows: Rows): TenantDb {
   return {
     one: async (table: string, where: Json) => { if (rows.failOne) throw new Error("the database is away"); return ((rows as Record<string, Json[]>)[table] ?? []).find((r) => match(r, where)) ?? null; },
     select: async (table: string, where: Json = {}) => ((rows as Record<string, Json[]>)[table] ?? []).filter((r) => match(r, where)),
+    upTo: async (table: string, where: Json = {}) => ({ rows: ((rows as Record<string, Json[]>)[table] ?? []).filter((r) => match(r, where)), cut: false }),
     apply: async () => undefined,
     update: () => ({}),
   } as unknown as TenantDb;
@@ -401,11 +402,11 @@ describe("Airwallex's actions", () => {
   });
 
   it("pay all: 201 with what was planned; 409 with what was not, an empty list when the engine names none", async () => {
-    const ok = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0001", "AP-0002"] }, engine: { proposeBatch: async () => ({ ok: true, proposal: { id: "P-B" }, planned: ["AP-0001"], not_planned: [{ id: "AP-0002" }] }) } as unknown as Partial<EngineApi> });
+    const ok = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0001", "AP-0002"] }, engine: { invoices: async () => [], proposeBatch: async () => ({ ok: true, proposal: { id: "P-B" }, planned: ["AP-0001"], not_planned: [{ id: "AP-0002" }] }) } as unknown as Partial<EngineApi> });
     expect(ok).toMatchObject({ status: 201, json: { planned: ["AP-0001"] } });
-    const none = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0002"] }, engine: { proposeBatch: async () => ({ ok: false, reason: "none could be planned" }) } as unknown as Partial<EngineApi> });
+    const none = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0002"] }, engine: { invoices: async () => [], proposeBatch: async () => ({ ok: false, reason: "none could be planned" }) } as unknown as Partial<EngineApi> });
     expect(none).toMatchObject({ status: 409, json: { error: "none could be planned", not_planned: [] } });
-    const some = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0002"] }, engine: { proposeBatch: async () => ({ ok: false, reason: "none", not_planned: [{ id: "AP-0002", why: "held" }] }) } as unknown as Partial<EngineApi> });
+    const some = await run({ method: "POST", path: "/v1/engine/batch", body: { invoice_ids: ["AP-0002"] }, engine: { invoices: async () => [], proposeBatch: async () => ({ ok: false, reason: "none", not_planned: [{ id: "AP-0002", why: "held" }] }) } as unknown as Partial<EngineApi> });
     expect(some.json.not_planned).toEqual([{ id: "AP-0002", why: "held" }]);
   });
 

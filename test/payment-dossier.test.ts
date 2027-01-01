@@ -5,6 +5,7 @@
 // check it offline. Built on a test ledger the demo flow fills (an invoice e-mailed in, read, checked, proposed, signed
 // with a software passkey, paid on the fake Airwallex sandbox): test money only. Held to: every figure is the ledger's;
 // the dossier verifies offline from its own text; one changed cent, one changed audit row or one changed signature fails.
+import "./support/fixedDay.js";
 import { execFileSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign as edSign, type KeyObject } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";

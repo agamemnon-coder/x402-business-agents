@@ -15,7 +15,6 @@ import { SITE_URL } from "../ui/meta.js";
 
 /** The one receipt /receipt-sample.json serves (the owner's decision, 12 Nov). A swap needs no other change. */
 export const RECEIPT_SAMPLE_FILE = "docs/runs/2026-11-07-awx-1/receipt-P-0002.json";
-export const PROOF_JSON_PATH = "/proof.json";
 export const RECEIPT_SAMPLE_PATH = "/receipt-sample.json";
 /** The repository, from the blob prefix every record link uses. */
 export const REPOSITORY_URL = REPO_BLOB.replace(/\/blob\/main\/$/, "");

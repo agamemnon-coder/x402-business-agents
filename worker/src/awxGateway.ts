@@ -5,7 +5,7 @@
 // JSON, or its code and trace id: never its words, the key or the token.
 //
 // Two locks on this side: without the key nothing is called, and anything but a read needs AWX_GATEWAY_WRITE=on (a
-// plain var, off by default). Purser Cloud has its own switch and caps in front of this one (cloud/src/engine/awxAct.ts).
+// plain var, off by default). Purser Cloud has its own switch and caps in front of this one (cloud/src/engine/awxGuard.ts).
 import { KIT_FROZEN_WORDS, kitFrozen } from "../../src/lib/platformFreeze.js";
 import { GATEWAY_SANDBOX_BASE, gatewayCheck, type GatewayAnswer, type GatewayRequest } from "../../src/airwallex/gatewayRules.js";
 import { UNPROVEN_PREFIX, type CompanyKey } from "../../src/airwallex/gatewayProof.js";

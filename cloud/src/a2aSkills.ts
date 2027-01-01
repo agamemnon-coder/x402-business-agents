@@ -51,7 +51,7 @@ const SUPPLIER = {
   invoice_submit: z.object({ skill: skill("invoice_submit"), invoice: SubmitInvoice }).strict(),
   invoice_status: z.object({ skill: skill("invoice_status"), task_id: TASK_ID.optional(), invoice_no: SubmitInvoice.shape.invoice_no.optional() }).strict()
     .refine((q) => (q.task_id === undefined) !== (q.invoice_no === undefined), { message: "send task_id or invoice_no, one of the two", path: ["task_id"] }),
-  invoice_correct: z.object({ skill: skill("invoice_correct"), replaces_task_id: TASK_ID, reason: z.string().trim().min(1).max(200).refine(plainLine, "one line of plain text, without hidden characters"), invoice: SubmitInvoice }).strict(),
+  invoice_correct: z.object({ skill: skill("invoice_correct"), replaces_task_id: TASK_ID, reason: z.string().trim().min(1).max(200, { abort: true }).refine(plainLine, "one line of plain text, without hidden characters"), invoice: SubmitInvoice }).strict(),
 };
 export type PublicSkill = keyof typeof PUBLIC;
 export type SupplierSkill = keyof typeof SUPPLIER;

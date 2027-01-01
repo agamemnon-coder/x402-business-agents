@@ -7,6 +7,7 @@
 // entry in the ledger of proofs. Then each service is taken away in turn, in the same server: the ledger holds up nothing, and without the
 // copy of the audit logs nobody is paid. And at last the data folder is put back to before a payment. Azure, Microsoft 365 and their clocks are stand-ins
 // (./support/azureWorld.ts): what they answer is Microsoft's documentation. Made-up company and invoices, test money, no network.
+import { CLOCK_AHEAD_MS } from "./support/clockAt.js";
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
 import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -39,11 +40,14 @@ import { ask as signInOf, consentOf, form, VERIFIER } from "./support/copilotDes
 import type { Account } from "./support/fakeMicrosoft.js";
 import { ANNA, wordsOf } from "./support/fakeTeams.js";
 import { LAB, RECORDS, token as storage } from "./support/fraudLab.js";
+import { listOfToday } from "./support/listOfToday.js";
 import { built, serve, type Ask, type Server } from "./support/nodeHttpHost.js";
 import { testKyb } from "./support/pilotKyb.js";
 import { workerdPeople } from "./support/workerdPeople.js";
 import { withoutStyle } from "./support/withoutStyle.js";
 import { outsideScripts } from "./support/outsideScripts.js";
+
+const list = listOfToday();
 
 // The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
 // whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
@@ -66,7 +70,7 @@ const people = workerdPeople((method, path, o) => at.ask(path, { method, ...(o a
 /** The helpers of the other tests ask a cloud; here the cloud is the server. */
 const c = { req: async (method: string, path: string, o: Ask = {}) => at.ask(path, { method, ...o }) } as unknown as TestCloud;
 const PRELOAD = ["azureStandIn", "auditCopyHere"].map((f) => resolve(`test/support/${f}.cjs`));
-const up = async (folder = data): Promise<Server> => { const s = await serve(app, folder, { env: { ...w.env, ADMIN_KEYS: adminKeys, WORLD_AHEAD_MS: String(w.later) }, preload: PRELOAD }); started.push(s); return s; };
+const up = async (folder = data): Promise<Server> => { const s = await serve(app, folder, { env: { ...w.env, ADMIN_KEYS: adminKeys, WORLD_AHEAD_MS: String(w.later + CLOCK_AHEAD_MS) }, preload: PRELOAD }); started.push(s); return s; };
 const down = async (): Promise<number> => { const t = Date.now(); at.child.kill("SIGTERM"); expect(await at.gone, at.said.slice(-2_000)).toEqual({ code: 0, signal: null }); return Date.now() - t; };
 const post = (path: string, body: unknown = {}, more: Ask = {}) => at.ask(path, { method: "POST", key: session, body, ...more });
 const items = async (path: string) => (await at.ask(path, { key: session })).json.items as Record<string, unknown>[];
@@ -167,7 +171,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   });
 
   it("a made-up company is made, its owner signs in, and connects Outlook, SharePoint and Teams with their passkey", async () => {
-    ({ id: company, passkey, session } = await founded(SLUG, "Bakery Test", { pilot: true, kyb: testKyb("Bakery Test", new Date()) }));
+    ({ id: company, passkey, session } = await founded(SLUG, "Bakery Test", { pilot: true, kyb: testKyb("Bakery Test", new Date(), { screening: { ...testKyb("Bakery Test", new Date(), {}, list.built_at).screening, list_sha256: list.sha256 } }) }));
     const start = await post("/v1/engine/passkey/start");
     expect((await post("/v1/engine/passkey/finish", { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) })).status).toBe(200);
 

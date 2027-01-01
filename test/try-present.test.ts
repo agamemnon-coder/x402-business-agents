@@ -42,7 +42,7 @@ describe("recording mode", () => {
 
   it("says where the payment was made: the simulated bank, and the Airwallex sandbox only when the pay answer made a transfer there", () => {
     const { script } = presentExtra();
-    // Never the sandbox's name without its transfer (src/try/partners.ts says it the same way), always test money.
+    // Never the sandbox's name without its transfer, always test money.
     expect(PRESENT_OUTCOME.paid).toBe("Paid on the simulated bank (test money)");
     expect(PRESENT_OUTCOME.paidAwx).toBe("Paid on the simulated bank, then once on the Airwallex sandbox (test money)");
     expect(script).toContain("const ap=j.airwallex_payout;RUN.awx=!!(ap&&typeof ap==='object'&&ap.source==='airwallex-sandbox')");

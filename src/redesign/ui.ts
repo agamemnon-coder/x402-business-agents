@@ -14,7 +14,7 @@ import { NORTHWIND_LINE, SECOND_APPROVER, WORLD_SETUP } from "../config/brand.js
 import { COMMIT_SLOT, YEAR_SLOT } from "../ui/buildStamp.js";
 import { canonicalUrl } from "../lib/siteIndex.js";
 import { SITE_URL } from "../ui/siteUrl.js";
-import { TAGLINE_LINE, previewTags } from "../ui/meta.js";
+import { previewTags } from "../ui/meta.js";
 import { DEMO_LABEL, DEMO_PATH, LOGIN_LABEL, LOGIN_URL, MENU_CSS, headerWord, menuHtml, menuItemOf, tabLinks, type PageKey } from "../ui/more.js";
 import { TOUR_CSS, TOUR_PAGES, tourJs } from "./tour.js";
 import { ICON_VERSION } from "../ui/brand/mark.js";
@@ -221,9 +221,6 @@ a.pf, a.flink { display: inline-flex; align-items: center; min-height: 24px; ver
  */
 export const MARKS_NOTE = "Partner names and marks only say which services Purser uses; no endorsement implied.";
 const MARKS_NOTE_NL = "Namen en merken van anderen zeggen alleen welke diensten Purser gebruikt, niet dat zij Purser aanbevelen.";
-
-/** The one tagline (jury QA, 6 Nov, Q8: was "Agents spend. Limits hold." in og:title): Home's heading, the film's line. */
-export const HEADLINE = TAGLINE_LINE;
 
 /**
  * Where the header's links point when it is drawn on another origin (12 Nov: Purser Cloud's /try and console): every
@@ -590,4 +587,3 @@ export function withRec(html: string, files: readonly (string | null | undefined
   const at = tag.endsWith("/") ? b - 1 : b;
   return `${html.slice(0, at)} data-rec="${esc(recs.join(" "))}"${html.slice(at)}`;
 }
-

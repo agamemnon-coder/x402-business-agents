@@ -10,6 +10,7 @@ import { consolePage } from "../../cloud/src/console.js";
 import { flowEvents, flowOpen } from "../../cloud/src/flow.js";
 import { keepRows } from "../../cloud/src/keepsFacts.js";
 import { PAYMENT_EVENTS, readLog } from "../../cloud/src/paymentLog.js";
+import { paydayRoutes } from "../../cloud/src/payday.js";
 import { loadInvoices } from "../../cloud/src/pilotFigures.js";
 import { homeFigures } from "../../cloud/src/portalHome.js";
 import { insights } from "../../cloud/src/read.js";
@@ -62,6 +63,12 @@ export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date):
     for (const p of (await paymentsOf(sql, { tenantId, role: "owner" }, now)).items) if (p.id === id) say(`Teams, ${l}`, `${p.state}: ${paymentMessage(p, { now, lang: l, origin: ORIGIN }).says}`, ["unsure", "signed", "paid"].includes(p.state));
     const office = await officeAnswer(sql, { tenantId, role: "owner" }, id, { now, lang: l, origin: ORIGIN, there: true }); if (office) say(`the pane in Office, ${l}`, `${office.pile}: ${office.head} ${office.say}`, office.pile === "unsure" || way || row.status === "paid_elsewhere" && MAY.test(office.say));
   }
+  // The payment day, which reads the company's engine: here the invoice as the copy has it.
+  if (row.status === "ready") {
+    const engine = { invoices: async () => [{ ...body, id, status: row.status, vendor: row.vendor, findings: [], proposal: body.proposal_id ? { id: body.proposal_id, status: "" } : null }], peers: async () => [], sync: async () => undefined };
+    const pd = await (await paydayRoutes({ json: (_s, b) => Response.json(b), body: async () => { throw new Error("nothing is sent"); } }).find((r) => r.method === "GET")!.run({ db, now, params: [], caller: { tenantId, kind: "key", principal: "k", scopes: new Set(["read"]), user: null }, env: { sql, engine: () => engine } } as never)).json() as Record<"now" | "later" | "maybe", { id: string }[]>;
+    const at = (["maybe", "now", "later"] as const).find((g) => pd[g].some((x) => x.id === id)) ?? "nowhere"; say("the payment day", at === "maybe" ? "May have been paid already" : `ready to pay: ${at}`, at === "maybe");
+  }
   const caller = { tenantId, kind: "key" as const, principal: "k", scopes: new Set(["read"]) as Caller["scopes"], user: null, purpose: "claude-propose" };
   const tool = async (name: string, args: object) => ((await mcpAnswer({ origin: ORIGIN, company: "N", demo: false, engine: {} as never, now, db, caller: caller as never }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }), new Headers({ "mcp-protocol-version": "2025-11-25" }))).body as { result: { content: { text: string }[] } }).result.content.map((x) => x.text).join("\n");
   for (const name of ["get_invoice", "route_money_out"]) { const t = await tool(name, name === "get_invoice" ? { id } : { invoice_id: id }); say(`Copilot: ${name}`, t, MAY.test(t) || way); }
@@ -72,6 +79,8 @@ export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date):
   say("the monthly report and the accountant's page", `${kept!.how}${kept!.stand ? `, ${kept!.stand}` : ""}`, ["unsure", "way", "bank"].includes(kept!.how) || counted);
   const did = (await shadowDecisions(db, sql) as { items: { invoice_id: string; did: string; did_words: string }[] }).items.find((x) => x.invoice_id === id)!;
   say("shadow mode", did.did_words, !["waiting_cfo", "held", "open", "other"].includes(did.did) || way);
+  // A figure of the whole company: asked only where this bill is one of them.
+  if (/paid twice/.test(stood!.status_words ?? "")) { const f = (await insights(db, now) as { maybe_paid_twice?: { count: number; say: string } }).maybe_paid_twice; say("the API's figures", f ? `${f.count}: ${f.say}` : "nothing", !!f); }
   if (may && !counted) { say("the API's figures", JSON.stringify((await insights(db, now) as { may_be_paid?: unknown }).may_be_paid ?? null), ((await insights(db, now)) as { may_be_paid?: { count: number } }).may_be_paid !== undefined); say("a supplier's statement", "asked about", (await saidOutside(db)).unsure.includes(id)); }
   const home = await homeFigures(db, now) as { stands: object; terms: object; half: string[] }, unsettled = (await unsettledOf(db, [item])).get(id)!;
   const txs = (await db.select<{ body_json: string }>("transactions", {})).map((x) => JSON.parse(x.body_json) as object);

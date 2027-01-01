@@ -23,8 +23,10 @@
 //
 // Its tables (cloud/src/edge/schema.ts) are scoped by the caller's company in every read here, as the tenant layer
 // does: the route takes the company from the caller only.
+import { ENGINE_MS, within } from "../within.js";
 import type { EngineApi, EngineStatus, InvoiceView, Settled } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
+import { closeEnded } from "../questions.js";
 import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { edgeSql } from "./schema.js";
@@ -198,10 +200,12 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
       "UPDATE autopilot_runs SET status = ?, finished_at = ?, digest_json = ?, error = ? WHERE tenant_id = ? AND day = ? AND status = 'running' AND started_at = ?",
       [status, clock(), digest ? JSON.stringify(digest) : null, error, tenant_id, day, startedAt]);
     try {
-      const digest = await within(o.timeoutMs ?? 60_000, async () => {
+      const digest = await within(o.timeoutMs ?? ENGINE_MS, async () => {
         const e = engine(tenant_id);
         const settled = await e.sync();
-        const d = digestOf(day, await e.invoices(), settled, await e.status());
+        const all = await e.invoices(), d = digestOf(day, all, settled, await e.status());
+        // A question to a supplier whose invoice is no longer held is over (../questions.ts): never at the cost of the digest, also when the database does not answer.
+        try { await within(Math.min(5_000, (o.timeoutMs ?? ENGINE_MS) / 4), () => closeEnded(sql, tenant_id, all, o.now)); } catch (x) { logEvent("error", "supplier_questions_not_closed", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
         // A measurement that could not be made is said, and does not cost the company its digest.
         d.money_ok = null;
         try { d.money_ok = (await checkMoneySlo(sql, tenant_id, e, o.now)).length === 0; } catch (x) { logEvent("error", "money_slo_not_measured", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
@@ -218,12 +222,6 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
   }
   logEvent(report.failed.length ? "warn" : "info", "autopilot", { day, done: report.done.length, failed: report.failed, skipped: report.skipped, left: report.left }, o.now);
   return report;
-}
-
-function within<T>(ms: number, run: () => Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_r, reject) => { timer = setTimeout(() => reject(new Error(`the engine did not answer within ${Math.round(ms / 1000)} s`)), ms); });
-  return Promise.race([run(), late]).finally(() => clearTimeout(timer));
 }
 
 export interface AutopilotRun { day: string; status: string; started_at: string; finished_at: string | null; digest: Digest | null; error: string | null }

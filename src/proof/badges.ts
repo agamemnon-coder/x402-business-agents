@@ -1,7 +1,7 @@
 // Shields.io endpoint badges (https://shields.io/badges/endpoint-badge), each computed from a committed record only:
 // no network, no run, no figure typed by hand. `npm run badges` writes them to docs/badges/; test/badges.test.ts fails
 // while a file there differs from what its record gives. A badge whose record does not exist is not written (the
-// mutation score: no mutation record is committed, so there is no mutation badge).
+// mutation score: the committed record holds 16 groups apart, no score for the whole, so there is no mutation badge).
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { badgeWords, NIGHT_RECORD, type NightBadgeFacts } from "../nightly/nightWords.js";

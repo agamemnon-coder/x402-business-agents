@@ -12,6 +12,7 @@
 // The page translates what it reads from a few read-only GETs (NL_DATA_PATHS) as it arrives, and an error's words
 // always. A name, a code, an id or an amount is never in here, so it stays as it is. The API stays English.
 
+import { PERSON_UNREAD } from "./sameBill.js";
 import { BOOK_CODES_NL } from "./consoleBookCodes.js";
 import { BOOK_FILES_NL } from "./consoleBookFiles.js";
 import { CREDIT_NL } from "./consoleCredit.js";
@@ -19,6 +20,7 @@ import { NO_DECISION, NO_PROPOSAL } from "../../src/lib/noProposal.js";
 import { ORDERS_NL } from "./consoleOrders.js";
 import { ACCOUNT_DIFFERS_NL } from "./consoleBatchOut.js";
 import { STOPPED_NL } from "./consoleStopped.js";
+import { IN_BATCH_NL } from "./afterSign.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
 import { RAIL_LABELS } from "../../src/money/registerShape.js";
@@ -37,7 +39,7 @@ import { ASK_WHERE } from "./pilot.js";
 import { AGREEMENT_DRAFT, AGREEMENT_MISSING, AGREEMENT_WITHDRAWN, LEAK_CONTACT_MISSING, TRANSFER_MISSING } from "./pilotAgreement.js";
 import { FROZEN_ACCOUNT_WORDS, FROZEN_WORDS } from "./platformFreeze.js";
 import { connectionsCatalogue } from "./connections.js";
-import { AGENT_CAN, AGENT_ROLE } from "./consoleData.js";
+import { AGENT_CAN, AGENT_ROLE, type PaperAgent } from "./consoleData.js";
 
 // ---- The agents: their names, roles and jobs ----------------------------------------------------------------------
 
@@ -105,6 +107,34 @@ export const ROSTER_NL: Readonly<Record<string, { role: string; job: string; mod
     job: "Beantwoordt de vragen van de CFO over de boeken in woorden, met cijfers die de code controleert tegen de grootboekregels die hij aanhaalt.",
     model_note: "Sonnet zoekt met tools die alleen lezen; de code controleert elk cijfer dat hij aanhaalt",
     limit: "USD 0.25 en twee minuten per vraag; boekt, betaalt en stelt niets voor",
+  },
+};
+
+/**
+ * The reader, the second reader and the Coder, who hold no card (./agentRoster.ts PAPER_ROSTER): all their words. The Agents page
+ * brings them itself (./agentWallet.ts PAPERS), so they are not in the dictionary that every page loads first.
+ */
+export const PAPER_NL: Readonly<Record<PaperAgent, { name: string; role: string; job: string; model_note: string; limit: string; did: string; may: string[]; may_not: string[] }>> = {
+  reader: {
+    name: "Lezer", role: "Crediteuren: het lezen",
+    job: "Leest elke factuur die binnenkomt.",
+    model_note: "Haiku leest; de code houdt elke lezing naast het document, en wat niet klopt leest een sterker model opnieuw",
+    limit: "Leest alleen: hij beslist niets en betaalt niets",
+    did: "Las een factuur", may: ["Lezen wat er op een factuur staat"], may_not: ["Een lezing laten gebruiken die niet met het document klopt", "Iets betalen"],
+  },
+  second_reader: {
+    name: "Tweede lezer", role: "Crediteuren: een scan, nog eens gelezen",
+    job: "Leest een scan nog een keer, met een ander model.",
+    model_note: "Sonnet leest dezelfde pagina en ziet de eerste lezing niet; de code vergelijkt de twee",
+    limit: "Een verschil lost nooit een model op: iemand kijkt op de pagina",
+    did: "Las een scan nog een keer", may: ["Een scan nog een keer lezen, zonder de eerste lezing te zien"], may_not: ["Beslissen welke van twee lezingen klopt", "Iets betalen"],
+  },
+  coder: {
+    name: "Boeker", role: "Crediteuren: de boeking",
+    job: "Kiest de grootboekrekening en de btw, en onthoudt hoe jij boekte.",
+    model_note: "Haiku kiest; de code weigert een rekening of btw-code die niet bij de factuur past",
+    limit: "Boekt niets dat niet tot op de cent optelt tot de factuur",
+    did: "Koos een grootboekrekening", may: ["De grootboekrekening en de btw van een factuur kiezen"], may_not: ["Iets boeken dat niet optelt tot de factuur", "Iets betalen"],
   },
 };
 
@@ -300,6 +330,7 @@ export const NL_EXACT: Readonly<Record<string, string>> = (() => {
   add(NO_DECISION, "De controle-agent gaf geen duidelijk antwoord. Jij beslist.");
   add(NO_PROPOSAL, "De agent stelde deze betaling niet voor. Jij beslist.");
   // What an ended pilot did not do (./pilotWindow.ts endedWords; the sentence around it is a pattern below).
+  add(PERSON_UNREAD, "Purser kon niet lezen of dit dubbel betaald kan worden, dus een mens kijkt er eerst naar");
   add("no invoice was taken in", "er is geen factuur ingelezen");
   add("no payment was filed or sent", "er is geen betaling ingediend of verstuurd");
   // Device-bound approval keys (src/policy/deviceBound.ts): the switch refused, and a synced key that vouched for a new one.
@@ -356,6 +387,10 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   // The agreement gate, which names the provider (./pilotAgreement.ts SUBPROCESSOR_MISSING).
   ["^Your own invoices cannot come in yet: Purser has not recorded its agreement with (.+), a service the data processing agreement names\\. Nothing was taken in\\. This is for Purser to finish, not for you; until then you can work with practice invoices\\.$", "Je eigen facturen kunnen nog niet binnenkomen: Purser heeft zijn overeenkomst met $1 nog niet vastgelegd, een dienst die de verwerkersovereenkomst noemt. Er is niets binnengekomen. Dit moet Purser afmaken, niet jij; tot die tijd kun je met oefenfacturen werken."],
   ...BOOK_CODES_NL, ...BOOK_FILES_NL, ...CREDIT_NL, ...STOPPED_NL, ...ACCOUNT_DIFFERS_NL,
+  // A licence invoice for another amount than the contract in code (src/agents/invoice.ts), on the payment day's page and in the log of a batch.
+  ["^the licence fee in code is (EUR [\\d.,]+); this invoice from (.+) asks (EUR [\\d.,]+): a person checks the contract first$", "het contract zegt $1, en deze factuur van $2 vraagt $3: kijk eerst in het contract"],
+  // One that a batch leaves out (./billState.ts MAYBE_PAID).
+  ["^it may have been paid already: look at your bank first$", "hij kan al betaald zijn: kijk eerst bij je bank"],
   // The closing page's sixth request in a day (./pilotNext.ts saveAsk).
   ["^your company asked (\\d+) times today already; every one of them is read$", "je bedrijf vroeg vandaag al $1 keer iets; elke vraag wordt gelezen"],
   // A key whose kind is reported unsafe (src/passkey/modelStatus.ts): at an approval, and where it was to confirm a new key or a call-back.
@@ -422,6 +457,10 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^the stored e-mail is not there any more: ask the sender to send it again$", "de mail is er niet meer: vraag de afzender hem opnieuw te sturen"],
   ["^this e-mail is still on its way in$", "deze mail is nog onderweg"],
   ["^(AP-\\d+) waits for the CFO: approve or reject its payment first$", "$1 wacht op de CFO: keur de betaling eerst goed of wijs hem af"],
+  ["^(AP-\\d+): its payment (P-\\d+) is running now: look again when it is done$", "de betaling van $1 ($2) loopt nu: kijk opnieuw als die klaar is"],
+  ["^(AP-\\d+): its payment (P-\\d+) was signed and its time runs until (.+) UTC: close the bill after that, or cancel the payment first if it can be cancelled$", "de betaling van $1 ($2) is getekend en haar tijd loopt tot $3 UTC: sluit de factuur daarna, of annuleer eerst de betaling als dat kan"],
+  // A bill found in a batch at Airwallex that the records do not hold (src/payouts/openBatches.ts).
+  ...IN_BATCH_NL.map(([re, nl]): [string, string] => [`^(?:P-\\d+: )?${re}$`, nl]),
   ["^(AP-\\d+) was paid by Purser already$", "$1 is al door Purser betaald"],
   ["^(AP-\\d+) looks like a copy of (.+): decide on the copy first, then close the bill that was paid$", "$1 lijkt op een kopie van $2: beslis eerst over de kopie en sluit dan de factuur die betaald is"],
   ["^(AP-\\d+) has a payment already \\((P-\\d+), .+\\): it is not closed as paid another way$", "$1 heeft al een betaling ($2), dus hij kan niet gesloten worden als anders betaald"],
@@ -476,6 +515,7 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^Invoice (.+) read again by Claude$", "Factuur $1 opnieuw gelezen door Claude"],
   ["^Invoice (.+) read again by Purser's code$", "Factuur $1 opnieuw gelezen door de code van Purser"],
   ["^(\\S+) filed for the CFO's Face ID$", "$1 klaargezet voor de Face ID van de CFO"],
+  ["^another invoice of this supplier, ([A-Za-z0-9_.:-]+), may be the same bill, so a person checks it first$", "een andere factuur van deze leverancier, $1, is misschien dezelfde, dus een mens kijkt er eerst naar"],
   ["^(\\S+) waits: its supplier is new$", "$1 wacht: de leverancier is nieuw"],
   ["^A second copy of an invoice \\((.+)\\) was stopped as a duplicate$", "Een tweede exemplaar van een factuur ($1) is als dubbel tegengehouden"],
   ["^Asked to add a new supplier, (.+) \\((.+)\\)$", "Vroeg om een nieuwe leverancier toe te voegen: $1 ($2)"],

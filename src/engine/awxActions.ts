@@ -218,14 +218,14 @@ export function airwallexActions(d: ActDeps) {
   };
 
   return {
-    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank"): Promise<Propose> {
+    async propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string): Promise<Propose> {
       // Checked before the bank is chosen or anything planned (should-fix 6); recorded with the proposal by the engine.
       const refused = proposeViaRefusal(via);
       if (refused) return { ok: false, reason: refused };
       // From the company's own bank (src/payouts/ownBank.ts): no bank is called or chosen, so none is labelled on it.
       if (from) return rail.within("simulated", () => host.propose(invoiceId, via, from));
       const vendor = invoiceVendor(invoiceId);
-      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via), (o) => (o.ok ? o.proposal.id : null));
+      return twoTries(invoiceId, "planned", await planBank(vendor ? [vendor] : []), () => host.propose(invoiceId, via, undefined, personFirst), (o) => (o.ok ? o.proposal.id : null));
     },
 
     async proposeBatch(ids: string[]) {
@@ -289,7 +289,7 @@ export function airwallexActions(d: ActDeps) {
      * they stay open for the next time.
      */
     async reconcile(): Promise<OpenReconciliation & { closed_batches: string[]; settled: Settled | null }> {
-      if (!host.reconcilable(atAirwallex)) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], closed_batches: [], settled: null };
+      if (!host.toRead(atAirwallex)) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], closed_batches: [], settled: null };
       const why = await guard.blocked();
       if (why) return { checked: 0, adopted: [], following: 0, asked: [], differences: [], closed: [], found_after_close: [], closed_batches: [], settled: null, skipped: why };
       return host.reconcile(reads, atAirwallex, drafts);
@@ -298,6 +298,10 @@ export function airwallexActions(d: ActDeps) {
     /** How many payouts and drafts at Airwallex the reconciliation would ask about now (read only, no call). */
     reconcilable(): number {
       return host.reconcilable(atAirwallex);
+    },
+    /** The same with the transfers it only reads again: whether the hourly alarm is needed. */
+    toRead(): number {
+      return host.toRead(atAirwallex);
     },
 
     async addSupplier(invoiceId: string, v: { by: string; how: string; address: { street: string; city: string; postcode: string } }) {

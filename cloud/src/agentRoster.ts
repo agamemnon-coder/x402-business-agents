@@ -95,3 +95,32 @@ export const ROSTER: readonly RosterAgent[] = [
     switch: "KIT11_BOOKS_AGENT", code: ["src/agents/booksAgent.ts", "src/agents/booksCore.ts"],
   },
 ];
+
+/**
+ * The three that work on every invoice and hold no card (31 Dec 2026): they read it and book it, so there is nothing for them to
+ * spend and no card to design. Their work is in the log under other names (cloud/src/consoleData.ts workerOf). The models are the
+ * cloud's own (cloud/src/engine/claudeAccess.ts READER_MODELS, src/ap/coderCore.ts CODER_MODEL).
+ */
+export const PAPER_ROSTER: readonly RosterAgent[] = [
+  {
+    id: "reader", name: "Reader", team: "payables", role: "Payables: the reading",
+    job: "Reads every invoice that comes in.",
+    model: "claude-haiku-5-5", model_note: "Haiku reads; code holds every reading against the document, and one that does not match is read again by a stronger model",
+    limit: "Reads only: it decides nothing and pays nothing",
+    switch: null, code: ["src/ap/read.ts", "src/ap/scan.ts", "src/claude/reader.ts"],
+  },
+  {
+    id: "second_reader", name: "Second reader", team: "payables", role: "Payables: a scan, read again",
+    job: "Reads a scan once more, with another model.",
+    model: "claude-sonnet-5-5", model_note: "Sonnet reads the same page without seeing the first reading; code compares the two",
+    limit: "A difference is never settled by a model: a person looks at the page",
+    switch: null, code: ["src/ap/secondReader.ts"],
+  },
+  {
+    id: "coder", name: "Coder", team: "payables", role: "Payables: the booking",
+    job: "Chooses the ledger account and the VAT, and remembers how you booked it.",
+    model: "claude-haiku-5-5", model_note: "Haiku chooses; code refuses an account or a VAT code that does not fit the invoice",
+    limit: "Books nothing that does not add up to the invoice, to the cent",
+    switch: "KIT11_AP_AGENTS", code: ["src/ap/coderAgent.ts", "src/ap/coderCore.ts"],
+  },
+];

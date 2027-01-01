@@ -9,6 +9,7 @@
 // Read only. Nothing here pauses, revokes, approves or writes.
 
 import { agentName, AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
+import { PAPER_ROSTER } from "./agentRoster.js";
 import { agentOf, feedLine } from "./dashboard.js";
 import { casesFromAudit, factsFrom, learningOf, precedentOf } from "./learning.js";
 import type { TenantDb } from "./tenant.js";
@@ -33,6 +34,57 @@ export const AGENT_CAN: Record<string, { may: string[]; may_not: string[] }> = {
 };
 export const AGENT_ROLE: Record<string, string> = { sourcing: "Sourcing", support: "Support", treasury: "Treasury", checker: "Payables (checker)", payer: "Payables (payer)" };
 const KNOWN = new Set([...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY)]);
+
+/** What the reader, the second reader and the Coder did, as one line of their record says it: the feed has no line for it. */
+export const PAPER_DID = { reader: "Read an invoice", second_reader: "Read a scan once more", coder: "Chose a ledger account" } as const;
+export type PaperAgent = keyof typeof PAPER_DID;
+/** What the three may and may not do; their Dutch is in ./consoleNl.ts PAPER_NL, and comes with the Agents page alone. */
+export const PAPER_CAN: Readonly<Record<PaperAgent, { may: string[]; may_not: string[] }>> = {
+  reader: { may: ["Read what an invoice says"], may_not: ["Have a reading used that does not match the document", "Pay anything"] },
+  second_reader: { may: ["Read a scan once more, without seeing the first reading"], may_not: ["Decide which of two readings is right", "Pay anything"] },
+  coder: { may: ["Choose the ledger account and the VAT of an invoice"], may_not: ["Book what does not add up to the invoice", "Pay anything"] },
+};
+const READING = /^(?:claude|azure|own)(?:_ai)?\.(read|fallback|asking|capped|model_unexpected)$/;
+/**
+ * Whose work a row is, where the log writes it under the Treasury agent's name (31 Dec 2026): a reading is told by its task
+ * (src/ap/read.ts, scan.ts, secondReader.ts, classify.ts), the Coder's run by its role (src/ap/coderAgent.ts) and its coding by
+ * where it came from. Null: whoever the row itself names. A row is one agent's, never two agents'.
+ */
+export function workerOf(r: Pick<Audit, "event" | "subject" | "payload_json">): PaperAgent | null {
+  const s = r.subject ?? "";
+  if (/^ap\.code\./.test(s)) return "coder";
+  if (READING.test(r.event)) return /^ap\.scan:second:/.test(s) ? "second_reader" : /^ap\.(?:classify|read|reread|scan):/.test(s) ? "reader" : null;
+  if (r.event === "ap.reading_escalated" || r.event === "ap.reading_not_used" || r.event === "ap.scan_read" || r.event === "ap.ai_hold") return "reader";
+  if (r.event === "ap.scan_second_read") return "second_reader";
+  if (r.event !== "ap.coded") return null;
+  const p = payload(r as Audit);
+  return p["source"] === "claude" || p["overridden_by"] ? "coder" : null;
+}
+/** The rows that show what it did: a model's own reading, or a coding that was the agent's. A call that failed or was never sent is none. */
+const did = (r: Audit): boolean => READING.exec(r.event)?.[1] === "read" || r.event === "ap.coded";
+
+/** The most invoices one kind of disagreement lists. */
+const MONTH_LIST = 10;
+/**
+ * How often the team did not agree in the month the log stands at (31 Dec 2026): a reading was done again, two readers read a
+ * scan differently, code was stricter than the Checker, the Payer's plan was not used. Each with the newest invoices it is about.
+ * Null when there was none. From the rows alone; a decision that was only used again is not counted twice.
+ */
+function monthOf(audit: readonly Audit[], invoices: readonly { id: string; vendor: string }[], month: string): Json | null {
+  const byDoc = new Map<string, string>(), vendor = new Map(invoices.map((i) => [i.id, i.vendor])), kinds = { again: [] as string[], differed: [] as string[], stricter: [] as string[], own_plan: [] as string[] };
+  for (const r of audit) if (r.event === "ap.received" && r.subject) { const d = payload(r)["doc_sha256"]; if (typeof d === "string") { byDoc.set(d, r.subject); byDoc.set(d.slice(0, 16), r.subject); } }
+  for (const r of audit) {
+    if (!r.ts.startsWith(month)) continue;
+    const s = r.subject ?? "", put = (k: keyof typeof kinds, id: string | undefined) => { if (id && vendor.has(id)) kinds[k].push(id); };
+    // Written once the stronger model answered: that it was asked (ap.reading_escalated) is no reading yet.
+    if (s.startsWith("ap.reread:") && READING.exec(r.event)?.[1] === "read") put("again", byDoc.get(s.slice(10)));
+    else if (r.event === "ap.scan_second_read") { const p = payload(r); if (p["agreed"] === false && typeof p["model"] === "string" && Array.isArray(p["differ"]) && (p["differ"] as unknown[]).some((d) => d !== "second_reader_answer" && d !== "second_reader_model")) put("differed", byDoc.get(s)); }
+    else if (r.event === "ap.checker_decided") { const p = payload(r); if (p["source"] === "claude" && p["overridden"] === true && p["reused"] !== true) put("stricter", s); }
+    else if (r.event === "ap.payer_proposed") { const p = payload(r); if (p["source"] === "claude" && (p["overridden"] === true || p["plan_stands"] === true)) put("own_plan", s); }
+  }
+  if (!Object.values(kinds).some((x) => x.length)) return null;
+  return { month, ...Object.fromEntries(Object.entries(kinds).map(([k, ids]) => [k, { n: ids.length, invoices: [...new Set([...ids].reverse())].slice(0, MONTH_LIST).map((id) => ({ id, vendor: vendor.get(id)! })) }])) };
+}
 
 interface Tx { at: string; direction: string; rail: string; rail_label?: string; amount: string; currency: string; moved: boolean; description: string; approval: { authority: string; required: boolean }; invoice: { ap_id: string | null } | null; booking: { entry_ids: number[] } | null }
 
@@ -61,6 +113,8 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
   const learnMonth = asOfMonth || newestAudit;
   const ids = new Set<string>();
   for (const r of audit) {
+    const w = workerOf(r);
+    if (w) { if (did(r) || r.event === "agent.run") ids.add(w); continue; }
     if (KNOWN.has(r.actor)) ids.add(r.actor);
     const a = payload(r).agent;
     if (r.event === "card.issued" && typeof a === "string" && KNOWN.has(a)) ids.add(a);
@@ -68,9 +122,10 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
   // The newest policy.changed row per key (its subject): what the CFO's policy says now.
   const policyNow = new Map<string, Audit>();
   for (const r of audit) if (r.event === "policy.changed" && r.subject) policyNow.set(r.subject, r);
-  const order = [...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY)];
+  const order = ["reader", "second_reader", ...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY), "coder"], paper = new Map(PAPER_ROSTER.map((a) => [a.id, a]));
   const agents = [...ids].sort((x, y) => order.indexOf(x) - order.indexOf(y)).map((id) => {
-    const mine = audit.filter((r) => r.actor === id || payload(r).agent === id || (r.event.startsWith("card.") && r.subject === id));
+    const own = paper.get(id), can = own ? PAPER_CAN[id as PaperAgent] : AGENT_CAN[id];
+    const mine = audit.filter((r) => { const w = workerOf(r); return w || own ? w === id : r.actor === id || payload(r).agent === id || (r.event.startsWith("card.") && r.subject === id); });
     const issued = [...mine].reverse().find((r) => r.event === "card.issued");
     const ip = issued ? payload(issued) : {};
     const [perPurchase, perMonth] = String(ip.limits ?? "").split("/").map((s) => s.trim());
@@ -87,29 +142,29 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
     for (const r of mine) { const m = payload(r).model; if (typeof m === "string" && m.startsWith("claude-")) models.add(m); }
     const moved = txs.filter((t) => t.direction === "out" && !t.invoice && agentOf(t) === id);
     const rails = [...new Set(moved.map((t) => t.rail_label ?? t.rail))];
-    const decisions = mine.map((r) => ({ r, f: feedLine(r) })).filter((x) => x.f !== null).reverse().slice(0, 5).map(({ r, f }) => {
+    const decisions = mine.map((r) => ({ r, f: own ? (did(r) ? { text: PAPER_DID[id as PaperAgent] } : null) : feedLine(r) })).filter((x) => x.f !== null).reverse().slice(0, 5).map(({ r, f }) => {
       const p = payload(r);
       const by = p.source === "fallback" ? "Purser's code (fallback: no model answered)" : p.source === "claude" ? `Claude${typeof p.model === "string" ? ` (${p.model})` : ""}` : null;
       return { at: r.ts, text: f!.text, decided_by: by, seq: r.seq, outcome: outcomeOf(r), precedent: precedentOf(cases, r, p) };
     });
     // Spent on its own card in the month the company's records stand at (its newest movement), against the monthly limit.
     const spentMonth = moved.filter((t) => t.moved && t.at.slice(0, 7) === asOfMonth && t.currency === String(ip.currency ?? "EUR")).reduce((n, t) => n + Math.round(Number(t.amount) * 100), 0);
-    const runs = mine.filter((r) => r.event === "agent.run").map(payload);
-    const fallbackRuns = runs.filter((p) => Array.isArray(p.claude_calls) && (p.claude_calls as unknown[]).length === 0).length;
+    const runs = mine.filter((r) => r.event === "agent.run").map(payload), reads = mine.map((r) => READING.exec(r.event)?.[1]).filter((k) => k === "read" || k === "fallback");
+    const fallbackRuns = runs.filter((p) => Array.isArray(p.claude_calls) && (p.claude_calls as unknown[]).length === 0).length + (own ? reads.filter((k) => k === "fallback").length : 0);
     return {
-      id, name: agentName(id), role: AGENT_ROLE[id] ?? id,
-      job: (AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? (AP_AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? "",
+      id, name: own?.name ?? agentName(id), role: own?.role ?? AGENT_ROLE[id] ?? id,
+      job: own?.job ?? (AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? (AP_AGENT_DISPLAY as Record<string, { job: string }>)[id]?.job ?? "",
       models: [...models].sort(),
-      may: AGENT_CAN[id]?.may ?? [], may_not: AGENT_CAN[id]?.may_not ?? [],
+      may: can?.may ?? [], may_not: can?.may_not ?? [],
       card: issued ? { last4: String(ip.last4 ?? ""), currency: String(ip.currency ?? "EUR"), per_purchase: (raised && typeof payload(raised).per_purchase === "string" ? String(payload(raised).per_purchase) : perPurchase) ?? null, per_month: perMonth ?? null, pays_for: String(ip.nickname ?? "").replace(/^[a-z]+ agent:\s*/i, "").replace(/\s*\([^)]*\)\s*$/, ""), issued_at: issued.ts, month: asOfMonth || null, spent_month: asOfMonth ? (spentMonth / 100).toFixed(2) : null } : null,
       rails, spent: moved.filter((t) => t.moved).length, declined: moved.filter((t) => !t.moved).length,
       status, status_since: since,
-      runs: { total: runs.length, without_model: fallbackRuns },
+      runs: { total: runs.length + (own ? reads.length : 0), without_model: fallbackRuns },
       decisions,
       learning: learnMonth ? learningOf(cases, id, learnMonth, issued && perPurchase ? [{ key: `card.${id}.per_tx`, label: `${agentName(id)}'s card: most per purchase`, value: (raised && typeof payload(raised).per_purchase === "string" ? String(payload(raised).per_purchase) : perPurchase) }] : [], agentName) : null,
     };
   });
-  return { agents, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
+  return { agents, month: newestAudit ? monthOf(audit, invoices, newestAudit) : null, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
 }
 
 /** Records and their labels, word for word as each record carries them. */

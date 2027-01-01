@@ -12,17 +12,17 @@ const text = (n: number) => z.string().max(n).catch("");
 export const Reading = z.object({ vendor: text(300), invoice_no: text(120), issue_date: text(10), due_date: text(10), currency: text(3), subtotal: text(20), tax: text(20), total: text(20), iban: text(60), account_number: text(60) });
 export type Reading = z.infer<typeof Reading>;
 const Signal = z.object({ code: text(40), asked: z.string().max(400).optional().catch(undefined), on_file: z.string().max(400).optional().catch(undefined) });
-const Finding = z.object({ code: text(40), level: text(20), detail: text(4_000), of: z.string().max(80).optional().catch(undefined), twin_of: z.string().max(80).optional().catch(undefined), cleared: z.unknown().optional(), signals: z.array(Signal).max(20).optional().catch(undefined) });
+const Finding = z.object({ code: text(40), level: text(20), detail: text(4_000), of: z.string().max(80).optional().catch(undefined), replaced_by: z.string().max(80).optional().catch(undefined), twin_of: z.string().max(80).optional().catch(undefined), cleared: z.unknown().optional(), signals: z.array(Signal).max(20).optional().catch(undefined) });
 export type Finding = z.infer<typeof Finding>;
 /** One that does not read as a finding still holds: it is told as one, never left out. Null: the record holds no list, which is not an empty one. */
 export const findingsOf = (raw: unknown): Finding[] | null => (Array.isArray(raw) ? raw.slice(0, 200).flatMap((f) => { const p = Finding.safeParse(f); return [p.success && p.data.code ? p.data : { code: "unknown", level: "review", detail: "" }]; }) : null);
-export interface Held { status: string; doc_kind?: string; findings: readonly Finding[]; reading: Reading }
+export interface Held { id?: string; status: string; doc_kind?: string; findings: readonly Finding[]; reading: Reading }
 
 /** An invoice's row as the reasons read it: the reading where there is one, else what the row's own columns say. */
 export function heldOf(r: { vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string }, body: Record<string, unknown>): Held {
   const own = { vendor: r.vendor, invoice_no: r.invoice_no, due_date: r.due_date, currency: r.currency, total: r.total, issue_date: body.issue_date, subtotal: body.subtotal, tax: body.tax };
   const read = body.reading && typeof body.reading === "object" ? Object.fromEntries(Object.entries(body.reading).filter(([, v]) => typeof v === "string" && v)) : {};
-  return { status: r.status, ...(typeof body.doc_kind === "string" ? { doc_kind: body.doc_kind } : {}), findings: findingsOf(body.findings) ?? [], reading: Reading.parse({ ...own, ...read }) };
+  return { ...(typeof body.id === "string" ? { id: body.id } : {}), status: r.status, ...(typeof body.doc_kind === "string" ? { doc_kind: body.doc_kind } : {}), findings: findingsOf(body.findings) ?? [], reading: Reading.parse({ ...own, ...read }) };
 }
 
 type Told = keyof (typeof TODAY_WORDS)["en"];
@@ -81,7 +81,7 @@ const decimal = (c: bigint): string => `${c / 100n}.${String(c % 100n).padStart(
 export function reasonOf(h: Held, l: Lang): Reason | null {
   const holding = h.findings.filter((f) => !["info", "warn"].includes(f.level) && !f.cleared);
   if (!holding.length) return null;
-  const { key, of } = heldReason({ status: h.status, ...(h.doc_kind ? { doc_kind: h.doc_kind } : {}), findings: holding.map(({ of: o, ...f }) => ({ ...f, ...(o ? { of: o } : {}) }) as never) });
+  const { key, of } = heldReason({ ...(h.id ? { id: h.id } : {}), status: h.status, ...(h.doc_kind ? { doc_kind: h.doc_kind } : {}), findings: holding.map(({ of: o, ...f }) => ({ ...f, ...(o ? { of: o } : {}) }) as never) });
   const r = h.reading, out: Reason = { why: `${told(l, key, of)}.`, next: Object.hasOwn(NEXT, key) ? `${told(l, NEXT[key]!)}.` : "", mark: "", kind: "plain" };
   const signal = (code: string) => holding.flatMap((f) => f.signals ?? []).find((s) => s.code === code && s.asked && s.on_file);
   if (key === "w_look") {
@@ -103,7 +103,7 @@ export function reasonOf(h: Held, l: Lang): Reason | null {
     const lines = LINES.exec(holding.find((f) => f.code === "totals_mismatch")?.detail ?? "");
     return lines ? { ...out, kind: "sum", mark: "total", known: { label: word(l, "r_lines"), big: money(lines[1]!.replaceAll(",", ""), r.currency, l), small: "" }, here: { label: word(l, "r_says"), big: money(lines[2]!.replaceAll(",", ""), r.currency, l), small: "" } } : { ...out, mark: "total" };
   }
-  if (key === "w_dup" || key === "w_remind" || key === "w_no" || key === "w_note") {
+  if (key === "w_dup" || key === "w_remind" || key === "w_no" || key === "w_instead" || key === "w_note") {
     const other = holding.map((f) => f.of ?? f.twin_of).find(Boolean) ?? of;
     return { ...out, kind: other ? "copy" : "plain", mark: "number", ...(other ? { of: other } : {}) };
   }

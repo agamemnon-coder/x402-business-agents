@@ -12,6 +12,7 @@
 // (src/agents/euroBill.ts). src/ledger writes no audit rows.
 import { SILENT_AGENT } from "../lib/noProposal.js";
 import { reviewIsAi } from "../lib/aiMark.js";
+import { hideAccounts, type Own, type Place } from "../lib/personalData.js";
 
 
 export interface EngineEvent {
@@ -50,17 +51,18 @@ export function masked(v: unknown, max: number): string | undefined {
   if (typeof v !== "string") return undefined;
   const last4 = (m: string) => `****${m.replace(/[^A-Za-z0-9]/g, "").slice(-4)}`;
   // Separators as people and PDFs write them: spaces (also non-breaking or doubled), hyphens, dots.
-  const digits = (m: string) => (m.match(/\d/g) ?? []).length, iban = (m: string) => (digits(m) >= 9 ? last4(m) : m);
-  const out = v
-    // An IBAN with letters among its digits (28 Dec 2026: Italy, San Marino, Malta, France), written whole, or in groups of four.
-    .replace(/\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, iban)
-    .replace(/\b[A-Z]{2}\d{2}(?:[\s.-]{1,3}[A-Z0-9]{4}){2,7}(?:[\s.-]{1,3}[A-Z0-9]{1,3})?\b/gi, iban)
+  const IBANS: readonly RegExp[] = [
+    // An IBAN with letters among its digits (28 Dec 2026: Italy, San Marino, Malta, France), written whole, or in groups of four: with nine digits or more.
+    /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/gi, /\b[A-Z]{2}\d{2}(?:[\s.-]{1,3}[A-Z0-9]{4}){2,7}(?:[\s.-]{1,3}[A-Z0-9]{1,3})?\b/gi,
     // An IBAN: country, check digits, an optional four-letter bank code, then digits (never running on into a word).
-    .replace(/\b[A-Z]{2}\d{2}[\s.-]*(?:[A-Z]{4}[\s.-]*)?\d(?:[\s.-]*\d){6,29}\b/gi, last4)
-    // An account number: 8 or more digits; a date (2026-11-16, 16.11.2026, 16-11-2026) is not one.
-    // An invoice number's digits (BTX-2026-21-87668997, right after letters and a dash or slash) are not one either
-    // (jury run, 15 Nov: the Checker's line read "BTX-****8997").
-    .replace(/\b\d(?:[\s.-]*\d){7,}\b/g, (m, at: number, all: string) => (/^(\d{4}-\d{2}-\d{2}|\d{2}[.-]\d{2}[.-]\d{4})$/.test(m) || /[A-Za-z][-/]$/.test(all.slice(Math.max(0, at - 2), at)) ? m : last4(m)))
+    /\b[A-Z]{2}\d{2}[\s.-]*(?:[A-Z]{4}[\s.-]*)?\d(?:[\s.-]*\d){6,29}\b/gi];
+  // An account number: 8 or more digits; a date (2026-11-16, 16.11.2026, 16-11-2026) is not one.
+  // An invoice number's digits (BTX-2026-21-87668997, right after letters and a dash or slash) are not one either
+  // (jury run, 15 Nov: the Checker's line read "BTX-****8997").
+  const NUMBER = /\b\d(?:[\s.-]*\d){7,}\b/g, at = (m: RegExpMatchArray): Place => ({ start: m.index!, end: m.index! + m[0].length });
+  const none = (m: string, before: string): boolean => /^(\d{4}-\d{2}-\d{2}|\d{2}[.-]\d{2}[.-]\d{4})$/.test(m) || /[A-Za-z][-/]$/.test(before);
+  const own = [...IBANS.map((re, i): Own => (t) => [...t.matchAll(re)].filter((m) => i === 2 || (m[0].match(/\d/g) ?? []).length >= 9).map(at)), (t: string) => [...t.matchAll(NUMBER)].filter((m) => !none(m[0], t.slice(Math.max(0, m.index - 2), m.index))).map(at)];
+  const out = hideAccounts(v, last4, own)
     .replace(/\bsk-[A-Za-z0-9_-]{8,}/g, "[redacted]")
     .replace(/\b(Bearer)\s+\S+/gi, "$1 [redacted]");
   if (out.length <= max) return out;

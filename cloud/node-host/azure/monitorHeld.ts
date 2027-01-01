@@ -14,10 +14,10 @@ import { TenantDb } from "../../src/tenant.js";
 /** The kinds, in the order they are drawn. */
 export const HELD_KINDS = ["account", "twice", "misleads", "amounts", "supplier", "other"] as const;
 export type HeldKind = (typeof HELD_KINDS)[number];
-/** Each reason of the portal's first screen, as one of them. One that is not here is "other", and test/azure-monitor-held.test.ts names those on purpose. */
+/** Each reason of the portal's first screen, as one of them. One that is not here is "other", and test/azure-monitor-board.test.ts names those on purpose. */
 export const KIND_OF: Readonly<Record<string, HeldKind>> = {
   w_bank: "account", w_denied: "account", w_bic: "account", w_iban: "account", w_look: "account", w_letters: "account",
-  w_dup: "twice", w_remind: "twice", w_remind0: "twice", w_split: "twice", w_paid: "twice", w_late: "twice", w_again: "twice", w_no: "twice", w_debit: "twice",
+  w_dup: "twice", w_remind: "twice", w_remind0: "twice", w_split: "twice", w_paid: "twice", w_late: "twice", w_again: "twice", w_no: "twice", w_instead: "twice", w_debit: "twice",
   w_text: "misleads", w_pressure: "misleads", w_sender: "misleads",
   w_sum: "amounts", w_vat: "amounts", w_amount: "amounts", w_order: "amounts", w_note: "amounts", w_came: "amounts",
   w_new: "supplier",

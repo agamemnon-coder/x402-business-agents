@@ -1,5 +1,5 @@
 // /try/sign's recorded agents (Max, 7 Nov): real outputs of the live agents, recorded once by
-// scripts/record-try-agents.ts with the same functions the Worker calls (claudeReadInvoice, adviseTry) and kept in
+// src/cli/recordTryAgents.ts with the same functions the Worker calls (claudeReadInvoice, adviseTry) and kept in
 // docs/demo/try-agents-recorded.json. When a live call is unavailable (no key, the switch, the budget, a limit, a
 // timeout, an error), the page shows the recorded output instead, labelled "recorded: the live agent was unavailable"
 // with the reason, and code checks it exactly as a live one: the reading against the document's own lines, the reason's

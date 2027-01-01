@@ -245,6 +245,22 @@ export function sameName(a: string, b: string): boolean {
     || withoutForms(a, b);
 }
 
+/**
+ * One name made ready to be set beside many others: what sameName works out of it, once (1 Jan 2027, cloud/src/sameBill.ts: a hundred
+ * invoices against a list of thousands). sameReady of two such names is sameName of the two, the same rules in the same order;
+ * test/same-name-ready.test.ts holds the two together. The costly part, the romanisations, only when something first asks for it.
+ */
+export interface ReadyName { name: string; legal: string; key: string; written: string; greek: boolean; roman(): ReadonlySet<string> | null; bare: ReadyName | null }
+export function readyName(name: string): ReadyName {
+  let keys: ReadonlySet<string> | null | undefined; const plain = withoutLeadingForm(name);
+  return { name, legal: legalName(name), key: nameKey(name), written: nameKey(transliterate(name)), greek: greekOrCyrillic(name), roman: () => (keys === undefined ? (keys = transliterable(name) ? romanKeys(name) : null) : keys), bare: plain === name ? null : readyName(plain) };
+}
+export function sameReady(a: ReadyName, b: ReadyName): boolean {
+  if (a.legal === b.legal || a.key === b.key || a.written === b.written) return true;
+  if (a.greek || b.greek) { const x = a.roman(), y = x && b.roman(); if (y && [...x].some((k) => k.length >= 3 && y.has(k))) return true; }
+  return !!(a.bare || b.bare) && sameReady(a.bare ?? a, b.bare ?? b);
+}
+
 /** The names again without a legal form at their start; false when neither got shorter (29 Nov: "+TOV X" recursed forever). */
 function withoutForms(a: string, b: string): boolean {
   if (!leadingForm(a) && !leadingForm(b)) return false;

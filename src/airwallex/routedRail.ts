@@ -35,7 +35,7 @@ export interface RouteStore {
 
 export type SpendKind = "conversion" | "transfer" | "batch_item" | "deposit";
 
-/** The Cloud's switches and caps in front of every Airwallex call (cloud/src/engine/awxAct.ts). */
+/** The Cloud's switches and caps in front of every Airwallex call (cloud/src/engine/awxGuard.ts). */
 export interface ActGuard {
   /** null: Airwallex may be used now; else why not, in a few words. */
   blocked(): Promise<string | null>;

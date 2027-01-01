@@ -91,8 +91,9 @@ function wayOf(p,eng){if(!p||p.status!=='APPROVED')return null;const h=holdFor(e
 ${/** Payable, and a check always sends it to a person whatever the limit (codeRequires in src/ap/checkerCore.ts; test/console-welcome.test.ts holds the two together). Pure. */""}
 const ASK_CODES=['corrected','possible_split','text_not_read','unusual_amount','text_under_picture','unusual_for_supplier','text_not_checked','cleared_by_person','payees_unreadable','instructions_in_document','checker_word_ended','opened_again'];
 const checkAsks=(x)=>(x.findings||[]).some((f)=>f&&ASK_CODES.includes(f.code));
-${/** Why a ready invoice is not paid yet: who has to act, and by which rule. x: the engine's view of it; pl: the practice limit in force, which that view never holds (src/ap/pay.ts payAlone). Pure. */ ""}
-function askWhy(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why:heldWhy(x)})};
+${/** Why a ready invoice is not paid yet: who has to act, and by which rule. x: the engine's view of it; pl: the practice limit in force, which that view never holds (src/ap/pay.ts payAlone); double: that it may be the same bill as another one (./sameBill.ts), from the list. Pure. */ ""}
+function askWhy(x,pl){const r=askRule(x,pl);return r.alone&&x.double&&!x.double.answered?{alone:false,why:pmw('n_check',{why:td('w_two',{id:x.double.id})})}:r}
+function askRule(x,pl){if(checkAsks(x))return {alone:false,why:pmw('n_check',{why:heldWhy(x)})};
   const L=x.alone_limit,bare=(s)=>s.replace(/[.,]00(?=\D*$)/,''),cents=(v)=>Math.round(Number(v)*100);if(L&&L.within)return {alone:true,why:pmw('n_alone',{amount:bare(ma(L.currency,L.amount))})};
   if(pl&&x.practice&&x.currency===pl.currency&&cents(x.total)<=cents(pl.amount))return {alone:true,why:pmw('n_alone',{amount:bare(ma(pl.currency,pl.amount))})};
   if(L&&L.currency===x.currency&&cents(x.total)>cents(L.amount))return {alone:false,why:pmw('n_over',{amount:bare(ma(L.currency,L.amount))})};
@@ -107,7 +108,7 @@ function payState(i,p,twin,bank,eng,th){th=th||threadOf(i,null,{pr:p,held:twin})
   if(th.open&&paid==='unknown')return s==='paid_elsewhere'?pmw('outside_too'):tcw('p_unknown');
   ${/* What no second try gets past, or nobody knows yet, goes before why it stands still. */""}
   if(ag&&!ag.startsWith('unsent'))return pmw(ag);
-  if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check):''}).replace(/\.?$/,'.');
+  if(way)return way==='stopped'?goesNever(eng,(windowFor(eng,p.batch||p.id)||{}).not_before):td(way==='held'?'at_no_channel':'at_blocked',{why:way==='blocked'?stoppedWhy(p.blocked.check,p.blocked.in_batch):''}).replace(/\.?$/,'.');
   if(s==='paid'&&paid!=='back')return pmw('paid',{when:i.paid_at&&String(i.paid_at).length>10?stamp(i.paid_at):day(i.paid_at),where:ppWhere(bank)});
   if(i.own_bank)return obState(i.own_bank)+'.';if(th.stand)return td('ls_'+th.stand)+'.';
   if(paid==='done')return pmw('left');if(paid==='back')return pmw(s==='rejected'?'back_no':'back');if(n===3)return paid==='bank'?pmw('sent'):paid==='failed'?pmw('failed'):tcw('p_unknown');

@@ -52,13 +52,13 @@ Each row from its run record; test money throughout. Every run, newest first: [d
 
 | Criterion | Where it is proven |
 |---|---|
-| Airwallex use | [/airwallex](https://kit11.max-31b.workers.dev/airwallex): cards per agent with the CFO policy as Airwallex's own controls, read back; Airwallex's own declines; SWIFT payouts carrying the signed hash; FX for the shortfall only. [Run log](runs/2026-11-07-awx-1.md) |
-| Agentic | [/claude](https://kit11.max-31b.workers.dev/claude), and the replay of the main run of 3 November at [/replay](https://kit11.max-31b.workers.dev/replay): three Claude agents, all 24 decisions by Claude; an agent read Airwallex's decline and asked the CFO for a raise instead of retrying |
-| Technical | [What Purser guarantees](https://kit11.max-31b.workers.dev/proof#guarantees), each promise with its code, its test and where it ran; [controls matrix](controls-matrix.md); [verify it yourself](../README.md#verify-it-yourself-in-3-commands) |
-| Finance value | [/try/sign](https://kit11.max-31b.workers.dev/try/sign); [the business case](business/) (a hypothesis; 2 finance conversations, quoted, anonymous; more in progress; no customers yet) |
-| Metal Award | [/metal](https://kit11.max-31b.workers.dev/metal), [docs/metal-award.md](metal-award.md) |
-| Visa Award | [/visa](https://kit11.max-31b.workers.dev/visa), [the Airi run's log](runs/2026-11-07-vic-1.md) |
-| Founder's and Judges' Choice | [/try/sign](https://kit11.max-31b.workers.dev/try/sign) in a minute; what comes next, not live: [docs/after-the-kit.md](after-the-kit.md) |
+| Airwallex use | [/airwallex](https://purseragent.com/airwallex): cards per agent with the CFO policy as Airwallex's own controls, read back; Airwallex's own declines; SWIFT payouts carrying the signed hash; FX for the shortfall only. [Run log](runs/2026-11-07-awx-1.md) |
+| Agentic | [/claude](https://purseragent.com/claude), and the replay of the main run of 3 November at [/replay](https://purseragent.com/replay): three Claude agents, all 24 decisions by Claude; an agent read Airwallex's decline and asked the CFO for a raise instead of retrying |
+| Technical | [What Purser guarantees](https://purseragent.com/proof#guarantees), each promise with its code, its test and where it ran; [controls matrix](controls-matrix.md); [verify it yourself](../README.md#verify-it-yourself-in-3-commands) |
+| Finance value | [/try/sign](https://purseragent.com/try/sign); [the business case](business/) (a hypothesis; 2 finance conversations, quoted, anonymous; more in progress; no customers yet) |
+| Metal Award | [/metal](https://purseragent.com/metal), [docs/metal-award.md](metal-award.md) |
+| Visa Award | [/visa](https://purseragent.com/visa), [the Airi run's log](runs/2026-11-07-vic-1.md) |
+| Founder's and Judges' Choice | [/try/sign](https://purseragent.com/try/sign) in a minute; what comes next, not live: [docs/after-the-kit.md](after-the-kit.md) |
 
 ## How a payment flows
 
@@ -90,23 +90,23 @@ flowchart LR
 
 <table>
 <tr>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/"><img src="media/readme/home.png" alt="Home, 12 November: the headline, one button and the hero at its fourth step, where one tap on +1 cent changes EUR 240.00 to 240.01 and the signature no longer matches"></a><br/><b>Home</b> · change one cent of a real approval</td>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/try"><img src="media/readme/try-sign.png" alt="Try: sign the exact terms with your own Face ID"></a><br/><b>Try</b> · sign with your own Face ID</td>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/proof#guarantees"><img src="media/readme/proof.png" alt="Proof: what Purser guarantees, each with its code, test and run"></a><br/><b>Proof</b> · each guarantee, its code, test and run</td>
+<td width="33%"><a href="https://purseragent.com/"><img src="media/readme/home.png" alt="Home, 12 November: the headline, one button and the hero at its fourth step, where one tap on +1 cent changes EUR 240.00 to 240.01 and the signature no longer matches"></a><br/><b>Home</b> · change one cent of a real approval</td>
+<td width="33%"><a href="https://purseragent.com/try"><img src="media/readme/try-sign.png" alt="Try: sign the exact terms with your own Face ID"></a><br/><b>Try</b> · sign with your own Face ID</td>
+<td width="33%"><a href="https://purseragent.com/proof#guarantees"><img src="media/readme/proof.png" alt="Proof: what Purser guarantees, each with its code, test and run"></a><br/><b>Proof</b> · each guarantee, its code, test and run</td>
 </tr>
 <tr>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/runs"><img src="media/readme/runs.png" alt="Every live run, newest first, with its ids"></a><br/><b>Runs</b> · every live run and its ids</td>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/agents/sourcing"><img src="media/readme/agent.png" alt="The Sourcing agent: its Airwallex card, its Alta mandate, Claude's decisions"></a><br/><b>An agent</b> · card, mandate, every decision</td>
-<td width="33%"><a href="https://kit11.max-31b.workers.dev/airwallex"><img src="media/readme/airwallex.png" alt="Airwallex: cards per agent, declines, SWIFT with the signed hash"></a><br/><b>Airwallex</b> · cards, declines, the signed hash</td>
+<td width="33%"><a href="https://purseragent.com/runs"><img src="media/readme/runs.png" alt="Every live run, newest first, with its ids"></a><br/><b>Runs</b> · every live run and its ids</td>
+<td width="33%"><a href="https://purseragent.com/agents/sourcing"><img src="media/readme/agent.png" alt="The Sourcing agent: its Airwallex card, its Alta mandate, Claude's decisions"></a><br/><b>An agent</b> · card, mandate, every decision</td>
+<td width="33%"><a href="https://purseragent.com/airwallex"><img src="media/readme/airwallex.png" alt="Airwallex: cards per agent, declines, SWIFT with the signed hash"></a><br/><b>Airwallex</b> · cards, declines, the signed hash</td>
 </tr>
 </table>
 
 ## The proof, one sentence per partner
 
-- Airwallex (sandbox): the hash of the exact terms the CFO signed with Face ID is in Airwallex's own record of the EUR 240.00 SWIFT payment, and all 3 agent cards carry the CFO's policy as Airwallex's own controls, read back from Airwallex. ([proof](https://kit11.max-31b.workers.dev/proof#airwallex))
-- Alta (testnet): a mandate on chain per agent; 86 payments, each its own transaction; purchase #24 refused on chain (mandate_cap_exceeded); the mandates replaced on chain by the owner key after the CFO's Face ID in Purser (four eyes; second approver a labelled test passkey). ([proof](https://kit11.max-31b.workers.dev/proof#metal))
-- Claude: all 24 decisions in the main run by Claude, 0 fallbacks; a reliability run (rel-1) found a fault in how the agents hand off a card raise, and after the fix the eval rebuilt from that moment now passes every run, and the next run (rel-1b) passed every step. ([proof](https://kit11.max-31b.workers.dev/proof#claude))
-- awx-1, a separate Airwallex-only run (7 November; sandbox, test money, 0 Alta calls): accepted, all seven checks passed in one attempt. Airwallex approved and declined the agents' cards itself (`LIMIT_EXCEEDED`, `MERCHANT_CATEGORY_NOT_ALLOWED`); the Sourcing agent (Claude Haiku) read the decline and asked the CFO for a raise instead of retrying; two invoices were paid by SWIFT after the CFO's Face ID (settlement simulated in the sandbox), each carrying the signed hash in Airwallex's own metadata. ([run](#the-airwallex-only-run-awx-1-7-november-sandbox-test-money), [on the site](https://kit11.max-31b.workers.dev/airwallex#awx-1))
+- Airwallex (sandbox): the hash of the exact terms the CFO signed with Face ID is in Airwallex's own record of the EUR 240.00 SWIFT payment, and all 3 agent cards carry the CFO's policy as Airwallex's own controls, read back from Airwallex. ([proof](https://purseragent.com/proof#airwallex))
+- Alta (testnet): a mandate on chain per agent; 86 payments, each its own transaction; purchase #24 refused on chain (mandate_cap_exceeded); the mandates replaced on chain by the owner key after the CFO's Face ID in Purser (four eyes; second approver a labelled test passkey). ([proof](https://purseragent.com/proof#metal))
+- Claude: all 24 decisions in the main run by Claude, 0 fallbacks; a reliability run (rel-1) found a fault in how the agents hand off a card raise, and after the fix the eval rebuilt from that moment now passes every run, and the next run (rel-1b) passed every step. ([proof](https://purseragent.com/proof#claude))
+- awx-1, a separate Airwallex-only run (7 November; sandbox, test money, 0 Alta calls): accepted, all seven checks passed in one attempt. Airwallex approved and declined the agents' cards itself (`LIMIT_EXCEEDED`, `MERCHANT_CATEGORY_NOT_ALLOWED`); the Sourcing agent (Claude Haiku) read the decline and asked the CFO for a raise instead of retrying; two invoices were paid by SWIFT after the CFO's Face ID (settlement simulated in the sandbox), each carrying the signed hash in Airwallex's own metadata. ([run](#the-airwallex-only-run-awx-1-7-november-sandbox-test-money), [on the site](https://purseragent.com/airwallex#awx-1))
 
 ## The main run (3 November)
 
@@ -116,11 +116,11 @@ plays the CFO and signed with a personal passkey (Face ID on a phone). The secon
 virtual test passkey on the runner machine, pressed by our build tool, Claude Code, on the builder's go; in production the
 second approver is a second person. The three runtime agents hold no owner key and no passkey, and no key reaches their
 Claude models. Log: [docs/runs/2026-11-03-main-run.md](runs/2026-11-03-main-run.md); record:
-[docs/demo/main-run.json](demo/main-run.json); replayed on [/replay](https://kit11.max-31b.workers.dev/replay).
+[docs/demo/main-run.json](demo/main-run.json); replayed on [/replay](https://purseragent.com/replay).
 
 <details><summary>The three scenes, the stops and the payments, every id</summary>
 
-**1. The price rise** ([watch](https://kit11.max-31b.workers.dev/replay?scene=1)). Stockline went from 0.02 to 0.04 a
+**1. The price rise** ([watch](https://purseragent.com/replay?scene=1)). Stockline went from 0.02 to 0.04 a
 stock check, over the Sourcing mandate's 0.03 cap. We switched off our own check once to prove the chain holds the line:
 Purser refuses an over-cap purchase before signing; with that check off for purchase #24, Alta refused it anyway; the
 refusal is recorded on chain: `mandate_cap_exceeded` at 11:23:27, tx
@@ -130,7 +130,7 @@ refusal is recorded on chain: `mandate_cap_exceeded` at 11:23:27, tx
 after four eyes (the second signature from a test passkey, not a second person), both mandates were replaced on chain: Treasury `0x789abb249896e01cee8e3641d7794676b6f2ce5d05f45093f6cc64101c9aebbc` (11:26:54), Sourcing
 `0x2a91ac97fc2a459da2b0c73f2b8020edec1901d051c7ef03bb088d36067fe790` (11:26:59).
 
-**2. The dispute** ([watch](https://kit11.max-31b.workers.dev/replay?scene=2)). A simulated customer disputes 12 orders,
+**2. The dispute** ([watch](https://purseragent.com/replay?scene=2)). A simulated customer disputes 12 orders,
 saying its agent never placed them. Every order carries its agent's signature, so that claim fails. Three orders had
 wrong data; the Support agent refunds those 3 (0.15 test USD) itself. "Refund the other 9" goes to the CFO, who rejects
 it with Face ID. The refunds, #7, #10 and #13:
@@ -139,7 +139,7 @@ it with Face ID. The refunds, #7, #10 and #13:
 `0x5099fe44b03d83f4dd3963fc59a40e2a506bee533e5a41e8f1b00a12bee14510`; P-0004 ("refund the other 9") rejected by Max
 with Face ID at 11:29:37.
 
-**3. Earnings and euros** ([watch](https://kit11.max-31b.workers.dev/replay?scene=3)). 0.69 swept after finality, tx
+**3. Earnings and euros** ([watch](https://purseragent.com/replay?scene=3)). 0.69 swept after finality, tx
 `0x86936a5b29f9550857676fa710231af9e20882ebe6eee16f75a90af29767ccb4`, booked at Airwallex as deposit
 `b3812e05-2afa-4698-8f64-429f9608e0a0`. The Treasury agent planned the EUR 240.00 licence itself; after the CFO's
 Face ID, EUR 110.00 bought by FX for USD 124.29 (conversion `3ca88196-05da-4d88-9caa-796f03704636`), then SWIFT:
@@ -182,7 +182,7 @@ A separate world, Airwallex sandbox only, test money only, 0 Alta calls; accepte
 one attempt. The CFO signed all three proposals with Face ID on a personal phone. Log:
 [docs/runs/2026-11-07-awx-1.md](runs/2026-11-07-awx-1.md); record:
 [docs/demo/airwallex-run.json](demo/airwallex-run.json); on the site:
-[/airwallex](https://kit11.max-31b.workers.dev/airwallex#awx-1).
+[/airwallex](https://purseragent.com/airwallex#awx-1).
 
 <details><summary>Cards, declines, invoices and calls, every id</summary>
 
@@ -216,8 +216,8 @@ merchant is our own Airwallex sandbox merchant. Passed, [every check](runs/2026-
 on the fourth attempt that day, the second in its world (the attempts before it are in the log). Log:
 [docs/runs/2026-11-07-vic-1.md](runs/2026-11-07-vic-1.md); record:
 [docs/demo/airi-run.json](demo/airi-run.json); on the site:
-[/airwallex](https://kit11.max-31b.workers.dev/airwallex#airi-run),
-[/visa](https://kit11.max-31b.workers.dev/visa#airi-run) and [/proof](https://kit11.max-31b.workers.dev/proof#airi-run).
+[/airwallex](https://purseragent.com/airwallex#airi-run),
+[/visa](https://purseragent.com/visa#airi-run) and [/proof](https://purseragent.com/proof#airi-run).
 
 ```mermaid
 flowchart LR
@@ -254,7 +254,7 @@ flowchart LR
 phone, three times; 0 Airi and 0 Airwallex calls in the whole test, so nothing was bought.
 [every check passes](runs/2026-11-07-vic-2.md#checks); log:
 [docs/runs/2026-11-07-vic-2.md](runs/2026-11-07-vic-2.md); on the site:
-[/visa](https://kit11.max-31b.workers.dev/visa#airi-run-2).
+[/visa](https://purseragent.com/visa#airi-run-2).
 
 - **✕ Changed after Face ID: refused.** EUR 30.00, above the limit, approved with the CFO's Face ID. Our own labelled
   test then changed it to EUR 190.00 in the database; Purser refused it ("terms do not match the approved hash"), 0
@@ -268,7 +268,7 @@ phone, three times; 0 Airi and 0 Airwallex calls in the whole test, so nothing w
 
 ## Try it, step by step
 
-On [/try/sign](https://kit11.max-31b.workers.dev/try/sign), in a test world of your own; nothing real moves.
+On [/try/sign](https://purseragent.com/try/sign), in a test world of your own; nothing real moves.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="assets/anim/one-cent-dark.svg"><img src="assets/anim/one-cent-light.svg" alt="Animated: one changed cent breaks the signature. EUR 1,850.00 to Bergtex Textil GmbH hashes to f168e40f…ec5d, which the CFO's passkey signed: paid. The same signature sent with EUR 1,850.01 hashes to aa4e2b59…0aca: refused. The /try samples of 15 Nov 2026, test money." width="100%"></picture>
 
@@ -290,7 +290,7 @@ On [/try/sign](https://kit11.max-31b.workers.dev/try/sign), in a test world of y
 
 Then download the receipt and check it offline, with no server: `npm run verify-receipt -- receipt.json`.
 
-**Also:** [the site](https://kit11.max-31b.workers.dev/) replays the main run; [`/try`](https://kit11.max-31b.workers.dev/try)
+**Also:** [the site](https://purseragent.com/) replays the main run; [`/try`](https://purseragent.com/try)
 gives an agent a task of yours: Claude reads it, code applies the CFO's limits, no money moves.
 
 ## What is real, what is mock

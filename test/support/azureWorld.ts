@@ -3,6 +3,9 @@
 // the ledger of proofs. Each is the stand-in its own part is tested with; this only says which of them an
 // address belongs to, and can take one away (`down`). The built server reaches it through ./azureStandIn.cjs. No network, and what
 // these say is Microsoft's documentation, not a service that ever answered.
+import { CLOCK_AHEAD_MS } from "./clockAt.js";
+import { SOURCES } from "../../src/compliance/sanctions/list.js";
+import { MDS_URL } from "../../src/passkey/mdsWhere.js";
 import { createHash } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -64,6 +67,10 @@ function serviceOf(url: string): Service | null {
   if (h.endsWith(".logic.azure.com")) return "channel";
   return null;
 }
+
+/** The two public lists that the server's own daily run reads (03:17 UTC, cloud/node-host/crons.ts), so a walk at that hour sees them asked: of each only its address, and nothing is sent along. They are not there today. */
+const LISTS: ReadonlySet<string> = new Set([MDS_URL, SOURCES.EU.url]);
+const publicList = (a: Asked): boolean => LISTS.has(a.url) && a.method === "GET" && a.body === null && !Object.keys(a.headers).some((h) => /auth|cookie|key|token/i.test(h));
 
 export class AzureWorld {
   readonly az = new FakeAzureMail(Date.now());
@@ -163,6 +170,8 @@ export class AzureWorld {
       [MADE_UP]: `bakery-test,${LAB},live-stage`,
       // A new address for alerts waits a day before it hears anything; here it does not.
       ALERT_TARGET_DELAY_HOURS: "0",
+      // The server's clock goes with the test's, also where that was set to another moment.
+      WORLD_AHEAD_MS: String(CLOCK_AHEAD_MS),
     };
     return this;
   }
@@ -171,6 +180,7 @@ export class AzureWorld {
   private async answer(a: Asked): Promise<Response> {
     const s = serviceOf(a.url);
     this.az.now = this.now();
+    if (!s && publicList(a)) return new Response(null, { status: 503 });
     if (!s) { this.strange.push(`${a.method} ${a.url}`); return new Response(null, { status: 404 }); }
     this.asked[s]++;
     if (a.url.startsWith(LEASE)) {

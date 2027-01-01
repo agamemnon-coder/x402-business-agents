@@ -460,11 +460,11 @@ describe("5. the DisposableVM PDF reader, installed with usePdfReader", () => {
   });
   it("pdfText reads through the DispVM: the text it rendered, sanitized; the inbox copy is gone", async () => {
     const root = setup();
-    usePdfReader(dispvmPdfReader(fakeEnv((jail) => writeFileSync(join(jail, "output.img"), output("INVOICE 42‮ total 10.00"))), { root }));
+    usePdfReader(dispvmPdfReader(fakeEnv((jail) => writeFileSync(join(jail, "output.img"), output("INVOICE 42\u202E total 10.00"))), { root }));
     try {
       const r = await pdfText(PDF);
       expect(r).toEqual({ text: expect.stringContaining("INVOICE 42"), pages: 1 });
-      expect(r.text).not.toContain("‮");
+      expect(r.text).not.toContain("\u202E");
       expect(readdirSync(join(root, "run/purser-dispvm/inbox"))).toEqual([]);
     } finally { usePdfReader(null); }
   });

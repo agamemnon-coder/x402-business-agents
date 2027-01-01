@@ -1,7 +1,7 @@
 // The read API: everything the company's apps, its accountant and its ERP connectors ask for, as JSON. Reports are
 // computed by the same functions the runner uses (src/ledger/reports.ts), over the cloud's copy of the ledger.
 
-import { unsureOf } from "./stands.js";
+import { paidTwice, unsureOf } from "./stands.js";
 import { creditStands } from "../../src/lib/creditNote.js";
 import { isBill } from "../../src/lib/isBill.js";
 import { ageingFrom, balanceSheetFrom, isClosingKey, profitAndLossFrom, quarterRange, trialFrom, vatOverviewFrom, type PostedLine } from "../../src/ledger/reports.js";
@@ -133,6 +133,8 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const rows = (await db.select<{ id: string; body_json: string; status: string; currency: string; total: string; due_date: string; vendor: string; updated_at: string }>("invoices", {}, { order: ["id"] }));
   // A payment of it may already be out, so it may have been paid, so it is not open, not due, and waits for no signature. Said apart, where there is one.
   const lost = await unsureOf(db, rows.filter((r) => r.status !== "paid" && r.status !== "paid_elsewhere")), unsure = rows.filter((r) => lost.has(r.id));
+  // Closed as paid another way, so it is in none of these either; a payment by Purser may be out as well.
+  const both = await paidTwice(db, rows.filter((r) => r.status === "paid_elsewhere").map((r) => { const p = (JSON.parse(r.body_json) as { proposal_id?: unknown }).proposal_id; return { id: r.id, status: r.status, proposal_id: typeof p === "string" ? p : null }; })), twice = rows.filter((r) => both.has(r.id));
   const today = now.toISOString().slice(0, 10);
   const plus = (d: number) => new Date(now.getTime() + d * 86_400_000).toISOString().slice(0, 10);
   const cents = (t: string) => (/^\d+\.\d{2}$/.test(t) ? Math.round(Number(t) * 100) : 0);
@@ -172,6 +174,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
     overdue_cents: sum(open.filter((r) => r.due_date && r.due_date < today)),
     waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo" && !lost.has(r.id)).length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor" && !lost.has(r.id)).length, for_a_person: rows.filter((r) => r.status === "needs_review" && !lost.has(r.id) && !(isCredit(r) && accepted(r))).length },
     ...(unsure.length ? { may_be_paid: { count: unsure.length, cents: sum(unsure), say: "A payment of these may already be out: look at the bank first, and do not pay them again." } } : {}),
+    ...(twice.length ? { maybe_paid_twice: { count: twice.length, cents: sum(twice), say: "A person closed these as paid another way, and a payment by Purser may be out as well: look at the bank whether they were paid twice." } } : {}),
     blocked_by_reason: blocked,
     spend_90_days_cents: spend,
   };

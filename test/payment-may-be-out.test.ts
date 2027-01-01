@@ -43,6 +43,14 @@ describe("what an AI client, Copilot and the API are told", () => {
     expect(await insights(db, c.clock.now)).toMatchObject({ open_cents: { EUR: 2_000 }, waiting: { for_cfo: 1 }, blocked_by_reason: { duplicate: 1 }, may_be_paid: { count: 2, cents: { EUR: 32_000 } } });
     expect((await tool("what_needs_attention")).content.map((x) => x.text).join("\n")).toMatch(/May have been paid already: 2 invoices, .*320\.00.*look at the bank first/);
   });
+  it("what needs attention: a bill closed as paid another way that Purser may have paid too is said, and one that it did not is not", async () => {
+    const W = await c.tenant("company-w", { sandbox: true }), other = new TenantDb(c.env.sql, W.id), ask = async () => (await READ_TOOLS.find((t) => t.name === "what_needs_attention")!.run({ db: other, company: "W", origin: "https://x.example", now: c.clock.now } as never, {} as never) as unknown as { content: { text: string }[] }).content.map((x) => x.text).join("\n");
+    await invoice(c, W.id, "AP-1", { status: "paid_elsewhere", total: "30.00", paid: "CANCELLED" });
+    expect(await insights(other, c.clock.now)).not.toHaveProperty("maybe_paid_twice"); expect(await ask()).not.toMatch(/twice/);
+    await invoice(c, W.id, "AP-2", { status: "paid_elsewhere", total: "45.00", paid: "conflict" });
+    expect(await insights(other, c.clock.now)).toMatchObject({ maybe_paid_twice: { count: 1, cents: { EUR: 4_500 } }, open_cents: {} }); expect(await insights(other, c.clock.now)).not.toHaveProperty("may_be_paid");
+    expect(await ask()).toMatch(/Maybe paid twice: 1 invoice, .*45\.00.*look at the bank/);
+  });
   it("the overview: the same", async () => {
     const r = await tool("company_overview"), said = r.content.map((x) => x.text).join("\n");
     expect(r.structuredContent.invoices).toMatchObject({ waiting_cfo: { count: 1, amount: "20.00" }, stopped: { count: 1, amount: "9.00" }, unsure: { count: 2, amount: "320.00" } });

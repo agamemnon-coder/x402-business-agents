@@ -14,16 +14,21 @@ import { ibanSha } from "../agents/invoice.js";
 import { accountMark, storeAccount } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { openCloneHolds } from "../policy/cloneHold.js";
-import { PAID_HOW, paidElsewhereOf, paymentNaming, type PaidElsewhere, type PaidHow } from "../policy/paidOutside.js";
-import { payableAccount, type ApStatus } from "./checkerCore.js";
+import { PAID_HOW, paidElsewhereOf, paymentsNaming, type PaidElsewhere, type PaidHow } from "../policy/paidOutside.js";
+import { payableAccount, statusOf, type ApStatus } from "./checkerCore.js";
 import { realIbanOf } from "./holdClearance.js";
 import { recheck } from "./inbox.js";
-import { handledInLedger } from "./ledgerKey.js";
+import { livePayoutOfBill } from "../agents/euroBill.js";
+import { billRequestIds, notedBatches } from "../payouts/openBatches.js";
+import { OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE } from "../payouts/sentBeforeRestore.js";
+import { expireDue, signedExpiry } from "../policy/approvals.js";
+import { secureTimes } from "../time/secureClock.js";
+import { handledInLedger, ledgerInvoiceNo } from "./ledgerKey.js";
 import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
 
 type RecheckDeps = Parameters<typeof recheck>[1];
 
-/** The states a bill may be closed from: never one filed for the CFO, paid or rejected. */
+/** The states a bill may be closed from: never one that is paid or rejected, and one filed for the CFO only when it stands stopped for good (stoppedForGood). */
 export const CLOSABLE: ReadonlySet<ApStatus> = new Set<ApStatus>(["blocked", "needs_review", "needs_vendor", "ready"]);
 
 const realDay = (d: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
@@ -44,16 +49,48 @@ function looksLikeCopy(db: DB, inv: ApInvoiceRow): string | null {
   return twin || held ? (twin?.of ?? twin?.twin_of ?? held?.other_invoice_id) || "a bill that is handled already" : null;
 }
 
+/** Its payout was sent and never answered: no transfer of it is known, and the hourly look-up goes on asking for it. */
+const unanswered = (r: { status: string; transfer_id: string | null } | undefined): boolean => r?.status === "SUBMITTING" && r.transfer_id === null;
+const liveOf = (db: DB, inv: ApInvoiceRow) => livePayoutOfBill(db, ledgerInvoiceNo(inv.invoice_no, inv.vendor), { vendor: inv.vendor, accountSha256: billRecord(db, inv).account_sha256 });
+
+/**
+ * A bill that Purser will not send, and that may have been paid (1 Jan 2027): its payout never got an answer, a batch at Airwallex that this ledger does
+ * not hold has it (src/payouts/openBatches.ts), or it was sent before this ledger was put back. Such a payment may be one that nobody can cancel, so its
+ * bill would wait for ever: a person may close it. Null: this one is so, and nothing of it can run any more. Words: it is so, but a payment of it runs, or was signed
+ * and is inside its time. Undefined: it is not so, and the usual rules count. It changes nothing of the payout: its row and its request id
+ * stay, it is still looked up, and it is still told that Purser may have paid it.
+ */
+function stoppedForGood(db: DB, inv: ApInvoiceRow, now: Date): string | null | undefined {
+  const live = liveOf(db, inv); if (live && !unanswered(live)) return undefined;
+  const requests = new Set([...(inv.proposal_id ? [inv.proposal_id] : []), ...paymentsNaming(db, billRecord(db, inv), now).map((p) => p.proposal_id)]);
+  // And the batch each was signed in: a line runs with it.
+  for (const id of [...requests]) for (const b of db.prepare("SELECT batch_id FROM batch_lines WHERE proposal_id = ?").all(id) as { batch_id: string }[]) requests.add(b.batch_id);
+  const all = [...requests].flatMap((id) => (db.prepare("SELECT proposal_id, status, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(id) as { proposal_id: string; status: string; terms_json: string; expires_at: string } | undefined) ?? []);
+  const rids = all.flatMap((p) => { const r = (JSON.parse(p.terms_json) as { transfer_request_id?: unknown }).transfer_request_id; return typeof r === "string" ? [{ id: p.proposal_id, rid: r }] : []; });
+  const bill = { invoice_no: ledgerInvoiceNo(inv.invoice_no, inv.vendor), vendor: inv.vendor }, before = db.prepare(`SELECT 1 FROM audit_log WHERE event IN ('${SENT_BEFORE_RESTORE}', '${OUT_BEFORE_RESTORE}') AND subject = ?`), row = db.prepare("SELECT 1 FROM transfers WHERE request_id = ?");
+  if (!unanswered(live) && !rids.some((r) => notedBatches(db, billRequestIds(db, bill, r.rid)).length > 0 || before.get(r.id) && !row.get(r.rid))) return undefined;
+  // On the earlier of the clocks: no time ends early.
+  const at = secureTimes(db, now).waiting.getTime(), signed = db.prepare("SELECT 1 FROM approvals WHERE proposal_id = @id AND decision = 'APPROVED' UNION ALL SELECT 1 FROM audit_log WHERE event = 'proposal.cosigned' AND subject = @id LIMIT 1");
+  for (const p of all) {
+    if (p.status === "EXECUTING") return `${inv.id}: its payment ${p.proposal_id} is running now: look again when it is done`;
+    if (["PENDING_APPROVAL", "APPROVED", "FAILED"].includes(p.status) && signed.get({ id: p.proposal_id }) && Date.parse(signedExpiry(p)) > at) return `${inv.id}: its payment ${p.proposal_id} was signed and its time runs until ${signedExpiry(p).slice(0, 16).replace("T", " ")} UTC: close the bill after that, or cancel the payment first if it can be cancelled`;
+  }
+  return null;
+}
+
 /** Why this bill cannot be closed as paid another way now, in words for a person, or null. */
 export function closeRefusal(db: DB, inv: ApInvoiceRow, now = new Date()): string | null {
   if (inv.doc_kind !== "invoice") return `${inv.id} is not an invoice: only a bill can be paid another way`;
-  if (inv.status === "waiting_cfo") return `${inv.id} waits for the CFO: approve or reject its payment first`;
+  const stopped = inv.status === "waiting_cfo" || CLOSABLE.has(inv.status) ? stoppedForGood(db, inv, now) : undefined;
+  if (stopped) return stopped;
+  if (inv.status === "waiting_cfo" && stopped === undefined) return `${inv.id} waits for the CFO: approve or reject its payment first`;
   if (inv.status === "paid") return `${inv.id} was paid by Purser already`;
   if (inv.status === "rejected") return `${inv.id} was rejected already`;
-  if (!CLOSABLE.has(inv.status)) return `${inv.id} is ${inv.status.replace(/_/g, " ")} already`;
+  if (!CLOSABLE.has(inv.status) && inv.status !== "waiting_cfo") return `${inv.id} is ${inv.status.replace(/_/g, " ")} already`;
   const copy = looksLikeCopy(db, inv);
   if (copy) return `${inv.id} looks like a copy of ${copy}: decide on the copy first, then close the bill that was paid`;
-  const other = paymentNaming(db, billRecord(db, inv), now);
+  if (stopped === null) return null;
+  const [other] = paymentsNaming(db, billRecord(db, inv), now);
   if (other) return `${inv.id} has a payment already (${other.proposal_id}, ${other.status.replace(/_/g, " ").toLowerCase()}): it is not closed as paid another way`;
   const handled = inv.invoice_no ? handledInLedger(db, inv.invoice_no, inv.vendor, now, billRecord(db, inv).account_sha256) : null;
   return handled ? `${inv.id}: ${handled}; it is not closed as paid another way` : null;
@@ -101,8 +138,17 @@ export async function reopenPaidElsewhere(db: DB, deps: RecheckDeps, id: string,
     db.prepare("UPDATE ap_paid_elsewhere SET reopened_by = ?, reopen_note = ?, reopened_at = ? WHERE invoice_id = ? AND reopened_at IS NULL").run(by, note, now.toISOString(), id);
     audit(db, "human", "ap.paid_elsewhere_reopened", id, { by, note, how: r.how }, now);
   }).immediate();
+  // Closed while it waited for a request whose time is over: that one says so first, and is no other payment of the bill.
+  expireDue(db, now);
   await recheck(db, deps, [id]);
-  return apInvoice(db, id)!;
+  const inv = apInvoice(db, id)!;
+  if (!inv.proposal_id) return inv;
+  // Its own payout, without an answer still, reads to the checks as a payment of a copy. It is this bill's: it waits for that answer again and is followed
+  // as before. What else holds it stays. With no payout of its own the request is over, and the bill may be filed anew.
+  const own = liveOf(db, inv), mine = unanswered(own) && own!.request_id === (db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(inv.proposal_id) as { r: string | null } | undefined)?.r;
+  if (!mine) return inv.status === "ready" ? setStatus(db, id, "ready", "system", { proposal_id: null }, now) : inv;
+  const says = handledInLedger(db, inv.invoice_no, inv.vendor, now, billRecord(db, inv).account_sha256), findings = inv.findings.filter((f) => !(f.code === "duplicate" && !f.of && !f.twin_of && says !== null && f.detail.startsWith(says)));
+  return setStatus(db, id, statusOf(findings) === "ready" ? "waiting_cfo" : statusOf(findings), "system", { findings, reason: `${inv.proposal_id} may have been paid: it waits until the bank says so` }, now);
 }
 
 // --- what a page shows, and the two acts of a person -----------------------------------------------------------------
@@ -114,11 +160,11 @@ export interface OutsideView {
   can_close: boolean;
 }
 
-/** Null when none of it applies: a bill filed for the CFO, paid or rejected, or a copy of another. */
-export function outsideView(db: DB, inv: ApInvoiceRow): OutsideView | null {
+/** Null when none of it applies: a bill filed for the CFO that is not stopped for good, paid or rejected, or a copy of another. */
+export function outsideView(db: DB, inv: ApInvoiceRow, now = new Date()): OutsideView | null {
   if (inv.doc_kind !== "invoice") return null;
   const r = inv.status === "paid_elsewhere" ? paidElsewhereOf(db, inv.id) : null;
-  const can_close = CLOSABLE.has(inv.status) && !looksLikeCopy(db, inv);
+  const can_close = (CLOSABLE.has(inv.status) || inv.status === "waiting_cfo" && stoppedForGood(db, inv, now) === null) && !looksLikeCopy(db, inv);
   if (!r && !can_close) return null;
   return { closed: r ? { how: r.how, paid_on: r.paid_on, at: r.closed_at } : null, can_close };
 }

@@ -6,6 +6,8 @@
 import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AFTER_SIGN_JS, AFTER_WORDS } from "../cloud/src/afterSign.js";
+import { NL_PATTERNS } from "../cloud/src/consoleNl.js";
+import { batchNamed, listedWords, notedWords } from "../src/payouts/openBatches.js";
 import { APPROVE_TERMS_JS, approveViewPage } from "../cloud/src/approveView.js";
 import { consolePage } from "../cloud/src/console.js";
 import { MOVES_NOTHING } from "../cloud/src/batchCard.js";
@@ -51,6 +53,15 @@ describe("where a signed payment stands, from what was read and nothing else", (
       [{ status: "EXECUTED" }, settled({ transfer_status: "A_NEW_STATUS" })], [{ status: "A_NEW_STATUS" }, null],
     ]) expect(afterState(q, s, pay), JSON.stringify([q, s])).toMatchObject({ key: "unclear", tone: "warn" });
     expect(W.unclear).toMatch(/may be paid/);
+  });
+
+  it("the reason that asks a person to look up a batch at the bank is said in the page's own language, whole", () => {
+    for (const [words_, nl] of [[notedWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [listedWords, /zit in batch btr_0123456789abcdef0123456789abcd bij Airwallex/]] as const) {
+    const why = words_("btr_0123456789abcdef0123456789abcd"), q = { status: "APPROVED", again: { state: "dead", check: "paid_before_restore", why } };
+    const said = (l: "en" | "nl", s: unknown = null) => { const w = words(l); return w.afterLines(w.afterState(q, s, pay), "", pay)[0]![0]; };
+    expect(said("en")).toContain(why); expect(said("nl")).toMatch(nl); expect(said("nl")).toMatch(/Zoek die batch daar op.*anders betaald.*Betaal de factuur opnieuw.*voorbij is\./); expect(said("nl")).not.toMatch(/…|this bill/);
+    const p = NL_PATTERNS.find(([re]) => new RegExp(re).test(why))!; expect(why.replace(new RegExp(p[0]), p[1])).toMatch(nl); expect(batchNamed(why)).toBe("btr_0123456789abcdef0123456789abcd");
+    }
   });
 
   // The engine pays an approved payment that nothing holds by itself (cloud/src/engine/object.ts resumeIfDue): "not sent,

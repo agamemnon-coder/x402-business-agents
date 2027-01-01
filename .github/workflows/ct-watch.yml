@@ -36,13 +36,13 @@ jobs:
             registry.npmjs.org:443
             crt.sh:443
             api.certspotter.com:443
-            cloudflare-dns.com:443
+            one.one.one.one:443
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: The watch (fails on an unexpected issuer or name, or when no log, or DNS, can be read)
         run: npm run ct-watch

@@ -6,8 +6,10 @@
 // Test money only: no bank is called; the file is for the company's own bank, which this repository never reaches.
 import { writeFileSync } from "node:fs";
 import { openDb } from "../db/open.js";
+import { batchesFor } from "../executors/index.js";
 import { PAYEE_CHECK_RESULTS, type PayeeCheckResult } from "../lib/terms.js";
 import { fileReadRefusal, fileWarning } from "../payouts/ownBank.js";
+import { loadRunnerSealKey } from "../passkey/sealKeyFile.js";
 import { executeBankFile, proposeBankFilePayment } from "../payouts/bankFile.js";
 
 const args = process.argv.slice(2);
@@ -26,7 +28,8 @@ if (args[0] === "plan") {
   const [proposal, file] = args;
   if (!proposal) usage();
   try {
-    const db = openDb(), f = await executeBankFile(db, proposal!);
+    loadRunnerSealKey(); // the guard reads the seal of the passkey that signed it, as in npm run relay
+    const db = openDb(), f = await executeBankFile(db, proposal!, new Date(), null, () => batchesFor(undefined));
     // Handed out before: not again once the bank's statement shows it, as in Purser Cloud (src/payouts/ownBank.ts).
     const why = f.again ? fileReadRefusal(db, proposal!) : null;
     if (why) throw new Error(why);

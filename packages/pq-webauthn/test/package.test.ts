@@ -27,7 +27,7 @@ describe("purser-pq-webauthn as a package", () => {
 
     const out = mkdtempSync(join(tmpdir(), "pq-webauthn-pack-"));
     temps.push(out);
-    const packed = JSON.parse((await exec(NPM, ["pack", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
+    const packed = JSON.parse((await exec(NPM, ["pack", "--ignore-scripts=false", "--json", "--pack-destination", out, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: PKG, encoding: "utf8", shell: process.platform === "win32", timeout: 180_000 })).stdout.replace(/^[^[]*/, "")) as { files: { path: string }[] }[];
     const files = packed[0]!.files.map((f) => f.path).sort();
     expect(files.filter((f) => !f.startsWith("dist/"))).toEqual(["CHANGELOG.md", "LICENSE", "README.md", "package.json"]);
     expect(files).toContain("dist/index.js");

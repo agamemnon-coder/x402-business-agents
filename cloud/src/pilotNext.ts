@@ -39,7 +39,7 @@ export const WANTS = ["own_invoices", "more_time", "bookkeeper", "unsure"] as co
 const words = (max: number) => z.string().max(max * 2).transform((s) => s.replace(/[\p{Cc}\p{Cf}]/gu, " ").replace(/\s+/g, " ").trim()).pipe(z.string().max(max));
 const Mail = z.string().trim().max(200).email();
 /** A phone number as people write it: 8 to 15 digits, with +, spaces, dots, dashes or brackets. */
-const Phone = z.string().trim().max(30).regex(/^\+?[0-9 ().-]+$/).refine((s) => { const n = s.replace(/\D/g, "").length; return n >= 8 && n <= 15; });
+const Phone = z.string().trim().max(30, { abort: true }).regex(/^\+?[0-9 ().-]+$/).refine((s) => { const n = s.replace(/\D/g, "").length; return n >= 8 && n <= 15; });
 
 const how = { contact: z.string().max(200), reach: z.enum(["mail", "phone"]), suits: words(120).default(""), question: words(1000).default("") };
 export const NextAsk = z.discriminatedUnion("kind", [

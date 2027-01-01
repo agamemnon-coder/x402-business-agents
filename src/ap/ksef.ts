@@ -23,6 +23,7 @@
 // Not covered: the FA(2) XSD and the Ministry's full validation, KSeF numbers and the UPO (receipt), FA(3), and fetching
 // invoices from KSeF itself (that needs the company's KSeF token or certificate and the KSeF API: planned, not built).
 
+import { accountAlone, ungrouped } from "../lib/iban.js";
 import { inLines } from "./eInvoiceText.js";
 import { pastBounds } from "./textBounds.js";
 import type { Finding } from "./checkerCore.js";
@@ -95,8 +96,8 @@ export function nipValid(nip: string): boolean {
 
 /** An account as FA(2) writes it, as an IBAN when it is one: a Polish 26-digit number gets its PL. */
 function accountOf(nrRb: string): string {
-  const a = nrRb.replace(/\s+/g, "").toUpperCase();
-  return /^\d{26}$/.test(a) ? `PL${a}` : a;
+  const digits = ungrouped(nrRb);
+  return /^\d{26}$/.test(digits) ? `PL${digits}` : accountAlone(nrRb.toUpperCase());
 }
 
 /**

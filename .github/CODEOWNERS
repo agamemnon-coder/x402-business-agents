@@ -97,6 +97,24 @@
 /.gitleaksignore @agamemnon-coder
 /.audit-allow.json @agamemnon-coder
 
+# What starts or steers an editor, an AI tool or npm, and what the AI review goes by (scripts/workshop-doors.ts holds
+# the list of these files and refuses any other, .vscode/ among them).
+/CLAUDE.md @agamemnon-coder
+/AGENTS.md @agamemnon-coder
+/.claude/ @agamemnon-coder
+/.claude-plugin/ @agamemnon-coder
+/plugins/ @agamemnon-coder
+/.mcp.json @agamemnon-coder
+/.devcontainer/ @agamemnon-coder
+/.npmrc @agamemnon-coder
+/.github/claude-security/ @agamemnon-coder
+/scripts/workshop-doors.ts @agamemnon-coder
+/scripts/ai-review-comment.ts @agamemnon-coder
+/scripts/ai-refused.ts @agamemnon-coder
+/scripts/package-contents.ts @agamemnon-coder
+/scripts/sealed-reader.ts @agamemnon-coder
+/.github/sealed-reader/ @agamemnon-coder
+
 # Deployment: the Workers' configurations, CI and release workflows, dependency and toolchain pins.
 /cloud/wrangler.jsonc @agamemnon-coder
 /cloud/wrangler.try.jsonc @agamemnon-coder

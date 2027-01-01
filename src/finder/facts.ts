@@ -5,7 +5,7 @@
 // reads a bank account. Pure: no database, no model, no clock.
 
 import { createHash } from "node:crypto";
-import { accountsMasked } from "../lib/personalData.js";
+import { ACCOUNTS, hideAccounts, type Place } from "../lib/personalData.js";
 import { creditNumbers } from "../ap/creditNo.js";
 import { TOTALS } from "../ap/period.js";
 import { amountsOn, cleanText, decimalAmount, labelled, readDate } from "../ap/reading.js";
@@ -178,16 +178,16 @@ export function thingOf(words: string): string {
 export const TEXT_CAP = 200_000, LINES_CAP = 1000, LINE_CAP = 400, NUMBERS_CAP = 16;
 
 const LABELLED_ACCOUNT = /\b(?:iban|bic|swift|rek(?:ening)?\.?(?:\s?(?:nummer|nr|no))?|bank\p{L}*|account(?:\s?(?:number|no|nr))?|konto\p{L}*|acct|sort\s?code|routing(?:\s?number)?)\b[^\d\n]{0,24}(\d(?:[ .-]?\d){6,})/giu;
+const WRITTEN = /\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?:[ .-][A-Z0-9]{4}){2,7}(?:[ .-][A-Z0-9]{1,4})?)\b/gi;
+const at = (t: string, re: RegExp): Place[] => [...t.matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
 /** The text without what reaches or pays someone: bank accounts, mail addresses, links and phone numbers. Nothing the Finder keeps may carry them. */
 export function withoutAccounts(printed: string): string {
   // First as a reader sees it: a number broken by letters nobody sees, or in other digits, is that number.
   const line = printed.replace(/[\p{Cc}\p{Cf}]/gu, "").replace(/\p{Zs}/gu, " ").replace(/[\uff01-\uff5e]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
-  return accountsMasked(line).replace(/…[0-9A-Z]{4}\b/gi, "…")
-    .replace(/\b[A-Z]{2}\d{2}(?:[A-Z0-9]{11,30}|(?:[ .-][A-Z0-9]{4}){2,7}(?:[ .-][A-Z0-9]{1,4})?)\b/gi, (m) => ((m.match(/\d/g) ?? []).length >= 10 ? "…" : m))
-    .replace(LABELLED_ACCOUNT, (m, no: string) => (/^(?:\d{1,2}[ .-]\d{1,2}[ .-]\d{4}|\d{4}-\d{2}-\d{2})/.test(no) ? m : m.slice(0, m.length - no.length) + "…"))
-    .replace(/\b\d{2}\.\d{2}\.\d{2}\.\d{3}\b|(?<![\d.,])\d{9,}(?!\d|[.,]\d)/g, "…")
-    .replace(/[^\s@]{1,80}@[^\s@]{1,80}/g, "…").replace(/\b(?:https?:\/\/|www\.)\S+/gi, "…")
-    .replace(/(?<![\d.,])(?:\+\d|00\d)\d?(?:[ ()-]{0,3}\d){7,12}(?!\d|[.,]\d)/g, "…").replace(/\b(?:tel|telefoon|phone|mobiel|telefon)\b[^\d\n]{0,6}\d(?:[ ()-]{0,3}\d){7,12}/gi, "…");
+  return hideAccounts(line, () => "\u2026", [ACCOUNTS, (t) => at(t, WRITTEN).filter((x) => (t.slice(x.start, x.end).match(/\d/g) ?? []).length >= 10),
+    (t) => [...t.matchAll(LABELLED_ACCOUNT)].filter((m) => !/^(?:\d{1,2}[ .-]\d{1,2}[ .-]\d{4}|\d{4}-\d{2}-\d{2})/.test(m[1]!)).map((m) => ({ start: m.index + m[0].length - m[1]!.length, end: m.index + m[0].length })),
+    /\b\d{2}\.\d{2}\.\d{2}\.\d{3}\b|(?<![\d.,])\d{9,}(?!\d|[.,]\d)/g, /[^\s@]{1,80}@[^\s@]{1,80}/g, /\b(?:https?:\/\/|www\.)\S+/gi,
+    /(?<![\d.,])(?:\+\d|00\d)\d?(?:[ ()-]{0,3}\d){7,12}(?!\d|[.,]\d)/g, /\b(?:tel|telefoon|phone|mobiel|telefon)\b[^\d\n]{0,6}\d(?:[ ()-]{0,3}\d){7,12}/gi]);
 }
 
 interface Num { start: number; end: number; thousandths: number; cents: number | null }

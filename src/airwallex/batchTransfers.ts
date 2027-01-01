@@ -38,7 +38,8 @@ export interface AwxBatch {
   requestId: string;
   status: string;
   shortReference: string | null;
-  totalItemCount: number;
+  /** null: the answer does not say, which is not 0. */
+  totalItemCount: number | null;
   validItemCount: number;
   metadata: Record<string, string>;
   /** Per currency pair, what the payer pays and the fee, from quote_summary (after a quote). */
@@ -107,7 +108,7 @@ const optCents = (v: unknown): number | null => (v == null || v === "" ? null : 
 export function toBatch(b: RawBatch): AwxBatch {
   return {
     id: b.id, requestId: b.request_id, status: b.status, shortReference: b.short_reference_id ?? null,
-    totalItemCount: b.total_item_count ?? 0, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
+    totalItemCount: b.total_item_count ?? null, validItemCount: b.valid_item_count ?? 0, metadata: b.metadata ?? {},
     quotes: (b.quote_summary?.quotes ?? []).map((q) => ({
       sourceCurrency: q.source_currency ?? "", transferCurrency: q.transfer_currency ?? "",
       payerPaysCents: cents(q.amount_payer_pays ?? 0), feeCents: cents(q.fee_amount ?? 0), feeCurrency: q.fee_currency ?? null,

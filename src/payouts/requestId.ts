@@ -32,7 +32,8 @@
 // the supplier and invoice payment executors look up the bill's next LOOKAHEAD_ATTEMPTS ids at Airwallex before an id's
 // first send and before any money step (refuseIfLedgerBehind): a later attempt there stops the send and the bill's
 // planning (transfer.ledger_behind); the one replacement of a failed payout (src/executors/replaceFailed.ts) looks ahead
-// the same way. Not covered: more forgotten attempts in a row than that; open-banking payments (src/openBanking/pis.ts),
+// the same way. Where no host keeps a record of what was sent (the runner), the id itself is looked up with them, once,
+// and what is there is adopted or held (./outside.ts heldUnderOwnId). Not covered: more forgotten attempts in a row than that; open-banking payments (src/openBanking/pis.ts),
 // which do not look ahead. Payouts planned before 30 Nov carry random ids. A conversion's request id
 // stays random per plan: it moves money only between the company's own balances, and keying it to the bill would let a
 // later plan reuse an earlier plan's recorded conversion while its euros were counted again (the floor check). A bill is
@@ -145,6 +146,9 @@ function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
 
 /** Those with no transfer id: the bank may hold one after all, so it is asked before the bill is planned or paid again. */
 export const closedUnsent = (db: DB, b: PayoutBill): ClosedRow[] => closedRows(db, b).filter((r) => r.transfer_id === null);
+
+/** The request ids of all of them, with a transfer or without. */
+export const closedRequestIds = (db: DB, b: PayoutBill): string[] => closedRows(db, b).map((r) => r.request_id);
 
 /** How many of them: the attempt the next payout is. */
 export const closedAttempts = (db: DB, b: PayoutBill): number => closedRows(db, b).length;

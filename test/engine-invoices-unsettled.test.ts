@@ -1,16 +1,17 @@
 // GET /v1/engine/invoices, which Welcome draws, says of each open invoice which of its payments may be out, as GET
 // /v1/invoices does. Without it the page says "Unknown. Look at the bank" of a payment that was never sent.
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 
 interface Item { id: string; status: string; unsettled?: { proposal_id: string; why: string }[] }
 let c: TestCloud, t: TestTenant;
 beforeAll(async () => {
-  c = testCloud({ engine: true }); c.clock.now = new Date(); t = await c.tenant("unsettled-co", { pilot: true });
+  // One day for the cloud and its engine. Not today's: a pilot company is refused once the committed sanctions list is seven days old.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T09:00:00Z") }); c = testCloud({ engine: true }); c.clock.now = new Date(); t = await c.tenant("unsettled-co", { pilot: true });
   await c.req("POST", "/v1/sandbox/generate", { key: t.session, body: { pack: "mixed", n: 8, seed: "unsettled" } });
   await c.req("POST", "/v1/engine/sync", { key: t.session });
 }, 60_000);
-afterAll(() => c.close());
+afterAll(() => { c.close(); vi.useRealTimers(); });
 const read = async (path: string) => (await c.req("GET", path, { key: t.session })).json.items as Item[];
 
 describe("the engine's invoices say what may be out", () => {

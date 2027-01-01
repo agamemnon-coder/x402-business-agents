@@ -160,7 +160,7 @@ export const WHAT_IT_IS = "For CFOs whose AI agents pay suppliers: above its lim
  */
 export const FIRST_SCREEN = [WHAT_IT_IS, ...DIFFERENTIATORS, TRY_IT] as const;
 /** The first screen as one paragraph (the form's synopsis). */
-export const FIRST_SCREEN_TEXT = FIRST_SCREEN.join(" ");
+export const FIRST_SCREEN_TEXT = /* @__PURE__ */ FIRST_SCREEN.join(" ");
 
 /** Where the business case lives (docs/business/, the folder on GitHub: tree, not blob, which answers 404 for a folder). */
 export const BUSINESS_DOCS = "https://github.com/agamemnon-coder/x402-business-agents/tree/main/docs/business";

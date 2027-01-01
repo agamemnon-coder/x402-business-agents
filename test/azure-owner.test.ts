@@ -17,7 +17,7 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
+interface Azure { mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
   env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number } }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
@@ -103,8 +103,9 @@ if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
 }
 if (is("rest")) no("not an address this stand-in knows: " + of("--url"));
 if (a[0] === "keyvault" && a[1] === "secret") {
+  // The real vault says to somebody without a right only that, and not which address asked (1 January 2027).
+  if (!w.rights.some((r) => r.startsWith("${ME} " + vault)) || w.mute) no("(Forbidden) Caller is not authorized to perform action on resource.");
   if (!w.open.includes("${FROM}")) no("(Forbidden) Client address is not authorized and caller is not a trusted service.\nClient address: ${FROM}\nCaller: appid=x\nInner error: {\nClient address: ${FROM}\nCaller: appid=x}");
-  if (!w.rights.some((r) => r.startsWith("${ME} " + vault))) no("(Forbidden) Caller is not authorized to perform action on resource.");
   if (a[2] === "list") out(Object.keys(w.secrets).join("\n"));
   if (a[2] === "show") out(w.secrets[of("--name")]);
   if (a[2] === "set") { w.secrets[of("--name")] = fs.readFileSync(of("--file"), "utf8"); keep(); out(); }
@@ -395,7 +396,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
 
   it("measure: after the yes both readers let this shell in, for no more than was said, and are shut after it", () => {
     const tools = toolsOf(), r = owner({ ...RUNS, busy: 2 }, ["measure"], "\nyes\n", tools);
-    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureReadersEval.ts --yes --max-usd 5 | 2 open, 2 rights"]);
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureReadersEval.ts --yes --max-usd 5 | 2 open, 3 rights"]);
     expect(r.said).toMatch(/made-up bills[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
     expect([r.world.readersOpen, r.world.rights, r.world.open, r.left, readFileSync(join(r.at, "azure-readers.json"), "utf8")]).toEqual([[], [], [], "", '{"made":"up"}']);
     expect(r.calls).toMatch(/accounts\/purser-openai-tail .*\n[\s\S]*accounts\/purser-documents-tail/); expect(r.calls).not.toContain("made-up-token");
@@ -412,7 +413,7 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
       expect([typed, r.status, r.world.asked, r.calls.includes("network-rule")]).toEqual([typed, 1, undefined, false]); expect(r.said).toContain("nothing was spent");
     }
     const r = owner({ env: ASK }, ["measure", "ask"], "1.50\nyes\n", toolsOf());
-    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureAskEval.ts --yes --max-usd 1.50 | 1 open, 1 rights"]);
+    expect([r.status, r.world.asked]).toEqual([0, "tsx src/cli/azureAskEval.ts --yes --max-usd 1.50 | 1 open, 2 rights"]);
     expect(r.said).toMatch(/questions about a made-up company[^\n]* about \d+\.\d\d USD, and at most \d+\.\d\d USD/);
     expect([r.world.readersOpen, r.world.rights, readFileSync(join(r.at, "azure-ask.json"), "utf8")]).toEqual([[], [], '{"made":"up"}']);
     // Without a word, each of the two that the server has, one after the other and each with a yes of its own.
@@ -420,6 +421,14 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect([both.status, both.world.asked, both.world.readersOpen, both.world.rights]).toEqual([0, expect.stringMatching(/^tsx src\/cli\/azureAskEval\.ts --yes --max-usd 2 /) as string, [], []]);
     expect(existsSync(join(both.at, "azure-readers.json"))).toBe(true);
     expect(owner({ env: ASK }, ["measure", "copilot"], "", toolsOf()).status).toBe(1);
+  });
+
+  it("measure: a vault that does not say which address asked, or that lets this shell in as it is, ends it with words, and the small right goes again", () => {
+    for (const [more, word] of [[{ mute: true }, "Caller is not authorized"], [{ open: [FROM] }, "does it let in everybody?"]] as [Partial<Azure>, string][]) {
+      const r = owner({ ...RUNS, ...more }, ["measure"], "\nyes\n", toolsOf());
+      expect([word, r.status, r.world.asked, r.world.readersOpen ?? [], r.world.rights, r.calls.includes("Key Vault Reader")]).toEqual([word, 1, undefined, [], [], true]);
+      expect(r.said).toContain(word); expect(r.said).toContain("nothing was spent");
+    }
   });
 
   it("measure: stopped half-way, broken off or never let in, both are shut all the same and no record is given; a door that stays open is said", () => {

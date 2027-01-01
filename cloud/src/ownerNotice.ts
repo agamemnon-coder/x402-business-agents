@@ -87,6 +87,8 @@ export const NOTICE_WORDS: Record<string, string> = {
   "own_account.set": "The company's own bank account for bank files was set",
   "company.exported": "Everything Purser holds for the company was exported",
   "supplier_contact.added": "A contact was added to a supplier's master data",
+  "question.no_other": "Someone said that no other corrected invoice is coming from a supplier",
+  "question.not_same": "Someone said that two invoices of a supplier are two bills, after a corrected one was asked for",
   "bill_call.noted": "Somebody noted a call to a supplier about a held bill",
   "bill_call.withdrawn": "A note that an account is not the supplier's was withdrawn",
   "bill_call.refused": "A note of a call to a supplier was refused",

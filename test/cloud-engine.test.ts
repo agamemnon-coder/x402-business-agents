@@ -749,11 +749,12 @@ describe("the Worker's bundle", () => {
     // (cloud/src/savingsPdf.ts, which draws with pdfkit), the daily renewal of the sanctions list (24 Dec 2026,
     // cloud/src/sanctionsFetch.ts and sanctionsHistory.ts, with the reader of the EU's file), the daily
     // reading of the FIDO Alliance's list (26 Dec 2026, cloud/src/keyModelsFetch.ts with the check of its signature and
-    // certificates), and the papers a pilot ends with (keepsFile.ts and what it draws with). Nothing else.
+    // certificates), the papers a pilot ends with (keepsFile.ts and what it draws with), and the policy's rule for two names of
+    // one supplier (31 Dec 2026, cloud/src/sameBill.ts: fraudCore.ts and the two word lists it reads; pure). Nothing else.
     const all = out.metafile.inputs, eager = new Set<string>(), walk = (f: string): void => { if (eager.has(f) || !all[f]) return; eager.add(f); for (const i of all[f].imports) if (i.kind !== "dynamic-import") walk(i.path); };
     walk("cloud/src/worker.ts");
     expect(Object.keys(all).filter((f) => !eager.has(f)).sort()).toEqual(["cloud/src/endReportPdf.ts", "cloud/src/keepsAccountant.ts", "cloud/src/keepsFile.ts", "cloud/src/keepsPage.ts", "cloud/src/keepsReport.ts", "cloud/src/keepsWords.ts", "cloud/src/keyModelsFetch.ts", "cloud/src/pdfLetters.gen.ts", "cloud/src/sanctionsFetch.ts", "cloud/src/sanctionsHistory.ts", "cloud/src/savingsPdf.ts",
-      "src/ap/xmlStrict.ts", "src/attest/crlScope.ts", "src/attest/der.ts", "src/compliance/sanctions/euStream.ts", "src/compliance/sanctions/list.ts", "src/eidas/der.ts", "src/passkey/mds.ts", "src/passkey/mdsWhere.ts"]);
+      "src/ap/xmlStrict.ts", "src/attest/crlScope.ts", "src/attest/der.ts", "src/compliance/sanctions/euStream.ts", "src/compliance/sanctions/list.ts", "src/eidas/der.ts", "src/passkey/mds.ts", "src/passkey/mdsWhere.ts", "src/policy/fraudCore.ts", "src/policy/multilingual.ts", "src/policy/scripts.ts"]);
     const inputs = [...eager];
     expect(inputs).toContain("cloud/src/engine/routes.ts");
     // The guard reads whether a signed change loosens a rule (24 Dec 2026, src/guard/events.ts) with the policy's own words
@@ -762,7 +763,8 @@ describe("the Worker's bundle", () => {
     expect(inputs.filter((p) => !RULES.test(p) && /^src\/(engine|ap|executors|vault|passkey|db|agents|claude|cloudsync|audit|policy|redteam)\//.test(p) || /^src\/ledger\/(core|feed)\.ts$/.test(p)
       || /^cloud\/src\/(engine\/)?node\.ts$/.test(p)).sort()).toEqual([
       // Three small modules without imports of their own (28 and 29 Dec 2026): the words before an invoice's fields, how a PDF hides text, and Claude's list prices.
-      "src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/claude/pricing.ts"]);
+      // 31 Dec 2026: the question to a supplier, and the one list of what a row of the log may show; both pure, both import from src/lib only.
+      "src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/ap/supplierQuestion.ts", "src/claude/pricing.ts", "src/engine/events.ts"]);
     // By static imports, as above: a package the Worker loads lazily (import(), on first use) is not on its start path.
     const packages = new Set(inputs.flatMap((f) => all[f]!.imports.filter((x) => x.external && x.kind !== "dynamic-import").map((x) => x.path)));
     for (const heavy of ["better-sqlite3", "pdfkit", "unpdf", "viem", "playwright", "@anthropic-ai/sdk", "@simplewebauthn/server"]) expect(packages.has(heavy), heavy).toBe(false);

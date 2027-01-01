@@ -1,6 +1,6 @@
 // npm run company:answers: what the Support agent may answer from beside Ask Purser's own pack (cloud/src/ask/pack.gen.ts):
 // the site's answer pages in both languages, the pilot's pages and the Dutch privacy summary. Made from those pages into
-// docs/evidence/company-answers.json and never typed; test/company-support.test.ts makes it again and compares.
+// docs/evidence/company-answers.json and never typed; test/company-agents.test.ts makes it again and compares.
 import { readFileSync, writeFileSync } from "node:fs";
 import { chunksOf } from "../src/ask/pack.js";
 import { SUPPORT_PACK, type SupportPage } from "../src/company/support.js";

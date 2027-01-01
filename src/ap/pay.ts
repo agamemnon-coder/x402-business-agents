@@ -95,6 +95,8 @@ export interface PayAgents {
   claude?: Anthropic | null; on?: boolean; planStands?: boolean; early?: EarlyPayer;
   /** The note beside a filed proposal is written behind the answer (the cloud engine). Absent: it is waited for. */
   notes?: NoteBehind;
+  /** Why a person looks at this bill first, whatever the limit, from whoever knows more of it than the ledger does (payAlone). It only ever keeps code from paying alone. */
+  personFirst?: string;
   /** The agent's task token (src/policy/taskTokens.ts): paid alone, the payment stands on that token's task mandate only. */
   taskToken?: string;
   /**
@@ -281,7 +283,7 @@ export const ALONE_DECLINED = "ap.alone_declined";
  * the Payer's enforced proposal, filed as proposed; no text in the document that tries to steer its reader; then code
  * checks the filed terms against the limit once more (approveWithinLimit). Anything short of that leaves the payment waiting for the CFO's Face ID, as before.
  */
-function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string }; run?: { down?: true } } | null } | null, now: Date, taskToken?: string, practiceBank?: PayAgents["practiceBank"]): PaidAlone | AloneDeclined | null {
+function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, payer: { alone(): boolean; last?(): { next: string; source: string; enforced: { outcome: string; why: string }; run?: { down?: true } } | null } | null, now: Date, taskToken?: string, practiceBank?: PayAgents["practiceBank"], personFirst?: string): PaidAlone | AloneDeclined | null {
   // 23 Dec 2026: in a sandbox company whose owner switched the practice limit on, a small invoice Purser made itself; for
   // every other invoice of that company there is no limit, so the CFO signs it.
   const set = aloneLimit(db), practice = !set && practiceBank ? practiceLimitFor(db, inv, proposalId, practiceBank, now) : null;
@@ -290,6 +292,8 @@ function payAlone(db: DB, inv: ApInvoiceRow, text: string, proposalId: string, p
   const top = `${limit.currency} ${limit.amount}`;
   // Over the limit, the CFO signs as for every company: nothing was declined.
   if (limitRule(limit, inv.currency, inv.total).rule !== null) return null;
+  // 1 Jan 2027: who keeps the questions to suppliers found another invoice that may be this very bill (cloud/src/sameBill.ts): a person decides that, never code.
+  if (personFirst) return { by: "code", why: personFirst };
   // The CFO's emergency stop (src/policy/emergencyStop.ts): code approves nothing to be paid alone while it is on. The
   // proposal is filed and waits; the executor would refuse it anyway, this way nothing is approved in the first place.
   const h = halt(db, now);
@@ -469,7 +473,7 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank);
+    const decided = own || agents.neverAlone ? null : payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank, agents.personFirst);
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;
     if (declined) audit(db, "treasury", ALONE_DECLINED, id, { invoice_id: id, proposal_id: out.proposal.proposal_id, by: declined.by, why: declined.why.slice(0, 600) }, now);

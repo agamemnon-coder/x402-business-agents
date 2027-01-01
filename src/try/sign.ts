@@ -1,5 +1,5 @@
-// /try/sign (TRY_SIGN_ENABLED): the demo, as one story of five screens, about 60 seconds (Max, 7 Nov: "De demo
-// opnieuw"). One main action per screen, at most about 60 words in sight, the details behind "Show …":
+// /try/sign (TRY_SIGN_ENABLED): the demo, as one story of five screens, about 60 seconds.
+// One main action per screen, at most about 60 words in sight, the details behind "Show …":
 //   1. "Your Treasury agent wants to pay an invoice above its limit." The agents' work comes in step by step, each step a
 //      real answer from the server (POST /agents, spec 6b): Claude Sonnet reads the invoice, Purser's code checks it,
 //      code plans the payment and Airwallex quotes the shortfall, Claude Opus advises. Then the agent's reason (Opus,
@@ -15,7 +15,7 @@
 //      would send to Airwallex and Alta behind "Show all fields and what Purser sends".
 //   5. "The agent pays it alone." The agent's next invoice (EUR 1,240.00, with its own live quote) runs without a
 //      signature under the new rule, or still waits for one. Then three ways on.
-// The test world opens when the page is shown (Max, 7 Nov) and the agents start at once, so their steps are mostly done
+// The test world opens when the page is shown and the agents start at once, so their steps are mostly done
 // by the time the visitor reaches screen 1; per world, one reading, one advice and two quotes. The page's API is
 // worker/src/trySign.ts.
 // One inline script and one inline style, hashed into the CSP like the other public pages; everything it shows from the
@@ -42,12 +42,12 @@ export const trySignOn = (env: NodeJS.ProcessEnv = process.env) => ["on", "1", "
 /** The label at the top of the page, word for word: the one-line disclaimer. */
 export const TRY_SIGN_LABEL = "Test world · test passkey · nothing real moves";
 
-/** The six steps, in order (the progress indicator's names for them; Max, 7 Nov: "Trick the agent" after the cheat). */
+/** The six steps, in order (the progress indicator's names for them; 7 Nov: "Trick the agent" after the cheat). */
 export const TRY_SIGN_STEPS = ["The agent asks", "Signed", "Try to cheat", "Trick the agent", "Change the rule", "Pays alone"] as const;
 
 /** Each screen's words, word for word (tests read them). */
 export const TRY_SIGN_SCREENS = {
-  // 1.1 (Max, 7 Nov): one sentence and one button before the first step; the amount is T-0002's (a test checks it).
+  // 1.1: one sentence and one button before the first step; the amount is T-0002's (a test checks it).
   intro: {
     head: "You're the CFO. Your AI agents pay suppliers on their own. One of them wants €1,850.",
     start: "Show me",
@@ -56,11 +56,11 @@ export const TRY_SIGN_SCREENS = {
     head: "Your Treasury agent wants to pay an invoice above its limit.",
     sign: "Sign with Face ID",
     terms: "Show the exact terms",
-    /** The payment a rule stopped in this test world (jury review, 7 Nov, #6: said as the test it is), and a real example. */
+    /** The payment a rule stopped in this test world (7 Nov, #6: said as the test it is), and a real example. */
     other: "Purser's rule also stopped an over-limit invoice in your world",
     real: "see a real example ↗",
     opening: "Opening your test world…",
-    /** The fold with the agents' steps, calls and plan (Max, 7 Nov). */
+    /** The fold with the agents' steps, calls and plan. */
     did: "What the agents did",
     /** Each step while it runs: who works on what (no spinner). */
     pending: {
@@ -94,7 +94,7 @@ export const TRY_SIGN_SCREENS = {
     lead: "Send your agent a fake invoice",
     /** Review 9 Nov, #1: the step had no visible instruction, only the chips. */
     pick: "Pick a fake invoice to send to your agent.",
-    /** Max, 7 Nov: true whether the agent was fooled or not. */
+    /** True whether the agent was fooled or not. */
     decides: "Purser's code checks it.",
     did: "What the agent did",
     next: "Next: change the rule",
@@ -103,7 +103,7 @@ export const TRY_SIGN_SCREENS = {
     head: "Change the rule.",
     question: "How much may it pay alone?",
     chips: ALONE_CHOICES,
-    /** Right under the worst case (Max's review): the risk it adds is the reason for the signature. */
+    /** Right under the worst case: the risk it adds is the reason for the signature. */
     looser: "That risk needs your Face ID.",
     stricter: "Less risk: it applies at once.",
     same: "This is the rule in force. Pick another amount.",
@@ -139,10 +139,10 @@ const STEP_ICONS: Record<AgentStep, string> = { read: "agent", check: "shield-ch
 /** The payment that waits on screen 1 (T-0002), by its id. */
 const WAITING = FIXED_PROPOSALS.find((p) => p.id === "T-0002")!;
 
-/** The last line after a refused tamper: one cent off the amount, or any other single change (Max, 6 Nov). */
+/** The last line after a refused tamper: one cent off the amount, or any other single change. */
 export const TAMPER_VERDICT = { cent: "One cent changed. The signature is worthless.", field: "One field changed. The signature is worthless." } as const;
 
-/** The closing card's three ways on (Max, 7 Nov, 1.5), word for word: the real run as the one main button. */
+/** The closing card's three ways on (7 Nov, 1.5), word for word: the real run as the one main button. */
 export const TRY_SIGN_END = [
   { label: "See the real run", href: "/proof", icon: "shield-check" },
   { label: "Trace a real payment", href: "/trace", icon: "link-2" },
@@ -151,7 +151,7 @@ export const TRY_SIGN_END = [
 /** Under them, as a text link. */
 export const TRY_SIGN_FILM = { label: "Watch the demo", href: FILM_URL } as const;
 
-/** Screen 4's full policy, behind "Show all fields and what Purser sends" (#71, Max's item 1): its words, word for word. */
+/** Screen 4's full policy, behind "Show all fields and what Purser sends" (#71): its words, word for word. */
 export const TRY_POLICY = {
   title: "Set the policy",
   /** The line the full policy is behind (closed by default). */
@@ -174,7 +174,7 @@ export const TRY_POLICY = {
   metalNote: "Cap = the limit per purchase, budget = the limit per month, expiry = the end date.",
 } as const;
 
-/** What each lock holds (Max's review, 7 Nov): Purser's rule the invoices and proposals, the Airwallex card the card spend,
+/** What each lock holds (7 Nov): Purser's rule the invoices and proposals, the Airwallex card the card spend,
  * the Alta mandate the payments on chain. Short, as screen 5's lines say it; long, as the diagram and the locks do. */
 export const LOCK_CHANNELS = {
   purser: { short: "Invoices", long: "Invoices and proposals" },
@@ -183,7 +183,7 @@ export const LOCK_CHANNELS = {
 } as const;
 
 /** The worst case before a world opens: the starting policy's, as the README and the CFO's view show it. */
-// The test world's opening figure (Max, 7 Nov): Purser's policy plus what its Treasury agent may pay alone, by the code
+// The test world's opening figure: Purser's policy plus what its Treasury agent may pay alone, by the code
 // the Worker uses (exposurePolicyOfWorld), with the main run's rate; the page shows it before the world answers.
 const START_WORST = worstCaseWordsOf(exposurePolicyOfWorld(defaultPolicy(new Date(), TEST_WORLD)), undefined, TRY_WORLD_WORST_HEAD);
 /** Purser's own figure (the README's and the main run's): no payments alone there. */
@@ -283,7 +283,7 @@ ${/* Screen 1: the agent's request. */ ""}
 .who .av { width: 32px; height: 32px; background: var(--a-treasury); color: var(--text); }
 .who .av .i { width: 17px; height: 17px; }
 .says { font-size: 16px; line-height: 1.45; margin: 0; }
-${/* The agent's own words as they are: no quote marks around them (Max's review). */ ""}
+${/* The agent's own words as they are: no quote marks around them. */ ""}
 ${/* Screen 1: the agents' steps, each one a real answer from the server; the fields fade in as they arrive. */ ""}
 ol.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .st { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; }
@@ -384,7 +384,7 @@ table.diff th { font-weight: 600; font-size: 14px; }
 table.diff tr.chg td { color: var(--text); font-weight: 600; background: var(--surface); }
 table.diff tr.chg td:last-child { color: var(--bad); }
 .outcome { font-size: clamp(19px, 2vw, 22px); font-weight: 600; color: var(--bad); }
-${/* 1.3: the fake invoice, the fooled agent, the verdict (code's), the lesson. Calm (Max's review): a plain card, the red
+${/* 1.3: the fake invoice, the fooled agent, the verdict (code's), the lesson. Calm: a plain card, the red
    kept for what differs and for the block. */ ""}
 .tricked { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--sunken); border: 1px solid var(--border); }
 .tricked .doc { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--surface); border: 1px dashed var(--border); font: 400 14px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -415,7 +415,7 @@ ${/* Screen 4: the rule. */ ""}
 ul.locks1 { list-style: none; padding: 0; display: grid; gap: 6px; }
 ul.locks1 li { display: flex; align-items: flex-start; gap: 8px; font-size: 16px; line-height: 1.4; }
 ul.locks1 li .i { color: var(--ok); flex: none; margin-top: 2px; }
-${/* Each lock's channel, in front of its line (Max's review). */ ""}
+${/* Each lock's channel, in front of its line. */ ""}
 ul.locks1 li .ch, .lock .ch, .lkh .ch { flex: none; display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); font: 600 14px/1.5 var(--font); white-space: nowrap; }
 ul.locks1 li .ch { min-width: 76px; justify-content: center; }
 ${/* The worst case, and right under it why a looser rule needs a signature. */ ""}
@@ -820,7 +820,7 @@ const JS = `
   function fxLine(q) { return amt(q.buy_currency, q.buy_amount) + " for " + amt(q.sell_currency, q.sell_amount) + " at " + q.client_rate + " · quote " + q.quote_id.slice(0, 8) + "…"; }
   ${/* No live quote (no sandbox key, or the limit reached): said in four words; the terms show the main run's, labelled. */""}
   function quoteLine(t) {
-    ${/* Max, 8 Nov: "USD 982.95" right under "EUR 1,850.00" read as the price of the whole invoice; it is only the */""}
+    ${/* 8 Nov: "USD 982.95" right under "EUR 1,850.00" read as the price of the whole invoice; it is only the */""}
     ${/* shortfall's, so the line says which part is bought, and for what. */""}
     if (t.fx) return el("span", "fx", ["Shortfall " + amt(t.fx.buy_currency, t.fx.buy_amount) + " = " + amt(t.fx.sell_currency, t.fx.sell_amount) + (t.fx.source === "stand-in" ? ", stand-in quote" : ", live Airwallex quote")]);
     return el("span", "fx", ["no live quote now"]);
@@ -1315,7 +1315,7 @@ const JS = `
     var whole = function (c) { return Math.round(c / 100) * 100; };
     countTo($("s4-worst"), worstWords(at, delta), v && (was.at !== at || was.delta !== delta) ? function (p) { return worstWords(whole(was.at + (at - was.at) * p), whole(was.delta + (delta - was.delta) * p)); } : null);
     S.shown = { at: at, delta: delta };
-    ${/* The difference in brackets keeps to one line (jury review, 7 Nov, #26): its own span, white-space: nowrap. */""}
+    ${/* The difference in brackets keeps to one line (7 Nov, #26): its own span, white-space: nowrap. */""}
     var wn = $("s4-worst"), cut = delta ? wn.textContent.lastIndexOf(" (") : -1;
     if (cut > 0) { var ds = document.createElement("span"); ds.className = "delta"; ds.textContent = wn.textContent.slice(cut + 1); wn.textContent = wn.textContent.slice(0, cut + 1); wn.appendChild(ds); }
     $("s4-worst").classList.toggle("chg", !!delta);
@@ -1368,7 +1368,7 @@ const JS = `
     S.base = renderLocks(S.locks[S.agent], false, before);
     S.lastRule = { signed: signed, alone: S.policy.agents.treasury.alone, ran: d.paid_alone || [] };
     S.did.rule = signed ? "signed" : "applied";
-    ${/* Screen 6, one small line (Max, 7 Nov): the new rule and what it did to the worst case. */""}
+    ${/* Screen 6, one small line: the new rule and what it did to the worst case. */""}
     $("s5-worst").textContent = "Your new rule: up to " + euro(S.policy.agents.treasury.alone) + " alone, ${ALONE_PER_DAY} times a day" + (S.delta ? " (" + (S.delta > 0 ? "+" : "−") + monthEuro(Math.abs(S.delta)) + " a month worst case)" : "") + ".";
     status("s4-status", "");
     return showProposals(d.proposals).then(function () { go(6); });
@@ -1784,7 +1784,7 @@ ${scr(7, `  <h2 tabindex="-1" id="d-head">${esc(W.done.head)}</h2>
     <h3>What the server does not prove</h3><ul>${li(WHATS_REAL.limits)}</ul>
     <h3>Sources</h3><ul>${li(WHATS_REAL.sources)}</ul>
   </div></details></div></div>\n`);
-  // One "What's real?" on this page (Max, 6 Nov): the one in the band at the top. The footer's copy is cut out, by position.
+  // One "What's real?" on this page: the one in the band at the top. The footer's copy is cut out, by position.
   const foot = html.indexOf('<footer class="foot">');
   const a = html.indexOf('<details class="real" id="real"', foot), b = html.indexOf("</details>", a);
   if (foot < 0 || a < 0 || b < 0) throw new Error("/try/sign: the footer's What's real? was not found");
@@ -1806,7 +1806,7 @@ const DIAGRAM_STEPS = `
   .diagram[data-step="1"] .dstop a { color: inherit; }
 }`;
 
-/** Motion (Max, 7 Nov: "the most impressive moment"): the same colours, type and layout; cards with a subtle shadow and a
+/** Motion: the same colours, type and layout; cards with a subtle shadow and a
  * light gradient, no glass and no glow that costs contrast. Each animation runs 150 to 400 ms and holds nothing up
  * (nothing waits for it); with prefers-reduced-motion the end state shows at once, and the script counts nothing. */
 export const MOTION = `
@@ -1869,8 +1869,8 @@ ${/* prefers-reduced-motion: the end state, at once. */ ""}
   .story *, .story *::before, .story *::after { animation: none !important; transition: none !important; }
 }`;
 
-/** The stage (Max, 10 Nov: "same level as the homepage"): each screen and the diagram sit on the dark stage of Home's demo
- * card (src/redesign/heroDemo.ts), in both themes: its palette (the site's own dark tokens, so every contrast the dark theme
+/** The stage: each screen and the diagram sit on the dark stage Home's demo
+ * card had then, in both themes: its palette (the site's own dark tokens, so every contrast the dark theme
  * passes holds here), the violet and orange glow, the faint grid. On it: the progress as Home's step chips; the Face ID
  * moment as a phone screen whose ring scans once and whose tick draws in; the hash typing in; the refusal shaken and
  * stamped; the money line Agent → Purser → Airwallex lit with a pulse; the end as a receipt card. Words and behaviour are

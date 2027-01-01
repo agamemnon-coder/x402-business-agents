@@ -89,7 +89,7 @@ export const GROUPS = {
   verifier: {
     mutate: ["src/try/receipt.ts"],
     tests: ["test/try-receipt.test.ts", "test/try-verify.test.ts", "test/try-chain.test.ts", "test/try-fx.test.ts", "test/tamper-matrix.test.ts",
-      "test/agent-data.test.ts", "test/e2e-platform.test.ts", "test/hero-demo.test.ts", "test/mutation-kills-verifier.test.ts"],
+      "test/agent-data.test.ts", "test/e2e-platform.test.ts", "test/mutation-kills-verifier.test.ts"],
   },
   // Changed bank details, lookalike payees, duplicate invoices. 29 Nov: like the other groups, every test file that
   // imports them (13 November's list named 12 of the 26), less try-why.test.ts, which reads fraudCore.ts as text and so

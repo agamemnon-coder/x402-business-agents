@@ -79,7 +79,7 @@ export const NAV_GROUPS: readonly (readonly [string, readonly string[], string])
 export const NAV_UNDER: Readonly<Record<string, string>> = { airwallex: "connections", claude: "connections", onboarding: "pilot", exit: "pilot" };
 
 /** A page outside the menu and the one it belongs to, for the menu's light and the line on top. */
-export const NAV_PART_OF: Readonly<Record<string, string>> = { welcome: "pilot", fool: "pilot", own: "sandbox", report: "pilot", archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", closing: "overview", incident: "security", finder: "overview" };
+export const NAV_PART_OF: Readonly<Record<string, string>> = { welcome: "pilot", fool: "pilot", own: "sandbox", report: "pilot", archive: "invoices", stopped: "invoices", callbacks: "suppliers", orders: "suppliers", shadow: "register", "approval-log": "register", "security-settings": "security", encrypted: "security", laptops: "security", company: "settings", closing: "overview", incident: "security", finder: "overview", payday: "overview" };
 
 /** Each page's icon in the menu. */
 export const TAB_ICONS: Readonly<Record<string, string>> = {
@@ -209,6 +209,7 @@ function palette(q0){
       if(q&&more&&pages.length)head('k_pages');
       for(const [k,g] of q&&more?pages.slice(0,4):pages)add(TAB_IC[k]||'circle-dot',tabName(k),g&&g[1].length>1?sw('g_'+g[0]):'','',()=>go('#/'+k));
       if(CFG.engine&&(!q||finName().toLowerCase().includes(q)))add('search',finName(),'','',()=>go('#/finder'));
+      if(CFG.engine&&(!q||payName().toLowerCase().includes(q)))add('calendar-range',payName(),'','',()=>go('#/payday'));
       if(sets.length)head('k_settings');for(const x of sets)add(x.icon,x.h,x.sec,'',()=>go('#/settings?at='+x.id));
       for(const kind of ['invoice','supplier','payment']){const xs=found.filter((x)=>x.kind===kind);if(xs.length)head('k_'+kind);for(const x of xs)add(kind==='invoice'?'receipt':kind==='supplier'?'users':'arrow-left-right',x.title,[x.detail,kind==='invoice'?stWord(x.status):''].filter(Boolean).join(', '),x.amount?ma(x.currency,x.amount):'',()=>go(x.href))}
       if(q.length>1&&$('#pask-fab'))add('sparkles',sw('k_ask',{q:inp.value.trim()}),'','',()=>askPurser(inp.value.trim()));
@@ -242,7 +243,7 @@ ${/* A card's link to the page its figures come from, in its header. */""}
 function cardLink(card,href,label){const a=el('a','dlink',[label,ic('chevron-right')]);a.href=href;const h=card.querySelector('.dh');if(h){h.classList.add('withlink');h.append(a)}return card}
 
 ${/* Sent, and no answer: a payment of it may be out (./stands.ts). The first screen says so of one that waits, its own list of requests of any other, and of that one too when the first screen does not answer. */""}
-const mayBeOut=(i,at,w=i.status==='waiting_cfo')=>w&&at?at[i.id]==='unfinished':!/^paid/.test(i.status)&&(i.unsettled||[]).some((q)=>q.proposal_id!==i.proposal_id||!i.own_bank&&(!w||q.why!=='unread'));
+const mayBeOut=(i,at,w=i.status==='waiting_cfo')=>!!i.may_be_out||(w&&at?at[i.id]==='unfinished':!/^paid/.test(i.status)&&(i.unsettled||[]).some((q)=>q.proposal_id!==i.proposal_id||!i.own_bank&&(!w||q.why!=='unread')));
 function payFlow(items,booked,dups,cur0,at){
   const n=items.length;if(!n)return el('section','card dcard rise pflow-c',[el('div','dh',[el('h2','',sw('flow_h'))]),chartEmpty(sw('fl_none'))]);
   const sum=(xs)=>{const per={};for(const i of xs)per[i.currency]=(per[i.currency]||0)+inC(i);const e=Object.entries(per).sort((a,b)=>(a[0]===cur0?-1:b[0]===cur0?1:b[1]-a[1]));return e.length?e.map(([c,v])=>mc(c,v)).join(' · '):'—'};

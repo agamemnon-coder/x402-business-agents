@@ -5,6 +5,7 @@
 // one a person cancelled at Airwallex, one that was paid and came back, a replacement whose own outcome is not known.
 // Against both Airwallex stand-ins: the in-memory one (src/redteam/airwallex.ts) and the REST one behind the real client
 // and adapter (src/chaos/standInAirwallex.ts). Breaks if any path pays the invoice twice.
+import "./support/fixedDay.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AirwallexRest } from "../src/airwallex/adapter.js";
 import { Airwallex, AirwallexAmbiguous } from "../src/airwallex/client.js";
@@ -68,9 +69,17 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     let id = terms.transfer_request_id;
     for (let k = 0; k < ahead; k++) id = replacementRequestId(id);
     const batches = await batchHolding(id);
-    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/already in a batch at Airwallex/) as string });
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/is in batch btr_\d+ at Airwallex/) as string });
     nothingSent();
     expect(batches.calls).toEqual(["listBatches", "listItems"]);
+  });
+
+  it("found in one once, and that batch is booked and no longer listed: still nothing is sent; cancelled there, it is replaced", async () => {
+    const { proposalId, terms } = await sentThenFailed(), batches = await batchHolding(replacementRequestId(terms.transfer_request_id)), [id, held] = [...batches.batches][0]!, run = () => replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches);
+    expect(await run()).toMatchObject({ code: "held" }); held.batch.status = "BOOKED"; batches.listBatches = async () => [];
+    expect(await run()).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringContaining(id) as string });
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ code: "held" }); nothingSent();
+    held.batch.status = "CANCELLED"; await run(); expect(rows()).toHaveLength(2);
   });
 
   it("the hook asks the batches it was given", async () => {
@@ -86,6 +95,13 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     w.awx.findTransferByRequestIdStrict = async (r) => (r === later ? { ...w.awx.transfers[0]!, id: "tr_later", requestId: later, status: "PAID" } : find(r));
     expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/later attempt of this bill/) as string });
     nothingSent();
+  });
+
+  it.each([["exactly this payout", {}, "replaced"], ["another amount", { amountCents: 1 }, "stopped"]] as const)("the replacement's own id is there already, as %s: nothing is sent, by a bank that would take it once more", async (_n, change, outcome) => {
+    const { proposalId, terms } = await sentThenFailed(), id = replacementRequestId(terms.transfer_request_id), find = w.awx.findTransferByRequestIdStrict.bind(w.awx), there = { ...w.awx.transfers[0]!, id: "tr_there", requestId: id, status: "IN_APPROVAL", ...change };
+    w.awx.findTransferByRequestIdStrict = async (r) => (r === id ? there : find(r)); const get = w.awx.getTransfer.bind(w.awx); w.awx.getTransfer = async (t) => (t === "tr_there" ? there : get(t));
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject(outcome === "replaced" ? { outcome, adopted: true, transfer: { id: "tr_there" } } : { outcome, code: "replacement_unknown" });
+    expect(w.awx.transfers).toHaveLength(1);
   });
 
   it("the batches cannot be read: stopped, nothing is sent; with none that holds the bill it is replaced", async () => {

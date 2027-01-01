@@ -38,7 +38,12 @@ export const CURRENT_MODELS: ReadonlySet<string> = new Set([
   "claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2",
   ...EVALUATED_MODELS,
 ]);
-/** Security review and red-team work: at least Claude Opus 5.5 or Sonnet 5.5, Opus 5 or Fable 5; never a small model. */
+/**
+ * Security review and red-team work: at least Claude Opus 5.5 or Sonnet 5.5, Opus 5 or Fable 5; never a small model.
+ * One exception (the owner, 1 Jan 2027): an open model may read package updates as an extra reader that can only add a
+ * warning (docs/security/sealed-reader.md, .github/sealed-reader/model.json). It is no Claude model, is never asked from
+ * src/ or cloud/, and takes no place on this list.
+ */
 export const REVIEW_MODELS: ReadonlySet<string> = new Set(["claude-opus-5-5", "claude-opus-5", "claude-sonnet-5-5", "claude-fable-5", "claude-fable-5-1", "claude-fable-5-2"]);
 
 /** What looks like a Claude model id: "claude-" and a digit, a "v" and a digit, the word instant, or a family and a version. */

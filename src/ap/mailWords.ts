@@ -30,7 +30,7 @@ export interface MailWarning {
 
 /** Far above any mail a person writes, its quoted ones included. */
 const MAX_READ = 200_000;
-const MAX_ACCOUNTS = 10;
+const MAX_ACCOUNTS = 20;
 const META = "mail_warning";
 
 /** Reads a mail's words; null when nothing in them is a reason to look. */

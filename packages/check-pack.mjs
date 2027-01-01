@@ -31,7 +31,8 @@ const problems = [];
 let summary = {};
 try {
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const out = execFileSync(npm, ["pack", "--json", "--pack-destination", work, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: here, encoding: "utf8", shell: process.platform === "win32", stdio: ["ignore", "pipe", "inherit"] });
+  // Its own build runs before it is packed, also where scripts are off for what is installed (.npmrc).
+  const out = execFileSync(npm, ["pack", "--ignore-scripts=false", "--json", "--pack-destination", work, "--no-audit", "--no-fund", "--no-update-notifier"], { cwd: here, encoding: "utf8", shell: process.platform === "win32", stdio: ["ignore", "pipe", "inherit"] });
   const [packed] = JSON.parse(out.slice(out.indexOf("[")));
   const want = EXPECT[packed.name];
   if (!want) throw new Error(`check-pack does not know ${packed.name}`);

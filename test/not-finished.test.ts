@@ -31,7 +31,8 @@ describe("what is not finished", () => {
     const at = README.indexOf(list);
     expect(at).toBeGreaterThan(section);
     expect(README.slice(section, at)).toMatch(/> \*\*Test money only\.\*\* Live: [^\n]+ Simulated: /);
-    expect(README.split("\n").length).toBeLessThan(160);
+    // The marks around the generated blocks are not read, so they are not counted (as in test/readme-shape.test.ts).
+    expect(README.split("\n").filter((l) => !/^<!-- \/?readme(?::[a-z]+)? -->$/.test(l)).length).toBeLessThan(160);
     expect(README.slice(0, README.indexOf("\n## Why\n"))).toContain("](#what-is-not-finished)");
     expect(JUDGES).toContain(notFinishedMarkdown());
     const link = README.indexOf("- **Judges:** [JUDGES.md](JUDGES.md)");

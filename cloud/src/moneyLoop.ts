@@ -28,7 +28,8 @@ const CUR = z.string().regex(/^[A-Z]{3}$/);
 const C = z.number().int().min(-1e13).max(1e13);
 const N = z.number().int().min(0).max(1e13);
 const WEEK = z.number().int().min(0).max(53);
-const TEXT = (n: number) => z.string().max(n);
+/** One that is too long is refused before anything else reads it: zod asks a refine after a length that failed too, unless that ends it. */
+const TEXT = (n: number) => z.string().max(n, { abort: true });
 const ID = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/);
 const BUCKET = z.enum(["0-30", "31-60", "61-90", "90+"]);
 // The runner's own words (src/treasury/cloudSnapshot.ts, src/treasury/forecastCore.ts, src/receivables/ar.ts), and no other.
@@ -36,9 +37,9 @@ const MONEY = z.enum(["test money (Airwallex sandbox)"]);
 const OPENING_SOURCE = z.enum(["the ledger's cash per currency", "the ledger's cash per currency (no Airwallex keys, or --ledger)",
   "Airwallex sandbox available balances (read-only)", "Airwallex sandbox available balances (read in fx.balances)"]);
 const D = "\\d{4}-\\d{2}-\\d{2}";
-const EXCLUDED_WHY = z.string().max(200).regex(new RegExp(`^(?:(?:payable|receivable) due ${D}, after week \\d{1,2}|receivable \\d{1,6} days overdue: doubtful, not counted)$`));
+const EXCLUDED_WHY = TEXT(200).regex(new RegExp(`^(?:(?:payable|receivable) due ${D}, after week \\d{1,2}|receivable \\d{1,6} days overdue: doubtful, not counted)$`));
 const INV = "[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}";
-const REVIEW_REASON = z.string().max(300).regex(new RegExp(`^(?:the reference names [^\\s@]{1,80}, which is not an invoice on file|the reference names \\d{1,4} invoices|${INV} is already (?:open|partial|paid|overpaid)`
+const REVIEW_REASON = TEXT(300).regex(new RegExp(`^(?:the reference names [^\\s@]{1,80}, which is not an invoice on file|the reference names \\d{1,4} invoices|${INV} is already (?:open|partial|paid|overpaid)`
   + `|${INV} is invoiced in [A-Z]{3}, the payment is in [A-Z]{3}|no invoice named and \\d{1,4} open invoices are open for exactly this amount|no invoice named and no open invoice is open for exactly this amount`
   + `|${INV} overpaid by [A-Z]{3} \\d{1,13}\\.\\d{2}: a refund or a credit is the CFO's decision)$`)).refine((v) => !holdsAccountOrAddress(v), "a reason holds an account or an e-mail address");
 const REFERENCE = TEXT(140).refine((v) => !holdsAccountOrAddress(v), "a payment's reference holds an IBAN or an e-mail address: the runner takes them out before it sends");

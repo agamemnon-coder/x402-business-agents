@@ -15,6 +15,7 @@ import { ROUTES } from "../cloud/src/app.js";
 import { platformCompanies } from "../cloud/src/platformView.js";
 import { recordTestAgreement } from "./support/pilotAgreement.js";
 import { recordTestKyb } from "./support/pilotKyb.js";
+import { consoleText } from "./support/consoleText.js";
 
 const START = new Date("2026-12-18T09:00:00Z");
 const at = (days: number) => new Date(START.getTime() + days * 86_400_000);
@@ -138,7 +139,7 @@ describe("the pilot's window: 30 days and 100 of its own invoices", () => {
 
   it("attack: a window cannot be widened by a company: the extension route is the platform's alone, and no company route writes pilot_window", async () => {
     const { readFileSync } = await import("node:fs");
-    const src = readFileSync("cloud/src/app.ts", "utf8") + readFileSync("cloud/src/pilotProgram.ts", "utf8") + readFileSync("cloud/src/console.ts", "utf8");
+    const src = readFileSync("cloud/src/app.ts", "utf8") + readFileSync("cloud/src/pilotProgram.ts", "utf8") + consoleText();
     const writers = [...src.matchAll(/(UPDATE|INSERT[^;]*INTO)\s+pilot_window/g)];
     expect(writers).toHaveLength(0);
     for (const r of ROUTES.filter((x) => /pilot\/window/.test(x.path))) expect(r.need, r.path).toBe("platform");

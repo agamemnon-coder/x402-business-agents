@@ -110,6 +110,77 @@ components:
                   - sent
                   - another
                   - unread
+        may_be_out:
+          type: boolean
+          enum:
+            - true
+          description: "Only on a ready invoice of which a payment may be out: by `unsettled`, or by a line on the company's bank statement that looks like it. Look at the bank first; a batch leaves it out."
+        asked:
+          type: object
+          required:
+            - since
+            - turn
+            - next
+          description: "Only while a question to its supplier about this invoice is open: since when, whose turn it is now, and what comes next."
+          properties:
+            since:
+              type: string
+            turn:
+              type: string
+              enum:
+                - supplier
+                - person
+            next:
+              type: string
+              enum:
+                - wait
+                - compare
+                - again
+                - call
+                - look
+        double:
+          type: object
+          required:
+            - id
+            - asked
+            - state
+            - answered
+            - says
+          description: "Only on an invoice that is ready or waits for a signature, and may be the same bill as another one of its supplier: a corrected one was asked for of one of the two, or both may be the corrected one of a third. id: the other one, and the state it is in. asked: the one that was asked about, whose question takes a person's answer. answered: what a person said: they are two bills, or no other corrected one is coming (also of one that came within 30 days after that); null: it is asked. none_coming: somebody said already that no other one is coming. says: the sentence a person reads."
+          properties:
+            id:
+              type: string
+            asked:
+              type: string
+            state:
+              type: string
+              enum:
+                - ready
+                - waiting_cfo
+                - bank_file
+                - paid
+                - paid_elsewhere
+                - twice
+                - maybe
+            answered:
+              anyOf:
+                - type: string
+                  enum:
+                    - other_bill
+                    - no_other
+                - type: "null"
+            none_coming:
+              type: boolean
+            says:
+              type: object
+              required:
+                - en
+                - nl
+              properties:
+                en:
+                  type: string
+                nl:
+                  type: string
     InvoiceDetail:
       allOf:
         - $ref: "#/components/schemas/Invoice"
@@ -8092,7 +8163,7 @@ paths:
       operationId: closePaidElsewhere
       tags:
         - Engine (payments)
-      summary: "Say a bill was already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { how: card, direct_debit or own_bank, paid_on? (YYYY-MM-DD, today or earlier) }. Purser never pays it; it stays in the books as a settled cost and a later copy is still held as a double. 409 once a payment of it is filed, signed, under way or made, and for a bill that looks like a copy. Answers { invoice, already }."
+      summary: "Say a bill was already paid another way (a signed-in owner or AP clerk; never a key, an agent or a model): { how: card, direct_debit or own_bank, paid_on? (YYYY-MM-DD, today or earlier) }. Purser never pays it; it stays in the books as a settled cost and a later copy is still held as a double. 409 once a payment of it is filed, signed, under way or made, and for a bill that looks like a copy. One exception: a bill whose payment may have been paid and can never be seen to have ended, once nothing of it runs and its signed time is over (or it was never signed); its payout stays as it is, is still looked up, and is still told. Answers { invoice, already }."
       parameters:
         - name: id
           in: path
@@ -10755,7 +10826,7 @@ paths:
       operationId: proposeBatch
       tags:
         - Engine (payments)
-      summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned."
+      summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Optional: expected, [{ id, currency, total }] as the person saw them; when one of them is another amount now, 409 amount_changed and nothing is filed. Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already, also by a line on the bank's statement, is left out (not_planned): look at the bank first. One that may be the same bill as another invoice of its supplier says so among its line's warnings."
       parameters:
         - name: Idempotency-Key
           in: header
@@ -10781,6 +10852,29 @@ paths:
                     type: string
                     minLength: 1
                     maxLength: 64
+                expected:
+                  maxItems: 20
+                  type: array
+                  items:
+                    type: object
+                    properties:
+                      id:
+                        type: string
+                        minLength: 1
+                        maxLength: 64
+                      currency:
+                        type: string
+                        minLength: 1
+                        maxLength: 8
+                      total:
+                        type: string
+                        minLength: 1
+                        maxLength: 24
+                    required:
+                      - id
+                      - currency
+                      - total
+                    additionalProperties: false
               required:
                 - invoice_ids
               additionalProperties: false
@@ -12793,6 +12887,215 @@ paths:
             - ap
       x-purser-needs: ap
       x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/questions":
+    get:
+      operationId: listSupplierQuestions
+      tags:
+        - Company
+      summary: "The questions to suppliers that are still open, at most 100: { items: [{ invoice_id, vendor, invoice_no, n (the first or second time), asked_at, asked_by_name, ask_again_on, due (that day has come, and there is a second mail to send or it was asked twice), turn (supplier: wait for them; person: an answer came in, the day came, another later invoice of theirs goes on or was paid, or a mail can put nothing right any more), answer (ids of invoices that may be the answer) }] }."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/invoices/{id}/question":
+    get:
+      operationId: getSupplierQuestion
+      tags:
+        - Company
+      summary: "What to ask the supplier of a stopped invoice, written by code: { on (false: this company has no engine), draft ({ nl, en }, each { subject, body }; null: there is none), why_not (a code), turn (supplier or person: who has to do something about an open question; null: none is open), gap (how much more the total says than its parts, or null), asked: each time a person said they asked, candidates: [{ id, invoice_no, currency, total, received_at, status, unsure, other_bill, points: [{ code, fits (true, false, or null: it could not be checked) }] }] (later invoices that may be the answer), others (this supplier's other invoices that may be the corrected one, in every state but refused: those that came in later, and those that were here already whose own date is not earlier; the same way with status, unsure: it may have been paid already, and other_bill: a person said that it is not the corrected one; never told as an answer) }. There is a draft only when the supplier alone can put it right; it never holds an account number, an address or a link. Purser sends nothing."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: recordSupplierQuestion
+      tags:
+        - Company
+      summary: "A signed-in person says that they asked the supplier, closes the question, says that an invoice of this supplier (other, its id) is another bill and not the corrected one, or that no other one is coming (no_other: nothing that comes in later is asked about), both also once the question is over (a key is refused, 403): { act: asked, close, not_same or no_other, other, lang, ask_again_on: a day 1 to 60 days ahead }. 409 with a code: not_askable, already_asked, other_invoice (another later invoice of this supplier goes on to be paid or was paid, and nobody said that it is another bill), after_second, not_open, not_other, changed. It records what a person did: it writes to nobody and changes no invoice, check or payment."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                act:
+                  type: string
+                  enum:
+                    - asked
+                    - close
+                    - not_same
+                    - no_other
+                other:
+                  type: string
+                  minLength: 1
+                  maxLength: 64
+                lang:
+                  type: string
+                  enum:
+                    - nl
+                    - en
+                ask_again_on:
+                  type: string
+                  pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+              required:
+                - act
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/payday":
+    get:
+      operationId: getPayday
+      tags:
+        - Company
+      summary: "What the company can pay now, worked out by code: { on (false: this company has no engine), setting ({ weekday: 1 Monday to 5 Friday or null, hour, brief }, or null), may_set, may_file, heard (somebody gets the message), told (somebody is told when a payment waits for a signature), today, next_payday, now (ready, and due before the next payment day), later (ready, can wait), maybe (ready, and it may have been paid already: look at the bank first; the batch route refuses it), first (held: a person looks first), asked (held, and its supplier has to answer: { id, vendor, invoice_no, amount, currency, since }), totals: [{ currency, total }], waiting (how many wait for a signature), requests (each of those that nobody signed: { id, status, expires_at }), quiet (nothing waits, is stopped or is due) }. It files, approves and pays nothing."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: setPayday
+      tags:
+        - Company
+      summary: "A signed-in owner sets the payment day (a key is refused, 403): { weekday: 1 Monday to 5 Friday, or null for no fixed day, hour: 7 to 18 in Amsterdam, brief: a short message on other working days when something was stopped or not signed in time }. It only says when the company is told: nothing is filed, approved or paid by it."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                weekday:
+                  anyOf:
+                    - type: integer
+                      minimum: 1
+                      maximum: 5
+                    - type: "null"
+                hour:
+                  type: integer
+                  minimum: 7
+                  maximum: 18
+                brief:
+                  type: boolean
+              required:
+                - weekday
+                - hour
+                - brief
+              additionalProperties: false
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/invoices/{id}/who-said":
+    get:
+      operationId: getWhoSaid
+      tags:
+        - Company
+      summary: "What each agent, Purser's checks and a person said of one invoice, from the company's own log: { recorded (false: the log holds none of it), agreed (every voice said yes), disputed (something was overruled, or two readings differed), lines: [{ who, verdict, name and word (the same in words, in the language of ?lang=en or nl), says, used (false: it did not count), overruled_by, rule, own_words (a model's own reason, as data), times (when it was asked more than once), at }], ball: { who: purser, person, supplier or nobody, role, since, at (bank: the company's own bank has the payment) } (who has to do something now) }. People stand by their role, never by name. It only reads."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

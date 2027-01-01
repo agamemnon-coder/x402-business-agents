@@ -48,7 +48,7 @@ export interface ApReading {
   gl_account: string;
 }
 
-export const ApReadingSchema = z.object({
+export const ApReadingSchema = /* @__PURE__ */ (() => z.object({
   vendor: z.string(),
   vat_id: z.string(),
   invoice_no: z.string(),
@@ -66,7 +66,7 @@ export const ApReadingSchema = z.object({
   bank_country: z.string(),
   reference: z.string(),
   gl_account: z.string(),
-});
+}))();
 
 /** The model's instruction. The expense accounts are listed so a suggestion can be checked against the chart. */
 export function apInstruction(expenseAccounts: Record<string, string>): string {
