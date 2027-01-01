@@ -5,6 +5,7 @@
 // not JSON, not canonical, not a policy change, or signed by a passkey that is not enrolled creates nothing; and the
 // same signed change sent again is answered as already handled. A virtual test authenticator; test money only; no
 // network.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

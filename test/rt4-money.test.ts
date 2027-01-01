@@ -1,4 +1,5 @@
 // Red team round 4 (money and books, 9 November): each finding's reproduction, asserting what must happen instead.
+import "./support/fixedDay.js";
 import { standInBank } from "./support/standInBank.js";
 import { request } from "node:http";
 import type { AddressInfo } from "node:net";

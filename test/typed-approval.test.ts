@@ -26,11 +26,14 @@ import { policyValue } from "../src/policy/rules.js";
 import { factsLines } from "../src/policy/termsFacts.js";
 import { permitTypedApprovals, typedApprovalRefusal } from "../src/policy/typedApproval.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN as NOVEMBER } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { approveSigned, testPasskey } from "./support/signedApproval.js";
 
 const now = new Date();
+// The command line program of the last test runs on today's clock, so the bill is one of this month: an old one is asked about (src/ap/fraudChecks.ts).
+const printed = (days: number) => new Date(now.getTime() + days * 86_400_000).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+const EN = NOVEMBER.replace("2 November 2026", printed(-20)).replace("16 November 2026", printed(-6));
 const LICENCE = readFileSync("fixtures/stockline-licence-SLL-2026-11.txt", "utf8");
 const parserOnly: Asker = { ask: async (_a, fallback) => ({ value: fallback(), source: "fallback", model: null, note: "no key" }) } as Asker;
 

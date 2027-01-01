@@ -4,6 +4,7 @@
 //   - a batch resumed at DRAFTING, after a canary was found in line 2's document, never reaches submitBatch;
 //   - a fresh run where the trip lands after the lines began (between their guards and the submit) never reaches it.
 // The same batch with no trip is submitted as before. No network: the in-memory stand-ins only. Test money only.
+import "./support/fixedDay.js";
 import Database from "better-sqlite3";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

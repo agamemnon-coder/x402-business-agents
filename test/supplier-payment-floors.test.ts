@@ -3,6 +3,7 @@
 // the conversion brings in, and holds what the payout speaks for in the same step; a conversion run again after a lost
 // answer, with nothing at Airwallex under its request_id, checks the sell currency's floor again on fresh balances. Each
 // test fails if its check is taken out. A UK invoice in GBP, bought from EUR, on the Airwallex stand-in; test money only.
+import "./support/fixedDay.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

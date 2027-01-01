@@ -2,6 +2,7 @@
 // the signed batch reaches Airwallex as anything but exactly the signed lines, if a batch whose read-back differs is
 // submitted, if a batch is created twice, if Purser approves or simulates past Airwallex's approval workflow, or if the
 // path runs with its flag off. No network: the in-memory stand-ins only.
+import "./support/fixedDay.js";
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
 import { followPayouts } from "../src/payouts/follow.js";

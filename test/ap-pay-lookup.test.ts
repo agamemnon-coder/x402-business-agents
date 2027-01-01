@@ -1,6 +1,7 @@
 // Code review 13 Nov: (4) a paid invoice's payout is found by the request id its signed proposal names, not by the
 // invoice number (a number can be corrected after filing, or name another payout); (5) an invoice whose document row is
 // gone is refused with that reason, and the early Payer logs it rather than dropping it silently.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
