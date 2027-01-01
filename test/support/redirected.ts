@@ -10,6 +10,8 @@ export interface Redirected extends Mail {
   owner?: string;
   /** Whether the supplier's own signature (DKIM) still holds when it reaches Cloudflare. */
   signature?: "kept" | "broken" | "none";
+  /** The mailbox's own servers signed it as they sent it on, for the domain of the From line when that is theirs: as true for a forged mail as for an honest one. */
+  resigned?: boolean;
   /** What the supplier's domain asks of a receiver (its DMARC record). Cloudflare turns away what fails under "reject". */
   policy?: "reject" | "none" | "no_record";
   /** What Microsoft wrote when the mail came into the mailbox; null: it wrote nothing. */
@@ -34,8 +36,11 @@ export const exchangeLine = (domain: string, said = "pass"): string =>
 export function headersFor(o: Redirected): string[] {
   const from = o.from ?? "billing@bergtex.example", domain = from.split("@")[1]!, owner = o.owner ?? (o.by === "gmail" ? "anna.northwind@gmail.com" : o.by === "icloud" ? "anna.northwind@icloud.com" : o.by === "outlook" ? "anna.northwind@outlook.com" : "invoices@northwind.example");
   const env = envelopeOf(o.by, owner, from), relay = RELAY[o.by], sig = o.signature ?? "kept", policy = o.policy ?? "reject";
-  const dkim = sig === "none" ? "dkim=none" : `dkim=${sig === "kept" ? "pass" : "fail"} header.d=${domain} header.s=s1 header.b=Qm3xT0aB`;
-  const dmarc = policy === "no_record" ? `dmarc=none header.from=${domain} policy.dmarc=none` : `dmarc=${sig === "kept" ? "pass" : "fail"} header.from=${domain} policy.dmarc=${policy}`;
+  // DMARC asks whether SPF or a signature speaks for the From line's domain. Where the mailbox that hands on is at that very domain, the
+  // envelope is, so it passes whoever wrote the mail. The stand-in said "fail" there until 1 January 2027, which no server would.
+  const same = env.split("@").at(-1) === domain, passes = sig === "kept" || same || !!o.resigned;
+  const dkim = o.resigned ? `dkim=pass header.d=${domain} header.s=selector1 header.b=Ls9vU2cD` : sig === "none" ? "dkim=none" : `dkim=${sig === "kept" ? "pass" : "fail"} header.d=${domain} header.s=s1 header.b=Qm3xT0aB`;
+  const dmarc = policy === "no_record" ? `dmarc=none header.from=${domain} policy.dmarc=none` : `dmarc=${passes ? "pass" : "fail"} header.from=${domain} policy.dmarc=${policy}`;
   const said = `mx.cloudflare.net; ${dkim}; ${dmarc};\r\n spf=none (mx.cloudflare.net: no SPF records found for postmaster@${relay}) smtp.helo=${relay};\r\n spf=pass (mx.cloudflare.net: domain of ${env} designates 192.0.2.25 as permitted sender) smtp.mailfrom=${env}`;
   const ms = o.by === "outlook" || o.by === "microsoft365", line = o.microsoft === undefined ? exchangeLine(domain) : o.microsoft;
   return [

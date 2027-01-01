@@ -447,7 +447,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "GET /v1/sync/state": "getSyncState",
   "GET /v1/mail/forwarding-confirmations": "listForwardingConfirmations",
   "GET /v1/mail/mailbox": "getMailboxConnection",
-  "GET /v1/mail/mailbox/last": "saveLastMail",
+  "GET /v1/mail/mailbox/{id}": "saveMailboxMail",
   "GET /v1/mail/no-invoice": "listMailWithoutInvoice",
   "GET /v1/mail/{id}/summary": "readMailWithoutInvoice",
   "POST /v1/mail/{id}/settle": "settleMailWithoutInvoice",

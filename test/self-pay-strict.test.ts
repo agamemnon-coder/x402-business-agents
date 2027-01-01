@@ -16,7 +16,6 @@ import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { noteSelfPaid, selfPayRefusal, type SelfPayAsk } from "../src/engine/selfPay.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { parseEml } from "../src/lib/eml.js";
-import { saysItReplaces } from "../src/lib/replacesWords.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { PRACTICE_MADE } from "../src/policy/practiceNow.js";
 import { writeSelfPay } from "../src/policy/selfPayRule.js";
@@ -223,8 +222,6 @@ describe("one rule at a time, in the engine", () => {
     const no = await untried(w, bill("R-2", { heading: "CORRECTED INVOICE", more: ["This invoice replaces BTX-1."] }));
     expect(selfPayRefusal(ask(w), no)).toBe("same_bill");
     change("ap_documents", "meta_json", "sha256", await sha(id), (v) => v.replace('"from_address"', '"says_it_replaces":"yes","from_address"'), "same_bill");
-    for (const t of ["Correctiefactuur 2026-4", "Deze factuur vervangt onze factuur 2026-3", "Dit is een gecorrigeerde\nfactuur", "Rechnungskorrektur", "Diese Rechnung ersetzt die Rechnung 7", "Facture rectificative", "Annule et remplace la facture 12", "Factura rectificativa", "Fattura sostitutiva", "Faktura korygująca", "REVISED  INVOICE", "Replaces our previous invoice"]) expect(saysItReplaces([t]), t).toBe(true);
-    for (const t of ["INVOICE BTX-7", "Replacement parts, 4 pieces", "Factuur 2026-9 voor het vervangen van een pomp", "Reparatur und Ersatz der Pumpe", "Thank you for paying invoice 6"]) expect(saysItReplaces([t]), t).toBe(false);
   });
   it("it was read from a picture", () => {
     w.db().prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at) SELECT id, doc_sha256, 1, '[]', '[]', 2, 'm', received_at FROM ap_invoices WHERE id = ?").run(id);
@@ -257,6 +254,17 @@ describe("one rule at a time, in the engine", () => {
     const s = await selfPayWorld(c, "merk"), mark = async (no: string, other: boolean) => { const x = await untried(s, bill(no)), i = await s.invoice(no); audit(s.db(), "system", PRACTICE_MADE, x, { doc_sha256: other ? "e".repeat(64) : i.doc_sha256, vendor: i.vendor, invoice_no: i.invoice_no, amount: i.total, currency: i.currency }); return x; };
     const right = await mark("K-1", false), wrong = await mark("K-2", true);
     expect([selfPayRefusal(ask(s, { sandbox: true }), right), selfPayRefusal(ask(s, { sandbox: true }), wrong), selfPayRefusal(ask(s), right)]).toEqual([null, "source", "source"]);
+  });
+});
+
+describe("a bill of which its mail says that it takes the place of another", () => {
+  it("in the subject, in the mail's words or in the file's name: it waits; one that only names an older bill is paid", async () => {
+    const w = await selfPayWorld(c, "vervangt", { alone: "5000.00", rule: MANY }), was = w.payouts(); let k = 0;
+    const why = async (m: { subject?: string; body?: string; heading?: string; more?: string[] }) => { const no = `X-${++k}`; await w.mail({ bills: [bill(no, { ...(m.more ? { more: m.more } : {}) })], ...(m.subject ? { subject: m.subject } : {}), ...(m.body ? { body: m.body } : {}) }); const r = (await w.row(no))!; return r.outcome === "waits" ? r.why : r.outcome; };
+    for (const m of [{ subject: "Correction to invoice BTX-1" }, { body: "Hello,\nhere is our new invoice. Invoice BTX-1 is hereby cancelled.\nRegards" }, { body: "Deze factuur vervangt BTX-1." }, { more: ["Supersedes BTX-1"] }, { more: ["In place of BTX-1"] }]) expect(await why(m), JSON.stringify(m)).toBe("same_bill");
+    expect(w.payouts()).toBe(was);
+    for (const m of [{ subject: "Invoice, see also BTX-1" }, { body: "This is the second part, after BTX-1." }, { more: ["See also invoice BTX-1"] }]) expect(await why(m), JSON.stringify(m)).toBe("paid");
+    expect(w.payouts()).toBe(was + 3);
   });
 });
 

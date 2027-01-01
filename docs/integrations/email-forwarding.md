@@ -22,7 +22,8 @@ With an ordinary Outlook.com address, no licence and nobody's permission. In Pur
 2. outlook.com in the browser: the gear, **Mail**, **Rules**, **Add new rule**. Name: Purser.
 3. Condition: **Subject includes** `invoice`. **Add another condition**: **Has attachment**.
 4. Action: **Redirect to**, the copied address. Not **Forward to**: then you are the sender. **Save**.
-5. From another address, one that nobody signs in to Purser with, mail an invoice (PDF) to your Outlook address.
+5. Mail an invoice (PDF) to your Outlook address from an address at **another** mail service: one at a domain of its own, or Gmail.
+   Not from another Outlook, Hotmail or Live address, and not from one that somebody signs in to Purser with.
 6. Look at the card. "The mail server confirmed who sent it": go on. "Could not confirm": see below.
 7. Purser: pay this first invoice yourself. From then on this supplier, this account and this address are known.
 8. **Security settings**: set what Purser may pay without a signature. Then **Paid by itself**: the most for one invoice, a day and together. Sign in to Purser with a free mailbox? Then it
@@ -31,6 +32,11 @@ With an ordinary Outlook.com address, no licence and nobody's permission. In Pur
 9. Mail the next invoice, with another number and amount. Nobody presses anything.
 
 Test money only. What makes an invoice wait all the same: [payment-controls.md](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed).
+
+**A supplier at the same mail service as your mailbox always waits.** When an Outlook.com mailbox hands on a mail from another Outlook.com
+address, everything that could show the sender (the envelope, the signature) is Outlook's own, for a forged mail just as for an
+honest one. The same goes for Gmail to Gmail, iCloud to iCloud, and your own domain through your own mailbox. Such a supplier mails
+straight to your Purser address. A supplier with a domain of his own is not touched by this.
 
 **When the sender could not be confirmed.** Outlook.com hands the mail on under its own name (SRS), so only the supplier's own
 signature (DKIM) still shows who wrote it. It is missing when the supplier's domain signs nothing, or when the mailbox changed the

@@ -69,7 +69,7 @@ import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
-import { replacesMeta } from "../lib/replacesWords.js";
+import { replacesMeta, saysItReplaces } from "../lib/replacesWords.js";
 import { KEPT_LINE, mailAuthOptions, mailAuthRecord, senderAddressOf, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
 import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, wasCorrected, withCorrection } from "./correct.js";
@@ -170,11 +170,11 @@ function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome
 /** The most read of a mail's From line and of its Subject: anyone can write megabytes in either. */
 const MAX_MAIL_LINE = 2_000;
 /** What a mail says: its words, the line in them that says the supplier collects its bill, the numbers and addresses it prints, and what in it a person must look at (./mailWords.ts). */
-export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null }
+export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null; /** It says that another bill is replaced, corrected or over (../lib/replacesWords.ts). */ replaces: boolean }
 /** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
 export function mailSays(from: string, subject: string, text: string): MailSays {
   const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
-  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words) };
+  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words), replaces: saysItReplaces([subject, text]) };
 }
 
 export interface IncomingDocument {
@@ -595,7 +595,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...replacesMeta([text]), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...replacesMeta([text, doc.filename.replace(/[_.-]+/g, " ")], doc.mail?.replaces || peppol?.typeCode === "384"), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);

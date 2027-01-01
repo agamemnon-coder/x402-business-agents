@@ -83,6 +83,8 @@ await look("steps", [["en", "light", 1440], ["nl", "light", 390], ["en", "dark",
 await look("came", [["en", "light", 1440], ["nl", "light", 390]]);
 await w.file(await hand({ signature: "broken", policy: "none", bills: [{ no: "BTX-32", total: "148.83" }] }));
 await look("changed", [["en", "light", 1440], ["nl", "light", 390], ["en", "dark", 320]]);
+await w.file(await hand({ from: "bergtex.billing@outlook.com", signature: "none", microsoft: null, bills: [{ no: "BTX-33", total: "77.44" }] }));
+await look("same", [["en", "light", 1440], ["nl", "light", 390]]);
 await b.close(); server.closeAllConnections(); server.close(); c.close();
 say(failed ? `${failed} failed` : "all good");
 process.exit(failed ? 1 : 0);

@@ -36,6 +36,37 @@ describe("a redirected e-mail at Cloudflare", () => {
   });
 });
 
+describe("a mailbox at the sender's own mail service hands it on: the envelope and the signature speak for the service, not for who wrote it", () => {
+  const not = async (o: Partial<Redirected>) => { const a = senderAuthOf(await raw(o)); expect([a.dmarc === "pass" || a.spf === "pass", a.verdict], JSON.stringify(o)).toEqual([true, "fail"]); return a.why; };
+  it("Outlook to Outlook, Gmail to Gmail, iCloud to iCloud: not shown, whether the signature is gone, kept or made anew, also between two names of one service", async () => {
+    for (const [by, from] of [["outlook", "bergtex.billing@outlook.com"], ["outlook", "bergtex@hotmail.com"], ["outlook", "bergtex@live.nl"], ["gmail", "bergtex.billing@gmail.com"], ["gmail", "bergtex@googlemail.com"], ["icloud", "bergtex@icloud.com"], ["icloud", "bergtex@me.com"]] as const)
+      for (const o of [{ signature: "broken" }, { signature: "none" }, { signature: "kept" }, { resigned: true }] as const) if (from.endsWith(by === "outlook" ? "@outlook.com" : by === "gmail" ? "@gmail.com" : "@icloud.com") || o.signature === "kept" || "resigned" in o) expect(await not({ by, from, ...o })).toMatch(/handed on/);
+  });
+  it("the company's own domain through its own mailbox, also where the envelope is at another domain of the company", async () => {
+    for (const o of [{ signature: "none" }, { resigned: true }, { signature: "kept" }] as const) await not({ by: "microsoft365", owner: "invoices@northwind.example", from: "ceo@northwind.example", ...o });
+    await not({ by: "microsoft365", owner: "invoices@mail.northwind.example", from: "ceo@northwind.example", resigned: true });
+    await not({ by: "icloud", owner: "invoices@northwind.example", from: "ceo@northwind.example", signature: "none" });
+    // The envelope is at northwind.nl; who resent it stands in the mail.
+    const m = await raw({ by: "microsoft365", owner: "invoices@northwind.nl", from: "ceo@northwind.example", resigned: true });
+    expect(senderAuthOf(edit(m, "Resent-From: <invoices@northwind.nl>", "Resent-From: <invoices@northwind.example>")).verdict).toBe("fail");
+  });
+  it("two mailboxes in a row: the first at the sender's service, the last at another", async () => {
+    const m = await raw({ by: "gmail", from: "bergtex.billing@outlook.com", resigned: true, own: ["Resent-From: <anna.northwind@outlook.com>"] });
+    expect(senderAuthOf(m).verdict).toBe("fail");
+  });
+  it("a supplier's own domain passes on his own signature as before, and so does one at another mail service than the mailbox", async () => {
+    for (const by of EVERY) { expect(senderAuthOf(await raw({ by })).verdict, by).toBe("pass"); expect(senderAuthOf(await raw({ by, from: by === "gmail" ? "bergtex.billing@outlook.com" : "bergtex.billing@gmail.com" })).verdict, by).toBe("pass"); }
+  });
+  it("straight from the sender, with no mailbox in between: his own mailbox on the envelope, in its other spellings too; a bounce address at his own domain with his signature", () => {
+    const direct = (from: string, env: string, more = "", dkim = "pass") => senderAuthOf(new TextEncoder().encode(`Authentication-Results: mx.cloudflare.net; dkim=${dkim} header.d=${from.split("@")[1]!}; dmarc=pass header.from=${from.split("@")[1]!}; spf=pass smtp.mailfrom=${env}\r\n${more}From: B <${from}>\r\n\r\nx`)).verdict;
+    for (const [from, env] of [["bergtex@gmail.com", "bergtex@gmail.com"], ["Berg.Tex@gmail.com", "bergtex@gmail.com"], ["bergtex@googlemail.com", "bergtex@gmail.com"], ["bergtex@outlook.com", "Bergtex@outlook.com"], ["bergtex+bills@outlook.com", "bergtex@outlook.com"], ["billing@bergtex.example", "bounces-77@bergtex.example"], ["billing@bergtex.example", "b@mail.bergtex.example"]] as const) expect(direct(from, env), `${from} ${env}`).toBe("pass");
+    // Another mailbox of a service where anybody has one; one that is not named; and no signature to go by.
+    for (const [from, env] of [["bergtex@gmail.com", "anna@gmail.com"], ["bergtex@outlook.com", "anna@hotmail.com"], ["bergtex@gmail.com", "@gmail.com"], ["bergtex@gmail.com", "gmail.com"]] as const) expect(direct(from, env), `${from} ${env}`).toBe("fail");
+    expect(direct("billing@bergtex.example", "other@bergtex.example", "", "none")).toBe("fail");
+    expect(direct("billing@bergtex.example", "billing@bergtex.example", "", "none")).toBe("pass");
+  });
+});
+
 describe("what Microsoft wrote when it came into the mailbox (look only)", () => {
   const says = async (o: Partial<Redirected> = {}) => exchangeSays(await raw(o), CF);
   /** In the mailbox itself: no Cloudflare on top, and Microsoft's own mark of a mail from outside. */

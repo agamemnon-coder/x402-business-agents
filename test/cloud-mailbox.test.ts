@@ -57,6 +57,18 @@ describe("thrown in, and paid", () => {
     expect((await state(w)).last).toMatchObject({ sender: false, microsoft: "failed" });
     expect(w.payouts()).toBe(was);
   });
+  it("a supplier at the same mail service as the mailbox: a forged original has the same envelope, so none is paid by itself and each waits for a person", async () => {
+    const w = await selfPayWorld(c, "zelfde", { rule: NAMED, alone: "5000.00", first: false, email: "anna.northwind@outlook.com" }), from = "bergtex.billing@outlook.com";
+    // It was paid before, straight from him.
+    await w.firstPaid("S-1", { from, auth: "dkim=pass header.d=outlook.com; dmarc=pass header.from=outlook.com; spf=pass smtp.mailfrom=bergtex.billing@outlook.com" });
+    const was = w.payouts(); let n = 1;
+    for (const o of [{ signature: "none", microsoft: exchangeLine("outlook.com", "fail") }, { signature: "kept" }, { resigned: true }] as const) {
+      const no = `S-${++n}`; await hand(w, "zelfde", { from, ...o, bills: [{ no, total: (100 + n * 17.31).toFixed(2) }] });
+      const inv = await w.invoice(no); expect([inv.status, inv.findings.map((f) => f.code), (await w.row(no))!.why], no).toEqual(["needs_review", ["sender_unverified"], "finding"]);
+      expect((await state(w)).last).toMatchObject({ sender: false, same_service: true }); vi.setSystemTime(new Date(c.clock.now.getTime() + n * 1_000));
+    }
+    expect(w.payouts()).toBe(was);
+  });
   it("one that somebody forwards from the company's own address is not the supplier's", async () => {
     const w = await selfPayWorld(c, "forward", { rule: NAMED, email: "anna.northwind@outlook.com" }), was = w.payouts();
     await hand(w, "forward", { from: "anna.northwind@outlook.com", bills: [{ no: "W-1", total: "110.11" }] });
@@ -70,7 +82,7 @@ describe("what the card is told", () => {
     const w = await selfPayWorld(c, "card", { first: false, alone: null, rule: null });
     expect(await state(w)).toEqual({ address: "card@mail.test", first_at: null, last: null, gmail_code: null });
     const id = await hand(w, "card", { bills: [{ no: "C-1" }], file: false }), at = new Date().toISOString();
-    expect(await state(w)).toEqual({ address: "card@mail.test", first_at: at, last: { id, at, state: "reading", sender: true, through: "outlook", microsoft: "passed" }, gmail_code: null });
+    expect(await state(w)).toEqual({ address: "card@mail.test", first_at: at, last: { id, at, state: "reading", sender: true, through: "outlook", microsoft: "passed", same_service: false }, gmail_code: null });
     await w.file(id);
     expect((await state(w)).last!.state).toBe("in");
     vi.setSystemTime(new Date(c.clock.now.getTime() + 60_000));
@@ -99,14 +111,17 @@ describe("what the card is told", () => {
       if (k.status < 300) expect((await c.req("GET", "/v1/mail/mailbox", { key: k.json.api_key as string })).status, role).toBe(403);
     }
   });
-  it("an owner can save the last mail as it came in, byte for byte; no key can, and nothing is there before one came", async () => {
-    const w = await selfPayWorld(c, "save", { first: false, alone: null, rule: null }), last = (key: string) => c.req("GET", "/v1/mail/mailbox/last", { key });
-    expect((await last(w.t.session)).status).toBe(404);
-    const id = await hand(w, "save", { bills: [{ no: "V-1" }], file: false }), r = await last(w.t.session);
+  it("an owner can save the mail the card shows, byte for byte, also after another came; no key can, no other company, and one that is not there is not", async () => {
+    const w = await selfPayWorld(c, "save", { first: false, alone: null, rule: null }), last = (key: string, id: string) => c.req("GET", `/v1/mail/mailbox/${id}`, { key });
+    expect((await last(w.t.session, "m_nothing")).status).toBe(404);
+    const id = await hand(w, "save", { bills: [{ no: "V-1" }], file: false });
+    vi.setSystemTime(new Date(c.clock.now.getTime() + 60_000)); await hand(w, "save", { bills: [{ no: "V-2" }], file: false });
+    const r = await last(w.t.session, id), B = await selfPayWorld(c, "save2", { first: false, alone: null, rule: null });
+    expect((await last(B.t.session, id)).status).toBe(404);
     expect(r.status).toBe(200);
     const row = (await c.env.sql.first<{ blob_key: string }>("SELECT blob_key FROM inbound_mail WHERE id = ?", [id]))!;
     expect(mailShape((await c.env.blobs.get(row.blob_key))!).asked.dmarc_names_from).toBe(true);
-    expect((await last(w.t.key)).status).toBe(403);
+    expect((await last(w.t.key, id)).status).toBe(403);
   });
   it("its words: the same in both languages, four steps for each mailbox, no long dash; it asks quickly at first and then seldom", () => {
     expect(Object.keys(MAILBOX_WORDS.nl)).toEqual(Object.keys(MAILBOX_WORDS.en));

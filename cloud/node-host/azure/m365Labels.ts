@@ -40,8 +40,8 @@ export function labelOf(invoices: readonly Pick<InvoiceView, "status" | "proposa
   return (["stopped", "waits", "sign", "way", "paid"] as const).find((l) => each.includes(l)) ?? null;
 }
 
-/** A label that does not change any more is not asked about again. */
-const LAST: readonly (Label | "none")[] = ["paid", "here", "none"];
+/** What is asked about no more. "paid" is not among them: a payment can come back from the bank, and then the mail must not say so any longer. */
+const LAST: readonly (Label | "none")[] = ["here", "none"];
 const FOLLOWED_MS = 30 * 86_400_000, MOST_FOLLOWED = 200, MOST_WRITES = 40, MOST_TRIES = 8, MINUTE = 60_000;
 const Mail = z.object({ "@odata.etag": z.string().max(500).optional(), categories: z.array(z.string().max(1000)).max(1000).nullish() });
 const AS_KEPT = { prefer: 'IdType="ImmutableId"' };
@@ -53,16 +53,19 @@ export class Labels {
   async stop(tenantId: string): Promise<boolean> { return (await this.d.sql.run("DELETE FROM m365_labels WHERE tenant_id = ?", [tenantId])).changes === 1; }
 
   /** On the mail, beside what others put there; "none" takes Purser's own away. */
-  private async write(tenantId: string, g: Graph, messageId: string, label: Label | "none"): Promise<void> {
+  private async write(tenantId: string, g: Graph, messageId: string, label: Label | "none", stands: () => Promise<boolean>): Promise<boolean> {
     const nl = (await this.d.sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [tenantId]))?.language === "nl", word = label === "none" ? [] : [LABELS[label][nl ? 1 : 0]], at = `/me/messages/${idIn(messageId)}`;
     for (const again of [false, true]) {
       const m = await g.json(`${at}?$select=categories`, Mail, { headers: AS_KEPT }), had = m.categories ?? [], want = [...had.filter((c) => !OURS.has(c)), ...word];
-      if (want.length === had.length && want.every((c, i) => c === had[i])) return;
+      if (want.length === had.length && want.every((c, i) => c === had[i])) return true;
+      // Reading it took a while: asked again in the moment before it is changed.
+      if (!(await stands())) return false;
       try {
         await g.json(at, z.unknown(), { method: "PATCH", json: { categories: want }, headers: { ...AS_KEPT, ...(m["@odata.etag"] ? { "if-match": m["@odata.etag"] } : {}) } });
-        return;
+        return true;
       } catch (e) { if (again || !(e instanceof GraphRefused && (e.kind === "changed" || e.kind === "taken"))) throw e; }
     }
+    return false;
   }
 
   /** Says it on the mail when that is wanted and it is not there yet. Never throws; true: Microsoft said "later" to the whole account. */
@@ -70,7 +73,7 @@ export class Labels {
     try {
       const had = await this.d.sql.first<{ label: string | null; label_next: number; label_tries: number }>("SELECT label, label_next, label_tries FROM m365_mail_more WHERE tenant_id = ? AND message_id = ?", [tenantId, messageId]);
       if (had?.label === label || (had && had.label_next > this.d.now().getTime()) || !(await this.on(tenantId)) || !(await stands())) return false;
-      try { await this.write(tenantId, g, messageId, label); } catch (e) {
+      try { if (!(await this.write(tenantId, g, messageId, label, async () => (await this.on(tenantId)) && await stands()))) return false; } catch (e) {
         if (!(e instanceof GraphRefused)) throw e;
         const n = (had?.label_tries ?? 0) + 1, gone = e.kind === "not_found" || n >= MOST_TRIES;
         await this.d.sql.run("INSERT INTO m365_mail_more (tenant_id, message_id, label_tries, label_next) VALUES (?, ?, ?, ?) ON CONFLICT (tenant_id, message_id) DO UPDATE SET label_tries = excluded.label_tries, label_next = excluded.label_next",

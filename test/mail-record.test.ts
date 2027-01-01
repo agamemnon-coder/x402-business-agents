@@ -21,6 +21,12 @@ describe("what does not stay", () => {
   });
 });
 
+it("no number inside a comment, however short; outside one the small numbers of the standards stay", async () => {
+  const s = mailShape(await mail("outlook", ["Received: from a (number 7 of 42 (or 3)) by b.prod.outlook.com; Sun, 8 Nov 2026 12:00:05 +0000", "ARC-Seal: i=2; a=rsa-sha256; cv=none (1)"])).fields.slice(-4);
+  for (const f of s) for (const [c] of f.shape.matchAll(/\([^()]*\)/g)) expect(c, f.shape).not.toMatch(/\d/);
+  expect(s.find((f) => f.name === "arc-seal")!.shape).toMatch(/^i=2; /);
+});
+
 describe("what does", () => {
   it("the lines in their order, each server's own results, and the same placeholder for the same domain", async () => {
     const s = mailShape(await mail("outlook")), line = s.fields.find((f) => f.name === "authentication-results")!.shape;

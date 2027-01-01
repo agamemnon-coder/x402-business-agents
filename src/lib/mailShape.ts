@@ -32,7 +32,7 @@ export interface MailShape {
 }
 
 /** One mail's own placeholders: the same domain or mailbox gets the same one everywhere in it. */
-function placeholders(): (word: string) => string {
+function placeholders(): (word: string, inComment?: boolean) => string {
   const seen = new Map<string, string>(), count = { d: 0, a: 0 };
   const as = (kind: "d" | "a", v: string): string => { const k = `${kind} ${v}`; let p = seen.get(k); if (!p) seen.set(k, p = `${kind}${++count[kind]}`); return p; };
   const domain = (d: string): string => {
@@ -41,11 +41,11 @@ function placeholders(): (word: string) => string {
     return own ? (d === own ? d : `*.${own}`) : `${as("d", d)}.example`;
   };
   const mailbox = (m: string): string => { const w = /^([^+]*)\+(srs|caf_)$/.exec(m); return w ? `${as("a", w[1]!)}+${w[2]!}` : as("a", m); };
-  return (raw) => {
+  return (raw, inComment = false) => {
     const w = raw.toLowerCase();
     if (WORDS.has(w)) return w;
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(w) || (/^[0-9a-f:]{3,}$/.test(w) && w.includes(":"))) return "IP";
-    if (/^\d+$/.test(w)) return w.length <= 2 ? w : "N";
+    if (/^\d+$/.test(w)) return inComment || w.length > 2 ? "N" : w;
     const at = w.lastIndexOf("@");
     if (at >= 0) return `${at ? mailbox(w.slice(0, at)) : ""}@${/^[a-z0-9_.-]+\.[a-z][a-z0-9-]+$/.test(w.slice(at + 1)) ? domain(w.slice(at + 1)) : "*"}`;
     return /^(?:[a-z0-9_-]+\.)+[a-z][a-z0-9-]+$/.test(w) ? domain(w) : "*";
@@ -53,14 +53,16 @@ function placeholders(): (word: string) => string {
 }
 
 /** A field's text with every word that may not stay replaced. What stands in quotes is a name, or a server's id: only an id of letters and dots is looked at. */
-function shapeOf(name: string, value: string, put: (w: string) => string): string {
+function shapeOf(name: string, value: string, put: (w: string, inComment?: boolean) => string): string {
   if (name === "from" || name === "sender" || name === "reply-to") {
     const one = /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(value)?.[1] ?? (/^\S+@\S+$/.test(value.trim()) ? value.trim() : null);
     return one ? `${/</.test(value) && value.trim().startsWith("<") === false ? "NAME " : ""}<${put(one)}>` : "not one plain address";
   }
   // A signature, a hash and a key's own text run over blanks: the whole tag goes at once.
   const text = value.replace(/(^|;)\s*(b|bh|x-[a-z-]+)\s*=[^;]*/gi, "$1 $2=*").replace(/\b(header\.b)=[^\s;]+/gi, "$1=*").replace(/\+(srs|caf_)=[^@\s]*@/gi, "+$1@").replace(/;\s*[A-Z][a-z]{2}, [^;]*$/, "; DATE").replace(/\bid\s+\S+/gi, "id *");
-  return text.replace(/"[^"]*"/g, (q) => (/^"[a-z0-9.@_-]+"$/i.test(q) ? `"${put(q.slice(1, -1))}"` : '"*"')).split(/([\s;()<>=,"[\]]+)/).map((w, i) => (i % 2 || !w ? w.replace(/\s+/g, " ") : /^[^a-z0-9@]+$/i.test(w) ? w.replace(/[^/*:.-]/g, "*") : w.split(/(\/)/).map((x) => (x === "/" ? x : x === "" ? "" : put(x.replace(/[.:]+$/, "")))).join(""))).join("").trim().slice(0, 2_000);
+  // A server writes what it likes in a comment: no number in one stays, however short.
+  let depth = 0;
+  return text.replace(/"[^"]*"/g, (q) => (/^"[a-z0-9.@_-]+"$/i.test(q) ? `"${put(q.slice(1, -1))}"` : '"*"')).split(/([\s;()<>=,"[\]]+)/).map((w, i) => { if (i % 2) for (const c of w) depth = Math.max(0, depth + (c === "(" ? 1 : c === ")" ? -1 : 0)); const note = depth > 0; return i % 2 || !w ? w.replace(/\s+/g, " ") : /^[^a-z0-9@]+$/i.test(w) ? w.replace(/[^/*:.-]/g, "*") : w.split(/(\/)/).map((x) => (x === "/" ? x : x === "" ? "" : put(x.replace(/[.:]+$/, ""), note))).join(""); }).join("").trim().slice(0, 2_000);
 }
 
 export function mailShape(raw: Uint8Array): MailShape {

@@ -73,7 +73,7 @@ export class FakeMicrosoft {
     if (at === `${LOGIN}/oauth2/v2.0/token`) {
       if (form.client_id !== APP || (form.client_secret !== "a-made-up-client-secret" && form.client_assertion !== "identity-token")) return json(401, { error: "invalid_client" });
       const pair = (account: Account, scope: string) => { const n = ++this.n; this.access.set(`access-${n}`, { account, scope }); this.refresh.set(`refresh-${n}`, { account, scope }); return { token_type: "Bearer", access_token: `access-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600, scope: scope.replace("offline_access", "").trim() }; };
-      if (form.grant_type === "refresh_token") { const r = this.refresh.get(form.refresh_token!); return r ? json(200, pair(r.account, r.scope)) : json(400, { error: "invalid_grant" }); }
+      if (form.grant_type === "refresh_token") { const r = this.refresh.get(form.refresh_token!); return r ? json(200, pair(r.account, form.scope ? form.scope.split(" ").filter((x) => r.scope.split(" ").includes(x)).join(" ") : r.scope)) : json(400, { error: "invalid_grant" }); }
       const c = this.codes.get(form.code!);
       this.codes.delete(form.code!);
       if (!c || (await challengeOf(form.code_verifier ?? "")) !== c.challenge || form.redirect_uri !== `${ORIGIN}/v1/m365/callback`) return json(400, { error: "invalid_grant" });

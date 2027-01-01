@@ -21,6 +21,8 @@
 // (cloud/src/mailAuth.ts). Not verified against live mail yet (no live invoice mail is on record): the header names and the
 // authserv-id are from Cloudflare's documentation and RFC 8601 / RFC 8617. Test money only.
 
+import { FREE_MAIL } from "../compliance/freeMail.js";
+
 /** Cloudflare Email Routing's authserv-id in the results it writes. */
 export const TRUSTED_AUTHSERV = "mx.cloudflare.net";
 
@@ -258,6 +260,59 @@ function judge(f: ResultField, from: string | null): SenderAuth {
   return { verdict: pass && !why ? "pass" : "fail", ...said, ...(why ? { why } : {}) };
 }
 
+/** Said where what passed may speak for the mailbox in between alone (onlyHandedOn). */
+export const HANDED_ON = "handed on by a mailbox at the sender's own mail service";
+/** One mail service under several names: a mailbox at one of them is handed on, and signed for, by the same servers. */
+const SERVICE_OF: readonly (readonly [string, RegExp])[] = [
+  ["microsoft", /^(?:outlook|hotmail|live|msn|passport|windowslive)\.[a-z]{2,3}(?:\.[a-z]{2})?$/], ["google", /^(?:gmail|googlemail)\.com$/], ["apple", /^(?:icloud|me|mac)\.com$/],
+  ["yahoo", /^(?:(?:yahoo|ymail|rocketmail|aol)\.[a-z]{2,3}(?:\.[a-z]{2})?)$/], ["proton", /^(?:proton\.me|protonmail\.com|protonmail\.ch|pm\.me)$/], ["gmx", /^(?:gmx\.[a-z]{2,3}|web\.de|mail\.com)$/],
+  ["kpn", /^(?:kpnmail|kpnplanet|hetnet|planet|telfort|xs4all)\.nl$/], ["ziggo", /^(?:ziggo|home|upcmail|casema|chello|quicknet|multiweb)\.nl$/], ["yandex", /^(?:yandex\.[a-z]{2,3}|ya\.ru)$/],
+];
+const serviceOf = (domain: string): string | null => SERVICE_OF.find(([, r]) => r.test(domain))?.[0] ?? (FREE_MAIL.has(domain) ? domain : null);
+/** A mailbox as its service reads it: "+" parts are the same one, and so are a Gmail address's dots. */
+function mailboxOf(address: string): { box: string; domain: string } | null {
+  const a = address.replace(/^<|>$/g, "").toLowerCase(), at = a.lastIndexOf("@"), domain = domainOf(a);
+  if (at < 1 || !domain) return null;
+  const local = a.slice(0, at).split("+")[0]!;
+  return { box: serviceOf(domain) === "google" ? local.replace(/\./g, "") : local, domain };
+}
+/** Fields in which the mailbox that handed a mail on names itself. A sender can write them too: then his mail waits for a person. */
+const HANDED_BY = new Set(["resent-from", "resent-sender", "x-forwarded-for", "x-forwarded-to", "delivered-to", "x-original-to"]);
+
+/**
+ * Whether what passed may only speak for a mailbox that handed the mail on, and not for who wrote it (1 Jan 2027, the strict reader).
+ * Such a mailbox puts itself on the envelope (Microsoft's +SRS=, Gmail's +caf_=, or plainly its own address), and its servers may
+ * sign what they send. Where it is at the From line's own domain or mail service, SPF, the signature and so DMARC pass for a
+ * forged original just as for an honest one. Nothing of that service's tells the two apart, so it is not shown.
+ *
+ * A supplier with a domain of his own is not touched: the mailbox's envelope is at another domain, and his own signature speaks for
+ * him. A mail straight from a mailbox at a service for everybody has that very mailbox on its envelope. At an owned domain
+ * another address there is usual (bounces): then the envelope alone is not enough, and his signature is asked for.
+ */
+function onlyHandedOn(hs: readonly { name: string; value: string }[], fields: readonly ResultField[]): boolean {
+  const froms = hs.filter((h) => h.name === "from"), from = mailboxOf((froms.length === 1 ? oneAddress(froms[0]!.value) : null) ?? "");
+  if (!from) return true;
+  const service = serviceOf(from.domain), theirs = (d: string): boolean => alignedDomains(d, from.domain) || (service !== null && serviceOf(d) === service);
+  const other = (m: { box: string; domain: string }): boolean => theirs(m.domain) && (m.box !== from.box || !(m.domain === from.domain || service !== null));
+  const said = fields.flatMap((f) => (f.methods ?? []).flatMap((m) => (m.name === "spf" ? [...m.text.matchAll(PROPS["smtp.mailfrom"])].map((x) => x[1]!.replace(/^<|>$/g, "")) : [])));
+  let handed = false, unsigned = false;
+  for (const e of said) {
+    const d = domainOf(e), marked = /\+(?:srs|caf_)=/i.test(e) || /^srs[01][=+-]/i.test(e);
+    handed ||= marked;
+    if (!d || !theirs(d)) continue;
+    const m = mailboxOf(e);
+    if (marked || (service !== null && (!m || other(m)))) return true;
+    if (!m || other(m)) unsigned = true;
+  }
+  // Nobody said whose mailbox it came from, and anybody has one there.
+  if (!said.length && service !== null) return true;
+  // The mailbox before the last one: it was at the sender's service, and its signature may be all that is left.
+  for (const h of hs) if (HANDED_BY.has(h.name)) for (const word of h.value.slice(0, MOST_FROM).split(/[\s<>,;"]+/)) { const m = word.includes("@") ? mailboxOf(word) : null; if (m && other(m)) return true; }
+  if (!unsigned) return false;
+  const signed = (fields[0]!.methods ?? []).some((m) => m.name === "dkim" && m.result === "pass" && alignedDomains(propDomain(m, "header.d", "header.i") ?? "", from.domain));
+  return handed || !signed;
+}
+
 /** The receiving server's result (the topmost), judged; `trusted` says whether that server is one of `ok`. Null: no result at all. */
 function received(raw: Uint8Array, ok: ReadonlySet<string>): { auth: SenderAuth; trusted: boolean } | null {
   const hs = headersOf(raw), r = topResults(hs);
@@ -267,6 +322,7 @@ function received(raw: Uint8Array, ok: ReadonlySet<string>): { auth: SenderAuth;
   const second = r.other && ok.has(r.other.by) && (r.other.methods === null || r.other.methods.length > 0) ? judge(r.other, from) : null;
   if (second?.verdict === "fail" && (!trusted || auth.verdict === "pass")) return { auth: second, trusted: true };
   if (trusted && auth.verdict === "pass" && r.broken) return { auth: { ...auth, verdict: "fail", why: "the chain of results is not whole" }, trusted };
+  if (trusted && auth.verdict === "pass" && onlyHandedOn(hs, [r.top, ...(r.other && ok.has(r.other.by) ? [r.other] : [])])) return { auth: { ...auth, verdict: "fail", why: HANDED_ON }, trusted };
   return { auth, trusted };
 }
 

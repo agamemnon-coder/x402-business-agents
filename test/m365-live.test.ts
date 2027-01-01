@@ -2,7 +2,7 @@
 // tick), the answer on the mail itself (m365Labels.ts), what Microsoft wrote of a sender, told and never gone by, and the times
 // (m365More.ts). What is refused first. Microsoft is a stand-in (./support/fakeMicrosoft.ts); made-up invoices, no network.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { AWAKE_EVERY_MS, AWAKE_MS } from "../cloud/node-host/azure/m365.js";
+import { AWAKE_EVERY_MS, AWAKE_MS, MOST_AWAKE } from "../cloud/node-host/azure/m365.js";
 import { labelOf, LABELS } from "../cloud/node-host/azure/m365Labels.js";
 import { PARTS } from "../cloud/node-host/azure/m365Connection.js";
 import type { EngineApi, InvoiceView } from "../cloud/src/engine/api.js";
@@ -79,8 +79,10 @@ describe("the label on the mail", () => {
       for (const x of [p("FAILED"), { status: "waiting_cfo", proposal: null }]) expect(await is(x)).toEqual(["Purser: wacht op jou"]);
       expect(await is({ status: "blocked" })).toEqual(["Purser: gestopt"]);
       expect(await is({ status: "paid" })).toEqual(["Purser: betaald"]);
-      // The last word on it: nothing is asked or written about this mail any more.
-      const w = writes().length; expect(await is({ status: "blocked" })).toEqual(["Purser: betaald"]); expect(writes().length).toBe(w);
+      const w = writes().length; expect(await is({ status: "paid" })).toEqual(["Purser: betaald"]); expect(writes().length).toBe(w);
+      // The bank gives it back a week later: the mail does not go on saying that it is paid. After thirty days nothing is asked about it.
+      pass(7 * 86_400); expect(await is({ status: "needs_review" })).toEqual(["Purser: wacht op jou"]);
+      pass(24 * 86_400); expect(await is({ status: "paid" })).toEqual(["Purser: wacht op jou"]);
     } finally { c.env.engine = real; }
   });
   it("of several invoices in one mail the one that asks most of a person; of none, or of one nobody knows, nothing", () => {
@@ -136,10 +138,25 @@ describe("the label on the mail", () => {
     m.off(); m = await withM365(c, ms);
     try { await D.drop("S-4"); await m.run(D.w.t.id); await F.drop("S-5"); await m.run(F.w.t.id); await still(false); } finally { c.env.engine = real; m.off(); m = await withM365(c, ms); }
     expect([D.on("S-4"), F.on("S-5")]).toEqual([["Purser: reading"], ["Purser: reading"]]);
+    // And between the look at what stands on the mail and the write.
+    const E = await box("moment", { language: "en" }); await E.drop("S-6"); let seen = 0;
+    ms.wrong = (method, url) => { if (method === "GET" && url.pathname.endsWith("/messages/S-6") && ++seen === 2) void c.env.sql.run("DELETE FROM m365_labels WHERE tenant_id = ?", [E.w.t.id]); return null; };
+    await m.run(E.w.t.id); ms.wrong = null;
+    expect([seen, E.on("S-6")]).toEqual([2, ["Purser: reading"]]);
     const B = await box("frozen", { language: "en" }); await B.drop("F-1"); const b4 = writes().length;
     await setFreeze(c.env.sql, { on: true, by: "the test", reason: "a drill", now: c.clock.now }); await m.run(B.w.t.id); await m.tick();
     expect(writes().length).toBe(b4);
     await setFreeze(c.env.sql, { on: false, by: "the test", reason: "over", now: c.clock.now });
+  });
+  it("switched off, Purser asks for the right no more and keeps no token that has it; reading goes on, and on again it is asked for again", async () => {
+    const A = await box("dropped", { language: "en" }), scopes = () => [...ms.access.values()].at(-1)!.scope, parts = async () => ((await c.req("GET", "/v1/m365", { key: A.w.t.session })).json.connection as { parts: string[] }).parts;
+    expect(scopes()).toMatch(/Mail\.ReadWrite/);
+    expect((await A.post("labels", { on: false }, false)).status).toBe(200);
+    expect(await parts()).toEqual(["mail"]);
+    await A.drop("P-1"); await m.run(A.w.t.id);
+    expect((await A.w.invoice("P-1")).invoice_no).toBe("P-1"); expect(A.on("P-1")).toEqual([]);
+    expect(scopes()).toMatch(/Mail\.Read( |$)/); expect(scopes()).not.toMatch(/Mail\.ReadWrite/);
+    expect((await A.post("labels", { on: true, only_invoices: true })).status).toBe(409);
   });
   it("one that Microsoft does not take holds up no invoice: later means later, a mail that is gone is left alone", async () => {
     const A = await box("busy", { language: "en" });
@@ -211,6 +228,16 @@ describe("awake", () => {
     await c.req("DELETE", "/v1/m365", { key: A.w.t.session }); k = ms.calls.length; await m.tick();
     expect(ms.calls.length).toBe(k); expect((await A.post("awake")).status).toBe(409);
   });
+});
+
+it("a whole run that is asked for during a quick look waits for it and then does everything; more awake mailboxes than are asked at once take turns", async () => {
+  const A = await box("whole"), ran = async () => (await c.env.sql.first<{ at: string }>("SELECT at FROM m365_runs WHERE tenant_id = ?", [A.w.t.id]))!.at;
+  pass(5); const before = await ran(), quick = m.tick(); while (!ms.calls.length) await Promise.resolve();
+  const k = lists(); await new Promise((r) => setTimeout(r, 5)); const whole = m.run(A.w.t.id); await Promise.all([quick, whole]);
+  expect(lists()).toBeGreaterThan(k); expect(await ran()).not.toBe(before); expect(await ran()).toBe(c.clock.now.toISOString());
+  pass(AWAKE_MS.mail / 1000 + 1); await m.tick();
+  for (let i = 0; i < MOST_AWAKE; i++) await m.mailboxes.look(`t_nobody${i}`);
+  await A.post("awake", {}, false); const at = lists(); await m.tick(); expect(lists()).toBe(at); await m.tick(); expect(lists()).toBe(at + 1);
 });
 
 it("the times of each mail, for the record: found, fetched, filed and told, paid only by the engine's own word; only for an owner", async () => {

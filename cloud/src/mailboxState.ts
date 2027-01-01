@@ -8,7 +8,7 @@
 // holds or lifts nothing.
 import { exchangeSays, type ExchangeSays } from "../../src/lib/exchangeSays.js";
 import { forwardingConfirmation, forwardingConfirmations } from "./mail.js";
-import { envelopeShown, fromAddressOf, senderAuthOf, TRUSTED_AUTHSERV } from "./mailAuth.js";
+import { HANDED_ON, envelopeShown, fromAddressOf, senderAuthOf, TRUSTED_AUTHSERV } from "./mailAuth.js";
 import type { Blobs, Sql } from "./store.js";
 import { TenantDb } from "./tenant.js";
 
@@ -22,6 +22,8 @@ export interface LastMail {
   through: "outlook" | "gmail" | null;
   /** What Microsoft wrote of the sender, for a mail that came through a mailbox of theirs. Look only. */
   microsoft: ExchangeSays["said"] | null;
+  /** The sender and that mailbox are at the same mail service, so a forged mail would look the same (../../src/lib/mailAuth.ts onlyHandedOn). */
+  same_service: boolean;
 }
 export interface MailboxState { address: string; /** When the first one came in. */ first_at: string | null; last: LastMail | null; /** Gmail's code, while no mail came in since. */ gmail_code: { code: string; gmail: string } | null }
 
@@ -31,15 +33,16 @@ const LOOKED_AT = 5;
 
 const stateOf = (r: Row): MailboxMail => (r.status === "queued" ? (r.note ? "waits" : "reading") : r.status === "refused" ? "refused" : r.filed === 0 ? "no_invoice" : "in");
 
+type Way = Pick<LastMail, "sender" | "through" | "microsoft" | "same_service">;
 /** What a mail's own fields say of its way here. */
-export function wayOf(raw: Uint8Array): Pick<LastMail, "sender" | "through" | "microsoft"> {
-  const by = envelopeShown(raw) ?? "", through = /\+srs=/.test(by) ? "outlook" : /\+caf_=/.test(by) ? "gmail" : null;
-  return { sender: senderAuthOf(raw).verdict === "pass", through, microsoft: through === "outlook" ? exchangeSays(raw, [TRUSTED_AUTHSERV]).said : null };
+export function wayOf(raw: Uint8Array): Way {
+  const auth = senderAuthOf(raw), by = envelopeShown(raw) ?? "", through = /\+srs=/.test(by) ? "outlook" : /\+caf_=/.test(by) ? "gmail" : null;
+  return { sender: auth.verdict === "pass", same_service: auth.why === HANDED_ON, through, microsoft: through === "outlook" ? exchangeSays(raw, [TRUSTED_AUTHSERV]).said : null };
 }
 
 /** A mail's way never changes (its id is its hash), and the card asks every few seconds: what was read once is not fetched and opened again here. */
-const WAYS = new Map<string, Pick<LastMail, "sender" | "through" | "microsoft"> | "gmail_code">(), MOST_WAYS = 500;
-async function wayOnce(blobs: Blobs, tenantId: string, r: Row): Promise<Pick<LastMail, "sender" | "through" | "microsoft"> | "gmail_code" | null> {
+const WAYS = new Map<string, Way | "gmail_code">(), MOST_WAYS = 500;
+async function wayOnce(blobs: Blobs, tenantId: string, r: Row): Promise<Way | "gmail_code" | null> {
   const key = `${tenantId}/${r.id}`, had = WAYS.get(key);
   if (had) return had;
   const raw = await blobs.get(r.blob_key).catch(() => null);
@@ -58,7 +61,7 @@ export async function mailboxState(sql: Sql, blobs: Blobs, tenantId: string, add
     const way = await wayOnce(blobs, tenantId, r);
     // Gmail's message with the code is no invoice mail: it says that the address is known, not that the rule works.
     if (way === "gmail_code") continue;
-    last = { id: r.id, at: r.received_at, state: stateOf(r), ...(way ?? { sender: null, through: null, microsoft: null }) };
+    last = { id: r.id, at: r.received_at, state: stateOf(r), ...(way ?? { sender: null, through: null, microsoft: null, same_service: false }) };
     break;
   }
   const first = last && await sql.first<{ at: string }>("SELECT MIN(received_at) AS at FROM inbound_mail WHERE tenant_id = ? AND (status <> 'done' OR filed IS NULL OR filed > 0 OR id = ?)", [tenantId, last.id]);

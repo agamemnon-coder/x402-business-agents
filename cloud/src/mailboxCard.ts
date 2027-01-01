@@ -22,6 +22,7 @@ export const MAILBOX_WORDS = {
     reading: "Purser is reading it.", in: "Purser read its invoice.", no_invoice: "There was no invoice in it. Purser looks for a PDF, a photo or an e-invoice in the attachments.", waits: "It is kept and waits. Invoices says what for.", refused: "Purser did not take it in. Invoices says why.",
     shown: "The mail server confirmed who sent it.", not: "The mail server could not confirm who sent it, so its invoices wait until you have looked.",
     not_way: "The sender's own signature did not come through your mailbox: he never signed the mail, or the mailbox changed it on the way. If it stays so, let this supplier mail straight to your Purser address.",
+    same: "The sender uses the same mail service as your mailbox, so a forged mail would look just the same. Let this supplier mail straight to your Purser address.",
     ms_passed: "Microsoft did confirm the sender when the mail reached your mailbox. Purser shows that, and does not go by it.", ms_failed: "Microsoft could not confirm the sender either.",
     see: "Show the steps", save: "Save this mail", open: "Open the invoices",
   },
@@ -39,6 +40,7 @@ export const MAILBOX_WORDS = {
     reading: "Purser leest hem.", in: "Purser las de factuur.", no_invoice: "Er zat geen factuur in. Purser zoekt een pdf, een foto of een e-factuur in de bijlagen.", waits: "Hij is bewaard en wacht. Bij Facturen staat waarop.", refused: "Purser nam hem niet aan. Bij Facturen staat waarom.",
     shown: "De mailserver bevestigde wie hem stuurde.", not: "De mailserver kon niet bevestigen wie hem stuurde, dus zijn facturen wachten tot jij hebt gekeken.",
     not_way: "De eigen handtekening van de afzender kwam niet door je mailbox: hij ondertekende de mail nooit, of de mailbox veranderde hem onderweg. Blijft dat zo, laat deze leverancier dan rechtstreeks naar je Purser-adres mailen.",
+    same: "De afzender zit bij dezelfde maildienst als je mailbox, dus een vervalste mail zou er net zo uitzien. Laat deze leverancier rechtstreeks naar je Purser-adres mailen.",
     ms_passed: "Microsoft bevestigde de afzender wel toen de mail in je mailbox kwam. Purser laat dat zien en gaat er niet op af.", ms_failed: "Microsoft kon de afzender ook niet bevestigen.",
     see: "Toon de stappen", save: "Bewaar deze mail", open: "Open de facturen",
   },
@@ -64,8 +66,8 @@ function mailboxCard(m){if(!m.inbox||m.demo||m.kind!=='session'||!m.scopes.inclu
     const l=r.last;if(!had||!l||r.gmail_code)open=!l||!!r.gmail_code;had=!!l;how.hidden=!open;again.hidden=open;
     if(!l){state.replaceChildren(el('p','mb-wait',[ic('clock'),el('span','',w('wait'))]));return}
     const kids=[el('p','mb-in',[ic('circle-check'),el('b','',w(r.first_at===l.at?'first':'last',{at:at(l.at)}))]),el('p','',w(l.state)+(l.sender===null||l.state==='no_invoice'||l.state==='refused'?'':' '+w(l.sender?'shown':'not')))];
-    if(l.sender===false){if(l.through)kids.push(el('p','',w('not_way')));if(l.microsoft==='passed'||l.microsoft==='failed')kids.push(el('p','',w('ms_'+l.microsoft)))}
-    const a=el('a','btn sm',w('open'));a.href='#/invoices';const k=btn(w('save'),'sm','download');k.onclick=()=>download('/v1/mail/mailbox/last','mail-as-it-came-in.eml').catch(()=>{});if(l.state!=='reading')kids.push(el('div','row2',[a,k]));
+    if(l.sender===false){if(l.same_service||l.through)kids.push(el('p','',w(l.same_service?'same':'not_way')));if(l.microsoft==='passed'||l.microsoft==='failed')kids.push(el('p','',w('ms_'+l.microsoft)))}
+    const a=el('a','btn sm',w('open'));a.href='#/invoices';const k=btn(w('save'),'sm','download');k.onclick=()=>download('/v1/mail/mailbox/'+encodeURIComponent(l.id),'mail-as-it-came-in.eml').catch(()=>{});if(l.state!=='reading')kids.push(el('div','row2',[a,k]));
     state.replaceChildren(...kids)};
   again.onclick=()=>{open=true;how.hidden=false;again.hidden=true;tabs.firstChild.focus()};
   const began=Date.now();let seen=false;
