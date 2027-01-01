@@ -8180,6 +8180,49 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/invoices/{id}/draft-deleted":
+    post:
+      operationId: sayDraftDeleted
+      tags:
+        - Engine (payments)
+      summary: "Say that the batch at Airwallex that holds this bill back was a draft, and was deleted there (a signed-in owner only; never an AP clerk, a key, an agent or a model): { batch_id }. Accepted only when Airwallex finds no batch under that id at that moment, its whole list does not show it, and it has no transfer for its payments; anything else, and no answer, refuses (409) with the reason. Pays nothing: what was held for that batch may be paid again under every rule, limit and signature"
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                batch_id:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{1,80}$"
+              required:
+                - batch_id
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/invoices/{id}/accept-credit":
     post:
       operationId: acceptCreditNote

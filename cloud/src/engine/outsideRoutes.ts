@@ -4,6 +4,8 @@
 // an agent or a model. Neither pays: a bill opened again is signed by the CFO whatever its amount (src/ap/checkerCore.ts).
 // Beside them, what a person says of a credit note (accept-credit): the same people, the same session, and no payment.
 // Shadow mode reads a closed bill as one the company paid in its own process (../valueRoutes.ts shadowOf).
+// And "This draft was deleted at the bank" (1 Jan 2027), an owner's alone: it frees bills that were held, and only where the bank
+// itself finds no such batch at that moment (src/payouts/draftDeleted.ts). It pays nothing: every rule and signature applies again.
 import { z } from "zod";
 import { AuthError } from "../auth.js";
 import type { EngineApi } from "./api.js";
@@ -12,6 +14,8 @@ import type { EngineCtx, EngineKit, EngineRoute } from "./routes.js";
 export const PaidElsewhereBody = z.object({ how: z.enum(["card", "direct_debit", "own_bank"]), paid_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }).strict();
 /** A credit note is accepted with how it was checked with the supplier: anyone who can mail the inbox can write one in a supplier's name. */
 export const AcceptCreditBody = z.object({ note: z.string().trim().min(3).max(300) }).strict();
+/** The batch is named by its id at Airwallex, as the page shows it. */
+export const DraftDeletedBody = z.object({ batch_id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/) }).strict();
 export const ReopenBody = z.object({ note: z.string().trim().min(3).max(300) }).strict();
 
 function person(c: EngineCtx, what: string): string {
@@ -44,6 +48,16 @@ export function outsideRoutes<C extends EngineCtx>(kit: EngineKit<C>, on: (run: 
       const out = await e.outside({ person: by, invoice_id: c.params[0]!, act: "reopen", note: b.note });
       if (!out.ok) return refused(out);
       return json(200, { invoice: out.invoice });
+    }) },
+    { method: "POST", path: "/v1/engine/invoices/{id}/draft-deleted", summary: "Say that the batch at Airwallex that holds this bill back was a draft, and was deleted there (a signed-in owner only; never an AP clerk, a key, an agent or a model): { batch_id }. Accepted only when Airwallex finds no batch under that id at that moment, its whole list does not show it, and it has no transfer for its payments; anything else, and no answer, refuses (409) with the reason. Pays nothing: what was held for that batch may be paid again under every rule, limit and signature", need: "ap", run: on(async (c, e) => {
+      const by = person(c, "says that a draft was deleted at the bank");
+      if (c.caller!.role !== "owner") throw new AuthError(403, "only an owner of this company says that a draft was deleted at the bank");
+      const none = await known(c, e);
+      if (none) return none;
+      const b = await kit.body(c, DraftDeletedBody, 1_000);
+      const out = await e.outside({ person: by, invoice_id: c.params[0]!, act: "draft_deleted", batch_id: b.batch_id });
+      if (!out.ok) return refused(out);
+      return json(200, { invoice: out.invoice, already: out.already });
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/accept-credit", summary: "Accept a credit note (a signed-in owner or AP clerk; never a key, an agent or a model): { note } (3 to 300 characters), how it was checked with the supplier. It is booked as less cost and less VAT to reclaim, and set against what that supplier is owed. It pays nothing and changes no payment: a bill is still paid as it was signed. 409 for a document that is no credit note, one that was rejected or blocked, one without a number or a supplier, and one that was accepted already under another id. To refuse one: do-not-pay, which also takes an accepted one out of the books. Answers { invoice, already }.", need: "ap", run: on(async (c, e) => {
       const by = person(c, "accepts a credit note");

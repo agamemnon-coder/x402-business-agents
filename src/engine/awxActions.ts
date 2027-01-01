@@ -295,6 +295,11 @@ export function airwallexActions(d: ActDeps) {
       return host.reconcile(reads, atAirwallex, drafts);
     },
 
+    /** An owner says that a draft was deleted at the bank (src/payouts/draftDeleted.ts): Airwallex is asked, with four reads. Nothing is sent. Every other act on a bill paid outside asks no bank. */
+    outside(a: Parameters<EngineHost["outside"]>[0]): ReturnType<EngineHost["outside"]> {
+      return host.outside(a, a.act === "draft_deleted" ? { batches: { getBatch: drafts.batches.getBatch, listBatches: () => ofBatches((b) => b.listBatches()) }, rail: { findTransferByRequestIdStrict: reads.findTransferByRequestIdStrict, readPayee: drafts.rail.readPayee } } : null);
+    },
+
     /** How many payouts and drafts at Airwallex the reconciliation would ask about now (read only, no call). */
     reconcilable(): number {
       return host.reconcilable(atAirwallex);

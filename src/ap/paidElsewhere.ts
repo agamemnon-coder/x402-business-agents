@@ -19,7 +19,9 @@ import { payableAccount, statusOf, type ApStatus } from "./checkerCore.js";
 import { realIbanOf } from "./holdClearance.js";
 import { recheck } from "./inbox.js";
 import { livePayoutOfBill } from "../agents/euroBill.js";
-import { billRequestIds, notedBatches } from "../payouts/openBatches.js";
+import { billRequestIds, IN_UNKNOWN_BATCH, notedBatches } from "../payouts/openBatches.js";
+import { type DeletedReads, sayDraftDeleted } from "../payouts/draftDeleted.js";
+import { payoutRequestId } from "../payouts/requestId.js";
 import { OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE } from "../payouts/sentBeforeRestore.js";
 import { expireDue, signedExpiry } from "../policy/approvals.js";
 import { secureTimes } from "../time/secureClock.js";
@@ -151,37 +153,56 @@ export async function reopenPaidElsewhere(db: DB, deps: RecheckDeps, id: string,
   return setStatus(db, id, statusOf(findings) === "ready" ? "waiting_cfo" : statusOf(findings), "system", { findings, reason: `${inv.proposal_id} may have been paid: it waits until the bank says so` }, now);
 }
 
-// --- what a page shows, and the two acts of a person -----------------------------------------------------------------
+/** The request ids that this bill's payments carry or may carry: of each that names it, and of the next one. */
+function requestIdsOf(db: DB, inv: ApInvoiceRow, now: Date): string[] {
+  const bill = { invoice_no: ledgerInvoiceNo(inv.invoice_no, inv.vendor), vendor: inv.vendor };
+  const asked = [...(inv.proposal_id ? [inv.proposal_id] : []), ...paymentsNaming(db, billRecord(db, inv), now).map((p) => p.proposal_id)].flatMap((id) => (db.prepare("SELECT json_extract(terms_json, '$.transfer_request_id') AS r FROM proposals WHERE proposal_id = ?").get(id) as { r: string | null } | undefined)?.r ?? []);
+  return [...new Set([payoutRequestId(db, bill), ...asked].flatMap((r) => billRequestIds(db, bill, r)))];
+}
+/** The batches at Airwallex that hold this bill back, which this ledger does not have: an owner may say of one that it was a draft, deleted there (src/payouts/draftDeleted.ts). */
+function heldBatches(db: DB, inv: ApInvoiceRow, now: Date): string[] {
+  if (!inv.invoice_no || inv.doc_kind !== "invoice" || !db.prepare("SELECT 1 FROM audit_log WHERE event = ? LIMIT 1").get(IN_UNKNOWN_BATCH)) return [];
+  return [...new Set(notedBatches(db, requestIdsOf(db, inv, now)).map((n) => n.batchId))];
+}
+
+// --- what a page shows, and the acts of a person -----------------------------------------------------------------
 
 /** On an invoice: how it was closed, and whether it can be closed now. */
 export interface OutsideView {
   closed: { how: PaidHow; paid_on: string | null; at: string } | null;
   /** Whether "Already paid another way" is offered. The act itself asks every refusal again (closeRefusal). */
   can_close: boolean;
+  /** The batches at Airwallex that hold it back and that this ledger does not have: of each an owner may say that it was a draft, deleted there. Absent: none. */
+  drafts?: string[];
 }
 
-/** Null when none of it applies: a bill filed for the CFO that is not stopped for good, paid or rejected, or a copy of another. */
+/** Null when none of it applies: a bill filed for the CFO that is not stopped for good or held back by such a batch, paid or rejected, or a copy of another. */
 export function outsideView(db: DB, inv: ApInvoiceRow, now = new Date()): OutsideView | null {
   if (inv.doc_kind !== "invoice") return null;
   const r = inv.status === "paid_elsewhere" ? paidElsewhereOf(db, inv.id) : null;
   const can_close = (CLOSABLE.has(inv.status) || inv.status === "waiting_cfo" && stoppedForGood(db, inv, now) === null) && !looksLikeCopy(db, inv);
-  if (!r && !can_close) return null;
-  return { closed: r ? { how: r.how, paid_on: r.paid_on, at: r.closed_at } : null, can_close };
+  const drafts = inv.status === "paid" || inv.status === "rejected" ? [] : heldBatches(db, inv, now);
+  if (!r && !can_close && !drafts.length) return null;
+  return { closed: r ? { how: r.how, paid_on: r.paid_on, at: r.closed_at } : null, can_close, ...(drafts.length ? { drafts } : {}) };
 }
 
 /** One act of a signed-in person (`person`: their id in the cloud): the routes that call it admit nobody else. */
 export type OutsideAct = { person: string; invoice_id: string } & (
   | { act: "close"; how: PaidHow; paid_on: string | null }
-  | { act: "reopen"; note: string });
+  | { act: "reopen"; note: string }
+  /** An owner only: the route says so (cloud/src/engine/outsideRoutes.ts). */
+  | { act: "draft_deleted"; batch_id: string });
 export type OutsideResult = { ok: true; invoice: ApInvoiceRow; already: boolean } | { ok: false; code: "not_found" | "refused"; reason: string };
 
-export async function actOutside(db: DB, deps: RecheckDeps, a: OutsideAct): Promise<OutsideResult> {
+/** `reads`: what is asked of Airwallex for "this draft was deleted"; without it that is refused. */
+export async function actOutside(db: DB, deps: RecheckDeps, a: OutsideAct, reads: DeletedReads | null = null): Promise<OutsideResult> {
   const now = (deps.now ?? (() => new Date()))();
   const inv = apInvoice(db, a.invoice_id);
   if (!inv) return { ok: false, code: "not_found", reason: "no such invoice in this company" };
   const who = { by: a.person, actor: "human" as const };
   try {
     if (a.act === "close") return { ok: true, ...closePaidElsewhere(db, inv.id, { ...who, how: a.how, paidOn: a.paid_on }, now) };
+    if (a.act === "draft_deleted") return { ok: true, already: await sayDraftDeleted(db, reads, { invoiceId: inv.id, ids: requestIdsOf(db, inv, now), batchId: a.batch_id, ...who }, now) === 0, invoice: apInvoice(db, inv.id)! };
     return { ok: true, already: false, invoice: await reopenPaidElsewhere(db, deps, inv.id, { ...who, note: a.note }) };
   } catch (e) {
     return { ok: false, code: "refused", reason: e instanceof Error ? e.message : String(e) };

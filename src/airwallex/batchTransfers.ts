@@ -138,6 +138,9 @@ export function itemBody(i: BatchItemIn): Record<string, unknown> {
   };
 }
 
+/** Whether this is Airwallex's own "not found", by its status and its code: no answer, and any other one, says nothing. */
+export const notFoundThere = (e: unknown): boolean => { const x = e as { status?: unknown; code?: unknown } | null; return x?.status === 404 && x.code === "not_found"; };
+
 const LIST_PAGE = 100;
 /** The most pages of batches read; more is no answer, never "nothing there". */
 export const MAX_BATCH_PAGES = 50;

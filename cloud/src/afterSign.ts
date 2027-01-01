@@ -84,11 +84,13 @@ export const AFTER_WORDS = {
   },
 } as const;
 
-/** The reasons of the engine that ask a person to do something at the bank (src/payouts/openBatches.ts listedWords, notedWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds them together. */
+/** The reasons of the engine that ask a person to do something at the bank (src/payouts/openBatches.ts listedWords, notedWords, goneWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds them together. */
 const THEN = "Look up that batch there\\. Did it pay this bill\\? Close the bill as paid another way\\. Was it cancelled\\? Pay the bill again\\. Both once this payment is cancelled or over\\.", THEN_NL = "Zoek die batch daar op. Is deze factuur daar betaald? Sluit hem als anders betaald. Is de batch geannuleerd? Betaal de factuur opnieuw. Beide pas als deze betaling geannuleerd of voorbij is.";
 export const IN_BATCH_NL: readonly (readonly [string, string])[] = [
   [`this bill is in batch (\\S+) at Airwallex, which is not in these records, and may be paid there\\. ${THEN}`, `deze factuur zit in batch $1 bij Airwallex, die hier niet bekend is, en kan daar betaald worden. ${THEN_NL}`],
   [`this bill may have been paid in batch (\\S+) at Airwallex, which is not in these records\\. ${THEN}`, `deze factuur is misschien betaald in batch $1 bij Airwallex, die hier niet bekend is. ${THEN_NL}`],
+  ["this bill may have been paid in batch (\\S+), which Airwallex does not find any more\\. Nothing is sent of what was signed with it\\. Look in your bank first\\. Was it paid\\? Close the bill as paid another way\\. Was it a draft that somebody deleted there\\? An owner says so on the page of the bill\\.",
+    "deze factuur is misschien betaald in batch $1, die Airwallex niet meer vindt. Niets van wat ermee getekend is, wordt verstuurd. Kijk eerst bij je bank. Is hij betaald? Sluit de factuur als anders betaald. Was het een concept dat daar verwijderd is? Een eigenaar zegt dat op de pagina van de factuur."],
 ];
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");

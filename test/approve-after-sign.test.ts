@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AFTER_SIGN_JS, AFTER_WORDS } from "../cloud/src/afterSign.js";
 import { NL_PATTERNS } from "../cloud/src/consoleNl.js";
-import { batchNamed, listedWords, notedWords } from "../src/payouts/openBatches.js";
+import { batchNamed, goneWords, listedWords, notedWords } from "../src/payouts/openBatches.js";
 import { APPROVE_TERMS_JS, approveViewPage } from "../cloud/src/approveView.js";
 import { consolePage } from "../cloud/src/console.js";
 import { MOVES_NOTHING } from "../cloud/src/batchCard.js";
@@ -56,10 +56,10 @@ describe("where a signed payment stands, from what was read and nothing else", (
   });
 
   it("the reason that asks a person to look up a batch at the bank is said in the page's own language, whole", () => {
-    for (const [words_, nl] of [[notedWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [listedWords, /zit in batch btr_0123456789abcdef0123456789abcd bij Airwallex/]] as const) {
+    for (const [words_, nl] of [[notedWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [listedWords, /zit in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [goneWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd, die Airwallex niet meer vindt/]] as const) {
     const why = words_("btr_0123456789abcdef0123456789abcd"), q = { status: "APPROVED", again: { state: "dead", check: "paid_before_restore", why } };
     const said = (l: "en" | "nl", s: unknown = null) => { const w = words(l); return w.afterLines(w.afterState(q, s, pay), "", pay)[0]![0]; };
-    expect(said("en")).toContain(why); expect(said("nl")).toMatch(nl); expect(said("nl")).toMatch(/Zoek die batch daar op.*anders betaald.*Betaal de factuur opnieuw.*voorbij is\./); expect(said("nl")).not.toMatch(/…|this bill/);
+    expect(said("en")).toContain(why); expect(said("nl")).toMatch(nl); expect(said("nl")).toMatch(words_ === goneWords ? /Kijk eerst bij je bank.*anders betaald.*Een eigenaar zegt dat op de pagina van de factuur\./ : /Zoek die batch daar op.*anders betaald.*Betaal de factuur opnieuw.*voorbij is\./); expect(said("nl")).not.toMatch(/…|this bill/);
     const p = NL_PATTERNS.find(([re]) => new RegExp(re).test(why))!; expect(why.replace(new RegExp(p[0]), p[1])).toMatch(nl); expect(batchNamed(why)).toBe("btr_0123456789abcdef0123456789abcd");
     }
   });

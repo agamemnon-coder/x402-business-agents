@@ -294,8 +294,8 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
           return;
         } catch (e) {
           // A line was sent before and nothing of the batch was begun: line by line, that line alone is adopted or held.
-          // Not when it was sent in this very batch: that one has the other lines too, so the whole batch waits for a person.
-          if (!(e instanceof LineSentBefore) || e.itself || atAirwallex) throw e;
+          // Not when it was sent in this very batch, or in one that is not found any more: that one has the other lines too, or may have, so the whole batch waits for a person.
+          if (!(e instanceof LineSentBefore) || e.whole || atAirwallex) throw e;
           notFit = e.message; asked = true;
         }
       }

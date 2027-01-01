@@ -17,7 +17,7 @@ import { MAIL_LEFT_JS, MAIL_WORDS } from "../cloud/src/consoleMailLeft.js";
 
 interface El { tag: string; kids: El[]; text: string; value: string; checked: boolean; hidden: boolean; type: string; id: string; dataset: Record<string, string>; onclick?: () => void }
 interface Page {
-  ouOpen(status: string): boolean; waysCard(v: object, o: object): El | null; outsideCard(v: object, o: object): El | null; ownBillCard(v: object, o: object): El | null; ownSays(i: object): string | null; ownPay(i: object): boolean; ownChip(i: object): El | null; ownNext(i: object): string; ownFindings(i: object): { code: string }[];
+  ouOpen(status: string): boolean; waysCard(v: object, o: object): El | null; outsideCard(v: object, o: object): El | null; draftCard(v: object, o: object): El | null; ownBillCard(v: object, o: object): El | null; ownSays(i: object): string | null; ownPay(i: object): boolean; ownChip(i: object): El | null; ownNext(i: object): string; ownFindings(i: object): { code: string }[];
   heldWhy(i: object): string; homeCount(m: object, items: object[]): { held: { id: string }[]; n: number };
 }
 const all = (e: El): El[] => [e, ...e.kids.flatMap(all)];
@@ -38,7 +38,7 @@ function page(nl: boolean, answer: (path: string, o: { body?: object }) => Promi
   class Expired extends Error {}
   const text = { NL: nl, el, ic: () => null, btn: (l: string) => el("button", "", l), fld: (l: string, x: unknown) => el("div", "", [l, x]), note: (s: string) => el("p", "", s), t: (k: string) => k, finding: (f: { detail?: string }) => f.detail ?? "", cap: (x: string) => x, nb: (s: string) => s, day: (d: string) => d, today: "2026-12-24", isCn: () => false,
     how: (k: string) => k, answerLost: () => false, hoKeep: (s: string) => { kept.push(s); }, Expired, api: answer, encodeURIComponent, document: { querySelector: () => null }, S: null };
-  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${ASIDE};${WAYS_JS}` : ""};${OUTSIDE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
+  return runInNewContext(`${ways ? `${FIX_JS};${HOLDS_JS};${ASIDE};${WAYS_JS}` : ""};${OUTSIDE_JS};${TODAY_JS};({${ways ? "waysCard," : ""}outsideCard,draftCard,ownBillCard,ownSays,ownPay,ownChip,ownNext,ownFindings,heldWhy,homeCount,ouOpen})`, text) as Page;
 }
 const none = async () => ({});
 const REAL = { code: "sandbox_real_iban", level: "block" }, FRESH = { code: "new_supplier", level: "wait" };
@@ -165,6 +165,24 @@ describe("I paid this at my own bank", () => {
   });
 });
 
+describe("this draft was deleted at the bank", () => {
+  const V = (drafts?: string[], outside: object = { closed: null, can_close: false }) => ({ id: "AP-0001", status: "waiting_cfo", vendor: "KPN B.V.", findings: [], outside: { ...outside, ...(drafts ? { drafts } : {}) } }), owner = { ...may, owner: true };
+  it("is offered to an owner only, and only where such a batch holds the bill back", () => {
+    const P = page(false, none);
+    expect(P.draftCard(V(["btr_1"]), may), "a clerk").toBeNull(); expect(P.draftCard(V(), owner)).toBeNull(); expect(P.draftCard({ id: "AP-0001", status: "ready", findings: [] }, owner)).toBeNull();
+    expect(P.draftCard(V(["btr_1"], { closed: { how: "card", paid_on: null, at: "2026-12-21T09:00:00Z" }, can_close: false }), owner), "a closed one too").not.toBeNull();
+  });
+  it("warns to look in the bank first, in both languages, sends exactly that batch, and says the bank's refusal as it is", async () => {
+    for (const nl of [false, true]) {
+      const sent: [string, object | undefined][] = [], kept: string[] = [], box = page(nl, async (p, o) => { sent.push([p, o.body]); return {}; }, kept).draftCard(V(["btr_1"]), owner)!, go = all(box).find((e) => e.dataset.act === "draft_deleted")!;
+      expect(words(box)).toMatch(nl ? /batch btr_1.*Kijk eerst bij je bank/ : /batch btr_1.*Look in your bank first/); expect(words(go)).toBe(nl ? "Dit concept is bij de bank verwijderd" : "This draft was deleted at the bank"); expect(sent).toEqual([]);
+      go.onclick!(); await new Promise((r) => setTimeout(r, 0)); expect(JSON.parse(JSON.stringify(sent))).toEqual([["/v1/engine/invoices/AP-0001/draft-deleted", { batch_id: "btr_1" }]]); expect(kept[0]).toMatch(nl ? /Er is niets betaald/ : /Nothing was paid/);
+      const no = page(nl, async () => { throw new Error("Airwallex still has batch btr_1 (DRAFTING), so it was not deleted. Nothing was changed"); }).draftCard(V(["btr_1", "btr_2"]), owner)!, two = all(no).filter((e) => e.dataset.act === "draft_deleted");
+      expect(two.map((b) => b.dataset.batch)).toEqual(["btr_1", "btr_2"]); two[1]!.onclick!(); await new Promise((r) => setTimeout(r, 0)); expect(words(no)).toContain("Airwallex still has batch btr_1");
+    }
+  });
+});
+
 describe("the words and the page", () => {
   it("Dutch has every sentence, with the same blanks", () => {
     const blanks = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
@@ -176,7 +194,7 @@ describe("the words and the page", () => {
   });
   it("the console has the cards, and its script still parses", () => {
     const html = consolePage("n", { origin: "https://cloud.test", rpId: "cloud.test", mailDomain: "in.test", engine: true });
-    for (const s of ["function outsideCard", "function ownBillCard", "details.outside", "function mailCard"]) expect(html).toContain(s);
+    for (const s of ["function outsideCard", "function ownBillCard", "function draftCard", "details.outside", "function mailCard"]) expect(html).toContain(s);
   });
 });
 

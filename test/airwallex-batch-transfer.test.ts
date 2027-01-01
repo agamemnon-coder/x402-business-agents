@@ -644,12 +644,13 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     ["a draft still, in which its lines failed their validation", (s) => { s.batch.status = "DRAFTING"; for (const i of s.items) i.status = "VALIDATION_FAILED"; }],
     ["a draft that is no longer listed, in which its lines failed their validation", (s) => { s.batch.status = "DRAFTING"; for (const i of s.items) i.status = "VALIDATION_FAILED"; unlisted(s.batch.id); }],
     ["there, its lines never booked, and not all of them answered", (s) => { s.batch.status = "PARTIALLY_BOOKED"; for (const i of s.items) i.status = "BOOKING_FAILED"; readAs((b) => { b.totalItemCount = 9; }); }],
-  ])("noted in an older batch that is now %s: nothing is sent, alone or in a batch, and a person is told which batch", async (_, change) => {
+  ])("noted in an older batch that is now %s: nothing is sent, alone or in a batch, and a person is told which batch", async (name, change) => {
     const { again, sent } = await restoredAfter(), all = lines(again.proposal_id);
     for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(/is in batch btr_\d+ at Airwallex/);
     change(sent);
-    const SAYS = new RegExp(sent.batch.id);
-    for (let n = 0; n < 2; n++) { for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(SAYS); await expect(flow(again.proposal_id)).rejects.toThrow(/2 of 2 lines not paid/); }
+    // Not a whole answer: tried again later. Not found, or another one answers: everything that was signed together waits.
+    const unread = /own read fails|cannot be read|not all of them/.test(name), gone = /not found there|another batch is answered|another company's/.test(name), SAYS = unread ? /could not be read in full/ : new RegExp(sent.batch.id);
+    for (let n = 0; n < 2; n++) { for (const l of all) await expect(flow(l.proposal_id)).rejects.toThrow(SAYS); await expect(flow(again.proposal_id)).rejects.toThrow(unread || gone ? SAYS : /2 of 2 lines not paid/); }
     expect([sends(), transfers(), overs(), all.map((l) => row(l.proposal_id).status)]).toEqual([[], [], [], ["APPROVED", "APPROVED"]]);
     expect([...batches.batches.keys()].filter((id) => id !== sent.batch.id)).toEqual([]);
   });
@@ -782,6 +783,42 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     expect([sentFor(), sends().length, batches.batches.size, row(c.proposal_id).status]).toEqual([[c.terms.transfer_request_id], 1, 1, "EXECUTED"]);
   });
 
+  // No whole answer is no answer (1 Jan 2027). A and B are signed together again, and B sits in the older batch too; A is the one that is known.
+  const noAnswer = (status: number, code: string) => () => { batches.getBatch = async () => { throw new AirwallexError(status, code, {}, "/batch_transfers/btr_1"); }; };
+  it.each<[string, boolean, (s: FakeSent) => void, RegExp]>([
+    ["is listed with two lines, and shows only the first", false, (s) => { const all = batches.listItems.bind(batches); batches.listItems = async (id) => (await all(id)).slice(0, 1); void s; }, /could not be read in full/],
+    ["is listed with two lines, and shows the first one twice", false, () => { const all = batches.listItems.bind(batches); batches.listItems = async (id) => { const [x] = await all(id); return [x!, x!]; }; }, /could not be read in full/],
+    ["is in no list, and its own read shows one of its two lines", true, (s) => { unlisted(s.batch.id); const all = batches.listItems.bind(batches); batches.listItems = async (id) => (await all(id)).slice(0, 1); }, /could not be read in full/],
+    ["is in no list, and its own read is a 503", true, (s) => { unlisted(s.batch.id); noAnswer(503, "service_unavailable")(); }, /could not be read in full/],
+    ["is in no list, and something else answers 404 for it", true, (s) => { unlisted(s.batch.id); noAnswer(404, "no_route")(); }, /could not be read in full/],
+    ["is in no list, and is not found by its id", true, (s) => { unlisted(s.batch.id); noAnswer(404, "not_found")(); }, /batch btr_1, which Airwallex does not find any more.*Look in your bank first.*An owner says so/],
+  ])("the older batch %s: nothing is sent, as one batch, line by line, or the other bill alone", async (_, known, change, says) => {
+    const { again, sent } = await restoredAfter(), [a, b] = lines(again.proposal_id); takesAll(); change(sent); if (known) noteOnly(a!, sent.batch.id);
+    for (const id of [b!.proposal_id, again.proposal_id, a!.proposal_id, b!.proposal_id]) await expect(flow(id), id).rejects.toThrow(says);
+    vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off"); try { await expect(flow(again.proposal_id)).rejects.toThrow(says); } finally { vi.unstubAllEnvs(); }
+    expect([sends(), batches.batches.size, transfers(), row(b!.proposal_id).status]).toEqual([[], 1, [], "APPROVED"]);
+  });
+
+  it("not found any more, the other bill signed again without the first: it waits still; the batch is there after all without it: it is paid", async () => {
+    const { again, sent } = await restoredAfter(), [a, b] = lines(again.proposal_id), get = batches.getBatch.bind(batches), list = batches.listBatches.bind(batches); takesAll(); noteOnly(a!, sent.batch.id);
+    unlisted(sent.batch.id); noAnswer(404, "not_found")(); await expect(flow(again.proposal_id)).rejects.toThrow(/does not find any more/);
+    expect(cancelApproved(db, again.proposal_id, { by: "cfo", how: "test" }, now)).toMatchObject({ ok: true }); await syncPayments(db, { now: () => now });
+    const bill = (l: typeof a) => (db.prepare("SELECT id FROM ap_invoices WHERE invoice_no = ?").get(l!.terms.invoice_no!.split(" · ")[0]) as { id: string }).id, next = await payApInvoices(db, awx, [bill(b)] as never, now), id = lines(next.batch!.proposal_id)[0]!.proposal_id;
+    decide(db, { proposalId: next.batch!.proposal_id, decision: "APPROVED", typedPrefix: next.batch!.terms_sha256.slice(0, 8), approver: "cfo", method: "cli" }, now);
+    await expect(flow(id)).rejects.toThrow(/does not find any more/); await expect(flow(next.batch!.proposal_id)).rejects.toThrow(/does not find any more/); expect(sends()).toEqual([]);
+    // A bill that was signed with neither of them is not stopped by it.
+    const other = await signed(now, [C, D]); await flow(lines(other.proposal_id)[0]!.proposal_id); expect(sends()).toHaveLength(1);
+    Object.assign(batches, { getBatch: get, listBatches: list }); sent.items.splice(sent.items.findIndex((i) => i.requestId === b!.terms.transfer_request_id), 1);
+    await flow(id); expect(sentFor()).toContain(b!.terms.transfer_request_id);
+  });
+
+  it("noted for one bill by an older version, which wrote only that one down: a payment of another bill of that batch, signed on its own, finds it", async () => {
+    const { again, sent } = await restoredAfter([...INVOICES, C]), [a, b] = lines(again.proposal_id); takesAll(); noteOnly(a!, sent.batch.id); booked(sent);
+    db.prepare("DELETE FROM batch_lines").run(); await expect(flow(b!.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id)); expect(sends()).toEqual([]);
+    // Read once in full: not read again for a bill that is not in it.
+    const other = await signed(now, [D, bergtex("BTX-2026-45", "800.00", "152.00", "952.00")]); batches.calls.length = 0; await flow(lines(other.proposal_id)[0]!.proposal_id); expect([batches.calls, sends().length]).toEqual([["listBatches"], 1]);
+  });
+
   // The switch of the one batch is off: nothing asked for all lines yet, and the line that goes first is not the one that was noted.
   it.each([["another batch", 0], ["another batch", 1], ["this very batch", 0], ["this very batch", 2]] as const)("run line by line from the start, and %s has the lines, of which only line %i was noted: none of them is sent", async (which, k) => {
     vi.stubEnv("AIRWALLEX_BATCH_TRANSFER", "off");
@@ -808,7 +845,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const { again, sent } = await restoredAfter([...INVOICES, C, D].slice(0, 2)), [a, b] = lines(again.proposal_id), other = { ...sent.items[0]!, requestId: "" };
     // A bill that this ledger does not know yet, under the id that it will have.
     const key = db, probe = permitTypedApprovals(new Database(key.serialize()) as unknown as DB); db = probe; const later = ridsOf((await signed(now, [C, D])).proposal_id)[0]!; db = key;
-    sent.items.push({ ...other, requestId: later }); takesAll();
+    sent.items.push({ ...other, id: "bti_later", requestId: later }); takesAll();
     await expect(flow(a!.proposal_id)).rejects.toThrow(/is in batch btr_/); booked(sent);
     await expect(flow(b!.proposal_id)).rejects.toThrow(new RegExp(sent.batch.id));
     const next = await signed(now, [C, D]), [c, d] = lines(next.proposal_id); expect(c!.terms.transfer_request_id).toBe(later);

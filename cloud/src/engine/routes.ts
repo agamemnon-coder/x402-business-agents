@@ -47,7 +47,7 @@ import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { withOwn, withoutAccountHash } from "../ownInvoice.js";
 import { logEvent } from "../log.js";
 import { payeeMarks } from "../payeeMarks.js";
-import { AcceptCreditBody, outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
+import { AcceptCreditBody, DraftDeletedBody, outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
 // The shadow report's pages: pure functions over the report the engine answers (no engine code comes with them).
@@ -291,7 +291,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
   "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/import": PoList,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing, "POST /v1/engine/stopped-files/{id}/let-in": LetIn, "POST /v1/engine/stopped-files/{id}/delete": Nothing,
-  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/accept-credit": AcceptCreditBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
+  "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/draft-deleted": DraftDeletedBody, "POST /v1/engine/invoices/{id}/accept-credit": AcceptCreditBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
 
 /** Standard base64 into bytes, refused before it is decoded when it is not base64 or holds more than the limit. */

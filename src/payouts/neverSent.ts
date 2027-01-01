@@ -21,6 +21,7 @@ import { signedExpiry } from "../policy/approvals.js";
 import { awxBatchOfLine } from "../policy/awxBatchLink.js";
 import { secureTimes } from "../time/secureClock.js";
 import { adoptableRow, adoptionRefused, type AdoptableRow } from "./adoptable.js";
+import { everyBatchOver } from "./openBatches.js";
 import { laterAttemptHeld, type ClosedLookup } from "./requestId.js";
 import { rowConflict } from "./rowConflict.js";
 import { sentInBatchBefore } from "./sentBeforeRestore.js";
@@ -35,8 +36,8 @@ const NOT_AT_BANK = "transfer.not_at_bank", NEVER_SENT = "transfer.never_sent";
 function over(db: DB, requestId: string, at: Date): AdoptableRow | null {
   const row = adoptableRow(db, requestId);
   if (!row || adoptionRefused(db, requestId) || rowConflict(db, requestId)) return null;
-  // Its item has no transfer until that batch is approved there, so nothing found means nothing.
-  if (awxBatchOfLine(db, row.proposal_id) || sentInBatchBefore(db, requestId)) return null;
+  // Its item has no transfer until that batch is approved there, so nothing found means nothing. Not once that batch is over (./openBatches.ts); before its bill is sent again every batch is read.
+  if (awxBatchOfLine(db, row.proposal_id) || sentInBatchBefore(db, requestId) && !everyBatchOver(db, requestId)) return null;
   const p = db.prepare("SELECT status, terms_json, expires_at FROM proposals WHERE proposal_id = ?").get(row.proposal_id) as { status: string; terms_json: string; expires_at: string };
   return ["FAILED", "EXPIRED", "NEEDS_REAPPROVAL"].includes(p.status) && Date.parse(signedExpiry(p)) <= at.getTime() ? row : null;
 }

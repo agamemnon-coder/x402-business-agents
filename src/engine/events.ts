@@ -141,6 +141,7 @@ const EVENTS: Record<string, Pick> = {
   "ap.status": (p) => ({ status: p.to, from: p.from, proposal_id: p.proposal_id }),
   "ap.paid_elsewhere": copy("how"),
   "ap.paid_elsewhere_reopened": copy("how"),
+  "ap.draft_deleted": copy("payments"),
   "ap.duplicate_document": copy("invoice_id"),
   "ap.duplicate_cleared": NONE,
   // 22 Dec 2026: which fields a person changed, by name; never what they said before or after.

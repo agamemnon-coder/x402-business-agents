@@ -37,9 +37,9 @@ import { exclusive } from "../policy/payoutLock.js";
 import { originJson } from "../provenance/origin.js";
 import { closedButHeld, laterAttemptHeld, ledgerBehindWords, recordLedgerBehind, replacementRequestId } from "../payouts/requestId.js";
 import type { AirwallexRail } from "../airwallex/port.js";
-import { batchTransferOn, BATCH_TRANSFER_FLAG, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
+import { batchTransferOn, BATCH_TRANSFER_FLAG, notFoundThere, type AwxBatch, type AwxBatchItem, type BatchItemIn, type BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { describeTransferStatus } from "../airwallex/approvals.js";
-import { closeRefusedBatch, noteClosedWithBatch, notDeleted, notFoundThere } from "./batchDrafts.js";
+import { closeRefusedBatch, noteClosedWithBatch, notDeleted } from "./batchDrafts.js";
 import { askedFirst, asksFirst } from "./beforeCreate.js";
 import { holdReason, payeeReason } from "./invoicePayment.js";
 import { canaryHoldWords } from "../policy/canary.js";
@@ -225,9 +225,9 @@ export function oneBatchRefusal(db: DB, batchId: string): string | null {
   return null;
 }
 
-/** Airwallex holds a payout of a line already: this batch is not made, and nothing was written or sent. `inBatch`: the lines another batch there holds. `itself`: that one is this very batch, sent before, and not found under its request id. */
+/** Airwallex holds a payout of a line already: this batch is not made, and nothing was written or sent. `inBatch`: the lines another batch there holds. `whole`: that one is this very batch, sent before, and not found under its request id, or Airwallex does not find it any more: nothing of this batch is sent. */
 export class LineSentBefore extends Error {
-  constructor(message: string, readonly inBatch: { requestId: string; approvalSha256: string; held: HeldInBatch }[] = [], readonly itself = false) { super(message); }
+  constructor(message: string, readonly inBatch: { requestId: string; approvalSha256: string; held: HeldInBatch }[] = [], readonly whole = false) { super(message); }
 }
 
 /**
@@ -262,14 +262,14 @@ async function refuseIfLineSentBefore(db: DB, rails: { batches: BatchTransferRai
   try { held = await heldInUnknownBatches(db, rails.batches, lines.map((l) => { const t = l.terms as InvoicePaymentTerms; return { proposalId: l.proposal_id, requestId: t.transfer_request_id, all: billRequestIds(db, t, t.transfer_request_id) }; }), { own, now }); } catch (cause) {
     throw new Error(BATCHES_UNREAD, { cause });
   }
-  const first = held.find((h) => h.itself) ?? held[0], sha = new Map(lines.map((l) => [l.proposal_id, l.terms_sha256]));
-  if (first || sent.length) throw new LineSentBefore(first?.itself ? heldWords(first) : sent[0] ?? heldWords(first!), held.map((h) => ({ requestId: h.requestId, approvalSha256: sha.get(h.proposalId)!, held: h.held })), held.some((h) => h.itself));
+  const all = held.find((h) => h.itself) ?? held.find((h) => h.whole), first = all ?? held[0], sha = new Map(lines.map((l) => [l.proposal_id, l.terms_sha256]));
+  if (first || sent.length) throw new LineSentBefore(all ? heldWords(all) : sent[0] ?? heldWords(first!), held.map((h) => ({ requestId: h.requestId, approvalSha256: sha.get(h.proposalId)!, held: h.held })), !!all);
 }
 
 /**
  * Before a batch runs line by line without having asked as one batch: where a line of it was noted in a batch at Airwallex that this ledger does not
  * know, what that batch holds is read for all its lines first, so that no line goes out before a later one has shown that it is in there. Stops the
- * whole batch where that one is this very batch. Nothing noted: nothing is asked here, each line asks for itself.
+ * whole batch where that one is this very batch, or is not found any more. Nothing noted: nothing is asked here, each line asks for itself.
  */
 export async function askForAllLines(db: DB, batches: BatchTransferRail | null, batchId: string, now = new Date()): Promise<void> {
   const p = db.prepare("SELECT terms_json, terms_sha256 FROM proposals WHERE proposal_id = ?").get(batchId) as { terms_json: string; terms_sha256: string };
@@ -281,8 +281,8 @@ export async function askForAllLines(db: DB, batches: BatchTransferRail | null, 
     recordBlocked(db, batchId, BATCHES_UNREAD, now, "payment_unchecked");
     throw new Error(BATCHES_UNREAD, { cause });
   }
-  const itself = held.find((h) => h.itself);
-  if (itself) { recordBlocked(db, batchId, heldWords(itself), now, "paid_before_restore"); throw new Error(heldWords(itself)); }
+  const all = held.find((h) => h.itself) ?? held.find((h) => h.whole);
+  if (all) { recordBlocked(db, batchId, heldWords(all), now, "paid_before_restore"); throw new Error(heldWords(all)); }
 }
 
 /** Runs an approved batch as one Airwallex batch transfer. Throws when the flag is off or a check refuses it. */
@@ -321,7 +321,8 @@ export async function executeAsOneAirwallexBatch(db: DB, rails: { batches: Batch
     if (!found || !GOING.has(found.status)) {
       try { await refuseIfLineSentBefore(db, rails, signedLines, { requestId, found }, now()); } catch (e) {
         // This very batch was sent before and is not found under its request id: no other is made with that id, whatever the bank would answer to it, also not as a draft to refuse.
-        if (e instanceof LineSentBefore && e.itself && !found) { recordBlocked(db, batchId, e.message, now(), "paid_before_restore"); throw e; }
+        // Nor where a line was in a batch that is not found any more: a refusal would free the others, and that batch may have held them.
+        if (e instanceof LineSentBefore && e.whole && !found) { recordBlocked(db, batchId, e.message, now(), "paid_before_restore"); throw e; }
         if (!(e instanceof LineSentBefore) || (!found && !prior)) throw e;
         if (!found) sentBefore = e; else {
         // Not deleted by Purser: the deletion frees each line's mark that it was sent (src/airwallex/routedRail.ts). Not run

@@ -112,13 +112,13 @@ const isEnd = (e: unknown, b: { check: string; reason: string }): boolean =>
  * Records that the look-up for another payment was answered and found nothing, while an earlier one had found `ends` and
  * that still stood: from here that finding is over, and a later look-up without an answer does not bring it back. `ends`
  * names only what this look-up really asked. A payment in this ledger (already_paid, payout_underway) and a possible
- * tamper are not its to end. Nothing standing: nothing is written. Never throws, as recordBlocked; unwritten, the finding stands.
+ * tamper are not its to end. `ended`: also of a payment that is over, whose finding is still told of its bill. Nothing standing: nothing is written. Never throws, as recordBlocked; unwritten, the finding stands.
  */
-export function recordLookupClear(db: DB, proposalId: string, ends: readonly LookupEnd[], now = new Date()): void {
+export function recordLookupClear(db: DB, proposalId: string, ends: readonly LookupEnd[], now = new Date(), o: { ended?: boolean } = {}): void {
   try {
     db.transaction(() => {
       const p = db.prepare("SELECT status, terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { status: string; terms_sha256: string } | undefined;
-      if (p?.status !== "APPROVED") return;
+      if (!p || p.status !== "APPROVED" && !o.ended) return;
       const live = blocksOf(db, proposalId).filter((b) => !b.ended), over = ends.filter((e) => live.some((b) => isEnd(e, b)));
       if (over.length) audit(db, "system", LOOKUP_CLEAR_EVENT, proposalId, { ends: over, terms_sha256: p.terms_sha256 }, now);
     }).immediate();

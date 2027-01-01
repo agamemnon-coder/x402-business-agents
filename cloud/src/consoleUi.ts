@@ -365,7 +365,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const pages=el('div','pages',[el('p','wait',t('drawing_document'))]);
   const besides=!!ways&&waysFixed(mine.hold),fresh=newSup(mine);
   ${/* Paid by card, direct debit or from the firm's own bank (./consolePaidElsewhere.ts): closes the bill, never pays it. */""}
-  const oo={may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread},own=ownBillCard(mine,oo),out=mine?outsideCard(mine,oo):null,closed=!!out&&out.dataset.state==='closed';
+  const oo={may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo&&!who.via,moved:reread},own=ownBillCard(mine,oo),gone=mine?draftCard(mine,oo):null,out=mine?outsideCard(mine,oo):null,closed=!!out&&out.dataset.state==='closed';
   const doc=el('div','card docv',[el('div','bar2',[ic('file-text'),el('span','fn',t('cs.as_received')),getDoc]),who.demo?el('p','demo-day',pmw('demo_day')):null,pages].filter(Boolean));doc.id='as-received';
   ${/* The payment card where the person acts, or the proof once paid, first; then the checks, the entries it produced; the
      panel "At work" last; without an engine, the note that the phone approves. On a phone this column comes first.
@@ -375,7 +375,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const fix={listed:besides,may:who.kind==='session'&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:async()=>{engineStale();await route()}},line=mine?fixLine(i,mine,fix):null;
   ${/* What a person changed is compared with the document: the card that asks for it stands beside the page as it came in. */""}
   const whyBad=!!whyEl&&(i.status!=='paid'||whyHas(i).outcome!=='executed'),clean=!!checks&&!fs.length&&!held()&&!shut;
-  stack=el('div','stack'+(pay||proof||besides||own||out||credit?'':' later'),[besides?ways:null,credit,own,closed?out:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,fresh?ways:null,closed?null:out,pay?noteAt:null,proof,whyBad?whyEl:null,clean||own?null:checks,booked,pay||proof||own||out||credit||['paid','paid_elsewhere','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
+  stack=el('div','stack'+(pay||proof||besides||own||out||gone||credit?'':' later'),[besides?ways:null,credit,own,closed?out:null,wouldCard(mine,who.kind==='session'&&!who.demo&&(who.scopes.includes('ap')||who.scopes.includes('admin'))),discountCard(mine),fixCard(i,mine,fix),copyCard(mine),stuck,pay,fresh?ways:null,closed?null:out,gone,pay?noteAt:null,proof,whyBad?whyEl:null,clean||own?null:checks,booked,pay||proof||own||out||credit||['paid','paid_elsewhere','rejected'].includes(i.status)?null:note(t('cs.approved_on_phone')),mine?null:doc].filter(Boolean));
   const rest=el('details','td-rest inv-rest',[el('summary','',el('h2','',tcw('rest'))),el('div','split2',[hap,whyBad?null:whyEl,eng&&(i.proposal_id||mine&&mine.proposal)?dossierCard(id):null,clean?checks:null,jr,whyRecord(i,bank),eng?awxCard(id):null,pay||proof?workPanel(id):null])]);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}

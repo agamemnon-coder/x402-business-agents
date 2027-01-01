@@ -295,7 +295,7 @@
         },
         {
           "file": "src/payouts/requestId.ts",
-          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
@@ -418,6 +418,10 @@
           "file": "src/payouts/openBatches.ts"
         },
         {
+          "fn": "sayDraftDeleted",
+          "file": "src/payouts/draftDeleted.ts"
+        },
+        {
           "fn": "heldUnderOwnId",
           "file": "src/payouts/outside.ts"
         },
@@ -434,6 +438,7 @@
         "test/cloud-engine-reconcile.test.ts",
         "test/payout-never-sent.test.ts",
         "test/airwallex-batch-transfer.test.ts",
+        "test/draft-deleted.test.ts",
         "test/restored-conversion.test.ts",
         "test/payment-life-random.test.ts"
       ],
@@ -448,6 +453,11 @@
           "release": "v2.1.0"
         },
         {
+          "file": "src/payouts/draftDeleted.ts",
+          "last_commit": null,
+          "release": null
+        },
+        {
           "file": "src/payouts/follow.ts",
           "last_commit": "0bc59a37e6e1584c7571b865aae7a6758ed5034d",
           "release": "v2.1.0"
@@ -459,12 +469,12 @@
         },
         {
           "file": "src/payouts/openBatches.ts",
-          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
           "file": "src/payouts/outside.ts",
-          "last_commit": "8e5434c9ace7744104dbcfc5defc02ee0485663c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
@@ -474,7 +484,7 @@
         },
         {
           "file": "src/payouts/requestId.ts",
-          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         }
       ],
@@ -601,7 +611,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
@@ -1118,7 +1128,7 @@
         },
         {
           "file": "src/executors/replaceFailed.ts",
-          "last_commit": "8bd1d917806967c530cb9274ef72aceecfa2169f",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
@@ -1192,22 +1202,22 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "770942e460f6a415a611a6b5d639131b408f425c",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
           "file": "src/executors/invoicePayment.ts",
-          "last_commit": "f2346f032a7ab999bcbe2090f34b74590ad1f3c1",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
           "file": "src/executors/replaceFailed.ts",
-          "last_commit": "8bd1d917806967c530cb9274ef72aceecfa2169f",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
           "file": "src/executors/supplierPayment.ts",
-          "last_commit": "f2346f032a7ab999bcbe2090f34b74590ad1f3c1",
+          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
           "release": null
         },
         {
