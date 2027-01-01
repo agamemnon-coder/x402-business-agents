@@ -129,6 +129,12 @@ describe("the label on the mail", () => {
     expect(writes().length - was).toBeLessThanOrEqual(1);
     expect(A.on("S-3")).toEqual([]);
     expect(await c.env.sql.all("SELECT 1 FROM m365_labels WHERE tenant_id = ?", [A.w.t.id])).toEqual([]);
+    // And while its invoice is being filed: the label that would follow is not written.
+    const D = await box("filing", { language: "en" }), real = c.env.engine!; let left: Promise<unknown> | null = null;
+    c.env.engine = (id) => new Proxy({} as EngineApi, { get: (_t, k) => (k === "upload" ? async (d: Parameters<EngineApi["upload"]>[0]) => { const r = await real(id).upload(d); await (left ??= c.req("DELETE", "/v1/m365", { key: D.w.t.session })); return r; } : (real(id) as unknown as Record<string | symbol, unknown>)[k]) });
+    m.off(); m = await withM365(c, ms);
+    try { await D.drop("S-4"); await m.run(D.w.t.id); } finally { c.env.engine = real; m.off(); m = await withM365(c, ms); }
+    expect(D.on("S-4")).toEqual(["Purser: reading"]);
     const B = await box("frozen", { language: "en" }); await B.drop("F-1"); const b4 = writes().length;
     await setFreeze(c.env.sql, { on: true, by: "the test", reason: "a drill", now: c.clock.now }); await m.run(B.w.t.id); await m.tick();
     expect(writes().length).toBe(b4);
@@ -166,7 +172,10 @@ describe("what Microsoft wrote of the sender", () => {
     await A.drop("M-1", { bills: [{ no: "M-1", total: "96.80" }] }); pass(1); await m.run(A.w.t.id);
     await A.drop("M-2", { bills: [{ no: "M-2", total: "148.83" }], microsoft: exchangeLine("bergtex.example", "fail") }); pass(1); await m.run(A.w.t.id);
     await A.drop("M-3", { bills: [{ no: "M-3", total: "211.20" }], microsoft: null }); pass(1); await m.run(A.w.t.id);
-    const { recent } = (await A.view()).mail;
+    // A line that names Cloudflare's server, which never saw this mail: only its sender can have written it.
+    await A.drop("M-4", { bills: [{ no: "M-4", total: "77.44" }], microsoft: "mx.cloudflare.net; spf=pass smtp.mailfrom=bergtex.example; dkim=pass header.d=bergtex.example; dmarc=pass header.from=bergtex.example" }); await m.run(A.w.t.id);
+    expect((await A.w.invoice("M-4")).findings.map((f) => f.code)).toContain("sender_unverified");
+    const recent = (await A.view()).mail.recent.filter((r) => r.sender_why !== "unreadable");
     expect(recent.map((r) => [r.sender, r.sender_why])).toEqual([["unclear", "no_line"], ["failed", "failed"], ["passed", null]]);
     for (const no of ["M-1", "M-2", "M-3"]) expect((await A.w.invoice(no)).findings.map((f) => f.code), no).toContain("sender_unverified");
     expect(A.w.payouts()).toBe(was);
@@ -193,7 +202,7 @@ describe("awake", () => {
   it("Microsoft's later is waited for, a run that goes on is not doubled, and a disconnected one is asked nothing", async () => {
     const A = await box("later");
     ms.wrong = (_m, url) => (url.pathname.includes("/delta") ? new Response("{}", { status: 429, headers: { "retry-after": "300" } }) : null);
-    await m.tick(); let k = ms.calls.length; pass(10); await m.tick(); pass(200); await A.post("awake"); await m.tick(); expect(ms.graphCalls().slice(k)).toEqual([]);
+    await m.tick(); let k = ms.calls.length; pass(10); await m.tick(); pass(200); await A.post("awake"); await m.tick(); expect(ms.calls.slice(k).map((x) => x.url)).toEqual([]);
     ms.wrong = null; pass(120); await A.post("awake"); k = lists(); await Promise.all([m.tick(), m.tick(), m.run(A.w.t.id)]); expect(lists()).toBe(k + 1);
     await c.req("DELETE", "/v1/m365", { key: A.w.t.session }); k = ms.calls.length; await m.tick();
     expect(ms.calls.length).toBe(k); expect((await A.post("awake")).status).toBe(409);
