@@ -4,27 +4,29 @@
 //     (test/support/paymentLife.ts), and what the cloud gets of it through the push itself;
 //   - made lives: every other kind of row the engine writes about a payment (batches, files for the own bank, alarms), in random orders that a
 //     small model of the bank allows.
-// The bank of the test decides, never the record. FC_SEED=<seed> replays; longer: NEVER_UNPAID_RUNS=500 npx vitest run test/payment-never-said-unpaid.test.ts
-import { readFileSync, writeSync } from "node:fs";
+// The bank of the test decides, never the record. FC_SEED=<seed> replays, NEVER_UNPAID_FIRST=1 shows the first failure unshortened; longer: NEVER_UNPAID_RUNS=500 npx vitest run test/payment-never-said-unpaid.test.ts
+import { readdirSync, readFileSync, writeSync } from "node:fs";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { billOfPayout } from "../src/ap/bill.js";
 import { apInvoices } from "../src/ap/store.js";
 import { FAULTS } from "../src/chaos/standInAirwallex.js";
-import { batchesFor } from "../src/cloudsync/client.js";
 import type { DB } from "../src/db/open.js";
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { testCloud, type TestCloud } from "./support/cloud.js";
+import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { BILLS, billText, start, T0, World, type Act, type Op, type Start } from "./support/paymentLife.js";
-import { BILL, MadeLife } from "./support/madeLife.js";
-import { saysOf } from "./support/saidOfPayment.js";
+import { ledgerOf, MadeLife } from "./support/madeLife.js";
+import { push } from "./support/pushed.js";
+import { saysOf, type Says } from "./support/saidOfPayment.js";
 
 const RUNS = Number(process.env.NEVER_UNPAID_RUNS || 25);
-let from: Start, c: TestCloud, n = 0;
+/** What is said of a payment that may be out, and of no other. */
+const MAY_BE = /may (?:already )?have been paid|may already be out|may be out|kan al betaald zijn|misschien al betaald|not certain|onzeker|betaling van Purser weg/i;
+let from: Start, c: TestCloud;
 beforeAll(async () => {
   vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(T0);
-  from = await start(await Promise.all(BILLS.map((b) => pdfOf(billText(b))))); c = testCloud(); await c.tenant("life-0");
+  from = await start(await Promise.all(BILLS.map((b) => pdfOf(billText(b))))); c = testCloud();
 }, 120_000);
 afterAll(() => { c.close(); vi.useRealTimers(); });
 
@@ -33,20 +35,23 @@ const tidy = () => new Promise<void>((ok) => { setImmediate(ok); });
 /** How often a state was reached with money out, so that lives that never get there do not pass for lives that hold. */
 const reached: Record<string, number> = {};
 
-/** The bills for which the bank holds money, by invoice: of a request this ledger names. One it forgot whole, and nobody filed again, is on no record. */
+/** The bills for which the bank holds money, by invoice: of a request this ledger names, or of one that it was found to be behind
+ *  (transfer.ledger_behind). One it forgot whole is in the host's register, which tells it once the bill is filed again (test/support/madeLife.ts `held`). */
 function heldFor(w: World): Set<string> {
   const db = w.db, invoices = apInvoices(db), billOf = billOfPayout(db, invoices), out = new Set<string>();
   for (const t of w.held()) {
-    const p = db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS no, terms_sha256 AS sha FROM proposals WHERE json_extract(terms_json, '$.transfer_request_id') = ?").get(t.requestId) as { no: string; sha: string } | undefined;
+    const p = db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS no, terms_sha256 AS sha FROM proposals WHERE json_extract(terms_json, '$.transfer_request_id') = ?").get(t.requestId) as { no: string; sha: string } | undefined
+      ?? db.prepare("SELECT json_extract(p.terms_json, '$.invoice_no') AS no, p.terms_sha256 AS sha FROM audit_log a JOIN proposals p ON p.terms_sha256 = json_extract(a.payload_json, '$.approval_sha256') WHERE a.event = 'transfer.ledger_behind' AND json_extract(a.payload_json, '$.later') = ?").get(t.requestId) as { no: string; sha: string } | undefined;
     const i = p && billOf({ invoice_no: p.no, approval_sha256: p.sha }); if (i) out.add(i.id);
   }
   return out;
 }
-/** What the cloud has of this ledger: the push itself, into a company of its own. */
-async function copyOf(db: DB): Promise<string> {
-  const t = await c.tenant(`life-${++n}`);
-  for (const b of batchesFor(db, { audit: { seq: 0, hash: null }, ledger: { entry_id: 0, hash: null }, documents: [] } as never)) { const r = await c.req("POST", "/v1/sync", { key: t.key, body: b }); if (r.status !== 200) throw new Error(`the push: ${r.status} ${JSON.stringify(r.json)}`); }
-  return t.id;
+/** What the cloud has of this ledger: the push itself, into a company that had nothing; or `more`, onto what an earlier push of the same ledger left there, as the push takes no row away. */
+let into: TestTenant | null = null;
+async function copyOf(db: DB, more = false): Promise<string> {
+  into ??= await c.tenant("one-life");
+  if (!more) for (const t of ["audit_rows", "payments", "transactions", "invoices", "object_history", "ledger_entries", "ledger_lines"]) await c.env.sql.run(`DELETE FROM ${t} WHERE tenant_id = ?`, [into.id]);
+  await push(c, db, into); return into.id;
 }
 async function look(w: World): Promise<void> {
   // The engine asks its host's own record what went out, each time it opens (cloud/src/engine/payoutsKept.ts).
@@ -58,21 +63,6 @@ async function look(w: World): Promise<void> {
     const wrong = says.filter((s) => !s.out);
     if (wrong.length) throw new Error(`the bank holds money for ${bill}, and it is said:\n${wrong.map((s) => `  ${s.who}: ${s.what}`).join("\n")}\nafter:\n${w.log.join("\n")}`);
   }
-}
-/** The same for a record that no engine wrote, as a push would write it (./support/madeLife.ts). */
-async function copyOfMade(m: MadeLife): Promise<string> {
-  const id = `t_made${String(++n).padStart(8, "0")}`, sql = c.env.sql, at = "2026-11-10T09:00:00.000Z", sha = "ab".repeat(32), { r } = m;
-  await sql.run("INSERT INTO tenants (id, slug, name, created_at) VALUES (?, ?, 'Made', ?)", [id, id.replace("_", "-"), at]);
-  const kept = `${JSON.stringify({ id: BILL, vendor: "Molen De Hoop", invoice_no: "MH-24", currency: "EUR", total: "240.00", due_date: "2026-11-02", received_at: at, status: r.status, proposal_id: r.pid, doc_kind: "invoice",
-    findings: ["blocked", "needs_review", "needs_vendor"].includes(r.status) ? [{ code: "duplicate", level: "block", detail: "x" }] : [], ...(r.own ? { own_bank: { ...r.own, filed_at: at } } : {}), ...(r.paidAt ? { paid_at: at } : {}) })}`;
-  await sql.run("INSERT INTO invoices (tenant_id, id, vendor, invoice_no, due_date, currency, total, status, doc_sha256, received_at, updated_at, version, body_json, body_sha256) VALUES (?, ?, 'Molen De Hoop', 'MH-24', '2026-11-02', 'EUR', '240.00', ?, '', ?, ?, 1, ?, 'x')", [id, BILL, r.status, at, at, kept]);
-  await sql.batch([
-    ...r.log.map((l, k) => ({ sql: "INSERT INTO audit_rows (tenant_id, seq, ts, actor, event, subject, payload_json, prev_hash, row_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 'x', ?)", params: [id, k + 1, at, l.actor, l.event, l.subject, JSON.stringify(l.payload), `${String(k + 1).padStart(16, "0")}`] })),
-    ...r.payouts.flatMap((p) => { const status = p.odd && p.status !== "PAID" ? "CONFLICT" : p.status, moved = ["SENT", "PAID"].includes(p.status), tx = { id: `transfer:${p.rid}`, at, rail: "airwallex_transfer", direction: "out", counterparty: "Molen De Hoop", description: "Invoice MH-24", amount: "240.00", currency: "EUR", moved, status: p.status, invoice: { ap_id: BILL }, approval: { required: true, decision: "APPROVED", method: "passkey", proposal_id: p.pid, terms_sha256: sha, approved_at: at }, booking: { entry_ids: [], booked: null }, proof: null };
-      return [{ sql: "INSERT INTO payments (tenant_id, id, invoice_id, status, updated_at, version, body_json, body_sha256) VALUES (?, ?, ?, ?, ?, 1, ?, 'x')", params: [id, p.rid, BILL, status.toLowerCase(), at, JSON.stringify({ request_id: p.rid, transfer_id: p.transfer_id, status })] },
-        ...(p.status === "UNKNOWN" ? [] : [{ sql: "INSERT INTO transactions (tenant_id, id, sort_key, at, rail, direction, currency, moved, reconciliation, version, body_json, body_sha256) VALUES (?, ?, ?, ?, 'airwallex_transfer', 'out', 'EUR', ?, 'not_applicable', 1, ?, 'x')", params: [id, tx.id, `${at}|${tx.id}`, at, moved ? 1 : 0, JSON.stringify(tx)] }])]; }),
-  ]);
-  return id;
 }
 const act = (a: Act): Op => ({ op: "act", act: a });
 const billNo = fc.constantFrom(1, 1, 1, 1, 2), signs = fc.record({ do: fc.constant("sign" as const), p: fc.nat(2), key: fc.constant("A" as const), over: fc.constant("terms" as const) });
@@ -88,13 +78,21 @@ const anyOp: fc.Arbitrary<Op> = fc.oneof(
 );
 const first: Op[] = [act({ do: "file", i: 1 }), act({ do: "propose", i: 0 }), { op: "copy" }];
 
-/** Rows about a payment that change nothing of whether money is out, or that say it beside one that is made here. */
+/** Rows about a payment that change nothing of whether money is out, or that stand beside one that is made here and says it. */
 const BESIDE = ["fx.rate_checked", "fx.converted", "fx.adopted", "airwallex.quote", "airwallex.transfer", "airwallex.simulated", "airwallex.payout_skipped", "airwallex.unavailable", "transfer.fee", "transfer.fee_over_reserve", "transfer.fee_over_ceiling", "transfer.retry", "transfer.retry_stopped",
-  "transfer.held_before_create", "transfer.payee_unconfirmed", "transfer.follow_failed", "transfer.left_to_follow_up", "transfer.maybe_paid_twice", "bank_file.account_set", "bank_statement.unknown_end_to_end_id", "bank_statement.imported", "bank_statement.refused", "batch.line_removed"];
+  "transfer.payee_unconfirmed", "transfer.follow_failed", "transfer.left_to_follow_up", "transfer.maybe_paid_twice", "bank_file.account_set", "bank_statement.unknown_end_to_end_id", "bank_statement.imported", "bank_statement.refused", "batch.line_removed",
+  // Asked for, or read again: the row that follows says what was found. And a replacement that was not sent.
+  "transfer.adopt_requested", "transfer.recheck_requested", "transfer.rechecked", "transfer.replace_stopped",
+  // Of a batch at Airwallex: no answer about a draft (asked again), a line of somebody else's in it, one that is left there (an execution.blocked goes with it), and one that is paid line by line.
+  "awx_batch.draft_unsure", "awx_batch.item_not_signed", "awx_batch.left_at_airwallex", "awx_batch.line_by_line"];
 it("the made lives hold every kind of row the engine writes about a payment", () => {
-  const of = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8"), made = of("./support/madeLife.ts").replace(/`(bank_statement)\.\$\{odd[^`]*`/, "").replace(/"(amount_mismatch|currency_mismatch|iban_mismatch|duplicate_booking|booked_before_file|conflicting_restatement|pending|booked)"/g, '"bank_statement.$1"');
-  const written = [...of("../src/engine/events.ts").matchAll(/^ {2}"((?:proposal|transfer|bank_file|bank_statement|batch|airwallex|fx)\.[a-z_]+)"/gm)].map((m) => m[1]!), alarms = [...of("../src/payouts/rowConflict.ts").matchAll(/'((?:transfer|bank_statement)\.[a-z_]+)'/g)].map((m) => m[1]!);
-  expect(written.length).toBeGreaterThan(50); expect([...written, ...alarms, "transfer.sent_before_restore"].filter((e) => !made.includes(`"${e}"`) && !BESIDE.includes(e))).toEqual([]);
+  const of = (f: string) => readFileSync(new URL(f, import.meta.url), "utf8"), made = of("./support/madeLife.ts").replace(/"(amount_mismatch|currency_mismatch|iban_mismatch|duplicate_booking|booked_before_file|conflicting_restatement|pending|booked|returned|return_reversed)"/g, '"bank_statement.$1"');
+  const listed = [...of("../src/engine/events.ts").matchAll(/^ {2}"((?:proposal|transfer|bank_file|bank_statement|batch|payment|execution|airwallex|fx)\.[a-z_]+)"/gm)].map((m) => m[1]!), alarms = [...of("../src/payouts/rowConflict.ts").matchAll(/'((?:transfer|bank_statement)\.[a-z_]+)'/g)].map((m) => m[1]!);
+  // And all that the executors and the payouts' own code name, in the list of the engine's events or not: a batch at Airwallex is in no such list.
+  const code = ["executors", "payouts"].flatMap((d) => readdirSync(new URL(`../src/${d}/`, import.meta.url)).map((f) => of(`../src/${d}/${f}`))).join("\n"), named = [...code.matchAll(/"((?:awx_batch|transfer|payment|execution|batch)\.[a-z_]+)"/g)].map((m) => m[1]!);
+  expect(listed.length).toBeGreaterThan(50); expect(named.filter((e) => e.startsWith("awx_batch.")).length).toBeGreaterThan(10);
+  expect([...new Set([...listed, ...alarms, ...named])].filter((e) => !made.includes(`"${e}"`) && !BESIDE.includes(e))).toEqual([]);
+  expect(BESIDE.filter((e) => made.includes(`"${e}"`)), "named as left out, and made").toEqual([]);
 });
 
 describe("a bill for which the bank holds money is never said to be unpaid", () => {
@@ -107,20 +105,21 @@ describe("a bill for which the bank holds money is never said to be unpaid", () 
     for (const k of ["unfinished", "signed"]) expect(reached[k] ?? 0, JSON.stringify(reached)).toBeGreaterThan(0);
   }, 7_200_000);
 
-  it("over every kind of row it writes about a payment, in the orders the bank allows", async () => {
+  it("over every kind of row it writes about a payment, in the orders the bank allows; and once the bank has nothing and said so, no page says that it may have been paid", async () => {
     const steps: Record<string, number> = {}, stood: Record<string, number> = {};
     await fc.assert(fc.asyncProperty(fc.array(fc.tuple(fc.nat(9_999), fc.nat(9_999)), { minLength: 4, maxLength: 26, size: "max" }), async (ops) => {
-      const m = new MadeLife();
+      const m = new MadeLife(); let more = false;
       for (const [k, x] of ops) {
-        m.step(k, x);
-        if (!m.held().length) continue;
-        const made = await copyOfMade(m), says = await saysOf(c.env.sql, made, BILL, new Date(T0)), wrong = says.filter((s) => !s.out), key = says[0]!.what.split(":")[0]!; stood[key] = (stood[key] ?? 0) + 1;
-        await tidy(); for (const t of ["audit_rows", "payments", "transactions", "invoices"]) await c.env.sql.run(`DELETE FROM ${t} WHERE tenant_id = ?`, [made]);
-        if (wrong.length) throw new Error(`the bank holds money for it, and it is said:\n${wrong.map((s) => `  ${s.who}: ${s.what}`).join("\n")}\nafter: ${m.did.join("; ")}\n${m.r.log.map((l) => `  = ${l.event} ${l.subject} ${JSON.stringify(l.payload)}`).join("\n")}\n  = ${m.r.status} ${JSON.stringify(m.r.payouts)}`);
+        m.step(k, x); more &&= m.did.at(-1) !== "the ledger is put back";
+        const held = m.held().length > 0, settled = m.settled(); if (!held && !settled) continue;
+        const { db, bill } = await ledgerOf(m); let says: Says[];
+        try { says = await saysOf(c.env.sql, await copyOf(db, more), bill, new Date(T0 + 864e5 * 20)); more = true; } finally { db.close(); }
+        const wrong = held ? says.filter((s) => !s.out) : says.filter((s) => MAY_BE.test(s.what)), key = held ? says[0]!.what.split(":")[0]! : "settled"; stood[key] = (stood[key] ?? 0) + 1; await tidy();
+        if (wrong.length) throw new Error(`the bank holds ${held ? `money for it (${m.held().join(", ")})` : "nothing of it, and said so"}, and it is said:\n${wrong.map((s) => `  ${s.who}: ${s.what}`).join("\n")}\nafter: ${m.did.join("; ")}\n${m.r.log.map((l) => `  = ${l.event} ${l.subject} ${JSON.stringify(l.payload)}`).join("\n")}\n  = ${m.r.status} ${m.r.pid} ${JSON.stringify([m.r.payouts, m.r.batches, m.r.word])}`);
       }
       for (const d of m.did) steps[d] = (steps[d] ?? 0) + 1;
-    }), { numRuns: RUNS * 6 });
+    }), { numRuns: RUNS * 6, endOnFailure: process.env.NEVER_UNPAID_FIRST === "1" });
     if (process.env.NEVER_UNPAID_RUNS) writeSync(2, `reached ${JSON.stringify([stood, steps])} ${Math.round(process.memoryUsage().rss / 1e6)} MB\n`);
-    expect(Object.keys(stood).length).toBeGreaterThan(3);
+    expect(Object.keys(stood).length, JSON.stringify(stood)).toBeGreaterThan(4); expect(stood.settled).toBeGreaterThan(RUNS);
   }, 7_200_000);
 });

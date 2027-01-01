@@ -123,11 +123,11 @@ export async function practiceIds(sql: Sql, tenantId: string): Promise<Set<strin
 
 /**
  * The invoices of which a payment may be out: the first screen's own rule (./stands.ts). One thing is known better here: a file for the
- * company's own bank says its own state.
+ * company's own bank says its own state. While that is no end, an earlier payment of the bill may be out beside it.
  */
 async function mayBePaid(db: TenantDb, rows: readonly InvoiceRow[], bodies: ReadonlyMap<string, InvoiceBody | null>): Promise<Set<string>> {
   const own = (id: string) => bodies.get(id)?.own_bank;
-  return unsureOf(db, rows.filter((r) => r.status !== "paid_elsewhere" && (!own(r.id) || (r.status === "bank_file" && ["filed", "pending"].includes(own(r.id)!.state ?? "")))));
+  return unsureOf(db, rows.filter((r) => r.status !== "paid_elsewhere" && (!own(r.id) || (r.status === "bank_file" && ["filed", "pending", "check"].includes(own(r.id)!.state ?? "")))));
 }
 
 /** The company's newest invoices, each with its parsed body and its group. `audit`: the log, when the caller read it. */

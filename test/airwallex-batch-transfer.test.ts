@@ -30,7 +30,9 @@ import { setSetting } from "../src/world/settings.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
+import { testCloud } from "./support/cloud.js";
 import { collectedThenReleased } from "./support/collectedCopy.js";
+import { push } from "./support/pushed.js";
 
 const now = new Date();
 const ON = { AIRWALLEX_BATCH_TRANSFER: "on" };
@@ -73,6 +75,7 @@ const signed = async (at = now) => {
 };
 const lines = (batchId: string) => (JSON.parse(row(batchId).terms_json) as { lines: { proposal_id: string; terms_sha256: string; terms: Record<string, string> }[] }).lines;
 const transfers = () => db.prepare("SELECT request_id, invoice_no, amount, status, transfer_id FROM transfers ORDER BY invoice_no").all() as { request_id: string; invoice_no: string; amount: string; status: string; transfer_id: string | null }[];
+const closings = () => (db.prepare("SELECT subject, payload_json AS p FROM audit_log WHERE event = 'transfer.closed_with_batch' ORDER BY subject").all() as { subject: string; p: string }[]).map((r) => [r.subject, JSON.parse(r.p) as Record<string, unknown>] as const);
 const refusedLines = () => (db.prepare("SELECT subject FROM audit_log WHERE event = 'transfer.refused_at_airwallex' ORDER BY subject").all() as { subject: string }[]).map((r) => r.subject);
 
 describe("one signed batch as ONE Airwallex batch transfer", () => {
@@ -345,6 +348,20 @@ describe("the review's cases (12 November): never twice, never past a refusal, n
     b.items[1]!.status = "BOOKING_FAILED"; b.items[1]!.transferId = null; b.batch.status = "PARTIALLY_BOOKED";
     await followAirwallexBatch(db, batches, batch.proposal_id);
     expect(transfers().map((t) => t.status).sort()).toEqual(["CANCELLED", "SCHEDULED"]);
+    // Written down under the line's own payout, once: the record says how it ended, and the cloud that nothing of it is out.
+    await followAirwallexBatch(db, batches, batch.proposal_id);
+    const off = transfers().find((t) => t.status === "CANCELLED")!.request_id, line = lines(batch.proposal_id).find((l) => l.terms.transfer_request_id === off)!;
+    expect(closings()).toEqual([[off, { request_id: off, proposal_id: line.proposal_id, batch_id: batch.proposal_id, how: "BOOKING_FAILED" }]]);
+    const c = testCloud(); try { const up = await push(c, db); expect(transfers().map((t) => up.payouts.get(t.request_id)).sort()).toEqual(["cancelled", "scheduled"]); } finally { c.close(); }
+  });
+
+  it("a batch that ends at Airwallex after it was submitted closes each line's payout, and says so of each, once", async () => {
+    const batch = await signed();
+    await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON });
+    [...batches.batches.values()][0]!.batch.status = "CANCELLED";
+    for (let i = 0; i < 2; i++) await followAirwallexBatch(db, batches, batch.proposal_id);
+    expect(closings().map(([id, p]) => [id, p.how])).toEqual(lines(batch.proposal_id).map((l) => [l.terms.transfer_request_id, "CANCELLED"]).sort());
+    const c = testCloud(); try { const up = await push(c, db); expect([...up.payouts.values()]).toEqual(["cancelled", "cancelled"]); } finally { c.close(); }
   });
 });
 
@@ -569,6 +586,8 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     expect(ready).toHaveLength(2);
     expect(JSON.stringify(await payApInvoices(db, awx, ready as never, now))).toMatch(/already holds a later attempt of this bill/);
     expect(db.prepare("SELECT COUNT(*) AS n FROM proposals WHERE status = 'PENDING_APPROVAL'").get()).toEqual({ n: 0 });
+    // The cloud is told what the earlier batch holds, not that these payouts ended with nothing out.
+    const c = testCloud(); try { const up = await push(c, db); expect(transfers().map((t) => up.payouts.get(t.request_id))).toEqual(["conflict", "conflict"]); for (const id of ready) expect(await up.of(id)).toMatchObject({ status: "ready", stand: "unfinished" }); } finally { c.close(); }
   });
 
   // The bills' first payouts are closed here as never sent, while that unknown batch holds them under those very ids.
@@ -739,6 +758,35 @@ describe("a bill of the batch and a payment of it Purser does not know of", () =
     expect(batches.calls).not.toContain("submitBatch");
     const subject = when === "before the batch is made" ? own : replacementRequestId(own);
     expect(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ?").get(subject)).toEqual({ n: 1 });
+  });
+
+  it("and the cloud is not told that nothing of that bill is out: what the bank holds goes up as such, whatever the refused batch closed", async () => {
+    const batch = await signed(), [a, b] = lines(batch.proposal_id), own = ridOf(a!), billOf = (l: { proposal_id: string }) => (db.prepare("SELECT subject AS s FROM audit_log WHERE event = 'ap.status' AND json_extract(payload_json, '$.proposal_id') = ?").get(l.proposal_id) as { s: string }).s, bills = [billOf(a!), billOf(b!)] as const;
+    const there = async (rq: string) => (rq === own ? { id: "tr_x", requestId: own, status: "PAID", currency: "EUR", amountCents: toCents(a!.terms.amount!), beneficiaryId: a!.terms.beneficiary_id } as never : undefined);
+    awx.findTransferByRequestIdStrict = async (rq: string) => (batches.calls.includes("quoteBatch") ? there(rq) : undefined);
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).toMatchObject({ outcome: "REFUSED" });
+    await syncPayments(db, { now: () => now });
+    expect(transfers().map((t) => t.status)).toEqual(["CANCELLED", "CANCELLED"]);
+    expect(closings().map(([, p]) => p.how)).toEqual(["READ_BACK_DIFFERS", "READ_BACK_DIFFERS"]);
+    const c = testCloud();
+    try {
+      const up = await push(c, db);
+      expect([up.payouts.get(own), up.payouts.get(ridOf(b!))]).toEqual(["conflict", "cancelled"]);
+      expect([await up.of(bills[0]), await up.of(bills[1])]).toEqual([{ status: "ready", open: ["sent"], stand: "unfinished" }, { status: "ready", open: [], stand: null }]);
+      // The hourly look at closed payouts finds it too, and then the bill waits for a person.
+      const looked = await reconcileOpenPayouts(db, { findTransferByRequestIdStrict: there, getTransfer: async () => { throw new Error("not asked"); } } as never, new Date(now.getTime() + 3_600_000), () => true);
+      expect(looked.found_after_close).toEqual([own]);
+      await syncPayments(db, { now: () => now });
+      expect(await (await up.again(db)).of(bills[0])).toEqual({ status: "needs_review", open: ["sent"], stand: "unfinished" });
+    } finally { c.close(); }
+  });
+
+  it("what the bank held had failed there: the bill is not said to be uncertain", async () => {
+    const batch = await signed(), l = lines(batch.proposal_id)[0]!, own = ridOf(l), bill = (db.prepare("SELECT subject AS s FROM audit_log WHERE event = 'ap.status' AND json_extract(payload_json, '$.proposal_id') = ?").get(l.proposal_id) as { s: string }).s;
+    awx.findTransferByRequestIdStrict = async (rq: string) => (rq === own && batches.calls.includes("quoteBatch") ? { id: "tr_x", requestId: own, status: "FAILED", currency: "EUR", amountCents: 130_900 } as never : undefined);
+    expect(await executeAsOneAirwallexBatch(db, { batches, rail: awx }, batch.proposal_id, { env: ON })).toMatchObject({ outcome: "REFUSED" });
+    await syncPayments(db, { now: () => now });
+    const c = testCloud(); try { const up = await push(c, db); expect([up.payouts.get(own), (await up.of(bill)).open]).toEqual(["cancelled", []]); } finally { c.close(); }
   });
 
   it("no answer about it: no batch is created", async () => {

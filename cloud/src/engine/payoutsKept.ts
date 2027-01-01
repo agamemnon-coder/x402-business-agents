@@ -6,7 +6,7 @@
 import type { DB } from "../../../src/db/open.js";
 import { alarmRules } from "../../../src/lib/securityEvents.js";
 import { FILED_WORDS, SENT_WORDS } from "../../../src/payouts/outside.js";
-import { keepSent, paymentsWithoutPayout } from "../../../src/payouts/sentBeforeRestore.js";
+import { keepSent, noteOutBefore, paymentsWithoutPayout } from "../../../src/payouts/sentBeforeRestore.js";
 import { BANK_FILE_KIND } from "../../../src/payouts/bankFile.js";
 import { recordBlocked } from "../../../src/policy/blocked.js";
 import { logEvent } from "../log.js";
@@ -29,11 +29,13 @@ export async function reapplyKeptPayouts(a: { db: DB; sql: Sql; tenantId: string
     for (const f of await reg.filed(ids)) filed.set(f.request_id, { terms: f.terms_sha256, made: f.made_at !== null });
   }
   const now = (a.now ?? (() => new Date()))();
-  // A file for the own bank: the payment is stopped now, not only when somebody tries it, and one that waits for a signature says so before it is signed. Its own unfinished file may be finished.
+  // A file for the own bank: the payment is stopped now, not only when somebody tries it. Its own unfinished file may be finished. One that waits
+  // for a signature has nothing to stop yet, and says that it may have been paid.
   for (const p of open) {
-    const f = filed.get(p.request_id);
-    if (f && (p.status === "APPROVED" || p.status === "PENDING_APPROVAL") && (f.made || f.terms !== p.terms_sha256)) recordBlocked(a.db, p.proposal_id, FILED_WORDS, now, "filed_at_own_bank");
-    else if (sent.has(p.request_id) && p.kind === BANK_FILE_KIND) recordBlocked(a.db, p.proposal_id, SENT_WORDS, now, "paid_before_restore");
+    const f = filed.get(p.request_id), inFile = !!f && (f.made || f.terms !== p.terms_sha256), byFile = p.kind === BANK_FILE_KIND;
+    if (p.status === "PENDING_APPROVAL" && (inFile || byFile && sent.has(p.request_id))) noteOutBefore(a.db, p, inFile ? "own_bank_file" : "airwallex", now);
+    else if (inFile && p.status === "APPROVED") recordBlocked(a.db, p.proposal_id, FILED_WORDS, now, "filed_at_own_bank");
+    else if (sent.has(p.request_id) && byFile) recordBlocked(a.db, p.proposal_id, SENT_WORDS, now, "paid_before_restore");
   }
   // A file is no transfer to look up: a bill already sent to Airwallex only stops it (above).
   const out = open.filter((p) => sent.has(p.request_id) && p.kind !== BANK_FILE_KIND).map((p) => ({ ...p, in_batch: batched.has(p.request_id) }));

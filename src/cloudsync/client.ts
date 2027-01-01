@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { accountMark, isMarked } from "../db/accountMark.js";
 import type { DB } from "../db/open.js";
 import { billOfPayout } from "../ap/bill.js";
-import { conflictRequests, heldUnknown } from "../payouts/rowConflict.js";
+import { goesUpAs, type PayoutRow } from "../payouts/goesUpAs.js";
 import { readDoc } from "../ap/docStore.js";
 import { BANK_FILE_STATUS, ownBankWords } from "../lib/ownBankWords.js";
 import { ownBankState } from "../payouts/ownBank.js";
@@ -177,18 +177,18 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
     };
   });
   const billOf = billOfPayout(db, invoices);
-  // The bank held something else under a payout than its row says (src/payouts/rowConflict.ts): the row may read cancelled or failed, and the
-  // money may have left all the same. It goes up as "conflict", so that nobody there takes it for a payout that ended with nothing out.
-  const odd = conflictRequests(db);
-  const payments: { id: string; invoice_id: string | null; status: string; updated_at: string; body: Record<string, unknown> }[] = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at, approval_sha256 FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
-    .map(({ approval_sha256, ...p }) => {
-      const status = p.status !== "PAID" && odd.has(p.request_id!) ? "CONFLICT" : p.status!;
+  // A payout that the ledger closed goes up as cancelled or failed only when the record proves that the bank does not have it (src/payouts/goesUpAs.ts).
+  const up = goesUpAs(db);
+  const payments: { id: string; invoice_id: string | null; status: string; updated_at: string; body: Record<string, unknown> }[] = (db.prepare("SELECT request_id, transfer_id, invoice_no, amount, currency, method, fee_actual, status, updated_at, approval_sha256, failure_type, failure_reason FROM transfers ORDER BY updated_at").all() as Record<string, string | null>[])
+    .map(({ approval_sha256, failure_type, failure_reason, ...p }) => {
+      const status = up.as({ ...p, failure_type, failure_reason } as unknown as PayoutRow);
       return { id: p.request_id!, invoice_id: billOf({ invoice_no: p.invoice_no!, approval_sha256: approval_sha256! })?.id ?? null, status: status.toLowerCase(), updated_at: p.updated_at!, body: { ...p, status } };
     });
-  // And a payout the bank holds that this ledger does not know, put back to an earlier copy: its bill may have been paid.
-  for (const h of heldUnknown(db)) {
+  // And a payout the bank has that this ledger does not know, as after it was put back to an earlier copy: its bill may have been paid. Sent also
+  // once the bank failed it: the cloud keeps what it was sent before.
+  for (const h of up.unknown) {
     const t = db.prepare("SELECT json_extract(terms_json, '$.invoice_no') AS no FROM proposals WHERE terms_sha256 = ?").get(h.approval_sha256) as { no: string | null } | undefined, of = t?.no ? billOf({ invoice_no: t.no, approval_sha256: h.approval_sha256 }) : undefined;
-    if (of) payments.push({ id: h.request_id, invoice_id: of.id, status: "conflict", updated_at: h.at, body: { request_id: h.request_id, invoice_no: t!.no, status: "CONFLICT", at_bank: h.status, updated_at: h.at } });
+    if (of) payments.push({ id: h.request_id, invoice_id: of.id, status: h.status.toLowerCase(), updated_at: h.at, body: { request_id: h.request_id, invoice_no: t!.no, status: h.status, at_bank: h.at_bank, unknown_to_ledger: true, updated_at: h.at } });
   }
   const entries = has(db, "ledger_entries") ? ledgerRows(db).filter((e) => e.entry_id > state.ledger.entry_id) : [];
   // The transactions register, derived here from the rail tables; the cloud keeps each row versioned.
