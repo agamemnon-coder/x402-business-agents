@@ -281,10 +281,8 @@ export function azureParts(p: PartsSettings): Parts {
       const open = p.openCompany && await begin("openCompany", async () => {
         const [{ startOpenCompany }, { engineStubs }, { placementLookup }] = await Promise.all([import("./openCompany.js"), import("../../src/engine/client.js"), import("../../src/engine/placement.js")]);
         const engine = engineStubs(bindings.ENGINE as Parameters<typeof engineStubs>[0], placementLookup(sql));
-        // AT THE JOIN with the rule for paying by itself (cloud/src/selfPayRun.ts), in place of `pay: null`:
-        //   pay: async (tenantId, ids) => (await import("../../src/selfPayRun.js")).afterFiled({ sql, engine }, tenantId, ids, "made_here")
-        // Until then nothing is paid here by itself: each invoice waits for a person, and the page says so. test/azure-open-company.test.ts fails when that file is there and this line is not.
-        return startOpenCompany({ settings: p.openCompany!, sql, engine, pay: null });
+        // What its owner signed that Purser may pay without a signature each time is read there (cloud/src/selfPayRun.ts); with no such rule every invoice waits for a person.
+        return startOpenCompany({ settings: p.openCompany!, sql, engine, pay: async (tenantId, ids) => (await import("../../src/selfPayRun.js")).afterFiled({ sql, engine }, tenantId, ids, "made_here") });
       });
       if (p.about) await begin("about", async () => (await import("./about.js")).startAbout({ settings: p, live: live?.onPage ?? null, open: open?.onPage ?? null, vault, readersAsked: readers?.on ?? false, asksAsked: { ask: asks?.on ?? false, speech: !!speech }, notStarted, since, commit: bindings.GIT_SHA, sql, nights: lab?.nights ?? null, mailLooked: drop?.looked ?? null }));
       return { stop: async () => { await Promise.allSettled(running.map((r) => r.stop())); } };
