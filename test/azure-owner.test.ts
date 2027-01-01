@@ -284,10 +284,11 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     const web = (back: string) => ({ redirectUris: [`${host}${back}`], implicitGrantSettings: { enableAccessTokenIssuance: false, enableIdTokenIssuance: false } });
     const proof = [{ name: "purser-server", issuer: "https://login.microsoftonline.com/99999999-9999-4999-8999-999999999999/v2.0", subject: "88888888-8888-4888-8888-888888888888", audiences: ["api://AzureADTokenExchange"] }];
     expect(r.world.apps![id]).toMatchObject({ name: "Purser", audience: "AzureADMyOrg", person: true, isFallbackPublicClient: false, web: web("/v1/m365/callback"), proof });
-    // What the page of the part names, word for word.
-    const named = [.../\*\*Delegated permissions\*\*: ([\s\S]*?)\. Remove/.exec(readFileSync("infra/azure/services/m365.md", "utf8"))![1]!.matchAll(/`([\w.]+)`/g)].map((m) => m[1]!);
+    // What the page of the part names, word for word. The right to write the label is not one of them: an owner gives it apart, when the label is switched on.
+    const named = [.../\*\*Delegated permissions\*\*: ([\s\S]*?); and `Mail\.ReadWrite` only where the label/.exec(readFileSync("infra/azure/services/m365.md", "utf8"))![1]!.matchAll(/`([\w.]+)`/g)].map((m) => m[1]!);
     expect((r.world.apps![id]!.requiredResourceAccess as { resourceAccess: { id: string; type: string }[] }[]).map((x) => x.resourceAccess)).toEqual([expect.arrayContaining(named.map((v) => ({ id: `id-of-${v}`, type: "Scope" })))]);
     expect((r.world.apps![id]!.requiredResourceAccess as { resourceAccess: unknown[] }[])[0]!.resourceAccess).toHaveLength(named.length);
+    expect(named).toHaveLength(6); expect(JSON.stringify([r.world.apps, r.world.grants])).not.toContain("Mail.ReadWrite");
     expect(r.world.grants).toEqual([{ id: "g0", clientId: `person-${id}`, consentType: "AllPrincipals", resourceId: "graph-person", scope: named.join(" ") }]);
     const twice = r.again(["register", "m365"]); expect([twice.status, twice.world.apps, twice.world.grants]).toEqual([0, r.world.apps, r.world.grants]);
 
