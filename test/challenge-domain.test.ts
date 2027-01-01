@@ -29,6 +29,7 @@ import { openEnrolment, recordPasskey } from "../src/passkey/ledger.js";
 import { createProposal } from "../src/policy/approvals.js";
 import { buildRelayState, stateHash, type RelayState } from "../src/relay/state.js";
 import { Relay, viewKeyForWeek, type Sql } from "../worker/src/core.js";
+import { consoleText } from "./support/consoleText.js";
 
 const RP = "purser.example";
 const ORIGIN = `https://${RP}`;
@@ -65,7 +66,7 @@ describe("the two tags, the same everywhere", () => {
   it("the browser verifiers carry the same tag and switch moment as the runner", () => {
     expect(PROOF_VERIFY_JS).toContain(`PV_APPROVE_TAG = "${domain.APPROVE_TAG}", PV_V1_SINCE = "${domain.CHALLENGE_V1_SINCE}"`);
     expect(VERIFY_CORE).toContain(`var APPROVE_TAG = ${JSON.stringify(domain.APPROVE_TAG)}, V1_SINCE = ${JSON.stringify(domain.CHALLENGE_V1_SINCE)}`);
-    expect(readFileSync("cloud/src/console.ts", "utf8")).toContain("encode('purser/signin/v1')");
+    expect(consoleText()).toContain("encode('purser/signin/v1')");
     expect(readFileSync("src/try/sign.ts", "utf8")).toContain('encode("purser/approve/v1")');
   });
 });

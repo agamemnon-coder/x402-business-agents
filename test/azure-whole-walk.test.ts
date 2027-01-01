@@ -56,7 +56,6 @@ const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
     b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
-    b.onLoad({ filter: /\/docs\/evidence\/sanctions\/record\.json$/ }, () => ({ loader: "json", contents: list.record }));
     b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
@@ -138,7 +137,7 @@ const filed = () => anna.names().filter((n) => n.endsWith(".pdf"));
 
 beforeAll(async () => {
   await w.start();
-  ({ app } = await built(root, list.text));
+  ({ app } = await built(root));
   adminKeys = await people.adminKeys;
   const s = await serve(app, data, { env: w.env, preload: PRELOAD, args: ["init"], until: null });
   expect((await s.gone).code, s.said).toBe(0);
@@ -172,7 +171,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   });
 
   it("a made-up company is made, its owner signs in, and connects Outlook, SharePoint and Teams with their passkey", async () => {
-    ({ id: company, passkey, session } = await founded(SLUG, "Bakery Test", { pilot: true, kyb: testKyb("Bakery Test", new Date(), { screening: { ...testKyb("Bakery Test", new Date(), {}, list.built_at).screening, list_sha256: (JSON.parse(list.record) as { dataset_sha256: string }).dataset_sha256 } }) }));
+    ({ id: company, passkey, session } = await founded(SLUG, "Bakery Test", { pilot: true, kyb: testKyb("Bakery Test", new Date(), { screening: { ...testKyb("Bakery Test", new Date(), {}, list.built_at).screening, list_sha256: list.sha256 } }) }));
     const start = await post("/v1/engine/passkey/start");
     expect((await post("/v1/engine/passkey/finish", { code: start.json.code, credential: phone.register({ challenge: start.json.challenge as string, origin: ORIGIN, rpId: RP }) })).status).toBe(200);
 

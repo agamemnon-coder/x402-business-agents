@@ -11,7 +11,7 @@ describe("the dev container's tools", () => {
   const container = JSON.parse(read(".devcontainer/devcontainer.json").replace(/^\s*\/\/.*$/gm, "")) as { postCreateCommand: string };
 
   it("are installed once after npm ci", () => {
-    expect(container.postCreateCommand).toBe("npm ci --no-audit --no-fund && bash .devcontainer/tools.sh");
+    expect(container.postCreateCommand).toBe("npm ci --ignore-scripts --no-audit --no-fund && bash .devcontainer/tools.sh");
   });
 
   it("use CI's OPA version and checksum, check it before installing, and Chromium from the lockfile's Playwright", () => {

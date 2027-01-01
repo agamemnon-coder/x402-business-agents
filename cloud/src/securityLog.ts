@@ -24,7 +24,7 @@ import { oncePerDb } from "./oncePerDb.js";
 import { bump } from "./auth.js";
 import { logEvent } from "./log.js";
 import type { Sql } from "./store.js";
-import { alarmRules, cleanDetail, DEFAULT_ALARM_RULES, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
+import { cleanDetail, DEFAULT_ALARM_RULES, STRANGER_KINDS, STRANGER_NETWORK_ROWS_PER_HOUR, STRANGER_RESERVED_PER_HOUR, STRANGER_SHARED_PER_DAY, STRANGER_SHARED_PER_HOUR, truncatedIp, windowStart, type AlarmRule, type SecurityKind } from "../../src/lib/securityEvents.js";
 
 /** How long a row is kept at least: the trigger refuses to delete a younger one. */
 export const SECURITY_LOG_KEEP_DAYS = 365;
@@ -338,5 +338,3 @@ export async function pruneSecurityLog(sql: Sql, now: Date): Promise<number> {
   await sql.run("DELETE FROM security_findings WHERE last_seen_at < ?", [before]);
   return (await sql.run("DELETE FROM security_log WHERE at < ?", [before])).changes;
 }
-
-export { alarmRules };

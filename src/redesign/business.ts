@@ -145,8 +145,6 @@ export const PILOT_APPLY = "Request a pilot";
 // 20 Dec 2026 (the owner: one line): what a sign-in shares (data minimisation) and how long a request is kept.
 // 22 Dec 2026 (the pilot pass): one spelling in the dialog, "e-mail"; the line follows what is added (./pilotPass.ts KEEP_WORDS).
 export const PILOT_FORM_NOTE = `Name and e-mail only, kept ${PILOT_RETENTION_WORDS}.`;
-/** What the visitor fills in: the name and the work e-mail, and since 15 Dec (the owner) three optional fields. */
-export interface PilotForm { name: string; email: string; phone?: string; residence?: string; comments?: string }
 export const PILOT_FILE_TOO_BIG = "That PDF is over 2 MB. Please send a smaller one, or none.";
 export const PILOT_FILE_NOT_PDF = "That file is not a PDF. Please choose a PDF, or none.";
 export const PILOT_COMMENTS_HINT = "Invoices a month, your bank, what you want to test";

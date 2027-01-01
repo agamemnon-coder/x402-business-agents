@@ -190,7 +190,7 @@
       "subject": "ECDSA secp256k1",
       "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 19 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
         "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {

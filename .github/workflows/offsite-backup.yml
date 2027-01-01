@@ -13,8 +13,9 @@
 # recipient .pub file's text: public, but set as a secret so no one changes where backups are sealed to by a pull
 # request), PURSER_BACKUP_DEST (an https base URL that takes PUT and GET) and PURSER_BACKUP_DEST_TOKEN (its bearer token,
 # optional) and PURSER_BACKUP_SIGNING_KEY (the owner's backup-signing seed: a restore refuses a backup it did not sign).
-# The destination's host is the repository variable PURSER_BACKUP_EGRESS ("host:443"), not a secret. With any
-# required secret unset the run fails before anything is installed: a backup that did not happen is never green.
+# The destination's host is the repository variable PURSER_BACKUP_EGRESS ("host:443"), not a secret. While it is unset no
+# second location has been chosen and the run is skipped: grey, never green, because no copy was made. Once it is set, any
+# required secret that is unset fails the run before anything is installed: a backup that did not happen is never green.
 name: offsite-backup
 on:
   schedule:
@@ -27,7 +28,8 @@ concurrency:
 jobs:
   d1:
     name: d1 (${{ matrix.database }})
-    if: github.ref == 'refs/heads/main' # it reads secrets, so main's code only
+    # It reads secrets, so main's code only; and without a second location there is nothing to run (skipped, not passed).
+    if: github.ref == 'refs/heads/main' && vars.PURSER_BACKUP_EGRESS != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: backup

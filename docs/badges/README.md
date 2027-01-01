@@ -15,7 +15,8 @@ from its record.
 | [agents-nightly.json](agents-nightly.json) | [agents-nightly/latest.json](../runs/agents-nightly/latest.json) | the decisions the AI agents made in the latest nightly agent run and its wrong payments (red on any; the label says "stand-in, no model" when no model was asked; [agents-nightly.md](../runs/agents-nightly.md)); `npm run agents:night` writes it with the record |
 | [coverage.json](coverage.json) | [coverage.json](../evidence/coverage.json) | statements and branches of the product's measured scope the test suite covers, in one coverage run whose commit the label names (`run` in the record; a separate run from the full-suite count in [test-summary.json](../assets/test-summary.json); [coverage.md](../evidence/coverage.md)); bright green only at 90% and 80% |
 
-No mutation-score badge: no mutation record is committed. The script writes one only if `docs/evidence/mutation.json` exists.
+No mutation-score badge: the committed record, [mutation-testing.json](../evidence/mutation-testing.json), holds 16 groups measured apart, not one
+score for the whole. The script writes a badge only from `docs/evidence/mutation.json`, a run over everything; there is none.
 
 To show one, point shields at the raw file on `main`, for example:
 

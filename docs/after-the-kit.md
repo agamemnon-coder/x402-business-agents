@@ -1,6 +1,6 @@
 # Built after the kit
 
-On [/try/sign](https://kit11.max-31b.workers.dev/try/sign) the Treasury agent asks to pay one invoice above its limit,
+On [/try/sign](https://purseragent.com/try/sign) the Treasury agent asks to pay one invoice above its limit,
 and the CFO signs the exact terms with Face ID. The payables inbox is built to do the same for every supplier invoice of
 a small company: the same control, the CFO's Face ID over the exact terms, applied to accounts payable.
 

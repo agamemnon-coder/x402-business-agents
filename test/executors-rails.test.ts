@@ -2,6 +2,7 @@
 // Airwallex rails (a client of its own, or a stand-in bank on test money) passes them in, and an approved payment runs
 // on them with no AIRWALLEX_* in the environment, a batch's lines included. Without them the rails are made from the
 // environment, as before: with no keys set the payment is refused and nothing moves. Test money only (FakeAirwallex).
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

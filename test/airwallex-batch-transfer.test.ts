@@ -2,6 +2,7 @@
 // the signed batch reaches Airwallex as anything but exactly the signed lines, if a batch whose read-back differs is
 // submitted, if a batch is created twice, if Purser approves or simulates past Airwallex's approval workflow, or if the
 // path runs with its flag off. No network: the in-memory stand-ins only.
+import "./support/fixedDay.js";
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import { allStandAt, whereItStands } from "../src/payouts/atBank.js";
 import { followPayouts } from "../src/payouts/follow.js";
@@ -735,7 +736,7 @@ describe("a restored ledger, and an earlier batch still at Airwallex (an outside
     const late = new Date(Date.parse(endOf(l!.proposal_id)) + 60_000); expect(closePaidElsewhere(db, bill, { ...person, how: "card", paidOn: null }, late).invoice.status).toBe("paid_elsewhere");
     expect(await reopenPaidElsewhere(db, { now: () => late, agents: false } as never, bill, { ...person, note: "not this one" })).toMatchObject({ status: "ready", proposal_id: null });
     await syncPayments(db, { now: () => late }); const next = await payApInvoices(db, awx, [bill] as never, late), id = next.batch!.proposal_id, sha = (db.prepare("SELECT terms_sha256 AS s FROM proposals WHERE proposal_id = ?").get(id) as { s: string }).s;
-    vi.useFakeTimers({ toFake: ["Date"], now: late }); try { decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: sha.slice(0, 8), approver: "cfo", method: "cli" }, late); await expect(flow(id)).rejects.toThrow(new RegExp(sent.batch.id)); expect(JSON.stringify(db.prepare("SELECT payload_json FROM audit_log WHERE event = 'execution.blocked' AND subject = ?").all(next.planned[0]!.proposal_id))).toContain(sent.batch.id); } finally { vi.useRealTimers(); }
+    const day = Date.now(); vi.setSystemTime(late); try { decide(db, { proposalId: id, decision: "APPROVED", typedPrefix: sha.slice(0, 8), approver: "cfo", method: "cli" }, late); await expect(flow(id)).rejects.toThrow(new RegExp(sent.batch.id)); expect(JSON.stringify(db.prepare("SELECT payload_json FROM audit_log WHERE event = 'execution.blocked' AND subject = ?").all(next.planned[0]!.proposal_id))).toContain(sent.batch.id); } finally { vi.setSystemTime(day); }
     expect(sends()).toEqual([]);
   });
 

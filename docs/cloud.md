@@ -20,6 +20,16 @@ nobody exports a CSV. Design: [the spec](archive/superpowers/specs/2026-11-08-ba
 app.purseragent.com for pilots, on test money, with no real-money rail. Its hands-on demo runs at purser-try.max-31b.workers.dev/try: test companies, test money on a simulated bank. No customer uses it yet. Not ready for real money: test money only.** What is missing
 before real money: [go-live.md](go-live.md).
 
+**This page is long. What is where:**
+
+- To understand it: [how it fits](#how-it-fits), in two minutes, and [the console](#the-console), what a company sees.
+- To build on it: [the API](#the-api), with [every endpoint](#endpoints). The same as a machine reads it: `/v1/openapi.json`.
+- To try it: [the hands-on demo](#the-hands-on-deployment), and [the pilot's sandbox](#sandbox-mode-the-pilot-sandbox) with its rules.
+- To judge its safety: [what it accepts at most](#limits-on-what-comes-in), [the second step before a sensitive setting](#step-up-for-sensitive-settings),
+  [the second key for a risky payment](#a-second-key-for-high-risk-payments), [signing out on an anomaly](#signed-out-on-an-anomaly).
+- To run it: [logs and alarms](#monitoring-logs-and-alert-webhooks), [backups](#backups-and-restore), [privacy and how long data is kept](#privacy-and-retention).
+- What is missing: [not done yet](#not-done-yet) and [before real customer data](#before-real-customer-data).
+
 ## How it fits
 
 ```mermaid
@@ -1468,7 +1478,8 @@ may approve stays the engine's check. The gateway can also run as a Worker of it
 the key and this memory; there the proof is always required (docs/runbook.md, "The bank gateway in a Worker of its own").
 
 The screenshots `docs/assets/cloud/console-airwallex-*.png` are from a local run with an in-memory stand-in in
-Airwallex's place (ids start `local-standin-`), not from the sandbox.
+Airwallex's place (ids start `local-standin-`), not from the sandbox; the two named `-live-` show the sandbox account
+itself (test money, read only).
 
 ## The agents' live sandbox cards (Agents tab)
 

@@ -6,7 +6,7 @@
 // figures. Every chart names its records (data-rec), so test/proof-trace.test.ts holds its figures to them.
 
 import { readdirSync, readFileSync } from "node:fs";
-import { newestDate, shortDay } from "../proof/recordDate.js";
+import { shortDay } from "../proof/recordDate.js";
 import { REPO_BLOB } from "./metalStory.js";
 import { esc } from "./ui.js";
 
@@ -223,9 +223,6 @@ ${legend}
 <a class="pc-rec" href="${esc(c.href)}" target="_blank" rel="noopener">${esc("Record")}&nbsp;↗</a>
 </figure>`;
 }
-
-/** The newest day among a chart's records, for its caption ("as of"). */
-export const chartDay = (c: Chart | null): string | null => (c ? newestDate(c.rec) : null);
 
 export const PROOF_CHARTS_CSS = `
 .pcharts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 16px 0 6px; }

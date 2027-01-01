@@ -772,6 +772,7 @@
         ".github/workflows/offsite-backup.yml",
         ".github/workflows/os-advisories.yml",
         ".github/workflows/osv-scanner.yml",
+        ".github/workflows/package-contents.yml",
         ".github/workflows/pq-tls.yml",
         ".github/workflows/publish.yml",
         ".github/workflows/purser-os-rebuild.yml",
@@ -782,6 +783,7 @@
         ".github/workflows/release.yml",
         ".github/workflows/sanctions-age.yml",
         ".github/workflows/scorecard.yml",
+        ".github/workflows/sealed-reader.yml",
         ".github/workflows/security-insights.yml",
         ".github/workflows/tap-interop.yml",
         ".github/workflows/threat-model.yml",
@@ -792,13 +794,13 @@
         ".github/workflows/workstation-image.yml"
       ],
       "facts": {
-        "workflows": 50,
-        "actions": 355,
-        "pinned_by_sha": 354,
-        "with_version_comment": 354,
-        "harden_runner_steps": 102,
-        "jobs": 106,
-        "jobs_blocking_egress": 72,
+        "workflows": 52,
+        "actions": 369,
+        "pinned_by_sha": 368,
+        "with_version_comment": 368,
+        "harden_runner_steps": 105,
+        "jobs": 109,
+        "jobs_blocking_egress": 75,
         "jobs_auditing_egress": 30
       },
       "note": null,
@@ -895,8 +897,8 @@
         "docs/security/binary-blobs.json"
       ],
       "facts": {
-        "configs_pinned": 65,
-        "configs_matching": 65,
+        "configs_pinned": 89,
+        "configs_matching": 89,
         "binaries": 16,
         "binaries_matching": 16
       },
@@ -1468,7 +1470,7 @@
       "subject": "ECDSA secp256k1",
       "title": "Classical-only asset ECDSA secp256k1; target the chain's own post-quantum signature scheme, when the EVM chain has one",
       "evidence": [
-        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 19 file(s)",
+        "docs/security/cbom.cdx.json: ECDSA secp256k1 (crypto/algorithm/ecdsa-secp256k1), signature, classical 128 bits, NIST quantum category 0, used in 18 file(s)",
         "ECDSA secp256k1 is quantum-vulnerable (Shor's algorithm); acceptable under NIST IR 8547 (final, 27 Oct 2026) until the end of 2030 (deprecated after), the end of 2035 (disallowed after)"
       ],
       "proposal": {
@@ -1715,7 +1717,7 @@
       "kind": "egress-audit",
       "severity": "low",
       "subject": "Harden-Runner egress",
-      "title": "30 of 102 hardened jobs audit outbound traffic instead of blocking it",
+      "title": "30 of 105 hardened jobs audit outbound traffic instead of blocking it",
       "evidence": [
         "auditing: accessibility.yml axe; ci.yml changes; ci.yml static; ci.yml test-shard; ci.yml test-extra; ci.yml test-d1; ci.yml test; ci.yml judge-browser; ci.yml judge; ci.yml try-walk; ci.yml webkit; ci.yml firefox; …",
         "blocking is the rule for every job that releases, publishes, deploys or holds a model key (test/ci-workflows.test.ts)"

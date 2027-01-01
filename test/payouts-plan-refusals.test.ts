@@ -1,6 +1,7 @@
 // Planning a supplier payment (src/payouts/plan.ts proposeSupplierPayment): every reason not to pay is an escalation,
 // written to the ledger, with nothing quoted, converted or filed for the CFO. A supplier on file with a verified US
 // account is the starting point; each test breaks one thing. The in-memory Airwallex stand-in only; test money.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

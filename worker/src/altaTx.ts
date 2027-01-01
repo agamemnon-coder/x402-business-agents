@@ -22,7 +22,6 @@ export const ALTA_TX_PATH = "/api/alta/tx";
 export const ALTA_TX_TTL_SECONDS = 3600;
 export const ALTA_TX_RETRY_SECONDS = 300;
 export const ALTA_TX_DAILY_CEILING = 300;
-export const ALTA_TX_SWITCH = "ALTA_TX_CHECK";
 /** Alta testnet's chain id (src/metal/network.ts CHAIN_ID). */
 export const ALTA_CHAIN_ID = 63825;
 export const LOCAL_TX_REASON = "a local copy makes no chain calls";

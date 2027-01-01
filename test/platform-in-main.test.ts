@@ -48,6 +48,7 @@ const STATUS_TEXTS: [string, string][] = [
   ["llms.txt, After the kit", LLMS_LINE],
   ["docs/after-the-kit.md", AFTER_KIT],
   ["docs/README.md", read("docs/README.md")],
+  ["docs/all.md", read("docs/all.md")],
   ["docs/claims.md, Built after the kit", CLAIMS_SECTION],
   ["docs/submission/README.md, the Description", FORM],
   ["docs/payables.md", read("docs/payables.md")],

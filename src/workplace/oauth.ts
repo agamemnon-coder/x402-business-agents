@@ -13,7 +13,7 @@
 //   https://login.xero.com/identity/connect/authorize, token https://identity.xero.com/connect/token), scopes at
 //   https://developer.xero.com/documentation/guides/oauth2/scopes (granular scopes for apps made after 2 March 2026).
 //
-// Built and tested against a mock (test/workplace-oauth.test.ts); needs the owner's OAuth app to run live.
+// Built and tested against a mock (test/workplace-signin.test.ts); needs the owner's OAuth app to run live.
 
 import { challengeOf, newPkce, OAuthRefused, randomState } from "../lib/oauth.js";
 import { setting, WorkplaceError, type Fetch, type TokenSource } from "./http.js";

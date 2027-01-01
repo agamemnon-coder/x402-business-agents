@@ -108,7 +108,7 @@ console.log(`info  browser: ${BROWSER}`);
 
 let failures = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? "ok  " : "FAIL"}  ${what}`); if (!ok) failures++; };
-/** What was measured per screen, for the report (docs/try-sign/metrics.json). */
+/** What was measured per screen, for the report at the end. */
 const metrics: { tag: string; screen: number; words: number; primaries: number; primaryInView: boolean; ms?: number }[] = [];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

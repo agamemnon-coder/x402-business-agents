@@ -2,6 +2,7 @@
 // exact terms. Every line stays its own proposal with its own hash, checks and idempotent payout; the batch only
 // approves them together. Tampering with any line, adding or removing one, or reusing an invoice in a second batch is
 // refused; one line failing never pays another twice.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

@@ -1,6 +1,7 @@
 // The payment reference, read whole (22 Dec 2026, src/ap/paymentRef.ts): "5000 0567 8901 2345" was read as "5000", and
 // the payment went out with it. Refusals first: a Dutch, Belgian or RF reference whose own check fails holds the invoice;
 // the next word or number on the line is never read into it; what was signed before hashes to what it did.
+import "./support/fixedDay.js";
 import { describe, expect, it } from "vitest";
 import { dutchAddsUp, REFERENCE_WRONG, referenceHeld, referenceIn } from "../src/ap/paymentRef.js";
 import { parseApFallback } from "../src/ap/reading.js";

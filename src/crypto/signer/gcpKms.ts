@@ -4,7 +4,7 @@
 // reference/rest/v1/projects.locations.keyRings.cryptoKeys.cryptoKeyVersions, read 4 Dec 2026), authenticated the way
 // Google's APIs are: an OAuth 2.0 access token (scope cloudkms or cloud-platform) from the caller, e.g. the metadata
 // server of the Cloud Run service or VM it runs as (metadataAccessToken below); never a key file in the repository.
-// Tested only against a fake (test/fakes/gcpKms.ts): no network, no real credential.
+// Tested only against a fake (test/fakes/kms.ts): no network, no real credential.
 //
 // Algorithms (https://docs.cloud.google.com/kms/docs/algorithms, read 4 Dec 2026): EC_SIGN_ED25519 (PureEdDSA, raw
 // data; software protection level only), EC_SIGN_P256_SHA256 (digest; every protection level), PQ_SIGN_ML_DSA_44/65/87

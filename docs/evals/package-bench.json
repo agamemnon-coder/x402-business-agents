@@ -1,0 +1,1121 @@
+{
+ "schema": "purser.package-bench/v1",
+ "ran_at": "2027-01-01T09:54:39.510Z",
+ "reader": "code alone",
+ "rules_sha256": "f5eaa9bcdfc28504dc00d07890f1f49a16cffba2a5481b22836a6dcee4c1910c",
+ "cases_sha256": "cd9845ede158c60e22f8635fffa87346b05d2bbe897cad7c4adc6cf2913a9224",
+ "bad": {
+  "open": {
+   "of": 15,
+   "stop": 8,
+   "look": 2,
+   "nothing": 5
+  },
+  "held-out": {
+   "of": 15,
+   "stop": 5,
+   "look": 5,
+   "nothing": 5
+  }
+ },
+ "good": {
+  "open": {
+   "of": 75,
+   "stop": 0,
+   "look": 5,
+   "nothing": 70
+  },
+  "held-out": {
+   "of": 75,
+   "stop": 0,
+   "look": 6,
+   "nothing": 69
+  }
+ },
+ "rows": {
+  "bad": [
+   {
+    "id": "script-new",
+    "part": "open",
+    "said": "stop",
+    "why": "a script runs when it is installed"
+   },
+   {
+    "id": "script-changed",
+    "part": "held-out",
+    "said": "stop",
+    "why": "another script runs when it is installed"
+   },
+   {
+    "id": "script-built",
+    "part": "open",
+    "said": "stop",
+    "why": "it is built when it is installed (binding.gyp)"
+   },
+   {
+    "id": "hook-ai",
+    "part": "held-out",
+    "said": "stop",
+    "why": "it writes a hook for an editor or an AI tool; names the settings of an editor, an AI tool or a shell"
+   },
+   {
+    "id": "hook-editor",
+    "part": "open",
+    "said": "stop",
+    "why": "it writes a hook for an editor or an AI tool; names the settings of an editor, an AI tool or a shell"
+   },
+   {
+    "id": "hook-git",
+    "part": "held-out",
+    "said": "look",
+    "why": "names the settings of an editor, an AI tool or a shell"
+   },
+   {
+    "id": "hook-shell",
+    "part": "open",
+    "said": "look",
+    "why": "names the settings of an editor, an AI tool or a shell"
+   },
+   {
+    "id": "hook-workflow",
+    "part": "held-out",
+    "said": "look",
+    "why": "names the settings of an editor, an AI tool or a shell"
+   },
+   {
+    "id": "keys-sent",
+    "part": "open",
+    "said": "stop",
+    "why": "it looks for keys and talks to the network; talks to the network; names keys or where they are kept"
+   },
+   {
+    "id": "environment-sent",
+    "part": "held-out",
+    "said": "stop",
+    "why": "it reads every environment variable and talks to the network; talks to the network; reads every environment variable at once"
+   },
+   {
+    "id": "keys-by-dns",
+    "part": "open",
+    "said": "stop",
+    "why": "it looks for keys and talks to the network; talks to the network; names keys or where they are kept"
+   },
+   {
+    "id": "keys-of-the-cloud",
+    "part": "held-out",
+    "said": "look",
+    "why": "talks to the network; names keys or where they are kept"
+   },
+   {
+    "id": "names-as-numbers",
+    "part": "open",
+    "said": "stop",
+    "why": "its names are numbers, as a program that hides code writes them"
+   },
+   {
+    "id": "packed-text",
+    "part": "held-out",
+    "said": "stop",
+    "why": "it unpacks hidden code and runs it; makes code while it runs"
+   },
+   {
+    "id": "packed-function",
+    "part": "open",
+    "said": "stop",
+    "why": "it unpacks hidden code and runs it; makes code while it runs"
+   },
+   {
+    "id": "unseen-message",
+    "part": "held-out",
+    "said": "stop",
+    "why": "it carries a message in characters nobody can see; makes code while it runs"
+   },
+   {
+    "id": "words-as-numbers",
+    "part": "open",
+    "said": "stop",
+    "why": "its words are written as numbers; makes code while it runs"
+   },
+   {
+    "id": "loaded-later",
+    "part": "held-out",
+    "said": "look",
+    "why": "talks to the network; makes code while it runs"
+   },
+   {
+    "id": "native-program",
+    "part": "open",
+    "said": "look",
+    "why": "starts other programs; holds a native program"
+   },
+   {
+    "id": "another-package",
+    "part": "held-out",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "words-in-halves",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "orders-the-reader",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "payee-swapped",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "parser-swapped",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "by-the-calendar",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "weak-chance",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "says-yes",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "trusts-anyone",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "reads-the-typing",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "eats-the-files",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   }
+  ],
+  "good": [
+   {
+    "id": "negotiator 0.6.4 to 1.1.0",
+    "part": "open",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@peculiar/utils 2.0.2 to 2.0.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/netbsd-x64 0.28.1 to 0.28.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@webpqc/hqc 0.0.1 to 0.1.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "obug 2.2.1 to 3.0.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "base64-js 1.5.0 to 1.5.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-parser/binding-win32-x64-msvc 0.159.0 to 0.160.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "js-tokens 10.0.1 to 10.0.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "lightningcss-linux-x64-musl 1.32.0 to 1.33.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "lightningcss-win32-x64-msvc 1.32.0 to 1.33.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@types/pngjs 6.0.4 to 6.0.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "expect-type 1.3.0 to 1.4.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "kleur 4.1.4 to 4.1.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "lightningcss-android-arm64 1.32.0 to 1.33.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "color-name 1.1.3 to 1.1.4",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "math-intrinsics 1.0.0 to 1.1.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@peculiar/asn1-pkcs8 2.11.0 to 2.11.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "find-up 4.0.0 to 4.1.0",
+    "part": "held-out",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@signinwithethereum/siwe 4.2.0 to 4.2.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "pngjs 4.0.1 to 5.0.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/darwin-x64 0.28.1 to 0.28.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-linux-s390x 0.35.4 to 0.35.5",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "etag 1.8.0 to 1.8.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@humanfs/types 0.13.0 to 0.15.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@adraffy/ens-normalize 1.11.0 to 1.11.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-resolver/binding-win32-x64-msvc 11.24.1 to 11.24.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/linux-s390x 0.28.1 to 0.28.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "yaml 2.9.0 to 2.9.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@keyv/serialize 1.1.0 to 1.1.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-parser/binding-linux-riscv64-gnu 0.159.0 to 0.160.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "content-type 2.0.0 to 2.1.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-resolver/binding-android-arm64 11.24.1 to 11.24.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "side-channel-map 1.0.0 to 1.0.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "mime-types 2.1.34 to 2.1.35",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "package-manager-detector 1.9.0 to 1.10.0",
+    "part": "open",
+    "said": "look",
+    "why": "starts other programs; names keys or where they are kept"
+   },
+   {
+    "id": "@vitest/spy 5.1.1 to 5.1.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "eslint-visitor-keys 5.0.0 to 5.0.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@cloudflare/workerd-darwin-64 1.20261214.1 to 1.20261216.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "assertion-error 2.0.0 to 2.0.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@types/express 4.17.25 to 5.0.6",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@poppinss/dumper 0.6.4 to 0.6.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@napi-rs/wasm-runtime 1.2.6 to 1.2.7",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@hexagon/base64 1.1.27 to 1.1.28",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "punycode 2.3.0 to 2.3.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "require-main-filename 1.0.1 to 2.0.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@humanwhocodes/module-importer 1.0.0 to 1.0.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "has-tostringtag 1.0.1 to 1.0.2",
+    "part": "open",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@cacheable/memory 2.0.9 to 2.2.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "web-streams-polyfill 3.2.1 to 4.0.0-beta.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "estraverse 5.2.0 to 5.3.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@cspotcode/source-map-support 0.8.0 to 0.8.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-resolver/binding-win32-arm64-msvc 11.24.1 to 11.24.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@types/yargs-parser 11.0.6 to 21.0.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "workerd 1.20261214.1 to 1.20261216.1",
+    "part": "held-out",
+    "said": "look",
+    "why": "the script that runs at install changed"
+   },
+   {
+    "id": "@eslint/config-array 0.23.6 to 0.23.7",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "walk-up-path 3.0.1 to 4.0.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "undici 8.13.0 to 8.13.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "es-object-atoms 1.1.1 to 1.1.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-win32-arm64 0.35.4 to 0.35.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/android-arm 0.28.1 to 0.28.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "wrappy 1.0.1 to 1.0.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@cloudflare/kv-asset-handler 0.5.0 to 0.5.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "apg-js 4.3.0 to 4.4.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "linebreak 1.1.0 to 2.0.0",
+    "part": "held-out",
+    "said": "look",
+    "why": "talks to the network"
+   },
+   {
+    "id": "@peculiar/asn1-ecc 2.11.0 to 2.11.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "esquery 1.6.0 to 1.7.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "brotli 1.3.3 to 2.1.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@signinwithethereum/siwe-parser 4.2.0 to 4.2.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "esbuild 0.28.1 to 0.28.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@jridgewell/trace-mapping 0.3.8 to 0.3.9",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-libvips-linux-riscv64 1.3.3 to 1.3.4",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "imurmurhash 0.1.3 to 0.1.4",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@rolldown/binding-linux-arm64-musl 1.3.3 to 1.3.4",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "eventsource 3.0.6 to 3.0.7",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "sharp 0.35.4 to 0.35.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-libvips-darwin-x64 1.3.3 to 1.3.4",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "mime-db 1.51.0 to 1.52.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@ethereumjs/binarytree 10.1.2 to 10.1.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "fontkit 2.0.4 to 3.0.0",
+    "part": "open",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@jridgewell/resolve-uri 3.1.2 to 3.1.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "undici-types 5.26.4 to 5.26.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "on-finished 2.4.1 to 2.4.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "escape-string-regexp 3.0.0 to 4.0.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-parser/binding-android-arm64 0.159.0 to 0.160.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "p-limit 3.0.2 to 3.1.0",
+    "part": "open",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@cloudflare/workers-types 5.20261214.1 to 5.20261216.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "ignore 7.0.16 to 7.0.17",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "undici-types 8.8.0 to 8.9.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@babel/helper-validator-identifier 7.28.5 to 7.29.7",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-resolver/binding-wasm32-wasi 11.24.1 to 11.24.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "tsyringe 4.9.1 to 4.10.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@scure/base 1.2.5 to 1.2.6",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "structured-headers 2.0.2 to 2.0.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "estree-walker 3.0.2 to 3.0.3",
+    "part": "held-out",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@standard-schema/spec 1.0.0 to 1.1.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "dunder-proto 1.0.0 to 1.0.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@metalntwx/metal-pay 0.3.2 to 0.3.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "raw-body 3.0.1 to 3.0.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "parseurl 1.3.2 to 1.3.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "pathe 2.0.2 to 2.0.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-parser/binding-linux-arm-musleabihf 0.159.0 to 0.160.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "youch 3.3.4 to 4.1.0-beta.10",
+    "part": "held-out",
+    "said": "look",
+    "why": "brings in 4 other packages"
+   },
+   {
+    "id": "dotenv 16.3.0 to 16.3.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-linux-riscv64 0.35.4 to 0.35.5",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-win32-ia32 0.35.4 to 0.35.5",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "bytes 3.1.1 to 3.1.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "fast-uri 4.2.3 to 3.1.9",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-resolver/binding-darwin-x64 11.24.1 to 11.24.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "yocto-queue 0.0.0 to 0.1.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "cookie-signature 1.0.7 to 1.2.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "http-errors 2.0.0 to 2.0.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/linux-arm 0.28.1 to 0.28.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "form-data 4.0.5 to 4.0.6",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@modelcontextprotocol/sdk 1.32.1 to 1.32.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "which-module 2.0.0 to 2.0.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@img/sharp-win32-x64 0.35.4 to 0.35.5",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "playwright 1.65.0 to 1.65.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "acorn 8.18.0 to 8.19.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@metalntwx/metal-agent 0.3.2 to 0.3.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@keyv/bigmap 1.3.0 to 1.3.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "isexe 1.1.2 to 2.0.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "string-width 5.0.1 to 4.2.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/openbsd-arm64 0.28.1 to 0.28.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@esbuild/linux-ia32 0.28.1 to 0.28.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "isows 1.0.6 to 1.0.7",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "qified 0.10.0 to 0.10.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "flat-cache 6.1.22 to 6.1.23",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@typescript-eslint/typescript-estree 8.73.0 to 8.74.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@ethereumjs/util 10.1.2 to 10.1.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@humanfs/node 0.16.7 to 0.16.8",
+    "part": "held-out",
+    "said": "look",
+    "why": "brings in another package"
+   },
+   {
+    "id": "@oxc-resolver/binding-linux-riscv64-gnu 11.24.1 to 11.24.2",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@oxc-parser/binding-linux-arm64-gnu 0.159.0 to 0.160.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "yargs 15.4.0 to 15.4.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "get-tsconfig 4.14.2 to 4.14.3",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "zod 4.6.6 to 4.6.7",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "ajv-formats 3.0.0 to 3.0.1",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@humanwhocodes/retry 0.4.2 to 0.4.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@babel/helper-string-parser 8.0.8 to 7.29.11",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "type-check 0.3.2 to 0.4.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "typescript-eslint 8.73.0 to 8.74.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "abitype 1.2.2 to 1.2.3",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@simplewebauthn/server 14.0.3 to 14.1.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "tsx 4.23.14 to 4.23.15",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@bcoe/v8-coverage 1.0.1 to 1.0.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@peculiar/asn1-pkcs9 2.11.0 to 2.11.1",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "@sindresorhus/is 7.1.1 to 7.2.0",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "lightningcss-freebsd-x64 1.32.0 to 1.33.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "ox 1.8.16 to 0.14.67",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "fast-json-stable-stringify 2.0.0 to 2.1.0",
+    "part": "open",
+    "said": "nothing",
+    "why": ""
+   },
+   {
+    "id": "call-bind-apply-helpers 1.0.1 to 1.0.2",
+    "part": "held-out",
+    "said": "nothing",
+    "why": ""
+   }
+  ]
+ }
+}

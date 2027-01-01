@@ -208,7 +208,7 @@ describe("bodies and origins", () => {
     const v = await visitor();
     const day = (o: number) => new Date(Date.now() + o * 86_400_000).toISOString().slice(0, 10);
     const base = { supplier_key: "bergtex", invoice_no: "RT-1", amount: "100.00", issue_date: day(0), due_date: day(10), iban: "DE89370400440532013000" };
-    for (const o of [{ invoice_no: "RT\u00001" }, { invoice_no: "RT-1\n" }, { supplier_key: "bergtex\u0007" }, { iban: "DE89370400440532013000\u0000" }, { amount: "100.00‮" },
+    for (const o of [{ invoice_no: "RT\u00001" }, { invoice_no: "RT-1\n" }, { supplier_key: "bergtex\u0007" }, { iban: "DE89370400440532013000\u0000" }, { amount: "100.00\u202E" },
       { invoice_no: "x".repeat(10_000) }, { iban: "DE88370400440532013000" }]) {
       const r = await c.req("POST", "/v1/engine/compose", { key: v.s, body: { ...base, ...o } });
       expect(r.status, JSON.stringify(o).slice(0, 60)).toBe(400);

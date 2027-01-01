@@ -2,6 +2,7 @@
 // payee by Airwallex's id only: an account changed behind that id after the CFO signed must stop the payout, on every way
 // a create is sent (first send, resend, fee retry, replacement, a batch's items), and so must a payee that cannot be
 // read. The honest payments still go once, and a payout Airwallex already holds is adopted without the read.
+import "./support/fixedDay.js";
 import { ActOff } from "../src/airwallex/routedRail.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

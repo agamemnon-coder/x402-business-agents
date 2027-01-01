@@ -7,6 +7,7 @@
 // its invoice waiting for good. The sandbox run of 17 Nov (docs/runs/2026-11-17-airwallex-late-failure.json) ran the
 // read again, the person and the no-resend live; taking a booked payment back in the books is held here only.
 
+import "./support/fixedDay.js";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

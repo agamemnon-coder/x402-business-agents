@@ -100,7 +100,8 @@ replaces the old one"), only what came in within 30 days after that is taken for
   Each is one row of the company's log. Neither ends a hold or a check, and the wrong invoice, where it can still be paid or was paid,
   stays named beside what was there.
 - One can come after all. Within 30 days after "No other one is coming", while the wrong one can still be paid or was paid, whoever signs
-  either of the two reads one sentence: both invoices, and who said that no other one was coming. It is no question, and the tick stays.
+  either of the two reads one sentence: both invoices, and who said that no other one was coming. It is no question, and the tick stays. The same sentence stands where the late one and another corrected
+  one can both be paid. With the same amount the check for a second copy already holds the later of those two; with another amount it does not.
 - On the [payment day](payday.md) it is the note of that line, and the line has no tick.
 - It is among the warnings of a payment that waits for its signature, in a batch at the line it is about. That is where the CFO signs.
   Once answered, it still stands there in one calm sentence: who signs may be another person than who said it. When it cannot
@@ -118,7 +119,7 @@ Too many of these teach people to skip the true one, so it is counted. A supplie
 | How the wrong one ends | Asked about, of twelve good bills |
 |---|---|
 | the corrected one takes its place | 4 |
-| refused, and nobody named | 11, or 4 with one press each ("No other one is coming") |
+| refused, and nobody named | 11, or 4 with one press each ("No other one is coming"; of the 4 that come next a sentence tells, without a question) |
 | let go and paid, nothing corrected comes | 8 of the 8 that come, or 4 with one press each (and of the 4 that come next a sentence tells, without a question) |
 
 ## Where it is

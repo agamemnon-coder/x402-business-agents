@@ -43,6 +43,43 @@ the publishers and the provenance are as whoever took the record found them, so 
 a package runs `--update` and commits the result, as with the SBOM; `test/npm-trust.test.ts` fails otherwise. Rules and
 code: `src/advisories/npmTrust.ts`, `src/lib/npmProvenance.ts`.
 
+## What is inside an update (1 January 2027)
+
+Every pull request that changes an npm lockfile, Dependabot's included, gets one table of what is new inside the packages
+it brings in: [`package-contents.yml`](../.github/workflows/package-contents.yml), in that run's summary. Code reads them
+([`scripts/package-contents.ts`](../scripts/package-contents.ts)): it fetches the new version and the one before from npm,
+holds each to the SHA-512 in the lockfile, unpacks it in memory with limits, and compares. Nothing in a package is run.
+
+| Red: a person reads it before merging | In the table: it does this for the first time |
+|---|---|
+| A script that runs at install, a new one or another one | It talks to the network, or starts other programs |
+| Another file than the lockfile names, another address, or the same version with other contents | It makes code while it runs |
+| An archive with a link, a path out of its folder, a name twice, or more than the limits | It names keys, or reads every environment variable |
+| Code made unreadable, or hidden code that is unpacked and run | It names the settings of an editor, an AI tool or a shell |
+| Code that plants a hook for an editor or an AI tool | It holds a native program, or its first packed file |
+| Code that looks for keys and talks to the network | It brings in another package |
+
+It is not a required check: a red one asks for a person, and that person decides. It finds what it knows, so a quiet table
+is not a promise; how much it finds, and how seldom it is wrong, is measured in
+[security/sealed-reader.md](security/sealed-reader.md). The table stands in the run's summary and not in a comment,
+because a comment needs a token that may write, and this job reads what strangers wrote. The check is the base commit's, so
+a pull request cannot rewrite what reads it.
+
+## No script runs at install
+
+`.npmrc` turns install scripts off, and each `npm ci` in a workflow, a script or an image says so itself
+(`test/npm-registry.test.ts`). Checked on 1 January 2027 with a fresh install without scripts:
+
+| Package with an install script, or with native code | Without its script |
+|---|---|
+| `better-sqlite3` 13.2.0 | brings a ready program for each system in the package and has no install script; nothing is built |
+| `esbuild` 0.28.2 | its script only replaces a small starter by the program itself; the starter finds the program, a little slower to begin |
+| `workerd` (the relay's tools) | the same; the tests on local D1 pass |
+| `fsevents` | for a Mac only, and it brings its program ready-made |
+
+A package that ever does need its script gets a step of its own, by name, after the install: `npm rebuild <package>
+--ignore-scripts=false`.
+
 ## Overrides
 
 | Package | Version | Why | Look again |

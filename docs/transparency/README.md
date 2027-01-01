@@ -72,7 +72,7 @@ No network. For each entry in `entries/` it checks, and prints `ok` or `FAIL` fo
 - **the checkpoint**: a signed note naming that root and tree size, signed by `rekor.sigstore.dev`.
 
 To check the Alta side too, `npm run verify-anchor` (with `METAL_RPC_URL`) reads the anchor transaction; or open
-[/proof](https://kit11.max-31b.workers.dev/proof#check-chain), "Check it on chain", which reads it from Alta testnet now
+[/proof](https://purseragent.com/proof#check-chain), "Check it on chain", which reads it from Alta testnet now
 and compares its calldata with the head recomputed from the repo. Anyone can also look the entry up in Rekor itself,
 for example with `rekor-cli get --log-index 4128274903` or on [search.sigstore.dev](https://search.sigstore.dev).
 

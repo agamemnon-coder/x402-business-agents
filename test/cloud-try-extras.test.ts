@@ -172,7 +172,7 @@ describe("anonymous feedback", () => {
     const send = (body: unknown, ip = "198.51.100.20") => c.req("POST", "/v1/try/feedback", { body, headers: { "cf-connecting-ip": ip } });
     expect((await send({ choice: "useful" })).status).toBe(404);
     await set(c, "feedback", "on");
-    expect((await send({ choice: "useful", note: "Clear.\u0000 <b>nice</b>‮" })).json).toEqual({ thanks: true });
+    expect((await send({ choice: "useful", note: "Clear.\u0000 <b>nice</b>\u202E" })).json).toEqual({ thanks: true });
     expect((await send({ choice: "meh" })).status).toBe(400);
     const rows = await c.env.sql.all<Record<string, unknown>>("SELECT * FROM try_feedback");
     expect(rows).toHaveLength(1);

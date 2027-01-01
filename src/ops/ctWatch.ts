@@ -89,8 +89,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const f of out.findings) console.log(`::error title=Unexpected certificate::${f.domain}: certificate ${f.id} from an issuer Purser does not use: https://crt.sh/?id=${f.id}`);
   for (const e of out.errors) console.log(`::error title=Not checked, neither log answered::${e}. No certificate was looked at; the next run looks back ${WINDOW_DAYS} days.`);
   // The names themselves, from public DNS (src/domainCheck/names.ts): also when crt.sh did not answer, with the listed ones.
-  const { checkNames, EXPECTED_ZONE } = await import("../domainCheck/names.js"), { liveNet } = await import("../domainCheck/checks.js");
-  const dns = await checkNames(EXPECTED_ZONE, out.names, liveNet());
+  const { checkNames, EXPECTED_ZONE } = await import("../domainCheck/names.js"), { DOH_URL_IN_CI, liveNet } = await import("../domainCheck/checks.js");
+  const dns = await checkNames(EXPECTED_ZONE, out.names, liveNet(fetch, DOH_URL_IN_CI));
   console.log(JSON.stringify({ names: dns.checked, findings: dns.findings.length, errors: dns.errors.length }));
   for (const f of dns.findings) console.log(`::error title=DNS is not what the repository says::${f}`);
   for (const e of dns.errors) console.log(`::error title=Not checked, DNS did not answer::${e}`);

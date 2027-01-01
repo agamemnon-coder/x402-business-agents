@@ -65,7 +65,6 @@ const bytes = (b64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(b64
  */
 export const iconCache = (url: URL): string => (url.searchParams.get("v") === ICON_VERSION ? "public, max-age=31536000, immutable" : "public, max-age=86400");
 const icon = (body: string | Uint8Array<ArrayBuffer>, type: string, url: URL) => new Response(body, { status: 200, headers: { "content-type": type, "cache-control": iconCache(url), "x-content-type-options": "nosniff" } });
-export { iconsOf } from "../brand.js";
 
 /** What a 401 at /mcp says, so a client finds where to sign in (RFC 9728 section 5.1). */
 export const mcpChallenge = (origin: string) => `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", scope="purser"`;

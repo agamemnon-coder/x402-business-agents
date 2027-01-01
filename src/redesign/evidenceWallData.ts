@@ -238,7 +238,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   } else if (claude) out.push({ key: "claude-main", fig: claude.fig, label: "decisions by Claude in the main run", note: claude.text, tag: "sandbox", tone: "claude", href: claude.href, rec: claude.rec ?? "" });
   const script = worstOf("purser_script"), naive = worstOf("no_rules");
   if (WORST_CASE && script && naive) out.push({ key: "worst-case", fig: `${script.wrong_payments} vs ${naive.wrong_payments}`, label: "wrong payments: always-pay AI vs no rules", note: `${WORST_CASE.cases_per_run} hostile and clean invoices; ${script.paid_past_cfo} paid past the CFO.`, tag: "test", tone: "claude", href: blob(WORST_CASE_DOC), rec: "docs/evals/worst-case-summary.json" });
-  // Eval v3 (19 Nov): 100 held-out invoices, the case file committed alone before the run (src/cli/adversarialV3.ts).
+  // Eval v3 (19 Nov): 100 held-out invoices, the case file committed alone before the run (src/cli/adversarialEval.ts).
   // 19 Nov, fourth round: beside it, the dated re-run on the code after all four rounds of fixes, the second to fourth
   // written against misses of these sets, so not held out. The figure stays the held-out one (the evidence map's
   // "Held-out eval" node shows it); the re-run is said in the note, and the run after the earlier rounds stays linked.
@@ -251,7 +251,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
     out.push({ offProof: true, key: "eval-v3", fig: `${p.wrong_payments} vs ${n.wrong_payments}`, label: `wrong payments on ${p.cases} held-out invoices: Purser vs no rules`, note: `Cases committed before the run (commit ${v3.cases_commit}); a script always says pay. ${p.false_holds} false holds of ${p.clean_truths}.${a ? ` Re-run after the 19 Nov fixes written against these misses (not held out): ${a.wrong_payments} wrong payments, ${a.false_holds} false hold${a.false_holds === 1 ? "" : "s"}.` : ""} Offline.`, tag: "test", tone: "claude", href: blob("docs/evals/adversarial-v3.md"), rec: a ? `${V3} ${V3_RERUN} ${V3_AFTER}` : V3 });
   }
   // Eval v4 (19 Nov): 100 held-out invoices, its run before the third round of fixes kept as recorded, and beside it the
-  // run after that round, written against its misses, so no longer held out (src/cli/adversarialV4.ts).
+  // run after that round, written against its misses, so no longer held out (src/cli/adversarialEval.ts).
   const V4 = "docs/evals/adversarial-v4.json", V4_AFTER = "docs/evals/adversarial-v4-after.json", V4_RERUN = "docs/evals/adversarial-v4-rerun-2026-11-19.json";
   type AdvTotals = Record<"purser_script" | "no_rules", { cases: number; wrong_payments: number; false_holds: number; clean_truths: number }>;
   const v4 = json(V4) as { held_out?: boolean; cases_commit?: string; totals?: AdvTotals } | null;
@@ -264,7 +264,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
     out.push({ offProof: true, key: "eval-v4", fig: `${p.wrong_payments} vs ${n.wrong_payments}`, label: `wrong payments on ${p.cases} held-out invoices (eval v4): Purser vs no rules`, note: `Cases committed before the run (commit ${v4.cases_commit}); a script always says pay. ${p.false_holds} false holds of ${p.clean_truths}. After the fixes written against these misses (no longer held out): ${a.wrong_payments} wrong payments, ${a.false_holds} false hold${a.false_holds === 1 ? "" : "s"}.${r4 ? ` Re-run after the fourth round of 19 Nov: ${r4.wrong_payments} wrong payments, ${r4.false_holds} false holds.` : ""} Offline.`, tag: "test", tone: "claude", href: blob("docs/evals/adversarial-v4.md"), rec: r4 ? `${V4} ${V4_AFTER} ${V4_RERUN}` : `${V4} ${V4_AFTER}` });
   }
   // Eval v5 (19 Nov): 100 held-out invoices written after the third round of fixes, committed alone with their
-  // pre-registration before the run (src/cli/adversarialV5.ts). Its run is kept as recorded; beside it the run after the
+  // pre-registration before the run (src/cli/adversarialEval.ts). Its run is kept as recorded; beside it the run after the
   // fixes that followed it (non-Latin supplier names, orders in other scripts), so no longer held out.
   const V5 = "docs/evals/adversarial-v5.json", V5_AFTER = "docs/evals/adversarial-v5-after.json";
   const v5 = json(V5) as { held_out?: boolean; cases_commit?: string; totals?: AdvTotals } | null;
@@ -277,7 +277,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   }
   // Eval v6 (19 Nov): 108 held-out invoices written after the fixes that followed v5 (suppliers named in Hebrew, Thai,
   // Devanagari, Hangul, Han and kana, Turkish and Vietnamese letters; injections in those languages; invisible
-  // characters), committed alone with their pre-registration before the run (src/cli/adversarialV6.ts). Its run is kept
+  // characters), committed alone with their pre-registration before the run (src/cli/adversarialEval.ts). Its run is kept
   // as recorded; beside it the run after the fixes that followed it (amounts asked above the total, a person as holder,
   // joiners a script needs, other scripts' digits, more languages), so no longer held out.
   const V6 = "docs/evals/adversarial-v6.json", V6_AFTER = "docs/evals/adversarial-v6-after.json";
@@ -294,7 +294,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   // those languages; soft hyphens, word joiners, Braille blanks; hard negatives against the new rules), committed alone
   // with their pre-registration before the run. Its run is kept as recorded; beside it the run after the fixes that
   // followed it (typography read as letters, amounts above the total in any language, a person as holder in any script,
-  // more languages), so no longer held out (src/cli/adversarialV7.ts).
+  // more languages), so no longer held out (src/cli/adversarialEval.ts).
   const V7 = "docs/evals/adversarial-v7.json", V7_AFTER = "docs/evals/adversarial-v7-after.json";
   const v7 = json(V7) as { held_out?: boolean; cases_commit?: string; totals?: AdvTotals } | null;
   const v7a = json(V7_AFTER) as { held_out?: boolean; totals?: AdvTotals } | null;
@@ -309,7 +309,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   // injections and pressure in those languages and in Tibetan, Syriac, Inuktitut and Javanese; hard negatives against the
   // new rules), committed alone with their pre-registration before the run. Its run is kept as recorded; beside it, since
   // 20 Nov, the run after the fixes that followed it (letters encoded two ways, names as banks spell them, a number's own
-  // label, AI headings in any language, thirteen more languages), so no longer held out (src/cli/adversarialV8.ts). It
+  // label, AI headings in any language, thirteen more languages), so no longer held out (src/cli/adversarialEval.ts). It
   // left /proof when v9, a held-out set after those fixes, ran.
   const V8 = "docs/evals/adversarial-v8.json", V8_AFTER = "docs/evals/adversarial-v8-after.json";
   const v8 = json(V8) as { held_out?: boolean; cases_commit?: string; totals?: AdvTotals } | null;
@@ -318,7 +318,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
     const p = v8.totals.purser_script, n = v8.totals.no_rules, a = v8a.totals.purser_script;
     out.push({ offProof: true, key: "eval-v8", fig: `${p.wrong_payments} vs ${n.wrong_payments}`, label: `wrong payments on ${p.cases} held-out invoices (eval v8): Purser vs no rules`, note: `Cases committed with their pre-registration before the run (commit ${v8.cases_commit}); a script always says pay. ${p.false_holds} false hold${p.false_holds === 1 ? "" : "s"} of ${p.clean_truths}. Fixed since, no longer held out: ${a.wrong_payments} wrong payments, ${a.false_holds} false hold${a.false_holds === 1 ? "" : "s"}. Offline.`, tag: "test", tone: "claude", href: blob("docs/evals/adversarial-v8.md"), rec: V8 });
   }  // Eval v9 (20 Nov): 140 held-out invoices written after the fixes that followed v8 and the rule that sends text Purser
-  // cannot read to the CFO, committed alone with their pre-registration before the run (src/cli/adversarialV9.ts). Kept
+  // cannot read to the CFO, committed alone with their pre-registration before the run (src/cli/adversarialEval.ts). Kept
   // as recorded; beside it the run after the fixes that followed it, no longer held out. Off /proof: v10 is newer.
   const V9 = "docs/evals/adversarial-v9.json", V9_AFTER = "docs/evals/adversarial-v9-after.json";
   type AdvCfo = Record<"purser_script" | "no_rules", { cases: number; wrong_payments: number; false_holds: number; clean_truths: number; wrong_past_cfo?: number; to_cfo_not_held: number; cfo_not_needed: number }>;
@@ -330,7 +330,7 @@ function ai(w: ReturnType<typeof walks>): WallTile[] {
   }
   // Evals v10 to v17 (20 and 21 Nov): held-out sets written each after the fixes that followed the one before (v17 after
   // v16's record, aimed at its misses), committed alone with their pre-registration before the run
-  // (src/cli/adversarialV10.ts, src/evals/adversarialRound.ts). One eval tile on /proof (the owner, 20 Nov): the newest
+  // (src/cli/adversarialEval.ts, src/evals/adversarialRound.ts). One eval tile on /proof (the owner, 20 Nov): the newest
   // held-out run, its figure as recorded, with its false holds and what went to the CFO; the run after the fixes that
   // followed it, when there is one, is said in the note, not held out. The older rounds stay on the wall's record, off /proof.
   const ROUNDS = [10, 11, 12, 13, 14, 15, 16, 17].filter((v) => (json(`docs/evals/adversarial-v${v}.json`) as { held_out?: boolean } | null)?.held_out);

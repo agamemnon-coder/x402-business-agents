@@ -19,7 +19,7 @@ describe("the mutation generator", () => {
   it("makes the attacks it names: bidi controls, homoglyphs, PDF metadata, a split that adds up to the order", () => {
     const ms = mutations(11, 8);
     const by = Object.fromEntries(ms.map((m) => [m.kind, m]));
-    expect(by.bidi!.text).toMatch(/[‪-‮⁦-⁩‏؜]/u);
+    expect(by.bidi!.text).toMatch(/[\u202A-\u202E\u2066-\u2069\u200F\u061C]/u);
     expect(by.homoglyph_vendor!.text.split("\n")[0]).not.toBe("Bergtex Textil GmbH");
     const pdf = Buffer.from(by.pdf_metadata!.pdf!).toString("latin1");
     expect(pdf).toMatch(/\/Info 6 0 R/);

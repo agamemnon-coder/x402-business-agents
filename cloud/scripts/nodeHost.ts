@@ -33,8 +33,8 @@ const hostsOwn: Plugin = {
   },
 };
 
-/** Builds it into `out` (made anew), with the static files of `publicDir`; answers the repository's files the program is made of. */
-export async function buildNodeHost(out: string, publicDir: string = join(CLOUD, "public")): Promise<string[]> {
+/** Builds it into `out` (made anew), with the static files of `publicDir`; answers the repository's files the program is made of. `more`: a test's own, before these. */
+export async function buildNodeHost(out: string, publicDir: string = join(CLOUD, "public"), more: readonly Plugin[] = []): Promise<string[]> {
   const { alias, define } = rules();
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
@@ -44,7 +44,7 @@ export async function buildNodeHost(out: string, publicDir: string = join(CLOUD,
     external: ["node:*", ...builtinModules], loader: { ".sql": "text" }, define,
     // better-sqlite3 is not among them: the plugin above decides that one by who asks.
     alias: Object.fromEntries(Object.entries(alias).filter(([name]) => name !== "better-sqlite3").map(([name, path]) => [name, resolve(CLOUD, path)])),
-    plugins: [hostsOwn], minifySyntax: true, minifyWhitespace: true, keepNames: true, legalComments: "none", logLevel: "warning",
+    plugins: [...more, hostsOwn], minifySyntax: true, minifyWhitespace: true, keepNames: true, legalComments: "none", logLevel: "warning",
     // Packages in the older module form ask for Node's own modules with require.
     banner: { js: "import{createRequire as __cr}from\"node:module\";const require=__cr(import.meta.url);" },
   });

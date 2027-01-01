@@ -1,10 +1,10 @@
 // Whom an erasure and a correction touch, and whom not (24 Dec 2026, the review of the auditor's visit): a person is
 // matched by id, by e-mail address or by a whole field, never by a word in a text. Each test here failed on the first
 // version, which took every word that was a name.
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eraseUser } from "../cloud/src/privacy.js";
 import { addPerson, stepUpHeaders, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { consoleText } from "./support/consoleText.js";
 
 let c: TestCloud, A: TestTenant;
 beforeAll(async () => { c = testCloud(); A = await c.tenant("match-co"); });
@@ -131,6 +131,6 @@ describe("an erasure", () => {
     try { expect((await erase(p.id)).status).toBe(502); } finally { c.env.engine = real; }
     const told = await c.env.sql.all<{ detail_json: string }>("SELECT detail_json FROM security_events WHERE tenant_id = ? AND kind = 'person.name_left'", [A.id]);
     expect(told.map((x) => JSON.parse(x.detail_json) as Record<string, unknown>).filter((x) => x.person === p.id)).toEqual([expect.objectContaining({ keys: key.id, changes: null })]);
-    expect(readFileSync("cloud/src/console.ts", "utf8")).toMatch(/r\.key_names_to_check.*r\.changes_to_check.*cs\.erase_left/);
+    expect(consoleText()).toMatch(/r\.key_names_to_check.*r\.changes_to_check.*cs\.erase_left/);
   });
 });

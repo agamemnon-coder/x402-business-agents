@@ -125,7 +125,7 @@ describe.skipIf(!BIN)("the Purser Key emulator as Purser's approval key", () => 
   });
 
   it("the device refuses a payee name with a bidi override; nothing is signed", async () => {
-    const forged = payment("P-0102", "1850.00", "Demo ‮HbmG reilppuS");
+    const forged = payment("P-0102", "1850.00", "Demo \u202EHbmG reilppuS");
     await expect(sign(forged)).rejects.toBeInstanceOf(PurserKeyError);
     expect(key.screens.at(-1)).toMatchObject({ kind: "refused", reason: "The payee holds a text-direction control." });
   });

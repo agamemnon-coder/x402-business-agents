@@ -29,6 +29,11 @@ reaches. Both run on every change.
 - **What it is told not to report:** [`.github/claude-security/false-positives.txt`](../../.github/claude-security/false-positives.txt),
   for example the stated test-money scope, and denial of service with no path to money. Claude applies these rules
   itself and the comment says how many candidate findings it dropped under them.
+- **Whose rules it goes by:** the base commit's. `CLAUDE.md`, the scan instructions, the false-positive rules and the two
+  scripts that run after Claude are read from the commit the pull request goes into, never from the pull request. What
+  Claude Code loads by itself (`CLAUDE.md`, `AGENTS.md`, `.claude/`, `.mcp.json`) is taken from there as well, and such a
+  file in a folder below the root is set aside before Claude starts. What the change does to them stays in the diff and
+  is reviewed like any other line; the run then shows a warning, so that a person reads that part.
 - **What it writes:** one comment on the pull request, replaced on each push: each finding with its file and line,
   what triggers it, what money or data it reaches and a proposed fix, or that it found none.
   [`scripts/ai-review-comment.ts`](../../scripts/ai-review-comment.ts) writes it from Claude's structured output,
@@ -46,7 +51,12 @@ too. When that ping failed, its `findings_filter.py` turned the Claude false-pos
 
 The owner's rule: no old or small model in security review or red-team work, ever. So the review now runs through
 `anthropics/claude-code-action`, the action `@claude` and the weekly audit already use, which sends only the model it
-is given, and Claude applies the false-positive rules itself. A test,
+is given, and Claude applies the false-positive rules itself.
+
+**One exception, by the owner's word of 1 January 2027: an open model may read beside it, as an extra reader that can
+only add a warning.** It reads what is inside a package update, which no Claude review reads, and never Purser's own
+code for this review. It replaces no review by a current Claude model, turns nothing green, clears nothing, and blocks
+nothing ([sealed-reader.md](sealed-reader.md)). A test,
 [`test/model-ids.test.ts`](../../test/model-ids.test.ts), reads every workflow and all of `src/` and `cloud/src/` and
 fails on any Claude model id that is not current (a `claude-3` id, a `claude-<family>-4` id, a dated snapshot), and on
 any workflow that uses `anthropics/claude-code-security-review` again.
@@ -62,8 +72,8 @@ Two jobs, so the job that holds the model key cannot write anywhere:
 
 Both run Harden-Runner with `egress-policy: block`: the review job reaches only the action's own hosts (GitHub, npm for
 the action's packages, Claude Code's installer and download, the Anthropic API) and the artifact service; the comment
-job reaches GitHub alone. The script that writes the comment is copied out of the checkout before Claude runs, and
-that copy runs, so nothing Claude does in the checkout changes the script. The comment travels between the two jobs as
+job reaches GitHub alone. The script that writes the comment is taken from the base commit, outside the checkout, before
+Claude runs, and that copy runs, so nothing Claude does in the checkout changes the script. The comment travels between the two jobs as
 a run artifact kept for a day; it holds what the pull request then shows.
 
 ## When there was no review (11 December, changed 24 December 2026)

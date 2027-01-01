@@ -13,7 +13,7 @@ import { AWX_BOOKS_JSON_PATH, AWX_BOOKS_SVG_PATH, awxBooksResponse, booksBadge, 
 import { RUN_WINDOW } from "../worker/src/awxRead.js";
 import { AWX_BADGE_LIST_URL, AWX_BADGE_TTL_MS, AwxBadgeCache, badgeLine, badgeOf, badgeSvg } from "../src/finance/awxBadge.js";
 import { awxEventsView, checkEventRow } from "../cloud/src/awxLive.js";
-import { AWX_LIVE_ID, AWX_LIVE_JS, awxHomeBadgeHtml, awxLiveHtml } from "../src/redesign/awxLive.js";
+import { AWX_LIVE_ID, AWX_LIVE_JS, awxLiveHtml } from "../src/redesign/awxLive.js";
 import { proofPage } from "../src/redesign/proof.js";
 import { homePage } from "../src/redesign/home.js";
 import { buildPages } from "../src/relay/assets.js";
@@ -239,8 +239,7 @@ describe("the pages", () => {
 
   // 21 Nov (Max: "Make it clean, tighter"): the badge left Home with the "On record" part; /proof keeps the live block.
   it("Home no longer shows the badge, and its script reaches this origin only", () => {
-    expect(homePage()).not.toContain(awxHomeBadgeHtml());
-    expect(awxHomeBadgeHtml()).toContain('src="awx-live/books.svg"');
+    expect(homePage()).not.toContain("awx-live/books.svg");
     // Building every page takes a few seconds on a loaded CI runner (5 s, the default, timed out on 20 Nov): once, 30 s.
     const csp = buildPages({} as NodeJS.ProcessEnv).csp.home;
     // 21 Dec 2026: the live demo is on Home, so its script reaches this site's own engine and nothing else.

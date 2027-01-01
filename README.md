@@ -16,10 +16,15 @@
 
 ## Why
 
-AI agents now read invoices and pay suppliers, and they can make mistakes. A limit in a prompt can be talked around; a
-limit in code cannot ([why now, with sources](docs/business/problem.md#why-now-sourced)). So an agent pays alone only within
-the limit you set. Above it, you sign the exact amount, supplier and account with a passkey: Face ID on an iPhone.
+AI agents now read invoices and pay suppliers, and they can make mistakes. With Purser an agent pays alone only within the
+limit you set. Above it, you sign the exact amount, supplier and account with a passkey: Face ID on an iPhone.
 **Change one cent after that, and nothing is paid.**
+
+**What is unusual.** A limit in a prompt can be talked around; a limit in code cannot ([why now, with sources](docs/business/problem.md#why-now-sourced)).
+So the AI only proposes, and you sign the terms themselves, not a yes button. That two different payments never share one signed text is
+[checked by machine](docs/evidence/formal-proofs.md). One maintainer built it, with AI ([who decides](GOVERNANCE.md#the-model-a-single-maintainer)).
+
+**Where to look first.** [The code in five files](docs/how-it-works.md#the-code-in-5-files) · [each promise, the function that keeps it, its tests](docs/assurance.md) · [our own attacks on it](docs/redteam/rerun-2026-12-21.md) · [what is not finished](#what-is-not-finished)
 
 **3× winner, Airwallex Agentic Banking Hackathon:** Founder's Award, Visa Award and Alta (formerly Metal) Award ([the announcement](https://www.airwallex.com/global/blog/meet-the-airwallex-agentic-banking-hackathon-winners) · [record](docs/evidence/airwallex-hackathon-2026.json) · [press](https://purseragent.com/press))
 
@@ -93,6 +98,7 @@ Every other figure, with its record: [/proof](https://purseragent.com/proof) and
 - **Visa** through Airwallex's Airi (sandbox, live calls, a test card): a card credential for one purchase; above the limit only after the CFO's passkey.
 - **Claude** by Anthropic (live calls): reads invoices and makes the agents' decisions; code checks each one.
 - **T:0** (shared sandbox, live calls, test balances): an outside ledger that our books are checked against, to the cent.
+- **Microsoft Azure** (a second sandbox since 30 December 2026; test money, a simulated bank): the same program on Azure's services; [which run, and which do not yet](docs/azure.md).
 
 Every run, with its ids: [docs/runs/README.md](docs/runs/README.md). No endorsement implied.
 
@@ -137,14 +143,15 @@ live, with sandbox keys: [docs/run-it.md](docs/run-it.md); the full suite and wh
 - No independent security review yet: the OWASP ASVS Level 2 assessment is a self-assessment, and no third party has tested its security. ([docs/security/asvs-l2.md](docs/security/asvs-l2.md))
 - No production money: the Airwallex sandbox, Alta testnet and Airi's test card only; test money throughout.
 - No second human approver yet: one CFO passkey signs; where a run shows a second approver, it is simulated (a labelled test passkey).
-- No customers: no pilots and no revenue yet.
+- No customers: no pilot has run yet, and there is no revenue.
 - Before real money: every go-live requirement, with where it stands, is in [docs/go-live.md](docs/go-live.md).
 
 Only routes connected to Purser are protected: a wallet, card or key an agent reaches outside Purser is not governed by
-it. Built for the Airwallex Agentic Banking Hackathon (Starter Kit 11, x402 Business Agents), where it won the Founder's,
-Visa and Alta Awards ([record](docs/evidence/airwallex-hackathon-2026.json)).
+it. Built for the Airwallex Agentic Banking Hackathon (Starter Kit 11, x402 Business Agents), which gave the repository its name.
 
 ## Learn more
+
+**The folders that matter:** `src` the agents, the limits, the payments and the books · `cloud` Purser Cloud · `worker` the site · `test` the tests · `docs` every page and record. [The rest, one line each](docs/repo-structure.md).
 
 - **Judges:** [JUDGES.md](JUDGES.md), the 2-minute path: what is real, what is sandbox, the honest limits.
 - **Pilot companies:** [the pilot guide](docs/pilot/guide.md) · [for enterprises](docs/enterprise.md) · [Purser Cloud](docs/cloud.md) · [the business case, a hypothesis](docs/business/README.md)
@@ -153,4 +160,5 @@ Visa and Alta Awards ([record](docs/evidence/airwallex-hackathon-2026.json)).
 - **AI agents:** [llms.txt](llms.txt) · [/for-agents](https://purseragent.com/for-agents) · [the agent card (A2A)](https://purseragent.com/.well-known/agent-card.json) · [agent passports](docs/integrations/agent-passports.md) · the MCP server `https://purser-try.max-31b.workers.dev/mcp`, which reads and proposes, never approves or pays ([docs/mcp.md](docs/mcp.md), [connect any AI](docs/connect-any-ai.md))
 - **Clients:** [sdk/typescript](sdk/typescript/README.md), [sdk/python](sdk/python/README.md) · [the skill for outside agents](skills/purser-spend/SKILL.md)
 - **The project:** [governance](GOVERNANCE.md) · [roadmap](ROADMAP.md) · [changelog](CHANGELOG.md) · [support](SUPPORT.md) · [releases](https://github.com/agamemnon-coder/x402-business-agents/releases/latest)
-- **Everything else:** [docs/README.md](docs/README.md), the index · the long version of this page: [docs/readme-in-full.md](docs/readme-in-full.md)
+- **Research, not the product:** [Purser OS](appliance/README.md), a locked-down computer for whoever approves (a first build started on a laptop, today's has not) · [a signing device](hardware/purser-key/README.md) (a design; its firmware [ran on a development key](docs/runs/2026-12-19-purser-key-solo2-hardware.md))
+- **Everything else:** [docs/README.md](docs/README.md), the index · this page until 13 December: [docs/readme-in-full.md](docs/readme-in-full.md)
