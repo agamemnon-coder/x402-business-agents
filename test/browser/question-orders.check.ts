@@ -15,7 +15,7 @@ import { onWelcome } from "./pilotEnter.js";
 
 const shots = process.argv[2] ?? "", lang = process.argv[3] === "en" ? "en" : "nl", nl = lang === "nl", width = Number(process.argv[4] ?? 1280), scheme = process.argv[5] === "dark" ? "dark" as const : "light" as const, small = width < 600, SLOW = Number(process.env.CHECK_SLOW ?? 1);
 if (shots) mkdirSync(shots, { recursive: true });
-const dir = mkdtempSync(join(tmpdir(), "purser-way-")), PORT = 11_400 + Math.floor(Math.random() * 90), at = `http://localhost:${PORT}`, say = (a: string, b: string) => (nl ? a : b);
+const dir = mkdtempSync(join(tmpdir(), "purser-way-")), PORT = 11_400 + Math.floor(Math.random() * 90), say = (a: string, b: string) => (nl ? a : b);
 let failed = 0; const errors: string[] = [], ok = (c: unknown, what: string): void => { if (c) console.log(`ok    ${what}`); else { failed++; console.log(`FAIL  ${what}`); } };
 
 const child = spawn(process.execPath, ["--require", `${process.cwd()}/test/support/no-network.cjs`, "--import", "tsx", "scripts/local.ts", "--data", dir, "--no-open", "--port", String(PORT)], { env: { PATH: process.env.PATH, HOME: dir, LANG: nl ? "nl_NL.UTF-8" : "en_GB.UTF-8" }, stdio: ["ignore", "pipe", "pipe"] });

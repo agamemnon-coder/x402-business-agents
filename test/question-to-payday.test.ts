@@ -9,7 +9,7 @@ import { TenantDb } from "../cloud/src/tenant.js";
 import { paydayClock } from "../cloud/src/payday.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { ORIGIN } from "./support/cloud.js";
-import { company, lined, NTFY, page, settle, status, told, transfers, type Asked, type Card, type Company, type Listed, type Payday, type Row, type Said, type Who } from "./support/questionCompany.js";
+import { company, lined, NTFY, page, settle, status, told, transfers, type Card, type Company, type Listed, type Payday, type Row, type Said, type Who } from "./support/questionCompany.js";
 
 describe("the good way, with a clerk, an owner and a CFO", { timeout: 120_000 }, () => {
   it("wrong, asked, answered, replaced, carried on, listed, one signature, paid once; and every screen says the same at each step", async () => {
