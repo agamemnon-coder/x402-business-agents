@@ -56,6 +56,9 @@ export async function ofMany<T>(ids: readonly string[], read: (some: { in: strin
   return out;
 }
 
+/** The signed batch a payment was approved in, by its own row of the log. */
+const batchOf = (r: { payload_json: string }): string | null => { const b = obj(r.payload_json).batch, id = b && typeof b === "object" ? (b as { id?: unknown }).id : null; return typeof id === "string" ? id : null; };
+
 /** Rows of the log in its own order. Sorted here: asked for in that order, the database walks the company's whole log by its key instead of the few rows by their subject. */
 export const bySeq = <T extends { seq: number }>(rows: T[]): T[] => rows.sort((a, b) => a.seq - b.seq);
 
@@ -84,14 +87,15 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
     else if (r.event === BLOCKED_EVENT) { const check = String(p.check ?? ""); if (FOUND.has(check)) q.found.push({ check, reason: String(p.reason ?? "") }); }
     else if (r.event === LOOKUP_CLEAR_EVENT) { const ends = Array.isArray(p.ends) ? p.ends as unknown[] : [];
       q.found = q.found.filter((f) => !ends.some((e) => e === f.check || !!e && typeof e === "object" && (e as { check?: unknown }).check === f.check && String((e as { reason?: unknown }).reason).slice(0, 400) === f.reason)); }
-    else if (r.event === "proposal.approved") { const b = p.batch && typeof p.batch === "object" ? (p.batch as { id?: unknown }).id : null; if (typeof b === "string") q.batch = b; }
   } };
   const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "payment.rationale", SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE, BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
   const of = async (ids: string[], event: string[]) => bySeq(await ofMany(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject })));
-  for (const r of await of([...owners.keys()], events)) { const qs = owners.get(r.subject)!; for (const q of qs) q.read = true; read(r, qs); }
-  // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id.
+  const own = await of([...owners.keys()], events);
+  for (const r of own) for (const q of owners.get(r.subject)!) { q.read = true; if (r.event === "proposal.approved") q.batch = batchOf(r) ?? q.batch; }
+  // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id. Both are read in the log's one order: a line that
+  // went on, or was looked up, after its batch was stopped is stopped no more.
   const lines = new Map<string, Request[]>(); for (const qs of owners.values()) for (const q of qs) if (q.batch) lines.set(q.batch, [...(lines.get(q.batch) ?? []), q]);
-  for (const r of await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])) read(r, lines.get(r.subject)!);
+  for (const r of bySeq([...own, ...await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])])) read(r, owners.get(r.subject) ?? lines.get(r.subject)!);
 
   // Every payout of these invoices, and the request each belongs to (the register names it).
   const pays = await ofMany([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));

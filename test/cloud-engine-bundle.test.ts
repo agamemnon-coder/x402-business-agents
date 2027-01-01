@@ -179,7 +179,9 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // The same day: 14.26 MB. A supplier's statement of account beside the books (src/statement/, a screen in two languages) and the decoys (src/decoys/): 14,898,010 bytes, 4,864,129 gzipped.
   // 31 December 2026: 4.66 MiB. A payment that was sent and got no answer has words of its own in every list, paper and answer (cloud/src/stands.ts): 4,876,711 bytes
   // gzipped, under 1 KB over 4.65. The limit in MB stays.
-  // 1 January 2027: 14.42 MB and 4.72 MiB. The question to a supplier, who said what of an invoice, the payment day, and that two invoices may be one
+  // 1 January 2027: 14.27 MB. What a payout goes up to the cloud as has one rule (src/payouts/goesUpAs.ts), and one passkey made on an open invoice signs at
+  // once: 14,952,982 bytes, 288 over 14.26. The gzipped limit stays.
+  // The same day: 14.42 MB and 4.72 MiB. The question to a supplier, who said what of an invoice, the payment day, and that two invoices may be one
   // bill, each with its page and its words in two languages: 15,096,761 bytes, 4,934,591 gzipped.
   it("stays under 14.42 MB, and under 4.72 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
