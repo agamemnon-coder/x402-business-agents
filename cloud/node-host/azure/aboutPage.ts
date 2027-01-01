@@ -11,6 +11,7 @@ import type { LiveOnPage } from "./live.js";
 import { LIVE_CSS, liveStage, liveUnder, LOOK_CSS, NIGHT } from "./livePage.js";
 import { liveScript } from "./liveScript.js";
 import type { AboutState, Life, PartName, PartState, Tally } from "./about.js";
+import { AZURE_SCAN_EVALUATED } from "../../../src/azure/evaluated.js";
 
 export type Lang = "en" | "nl";
 
@@ -36,6 +37,9 @@ function forHowLong(l: Lang, from: string, to: string): string {
   return (l === "en" ? "for " : "al ") + (days ? say(days, ["day", "days"], ["dag", "dagen"]) : hours ? say(hours, ["hour", "hours"], ["uur", "uur"]) : say(minutes, ["minute", "minutes"], ["minuut", "minuten"]));
 }
 
+/** Whether any way of reading a scan passed its measurement: the page says no more than that. */
+const SCANS = AZURE_SCAN_EVALUATED.length > 0;
+
 /** Each part in one sentence, and whose service it uses, as Microsoft calls it. */
 export const PARTS: Record<PartName, { uses: readonly string[] } & Record<Lang, { name: string; what: string }>> = {
   vault: { uses: ["Azure Key Vault"], en: { name: "Keys in a vault", what: "This server's own keys are locked by a key in special hardware at Azure, and that one never leaves it." }, nl: { name: "Sleutels in een kluis", what: "De eigen sleutels van deze server zitten op slot met een sleutel in speciale hardware bij Azure, en die komt daar nooit uit." } },
@@ -46,7 +50,7 @@ export const PARTS: Record<PartName, { uses: readonly string[] } & Record<Lang, 
   events: { uses: ["Azure Functions", "Azure Service Bus"], en: { name: "Notice of new mail", what: "Microsoft says within minutes that a new mail is in Outlook, so Purser does not have to keep asking." }, nl: { name: "Een seintje bij nieuwe mail", what: "Microsoft meldt binnen een paar minuten dat er nieuwe mail in Outlook is, zodat Purser niet hoeft te blijven vragen." } },
   teams: { uses: ["Azure Bot Service", "Microsoft Teams"], en: { name: "In Teams and Outlook", what: "Shows people what waits for them. Nothing can be approved there." }, nl: { name: "In Teams en Outlook", what: "Laat mensen zien wat er op hen wacht. Goedkeuren kan daar niet." } },
   copilot: { uses: ["Microsoft 365 Copilot"], en: { name: "Questions in Copilot", what: "Ask Copilot how the invoices stand. It only reads." }, nl: { name: "Vragen in Copilot", what: "Vraag Copilot hoe het met de facturen staat. Het leest alleen." } },
-  readers: { uses: ["Azure OpenAI", "Azure AI Document Intelligence"], en: { name: "AI that reads invoices", what: "Two AI models at Azure read the invoices, and a third reader checks a scan. What they say is checked by code." }, nl: { name: "AI die facturen leest", what: "Twee AI-modellen bij Azure lezen de facturen, en een derde lezer controleert een scan. Wat ze zeggen, controleert code." } },
+  readers: { uses: ["Azure OpenAI", "Azure AI Document Intelligence"], en: { name: "AI that reads invoices", what: `Two AI models at Azure read the invoices. ${SCANS ? "A third reader checks a scan." : "A scan or a photo waits for a person."} What they say is checked by code.` }, nl: { name: "AI die facturen leest", what: `Twee AI-modellen bij Azure lezen de facturen. ${SCANS ? "Een derde lezer controleert een scan." : "Een scan of een foto wacht op een mens."} Wat ze zeggen, controleert code.` } },
   ask: { uses: ["Azure OpenAI"], en: { name: "Ask your books", what: "Ask a question, and an AI model at Azure looks up the answer in the books. It can read, and nothing else." }, nl: { name: "Vraag het je boeken", what: "Stel een vraag, en een AI-model bij Azure zoekt het antwoord op in de boeken. Het kan lezen, en verder niets." } },
   speech: { uses: ["Azure AI Speech"], en: { name: "Out loud", what: "Hold a button and talk, or have today's invoices read to you. No voice can approve a payment." }, nl: { name: "Hardop", what: "Houd een knop in en praat, of laat de facturen van vandaag voorlezen. Geen stem kan een betaling goedkeuren." } },
   shield: { uses: ["Azure AI Content Safety"], en: { name: "A second look at the text", what: "Looks for hidden orders to the software that reads an invoice. It can only stop an invoice, never let one through." }, nl: { name: "Een tweede blik op de tekst", what: "Zoekt naar verborgen opdrachten aan de software die een factuur leest. Het kan een factuur alleen tegenhouden, nooit doorlaten." } },

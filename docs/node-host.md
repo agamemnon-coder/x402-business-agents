@@ -21,6 +21,7 @@ It is a second, separate sandbox. **Test money only**, made-up invoices only. It
 | `assets.ts`, `files.ts` | The static files (`ASSETS`), and the documents on the disk (`DOCS`), behind the interfaces the cloud expects |
 | `azure/parts.ts` | The parts of Azure's and Microsoft's beside it: their settings in one list, and the order they start and stop in ([azure.md](azure.md#the-parts)). None is on without its settings |
 | `azure/` | Those parts, each with a page in `infra/azure/services/`: the vault, the monitor, mail, Microsoft 365, its notices, Teams, Copilot |
+| `pdf.ts` | Each PDF is opened in a process of its own, without a key or a setting. It may read the PDF library and nothing else, write nothing and start nothing, with 256 MB and ten seconds. It could still open a connection: Node has no wall for that |
 | `migrations.ts`, `crons.ts`, `outbound.ts` | The cloud's migrations, the two crons, and where the program may call out to |
 | `Dockerfile`, `../scripts/nodeHost.ts` | The image, and the build of the one folder in it |
 

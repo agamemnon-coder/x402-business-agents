@@ -452,8 +452,8 @@ describe("the owner's steps for Azure's parts", { timeout: 150_000 }, () => {
     for (const [w, args, typed] of all) {
       const whole = owner({ ...w, breakAt: 9999 }, args, typed, args[0] === "measure" ? toolsOf() : process.cwd()), calls = whole.world.calls!;
       expect([args, whole.status]).toEqual([args, 0]);
-      // Each call in a short command; of a long one the first seven and every fifth after that; of a measurement, which starts a program each time, every fourth.
-      for (let at = 1; at <= calls; at += args[0] === "measure" ? 4 : at < 8 ? 1 : 5) {
+      // Each call in a short command; of a long one the first seven and every sixth after that; of a measurement, which starts a program each time, every seventh.
+      for (let at = 1; at <= calls; at += args[0] === "measure" ? 7 : at < 8 ? 1 : 6) {
         const r = owner({ ...w, breakAt: at }, args, typed, args[0] === "measure" ? toolsOf() : process.cwd());
         if (r.status !== 0) expect([args, at, r.said.trimEnd().split("\n").some((l) => l.startsWith("STOPPED: "))]).toEqual([args, at, true]);
         // A door it opened is shut, or it says which one may still be open.

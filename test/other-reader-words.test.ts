@@ -266,12 +266,15 @@ describe("who gets the data", () => {
   });
 
   it("the row prepared for a person to confirm counts for nothing yet: two things are left to a person, and the register does not hold it", () => {
-    const { row, note } = JSON.parse(readFileSync("docs/compliance/prepared/microsoft-azure.json", "utf8")) as { note: string; row: { id: string; transfer: TransferRow; code: string[] } };
+    const { row, note } = JSON.parse(readFileSync("docs/compliance/prepared/microsoft-azure.json", "utf8")) as { note: string; row: { id: string; transfer: TransferRow; code: string[]; hosts: string[] } };
     expect(row.id).toBe(AZURE);
     expect(transferGaps(row.transfer)).toEqual(["the Data Privacy Framework check", "the day it was checked"]);
     expect(transferGaps({ ...row.transfer, dpf_checked: "2027-01-05: listed", checked: "2027-01-05", read_by: "a person" })).toEqual([]);
     expect(JSON.stringify(row)).not.toMatch(/No company uses it|is planned|not recorded/);
     expect(note).toMatch(/for a person to check/);
+    // What the register's row already says of the code and its hosts, so that it can take its place as it is.
+    const now = (JSON.parse(readFileSync("docs/compliance/third-parties.json", "utf8")) as { providers: { id: string; code: string[]; hosts: string[] }[] }).providers.find((x) => x.id === AZURE)!;
+    expect([row.code, row.hosts]).toEqual([now.code, now.hosts]);
     expect(fallbackRecorded(AZURE)).toBe(false);
   });
 });
