@@ -4,7 +4,7 @@
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
 import { sealColumn } from "../db/sealedColumns.js";
-import { closedWhileHeld, linkInvoiceToOrder, ORDER_CLOSED } from "./purchaseOrders.js";
+import { closedNote, closedWhileHeld, linkInvoiceToOrder, ORDER_CLOSED, waitedBefore } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
 import { isEml } from "../lib/mailFile.js";
@@ -669,6 +669,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // P13-011: more than was received against its purchase order, or an order that is not clear, waits for a person.
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
+    const closed = c && cls.kind === "invoice" && !order ? closedNote(db, { id: again ?? null, ...reading }, checkText) : null;
+    if (closed) findings.push(closed);
     if (partly) findings.push(partly);
     // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
     const was = again ? apInvoice(db, again) : null;
@@ -1163,8 +1165,10 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
       // 1 Jan 2027: closing an order lets no bill go that waited for it. It is held for that instead, until a person ends it.
-      const stopped = order?.level === "review", shut = inv.doc_kind === "invoice" && (stopped || before.some((x) => x.level === "review" && (x.code === "amount_not_expected" || x.code === ORDER_CLOSED))) ? closedWhileHeld(db, inv, on, stopped, before.find((x) => x.code === ORDER_CLOSED)?.po_no) : null;
-      if (shut) findings.push(shut);
+      const stopped = order?.level === "review", waits = stopped || before.some((x) => x.level === "review" && (x.code === "amount_not_expected" || x.code === ORDER_CLOSED));
+      const shut = inv.doc_kind === "invoice" && (waits || waitedBefore(db, inv.id)) ? closedWhileHeld(db, inv, on, { holds: stopped, waits, was: before.find((x) => x.code === ORDER_CLOSED && x.level === "review")?.po_no }) : null;
+      const closed = shut ?? (inv.doc_kind === "invoice" && !order ? closedNote(db, inv, on) : null);
+      if (closed) findings.push(closed);
       if (order && !(shut && stopped) && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
       if (gone) for (const f of before) if (FROM_WORDS.has(f.code) && !findings.some((x) => x.code === f.code && (x.detail === f.detail || f.code === DIRECT_DEBIT))) findings.push(f);

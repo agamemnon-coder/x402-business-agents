@@ -67,7 +67,7 @@ export interface Finding {
   of?: string;
   /** rejected_before only: the invoice a person took in the place of the one they refused, out of their own recorded reason alone: never read back out of `detail`, which holds a supplier's words. */
   replaced_by?: string;
-  /** order_closed only: the purchase order that was closed while this bill waited for it (src/ap/purchaseOrders.ts). */
+  /** order_closed only: the purchase order that was closed while this bill waited for it, or, as a remark, that a new bill names (src/ap/purchaseOrders.ts). */
   po_no?: string;
   /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
   payment?: string;
@@ -1172,7 +1172,7 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
   // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
-  const cfo = findings.find((f) => f.code === "corrected" || f.code === "opened_again" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "vat_not_expected" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "opened_again" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "vat_not_expected" || f.code === "order_closed" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }

@@ -76,5 +76,8 @@ describe("the self-pay rule after the Caseworker", () => {
     expect((await w.engine().selfPayState(id)).refused).toBe("finding"); expect(await w.engine().selfPay(id)).toEqual({ outcome: "waits", why: "finding" }); expect(w.payouts()).toBe(was);
     await order("/close", { po_no: "PO-118" }); await w.mail({ bills: [{ no: "CW-2", total: "142.00" }] });
     expect(await w.row("CW-2")).toMatchObject({ outcome: "paid" }); expect(w.payouts()).toBe(was + 1);
+    // One that names the order that is closed is ready, and its remark is a finding: a person starts that one.
+    await w.mail({ bills: [{ no: "CW-3", total: "88.40", more: ["Your order: PO-118"] }] }); expect(await w.row("CW-3")).toMatchObject({ outcome: "waits", why: "finding" });
+    expect(await w.invoice("CW-3")).toMatchObject({ status: "ready", findings: [{ code: "order_closed", level: "warn" }] }); expect(w.payouts()).toBe(was + 1);
   });
 });
