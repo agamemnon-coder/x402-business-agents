@@ -1,4 +1,5 @@
 // P17-005: installs come from the public npm registry only; no other registry or scope is configured.
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
@@ -11,5 +12,15 @@ describe("the npm registry is pinned", () => {
       const hosts = new Set([...readFileSync(f, "utf8").matchAll(/"resolved": "https:\/\/([^/]+)\//g)].map((m) => m[1]));
       expect([...hosts]).toEqual(["registry.npmjs.org"]);
     }
+  });
+
+  // 1 Jan 2027: nothing that is installed runs at install. On a clone by .npmrc; where a folder has its own (worker/,
+  // notary/), and where somebody reads the command and not the file, by the flag.
+  it("no install script runs: .npmrc says so, and so does every npm ci in a workflow, a script, an image or the dev container", () => {
+    expect(readFileSync(".npmrc", "utf8")).toMatch(/^ignore-scripts=true$/m);
+    const files = execFileSync("git", ["ls-files", "-z", ".github/workflows", ".devcontainer", "*.sh", "*Dockerfile*"], { encoding: "utf8" }).split("\0").filter(Boolean);
+    const without = files.flatMap((f) => readFileSync(f, "utf8").split("\n").filter((l) => !/^\s*(?:#|\/\/)/.test(l)).flatMap((l) => [...l.matchAll(/\bnpm (?:--prefix \S+ )?(?:ci|install|rebuild)\b[^&|;)]*/g)]).filter((m) => !/--ignore-scripts\b|["'`]$/.test(m[0]) && !/npm ci in the repo/.test(m[0])).map((m) => `${f}: ${m[0]}`));
+    expect(files.length).toBeGreaterThan(60);
+    expect(without).toEqual([]);
   });
 });

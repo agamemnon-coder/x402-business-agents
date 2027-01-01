@@ -6,6 +6,8 @@
 - **New dependency review.** A new direct dependency names in its PR: the publisher, weekly downloads, the repository
   link, and why the standard library or an existing dependency does not do. Names one edit away from a popular package
   are checked by hand against the intended one.
-- **Install scripts.** `ignore-scripts` is not global (some build steps need them); each package with an install script
-  is listed in the SBOM review.
+- **Install scripts.** None runs, in CI or on a clone: `.npmrc` says `ignore-scripts=true` and every `npm ci` in a
+  workflow, a script or an image says `--ignore-scripts` itself. Nothing we use needs one
+  ([dependencies.md](../../dependencies.md), "No script runs at install"). Something that ever does is run as a step of
+  its own, by name, after the install.
 - **Publishing** uses OIDC trusted publishing with provenance (`publish.yml`); no npm token is stored.

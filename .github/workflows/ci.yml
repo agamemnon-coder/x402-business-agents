@@ -87,13 +87,13 @@ jobs:
       # Before anything is installed: no file that starts an editor or an AI tool but the known ones, no hook in them, and
       # no character nobody can see (scripts/workshop-doors.ts; also test/workshop-doors.test.ts).
       - run: node scripts/workshop-doors.ts
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run relay:pages
       - name: Relay Worker type check
         working-directory: worker
-        run: npm ci && npx tsc --noEmit && npm audit --audit-level=low
+        run: npm ci --ignore-scripts && npx tsc --noEmit && npm audit --audit-level=low
       # Purser Cloud's own tsconfig and its bindings (cloud/tsconfig.json, cloud/scripts/checkBindings.ts); it reads
       # worker/node_modules (@cloudflare/workers-types), installed by the step above.
       - run: npm run cloud:typecheck
@@ -160,7 +160,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # The ISO 20022 export is validated against the official XSD with xmllint (test/iso20022.test.ts).
       - name: xmllint
         # Retries and a timeout: a slow apt mirror (19 Nov: exit 100 after 3 min) should not turn CI red.
@@ -221,7 +221,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # The files whose time is post-quantum signature mathematics (PURE_CRYPTO in test/support/ciParts.ts), which the
       # shards leave out: the same tests, without V8's coverage counters, which slowed them several times over. The
       # test job merges this report with the shards'.
@@ -265,9 +265,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - run: npm run relay:pages
-      - run: npm ci
+      - run: npm ci --ignore-scripts
         working-directory: worker
       # The cloud's tests again, on local D1 (workerd's D1, through the wrangler pinned in worker/) instead of
       # better-sqlite3: the concurrency guards rely on D1's batch semantics (test/support/d1.ts).
@@ -348,7 +348,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: npm run judge (no keys, no ledger)
         if: matrix.group == 'console'
         run: npm run judge -- --check
@@ -464,7 +464,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Playwright browsers (cache)
         id: pw-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -493,7 +493,7 @@ jobs:
   # playwright 1.65.1, pinned by digest, read 30 November 2026): no apt step, so no slow mirror. Playwright's Linux WebKit
   # has no WebAuthn at all (no PublicKeyCredential, no virtual authenticator), so nothing is faked: the check sees the
   # page's "no passkeys" answer and its layout. The passkey and the signature are the Chromium step in judge.
-  # npm ci runs on the runner (better-sqlite3 builds there; the image has no compiler); only the check runs in the image,
+  # npm ci runs on the runner (its npm cache is there); only the check runs in the image,
   # with the same checkout and node_modules mounted (both Ubuntu 24.04 and Node 22).
   webkit:
     needs: changes
@@ -513,7 +513,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: /try/sign in WebKit (390 px light, 1440 px dark; up to the passkey step where WebKit has WebAuthn)
         run: >
           docker run --rm --ipc=host -v "$PWD:/repo" -w /repo
@@ -552,7 +552,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Guest pages in Firefox (360, 390, 768 and 1440 px, light and dark)
         run: >
           docker run --rm --ipc=host -e BROWSER=firefox -v "$PWD:/repo" -w /repo
@@ -701,7 +701,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: SBOM (CycloneDX, runtime dependencies)
         run: |
           set -o pipefail # a check piped into tee must still fail the step

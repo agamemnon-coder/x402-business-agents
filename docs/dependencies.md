@@ -43,6 +43,21 @@ the publishers and the provenance are as whoever took the record found them, so 
 a package runs `--update` and commits the result, as with the SBOM; `test/npm-trust.test.ts` fails otherwise. Rules and
 code: `src/advisories/npmTrust.ts`, `src/lib/npmProvenance.ts`.
 
+## No script runs at install
+
+`.npmrc` turns install scripts off, and each `npm ci` in a workflow, a script or an image says so itself
+(`test/npm-registry.test.ts`). Checked on 1 January 2027 with a fresh install without scripts:
+
+| Package with an install script, or with native code | Without its script |
+|---|---|
+| `better-sqlite3` 13.2.0 | brings a ready program for each system in the package and has no install script; nothing is built |
+| `esbuild` 0.28.2 | its script only replaces a small starter by the program itself; the starter finds the program, a little slower to begin |
+| `workerd` (the relay's tools) | the same; the tests on local D1 pass |
+| `fsevents` | for a Mac only, and it brings its program ready-made |
+
+A package that ever does need its script gets a step of its own, by name, after the install: `npm rebuild <package>
+--ignore-scripts=false`.
+
 ## Overrides
 
 | Package | Version | Why | Look again |
