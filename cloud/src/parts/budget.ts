@@ -36,7 +36,7 @@ export const PORTAL_BUDGET = {
     // now, and a person whose passkey goes sees which of their keys still work.
     // 29 December 2026: Home says to a pilot with nothing in it what to start with, and lays its agents beside what happened: 210 bytes.
     // 1 January 2027 (were 49,500 and 30,300): Home says it when a colleague in a call asks for this person's key, and the log has words for how that ended.
-    overviewView: 49_600, settingsView: 30_400,
+    overviewView: 49_700, settingsView: 30_400,
     pilotView: 29_000, invoicesView: 15_000,
     // 25 December 2026: the first script was 11,700 bytes over with a company's own bills in it. What only a few screens use
     // now loads with them (SHELL_COSTS in ./split.ts, and tables of words cut in two: ./someWords.ts): it lost 13,500 bytes, and these

@@ -148,7 +148,7 @@ function paydayLine(box){const live=running();
   engineStatus().then(async(on)=>{const D=on&&live()&&await api('/v1/payday'),n=D?D.now.length:0;if(!n||!live()||!D.payday||localStorage.getItem(pdKey())===D.payday)return;
     const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?0:1].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
 ${/** "Ask for the key" (./askKey.ts): a colleague who asks for this person's key, now, before anything else on Home. */""}
-function askedKeyLine(box){const live=running();api('/v1/its-me').then((r)=>{if(!live()||!r.asked)return;const a=el('a','td-fold fi-line',[NL?r.asked.by+' vraagt om je sleutel. Antwoord nu':r.asked.by+' asks for your key. Answer now',ic('chevron-right')]);a.id='td-key';a.href=r.asked.page;box.prepend(a);box.hidden=false}).catch(()=>{})}
+function askedKeyLine(box,top){const live=running();api('/v1/its-me').then((r)=>{if(!live()||!r.asked)return;const h=top.querySelector('h1,h2')||top;h.textContent=r.asked.by+(NL?' vraagt om je sleutel.':' asks for your key.');const a=el('a','btn primary',[NL?'Antwoord nu':'Answer now',ic('arrow-right')]);a.id='td-key';a.href=r.asked.page;box.replaceChildren(a);box.hidden=false}).catch(()=>{})}
 `;
 
 const PAPER = Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ");

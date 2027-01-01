@@ -63,4 +63,4 @@ Before: invite a second person in Purser, Settings, People, as CFO, with the nam
 
 A second take for the good end: give phone 1 to your friend, let them type the digits and press **This is me**. The laptop says "Anna gave the key", and under it that this pays nothing.
 
-If no mail comes: open Purser on phone 1, signed in as Anna. Home says "asks for your key", and so does `/key`. The same person can be asked three times in an hour, so rehearse with somebody else's name.
+If no mail comes: open `/key` on phone 1, signed in as Anna, and leave it open: it says within seconds that you ask for the key. Home says it too, when it is opened or loaded again. The same person can be asked three times in an hour, so rehearse with somebody else's name.
