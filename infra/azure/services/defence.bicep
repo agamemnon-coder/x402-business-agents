@@ -48,6 +48,8 @@ resource registry 'Microsoft.ContainerRegistry/registries@2025-04-01' existing =
 resource workspace 'Microsoft.OperationalInsights/workspaces@2025-02-01' existing = { name: workspaceName }
 resource server 'Microsoft.ManagedIdentity/userAssignedIdentities@2024-11-30' existing = { name: serverIdentity }
 resource environment 'Microsoft.App/managedEnvironments@2025-07-01' existing = { name: environmentName }
+// Who copies the backups: the one that may tell a store to copy itself.
+resource vault 'Microsoft.DataProtection/backupVaults@2025-07-01' existing = if (outside && backups) { name: outsideVault }
 
 // ---- The look.
 
@@ -137,7 +139,11 @@ resource registryLogs 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview'
 
 var asked = {
   alert: loadTextContent('defence/alert.kql')
-  management: replace(loadTextContent('defence/management.kql'), '@@deployment@@', deployer().objectId)
+  management: replace(
+    replace(loadTextContent('defence/management.kql'), '@@deployment@@', deployer().objectId),
+    '@@copies@@',
+    outside && backups ? vault!.identity.principalId : 'nobody'
+  )
   image: loadTextContent('defence/image.kql')
 }
 
@@ -177,7 +183,7 @@ resource rule 'Microsoft.SecurityInsights/alertRules@2025-09-01' = [
           reopenClosedIncident: false
           lookbackDuration: 'P1D'
           matchingMethod: 'Selected'
-          groupByEntities: ['Account']
+          groupByEntities: ['Account', 'IP']
           groupByAlertDetails: []
           groupByCustomDetails: ['What']
         }

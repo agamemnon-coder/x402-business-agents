@@ -17,7 +17,7 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { rules?: string; stuck?: boolean; broken?: number; looked?: number; contacts?: object[]; plans?: Record<string, string>; whatIf?: boolean; given?: Record<string, string>; mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
+interface Azure { noName?: boolean; noKinds?: boolean; rules?: string; stuck?: boolean; broken?: number; looked?: number; contacts?: object[]; plans?: Record<string, string>; whatIf?: boolean; given?: Record<string, string>; mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
   env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number } }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
@@ -52,6 +52,7 @@ if (is("account", "get-access-token")) out("made-up-token");
 if (is("monitor", "action-group", "show")) w.tell ? out(w.tell) : no("ERROR: (ResourceNotFound)");
 if (is("storage", "account", "list")) out(JSON.stringify(w.dropFrom ?? []));
 if (is("functionapp", "deployment", "source", "config-zip")) { w.put = of("--name") + " " + require("node:child_process").execFileSync("unzip", ["-Z1", of("--src")], { encoding: "utf8" }).trim().split("\n").sort().join(" "); keep(); out(); }
+if (is("account", "show") && of("--query") === "name") w.noName ? no("(AuthorizationFailed)") : out("Made-up money");
 if (is("account", "show")) out(of("--query") === "tenantId" ? "99999999-9999-4999-8999-999999999999" : "s");
 if (is("ad", "signed-in-user", "show")) out("${ME}");
 if (is("ad", "sp", "list") && a.includes("--filter")) { const k = /appId eq '(.*)'/.exec(of("--filter"))[1]; out(w.apps[k].person ? "person-" + k : ""); }
@@ -65,7 +66,7 @@ if (is("deployment", "sub", "what-if")) w.whatIf === false ? no("(AuthorizationF
 if (is("deployment", "sub", "create")) { if (!fs.existsSync(of("--template-file"))) no("no such template"); w.given = Object.fromEntries(a.slice(a.indexOf("--parameters") + 1, a.indexOf("-o")).map((x) => x.split("="))); w.rules = w.given.refuses; w.plans = { Arm: "standard", KeyVaults: "standard", Containers: "standard" }; keep(); out(); }
 if (is("policy", "assignment", "list")) out(JSON.stringify(w.regions ? [{ displayName: "Allowed resource deployment regions", id: "/subscriptions/s/x", parameters: { listOfAllowedLocations: { value: w.regions } } }, { displayName: "other", parameters: null }] : []));
 if (is("ad", "sp", "list")) out(of("--display-name") === "purser-github" ? "${APP}" : w.scanner ? "${SCANNER}" : "");
-if (is("provider", "register")) out();
+if (is("provider", "register")) w.noKinds ? no("(AuthorizationFailed)") : out();
 if (is("provider", "show")) out(w.off?.includes(of("--namespace")) ? "NotRegistered" : "Registered");
 if (is("postgres", "flexible-server", "list-skus")) w.sizes ? out(JSON.stringify([{ name: w.sizes }])) : no("(LocationIsOfferRestricted) not here");
 if (is("role", "definition", "list", "--custom-role-only", "true")) w.rolesShut ? no("(ServiceUnavailable)") : out(Object.keys(w.own ?? {}).join("\n"));
@@ -207,6 +208,12 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
     expect([r.status, r.world.given], r.said).toEqual([0, { deployment: APP, refuses: "Audit", mails: "true" }]);
     expect(r.calls.indexOf("deployment sub what-if")).toBeLessThan(r.calls.indexOf("deployment sub create"));
     expect(r.said).toMatch(/add the word defence to AZURE_PARTS/);
+    // Before the yes: in which subscription, all that it costs with what comes along, and what was done already.
+    const before = r.said.split("What is there stays")[0]!;
+    for (const x of ["in the subscription Made-up money", "Azure Backup", "about 12", "sentinel", "0 to 26", "at most about 50 euro a month", "five kinds of service were switched on"]) expect(before, x).toContain(x);
+    expect(before.indexOf("at most about 50")).toBeLessThan(before.indexOf("Done."));
+    expect(before).not.toMatch(/Nothing is made yet:/);
+    for (const [more, words] of [[{ noKinds: true }, /did not switch on .*Nothing was made/], [{ noName: true }, /did not say which subscription this is/]] as const) { const x = owner({ tell: "x@y.example", ...more }, ["defence"], "yes\n"); expect([x.status, x.said]).toEqual([1, expect.stringMatching(words)]); expect(x.calls).not.toContain("deployment sub create"); }
     for (const [more, typed, is] of [
       [{ broken: 2 }, "yes\n", "Audit"], [{ broken: 0, looked: 0 }, "yes\n", "Audit"], [{ broken: 0 }, "\nyes\n", "Audit"], [{ broken: 0 }, "yes\nyes\n", "Deny"], [{ rules: "Deny", broken: 1 }, "yes\n", "Deny"],
     ] as const) { const x = owner({ tell: "x@y.example", rules: "Audit", contacts: [{}], ...more }, ["defence"], typed); expect([more, x.status, x.world.given], x.said).toEqual([more, 0, { deployment: APP, refuses: is, mails: "false" }]); }

@@ -23,7 +23,7 @@ Microsoft Sentinel ─┘    (an identity of its own)  └─► a mail when nob
 | **Defender, the images in the registry** | A hole that becomes known in a package of the image *after* it was built. It looks again each day at images of the last 30 days | The build looks at its packages when it builds. An image that runs for weeks was not looked at again |
 | **Defender for Cloud, its free part** | Something in Azure that is not set as Microsoft advises | No one compared |
 | **Azure Policy, five rules of our own** | [Below](#the-five-rules). One of them closes the widest right there is here | The approval in GitHub was all that stood in front of it |
-| **Azure's activity log, and a rule on it** | The server's keys being asked for through Azure, somebody in the container, a guard that is switched off, a right or a door changed by somebody else than the deployment | It was kept 90 days at Azure, and no one read it |
+| **Azure's activity log, and a rule on it** | The server's keys being asked for through Azure, somebody in the container, a guard or an alarm that is switched off or changed, something with data deleted, a store told to copy itself elsewhere; and a right, a vault, a store or a door changed by somebody else than the deployment | It was kept 90 days at Azure, and no one read it |
 | **The registry's log, and a rule on it** | An image put there by somebody who never did | It is on the internet, behind Azure's sign-in alone |
 | **Azure Backup, a copy out of reach** | Whoever can manage this sandbox, and destroys it: the ledgers with their backups. And the loss of a whole data centre | The backups lie in the same account as what they are for, and their rule can be taken off |
 | **A mail when Azure itself has a fault** | Looking for a fault in Purser when it is Microsoft's | |
@@ -34,10 +34,10 @@ Azure asks them each time something is made, changed or deleted in the group, wh
 
 | Rule | |
 |---|---|
-| `stays` | **Nobody deletes** a vault, a store, the workspace with the logs, or the environment that the server's address and so every passkey belongs to. Works from the first day. Not a lock: a lock would also keep the deployment from taking a right away, which it does for each part that is switched off |
-| `rights` | In this group only the roles on [a list](../defence/roles.json) can be given: the ones our own templates and `owner.sh` use, and two to look with. **Nobody can be made Owner, Contributor or administrator, by the deployment neither.** It can still give a role that is on the list: the rule on the activity log tells of one that somebody else gives |
-| `noKeys` | Storage, queues, topics, models and the registry take Azure's sign-in and no key |
-| `shut` | Vaults and storage answer the server's own network, no file is public, a vault can be brought back, the server is asked over https. Not the store of `events`, which holds its program and no data, and whose plan can have no such fence |
+| `stays` | **Nobody deletes** a vault, a store, the workspace with the logs, or the environment that the server's address and so every passkey belongs to: every one in the group, whatever its name or its tags, for whoever may change a thing may change its tags. Works from the first day. Not a lock: a lock would also keep the deployment from taking a right away, which it does for each part that is switched off |
+| `rights` | In this group only the roles on [a list](../defence/roles.json) can be given: the ones our own templates and `owner.sh` use, and two to look with. **Nobody can be made Owner, Contributor or administrator, by the deployment neither.** It can still give a role that is on the list: the rule on the activity log tells of one that somebody else gives. **Of one that the deployment gives, itself included, nothing rings**: it gives these roles in every run that was approved, and the two cannot be told apart |
+| `noKeys` | Storage, queues, topics, models, the workspace and the registry take Azure's sign-in and no key |
+| `shut` | Vaults and storage answer the server's own network, no file is public, a vault can be brought back, the server is asked over https. Not the store of `events`, known by its name (`purserfunc...`), which holds its program and no data, and whose plan can have no such fence |
 | `inEurope` | Nothing is made outside the EU |
 
 The last four **begin by only saying** what breaks them. They refuse it once Azure found nothing for a day and the owner types `yes` ([below](#switching-it-on)). On 1 January 2027 every template of this folder was held against them, and none breaks one.
@@ -101,13 +101,27 @@ bash owner.sh defence
 | A run says `RequestDisallowedByPolicy` | A rule refused something. The portal, Policy, Compliance says which. For a new part with a role that was not on the list: `bash owner.sh defence` again, which brings the list up to date |
 | Something has to be deleted, or the whole sandbox | `bash owner.sh defence off` takes the rules away, within some minutes, and the plans that cost money. It needs the owner, and nothing of Purser's |
 | `owner.sh` is not at hand | Portal, *Policy*, *Assignments*, `purser-defence`, *Delete*. Azure lets a rule like `stays` never stop its own removal ([page of 4 December 2026](https://learn.microsoft.com/azure/governance/policy/concepts/effect-deny-action)) |
-| The foundation is refused because of the copy | `"defence": { "outside": false }` in the values, and run again. The server that runs is not touched by a refusal |
+| The very first run refuses the vault for the copy | `"defence": { "outside": false }` in the values, and run again. The server that runs is not touched by a refusal |
+| A run says that there is still a copy of the backups | Put `defence` back, or end the copy first: [the order](#switching-it-off) |
 
 No rule reaches into what runs: a server that is there goes on, whatever a rule says. A rule can only refuse a change.
 
 ## Switching it off
 
-`bash owner.sh defence off`, then take `defence` out of `AZURE_PARTS` and run `new version`. `sentinel` goes off with it unless it is named there itself: [its page](sentinel.md#switching-it-off) says what then still costs. **What goes on costing:** the copy at Azure Backup, 12.19 a month. In the portal: the vault `purser-outside`, *Backup instances*, *Stop backup*, and delete the data; it is gone for good 14 days later, and the vault can be deleted then. After that take the rule that it left under *Object replication* off the storage account.
+**First the copy of the backups, where there is one, and in this order.** While it is there a run without `defence`, or with `"outside": false`, is refused before it changes anything: Azure does not let a store be told to keep its files to itself while it copies them elsewhere,
+and a company is told how long what it erased can still be somewhere. That answer goes back from 65 days to 50 with the word, so the word goes last. In the portal:
+
+1. The vault `purser-outside`, *Properties*, *Immutable vault*: off. Before that Azure does not delete a copy.
+2. There, *Backup instances*, `the-backups`, *Stop backup*, and choose to delete its data. It can be brought back for 14 days, and then it is gone.
+3. The storage account `purserblobs...`, *Object replication*: delete the rule, when one is left.
+
+Then:
+
+4. `bash owner.sh defence off`. It takes away the five rules and the three plans of Defender.
+5. Take `defence` out of `AZURE_PARTS` and run `new version`. `sentinel` goes off with it unless it is named there itself: [its page](sentinel.md#switching-it-off) says what then still costs.
+6. After 14 days the vault `purser-outside` can be deleted. Empty it costs nothing.
+
+To keep the part and end only the copy: steps 1 to 3, and then `"defence": { "outside": false }` in the values.
 
 ### The copy out of reach
 
