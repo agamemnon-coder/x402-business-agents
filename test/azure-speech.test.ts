@@ -47,8 +47,10 @@ describe("what is refused before anybody is asked", () => {
       let e: unknown; try { readSpeechSettings(bad); } catch (x) { e = x; }
       expect(e).toBeInstanceOf(SettingsRefusedHere); expect((e as SettingsRefusedHere).problems.join("\n")).toMatch(why);
     }
-    expect(speechOff(false)).toContain("not recorded in full");
-    expect(speechOff(true)).toBeNull();
+    expect(speechOff(false, true)).toContain("not recorded in full");
+    expect(speechOff(true, false)).toContain("the owner has not said yes"); expect(speechOff(true, true)).toBeNull();
+    // Today: recorded for the invoices' text, and no yes to a voice.
+    expect(speechOff()).toContain("the owner has not said yes");
   });
   it("a sound that is not ours, too short, too long, or silent: Azure is not asked and nothing is counted", async () => {
     const { c, az } = on(), good = tone(1), stereo = good.slice(), said = good.slice();

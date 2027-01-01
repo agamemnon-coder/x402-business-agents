@@ -391,6 +391,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     invoices: async (o) => { await host.askSupplierBank(); return host.invoices(o); },
     peers: async () => host.peers(),
     finder: async (paid, refused) => host.finder(paid, refused),
+    scanName: async (id) => host.scanName(id),
     monthEnd: async (m) => host.monthEnd(m),
     monthEndPress: async (p) => host.monthEndPress(p),
     monthEndLook: async (m) => host.monthEndLook(m),

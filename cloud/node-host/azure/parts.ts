@@ -228,6 +228,8 @@ export function azureParts(p: PartsSettings): Parts {
   const readers = p.readers && theReaders(p.readers.text, (resource) => managedIdentity({ resource, clientId: p.readers!.identity }));
   // Named, and still not asked: said at the start, since no screen says why it is the parser that reads.
   if (readers && !readers.on) logEvent("warn", "azure_readers_off", { why: readers.why });
+  // The same of scans alone: each one waits for a person, who is told so, and whoever keeps the server finds here why.
+  if (readers?.on && !readers.scans) logEvent("warn", "azure_scans_off", { why: "no way of reading a scan was measured and found fit (bash owner.sh measure scans)" });
   const asks = p.ask && askFor({ AZURE_ASK: p.ask.text }, (resource) => managedIdentity({ resource, clientId: p.ask!.identity })), silent = p.speech && speechOff();
   if (asks && !asks.on) logEvent("warn", "azure_ask_off", { why: asks.why });
   if (silent) logEvent("warn", "azure_speech_off", { why: silent });
@@ -266,6 +268,8 @@ export function azureParts(p: PartsSettings): Parts {
       if (p.copilot) (await import("./copilot.js")).startCopilot();
       const boxes = m365 && await begin("m365", async () => (await import("./m365.js")).startM365({ settings: m365, bindings, proof: tokens.m365, clock: !events }));
       const reads = translate && await begin("translate", async () => (await import("./translate.js")).startTranslate({ settings: translate, bindings, token: tokens.translate! }));
+      // After the translator: both have something on an invoice's page, and this one keeps what is there.
+      if (readers?.on) await begin("readers", async () => (await import("./scanName.js")).startScanName());
       if (teams) await begin("teams", async () => (await import("./teams.js")).startTeams({ settings: teams, bindings, proof: tokens.teams, translations: reads?.translations ?? null }));
       const lab = fraudlab && await begin("fraudlab", async () => (await import("./fraudLab.js")).startFraudLab({ settings: fraudlab, token: tokens.fraudlab! }));
       if (p.ask) await begin("ask", async () => (await import("./ask.js")).startAsk({ sql, settings: asks?.on ? asks.settings : null }));

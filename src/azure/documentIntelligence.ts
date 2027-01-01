@@ -15,6 +15,7 @@
 
 import { z } from "zod";
 import type { Actor } from "../audit/log.js";
+import type { CloseField, Places } from "../ap/closeUp.js";
 import type { Compared, SecondReading } from "../ap/secondReader.js";
 import { PDF_PAGES_BOUND, type Read } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
@@ -33,14 +34,19 @@ export const DOCUMENT_READER = `${MODEL}-${API}`;
 const POLL_MS = 2_000;
 const pace = (h: Headers): number => Math.max(POLL_MS, retryAfter(h, POLL_MS));
 
-const Field = z.object({ content: z.string().optional(), valueString: z.string().optional(), valueDate: z.string().optional(), valueCurrency: z.object({ amount: z.number().optional(), currencyCode: z.string().optional() }).optional() });
+/** Where something stands: a page, and the corners of it (x, y, x, y ...) in the page's own measure. */
+const Region = z.object({ pageNumber: z.number(), polygon: z.array(z.number()).min(8).max(40) });
+const Field = z.object({ content: z.string().optional(), boundingRegions: z.array(Region).optional(), valueString: z.string().optional(), valueDate: z.string().optional(), valueCurrency: z.object({ amount: z.number().optional(), currencyCode: z.string().optional() }).optional() });
 type Field = z.infer<typeof Field>;
 /** One way to pay: an IBAN, an account number, or a biller's code (which Purser never pays). */
 const Way = z.object({ IBAN: Field.optional(), BankAccountNumber: Field.optional(), BPayBillerCode: Field.optional() });
 const Fields = z.object({
-  VendorName: Field.optional(), AmountDue: Field.optional(), InvoiceTotal: Field.optional(), DueDate: Field.optional(),
+  VendorName: Field.optional(), InvoiceId: Field.optional(), AmountDue: Field.optional(), InvoiceTotal: Field.optional(), DueDate: Field.optional(),
   PaymentDetails: z.object({ valueArray: z.array(z.object({ valueObject: Way.optional() })).optional() }).optional(),
 });
+/** A page's size and its words, each with how sure it is of it. Words that do not fit say nothing: then it is sure of nothing on that page, and no other part of the answer is lost for it. */
+const Page = z.object({ pageNumber: z.number(), width: z.number().positive(), height: z.number().positive(), words: z.array(z.object({ content: z.string(), confidence: z.number().min(0).max(1), polygon: z.array(z.number()).min(8).max(40) })).max(20_000).catch([]) });
+type Page = z.infer<typeof Page>;
 const Result = z.object({
   apiVersion: z.string(), modelId: z.string(), pages: z.array(z.unknown()).min(1),
   warnings: z.array(z.unknown()).nullish(),
@@ -100,6 +106,28 @@ export function secondOf(fields: z.infer<typeof Fields>): { value: SecondReading
   };
 }
 
+const box = (polygon: readonly number[]) => { const xs = polygon.filter((_, i) => i % 2 === 0), ys = polygon.filter((_, i) => i % 2 === 1), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
+/**
+ * Where the name, the number and the account stand, and how sure it is of the words there: the least sure one counts, and 0 where
+ * it gave no figure. One that stands in two places, or on no page that is described, gives no place. Pure.
+ */
+export function placesOf(fields: z.infer<typeof Fields>, pages: readonly unknown[]): Pick<Read<SecondReading>, "places" | "sure"> & { sure: Record<CloseField, number> } {
+  const known = pages.flatMap((p) => { const q = Page.safeParse(p); return q.success ? [q.data] : []; }), places: Places = {}, sure: Record<CloseField, number> = { supplier: 0, invoice_no: 0, account: 0 };
+  const ibans = (fields.PaymentDetails?.valueArray ?? []).flatMap(({ valueObject: w }) => (w?.IBAN ? [w.IBAN] : w?.BankAccountNumber ? [w.BankAccountNumber] : []));
+  const of: Record<CloseField, Field | undefined> = { supplier: fields.VendorName, invoice_no: fields.InvoiceId, account: ibans.length === 1 ? ibans[0] : undefined };
+  for (const k of Object.keys(of) as CloseField[]) {
+    const at = of[k]?.boundingRegions ?? [], page = known.find((p) => p.pageNumber === at[0]?.pageNumber);
+    if (!at.length || !page || at.some((a) => a.pageNumber !== page.pageNumber)) continue;
+    const b = box(at.flatMap((a) => a.polygon)), lines = at.length;
+    // Lines far apart are not one name.
+    if (b.h > page.height * 0.05 * lines || b.w <= 0 || b.h <= 0) continue;
+    places[k] = { page: page.pageNumber, x: b.x / page.width, y: b.y / page.height, w: b.w / page.width, h: b.h / page.height };
+    const inside = page.words.filter((w) => { const c = box(w.polygon), x = c.x + c.w / 2, y = c.y + c.h / 2; return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; });
+    if (inside.length) sure[k] = Math.min(...inside.map((w) => w.confidence));
+  }
+  return { ...(Object.keys(places).length ? { places } : {}), sure };
+}
+
 const wait = async (c: CallOptions, ms: number): Promise<void> => {
   if (c.now() + ms >= c.until) throw new AzureFailed("unavailable", "timed out", true);
   await c.sleep(ms);
@@ -153,7 +181,7 @@ export class DocumentIntelligenceReader {
     // A warning can say that it did not read all of it.
     if (r.warnings?.length) return no("it warned about the document");
     if (r.documents.length !== 1 || !/^invoice(?:$|[.:])/.test(r.documents[0]!.docType)) return no("not one invoice in the document");
-    return { ...secondOf(r.documents[0]!.fields), ...billed };
+    return { ...secondOf(r.documents[0]!.fields), ...placesOf(r.documents[0]!.fields, r.pages), ...billed };
   }
 
   /** The second reading of a scan. */
@@ -161,6 +189,6 @@ export class DocumentIntelligenceReader {
     const base64 = Buffer.from(a.pdf).toString("base64"), pages = a.pages ?? 0;
     // Without the number of pages nobody can tell whether it read them all.
     if (pages < 1 || pages > PDF_PAGES_BOUND) return Promise.resolve({ value: fallback(), source: "fallback", model: null, note: `not asked: ${pages || "an unknown number of"} pages` });
-    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, inputSha: sha256Hex(base64), worst: this.cost(pages) }, (c) => this.analyse(c, base64, pages), fallback);
+    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, form: "scan", inputSha: sha256Hex(base64), worst: this.cost(pages) }, (c) => this.analyse(c, base64, pages), fallback);
   }
 }

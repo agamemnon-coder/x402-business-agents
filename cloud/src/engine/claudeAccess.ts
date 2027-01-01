@@ -61,12 +61,14 @@ export const BUSY_WAIT = { tries: 25, ms: 800 } as const;
 /**
  * 29 Dec 2026: a reader that is not Claude, handed in by a host outside Cloudflare (the sandbox on Azure:
  * src/azure/readers.ts readersFor). A function, so no setting or binding of a Worker can be one. It reads in Claude's
- * place under the same reservation, caps, switches and choice of the company; the agents are Claude's, so they do not
- * run beside it, and code decides alone.
+ * place under the same reservation, caps, switches and choice of the company. Claude's agents do not run beside it: its own
+ * do, where it has them (`agents`), and else code decides alone.
  */
 export type OtherReader = ((db: DB, budget: Budget, on: { stop?: AiStop }) => Asker) & {
   /** A reader on the person's own computer (scripts/local/ai/reader.ts) costs nobody anything: it brings its own access, which no cap or allowance counts (./tryClaude.ts). */
   access?: ClaudeAccess;
+  /** The model in Claude's place for the Checker, the Coder and the Payer (src/azure/agents.ts), where one was measured as each of them. Absent: no agent runs beside such a reader, and code decides alone. */
+  agents?: (on: { stop?: AiStop }) => Anthropic;
 };
 export function claudeAccess(o: {
   other?: OtherReader | undefined;
@@ -115,7 +117,7 @@ export function claudeAccess(o: {
     },
     reader: (db, budget, about) => other ? other(db, budget, o.stop ? { stop: o.stop } : {}) : new ClaudeReader(db, client, Date.now, o.models?.() ?? READER_MODELS, { budget, maxTokens: READER_MAX_TOKENS, announce: true, ...(about ? { about } : {}) }),
     // Task A6: the payables agents, on the same key and the same action's budget (each call's worst case first).
-    ...(other ? { by: "azure" as const } : { agents: (budget: Budget, about?: string) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null) }),
+    ...(other ? { by: "azure" as const, ...(other.agents ? { agents: (budget: Budget, about?: string) => budgetedClient(other.agents!(o.stop ? { stop: o.stop } : {}), budget, undefined, undefined, about) } : {}) } : { agents: (budget: Budget, about?: string) => (client ? budgetedClient(client, budget, undefined, undefined, about) : null) }),
     status: async () => (client || other ? (await spend()).status() : { on: false, cap_micros: null, spent_micros: null }),
   };
 }

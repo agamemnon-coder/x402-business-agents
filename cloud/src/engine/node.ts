@@ -250,6 +250,7 @@ export function nodeEngines(env: NodeEngineEnv): (tenantId: string) => EngineApi
       invoices: async (o) => { const h = await host(); await h.askSupplierBank(); return h.invoices(o); },
       peers: async () => (await host()).peers(),
       finder: async (paid, refused) => (await host()).finder(paid, refused),
+      scanName: async (id) => (await host()).scanName(id),
       monthEnd: async (m) => (await host()).monthEnd(m),
       monthEndPress: async (p) => (await host()).monthEndPress(p),
       monthEndLook: async (m) => (await host()).monthEndLook(m),

@@ -6,7 +6,7 @@
 // no process. The company's engine in Purser Cloud has neither: it reads in its own isolate (./pdfTextInline.ts).
 import { existsSync } from "node:fs";
 import { PDF_MAX_MS, PURSER_OS_MARKER, usePdfReader } from "./pdfText.js";
-import { processPdfReader } from "./pdfTextProcess.js";
+import { processPdfCropper, processPdfReader } from "./pdfTextProcess.js";
 import { DISPVM_READ_MS, purserOsPdfReader } from "./pdfTextPurserOs.js";
 
 export type PdfReaderKind = "vm" | "process" | "thread";
@@ -22,6 +22,6 @@ export function pdfReaderKind(env: Readonly<Record<string, string | undefined>>,
 export function isolatePdfs(env: Readonly<Record<string, string | undefined>> = process.env): PdfReaderKind {
   const kind = pdfReaderKind(env);
   if (kind === "vm") usePdfReader(purserOsPdfReader(), DISPVM_READ_MS + 5_000);
-  else if (kind === "process") usePdfReader(processPdfReader(), PDF_MAX_MS + 2_000);
+  else if (kind === "process") usePdfReader(processPdfReader(), PDF_MAX_MS + 2_000, { crop: processPdfCropper() });
   return kind;
 }

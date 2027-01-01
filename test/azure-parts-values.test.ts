@@ -50,6 +50,7 @@ const ALL: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "readers.read": { yes: [READ], no: NO_MODEL },
   "readers.review": { yes: [REVIEW], no: [...NO_MODEL.map((m) => (typeof m === "object" && m.model === "made-up" ? { ...m, model: "other" } : m)), /* the same as the first: two of one name in the template */ READ] },
   "readers.usdPer1000Pages": { yes: [10, 10_000], no: [0, 0.5, 10_001, "10"] },
+  "readers.scan": { yes: ["read read", "read review", "review read", "review review"], no: ["review", "read  read", "read,review", "both"] },
   "readers.deploymentType": { yes: ["DataZoneStandard", "Standard"], no: ["GlobalStandard"] },
   "readers.from": IPS,
   "readers.evaluator": { yes: [GUID], no: NO_GUID },
@@ -166,7 +167,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
   });
 
   it("an empty value is none, for a part that is on: the server and the templates get what they take when nothing is said", () => {
-    const r = rig(world(), { fresh: true }), v = values(), empty = { ...v, vault: { keys: [] }, mail: { scannerPrincipal: "", droppers: [], dropFrom: null, domain: "" }, readers: { ...v.readers, deploymentType: "", from: [], evaluator: "" }, teams: { ...v.teams, messages: false } };
+    const r = rig(world(), { fresh: true }), v = values(), empty = { ...v, vault: { keys: [] }, mail: { scannerPrincipal: "", droppers: [], dropFrom: null, domain: "" }, readers: { ...v.readers, scan: "", deploymentType: "", from: [], evaluator: "" }, teams: { ...v.teams, messages: false } };
     r.run("parts_same", { PARTS: can(), PARTS_VALUES: JSON.stringify(empty), SHOWN: "x" });
     for (const s of ["foundation", "parts"]) expect(r.run(s).status, s).toBe(0);
     // With the vault on, the keys are never made in plain because its list was left empty.
@@ -190,7 +191,7 @@ describe("what is told to the parts", { timeout: 120_000 }, () => {
       if (l.type === "array" && l.minLength !== undefined) expect([at, l.minLength, r.must]).toEqual([at, 1, true]);
       if (l.type === "string" && l.minLength !== undefined) for (const x of PROBES[at]!.yes) expect(String(x).length, at).toBeGreaterThanOrEqual(l.minLength);
       if (l.type === "string" && l.maxLength !== undefined) for (const x of PROBES[at]!.yes) expect(String(x).length, at).toBeLessThanOrEqual(l.maxLength);
-      if (l.allowed) expect([at, /^\^\(([\w|]+)\)\$$/.exec(r.like!)?.[1]?.split("|").sort()]).toEqual([at, [...l.allowed].sort()]);
+      if (l.allowed) expect([at, /^\^\(([\w |]+)\)\$$/.exec(r.like!)?.[1]?.split("|").sort()]).toEqual([at, [...l.allowed].sort()]);
     }
     // A part that is off is given something each of its limits would take: whether Azure looks at that is not known, and if it
     // does, no part could be switched on but all of them together. What is given is the last word of its line in parts.bicep.

@@ -6,7 +6,7 @@
 //
 // Nothing here moves money: these are the costs of Claude calls, in micro-USD at list price (src/claude/pricing.ts).
 import Anthropic from "@anthropic-ai/sdk";
-import { isStandIn, markStandIn } from "../claude/models.js";
+import { isStandIn, markStandIn, markOwnModel, ownModelOf } from "../claude/models.js";
 import type { Asker } from "../ap/read.js";
 import { PRICES } from "../claude/pricing.js";
 import { ANTHROPIC_DIRECT } from "../lib/anthropicBase.js";
@@ -91,6 +91,8 @@ export function tryClaudeClient(apiKey: string, baseURL: string = ANTHROPIC_DIRE
 
 /** The most an agent's answer may hold in a visitor's company (task A6). */
 export const AGENT_MAX_TOKENS = 2_000;
+/** The same for a model in Claude's place, which may think before it answers, in this same room. */
+export const OWN_AGENT_MAX_TOKENS = 4_000;
 /**
  * The agents' effort in a visitor's company (speed, 12 Nov): low. At medium, the Payer's final answer thought for 1,824
  * output tokens, 9 s on Haiku, while the visitor waited on Pay; code enforces every boundary of the answer either way.
@@ -117,7 +119,9 @@ export const announces = (client: Anthropic, params: { model: string; max_tokens
  * not sent: the agent's run ends unavailable, which is no outage. The SDK retries nothing. One kept
  * here because the company turned Claude off (tryClaudeClient `stop`) cost nothing: its worst case is given back.
  */
-export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {
+export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = ownModelOf(inner) ? OWN_AGENT_MAX_TOKENS : AGENT_MAX_TOKENS, effort: "low" | "medium" | "high" = AGENT_EFFORT, about?: string): Anthropic {
+  // A model in Claude's place (src/claude/models.ts OwnModel) has prices of its own.
+  const own = ownModelOf(inner);
   /** The request as it is sent, and the most it can cost. */
   const made = (params: Params) => {
     // Haiku 5.5 thinks by default; a visitor waits on every turn, so the engine's Haiku agents answer without it
@@ -126,25 +130,33 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = AGE
       ...(params.model.startsWith("claude-haiku") ? { thinking: { type: "disabled" } } : {}) };
     const chars = promptSize(JSON.stringify([req.system ?? null, req.tools ?? null, req.messages]));
     const models = req.fallbacks ? [req.model, ...Object.keys(PRICES)] : [req.model];
-    return { req, worst: Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars))) };
+    return { req, worst: own ? own.worst(req.max_tokens, chars) : Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars))) };
   };
-  const create = async (params: Params, options?: unknown): Promise<unknown> => {
+  /** `timeout`: what the run has left, which a model in Claude's place is held to; the live client keeps its own 30 seconds. */
+  const create = (timeout?: number) => async (params: Params, options?: unknown): Promise<unknown> => {
     const { req, worst } = made(params);
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);
     budget.spend(worst);
     const c = typeof inner.withOptions === "function" ? inner.withOptions({ maxRetries: 0 }) : inner;
     try {
-      return await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<unknown>)(req, about ? { ...(options as object | undefined), fetchOptions: { about } } : options);
+      const res = await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<{ usage: { input_tokens: number; output_tokens: number } }>)(req, about ? { ...(options as object | undefined), fetchOptions: { about } } : own && timeout !== undefined ? { ...(options as object | undefined), timeout } : options);
+      // Such a model is dear beside Claude's small one: what a turn did not take is there for the next. One that says it read nothing does not say what it cost.
+      if (own && res.usage.input_tokens > 0) budget.spend(own.cost({ input: res.usage.input_tokens, output: res.usage.output_tokens }) - worst);
+      return res;
     } catch (e) {
       // Refused because of the key or the bill: no model read it, so nothing was billed.
-      if (aiRefused(e)) budget.spend(-worst);
+      if (aiRefused(e) || (e as { billable?: unknown } | null)?.billable === false) budget.spend(-worst);
       if (!aiStopped(e)) throw e;
       budget.spend(-worst);
       throw new CompanyOff("company_off: the company reads without AI, so nothing was sent");
     }
   };
-  const wrapped = { beta: { messages: { create } }, withOptions: (): Anthropic => wrapped as unknown as Anthropic };
-  if (!isStandIn(inner)) fits.set(wrapped, (params) => made(params).worst <= budget.left());
-  // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
-  return (isStandIn(inner) ? markStandIn(wrapped) : wrapped) as unknown as Anthropic;
+  const wrapped = (timeout?: number): Anthropic => {
+    const it = { beta: { messages: { create: create(timeout) } }, withOptions: (o?: { timeout?: number }): Anthropic => (own && o?.timeout !== undefined ? wrapped(o.timeout) : it as unknown as Anthropic) };
+    if (own) markOwnModel(it, own);
+    if (!isStandIn(inner)) fits.set(it, (params) => made(params).worst <= budget.left());
+    // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
+    return (isStandIn(inner) ? markStandIn(it) : it) as unknown as Anthropic;
+  };
+  return wrapped();
 }

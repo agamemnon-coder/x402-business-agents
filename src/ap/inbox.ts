@@ -31,6 +31,7 @@ import { outsideRecord } from "../policy/outsideRecord.js";
 import { mayHaveReachedBank } from "../policy/conversions.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
+import { ownModelOf } from "../claude/models.js";
 import { apAgentsOn } from "../config/agents.js";
 import { COMPANY } from "../config/brand.js";
 import { VENDOR_GL } from "../config/gl.js";
@@ -85,6 +86,7 @@ import { pdfInside } from "./pdfInside.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
+import { boxesJson } from "./scanName.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
@@ -152,7 +154,7 @@ interface CodeChecks { c: InvoiceCase | null; findings: Finding[] }
 async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string, askedBy?: AskedBy): Promise<CheckerOutcome | null> {
   if (!first.c) return null;
   // Checked again and nothing changed: what Claude decided on this very case stands, and nothing is asked.
-  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha)) : null;
+  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha), ownModelOf(deps.claude)?.id) : null;
   if (before) return before;
   return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(askedBy ? { askedBy } : {}), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
 }
@@ -776,7 +778,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
+      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), boxesJson(db, sha, scan.boxes, scan.name), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
   if (said) recordEnded(db, id, said, now);

@@ -333,7 +333,7 @@ package with a tab, a bot and four programs installs in each; what a browser's O
 
 Once, by Purser's owner. In a tenant of Purser's own, never a school's, an employer's or a customer's. Made-up names and test money only.
 It takes an administrator of that tenant for steps 1 to 4 and 7. When it is the directory the Azure subscription is in, `bash owner.sh register teams` in the portal's Cloud Shell does steps 1 to 4, without a secret, and
-`bash owner.sh values` prints what step 5 has to be told ([azure.md](../../../docs/azure.md#switching-a-part-on)). Tried on a stand-in only (`test/azure-owner.test.ts`).
+`bash owner.sh values` prints what step 5 has to be told ([azure.md](../../../docs/azure.md#switching-a-part-on)). Tried on a stand-in only (`test/azure-owner-values.test.ts`).
 
 **1. The registration.** At [entra.microsoft.com](https://entra.microsoft.com), top right: check that it is the right directory. **App registrations**, **New registration**. Name:
 `Purser for Teams`. Accounts: **Single tenant only**. Register. Write down **Application (client) ID** and **Directory (tenant) ID**. Do not use the

@@ -101,3 +101,20 @@ export function markStandIn<T extends object>(client: T): T {
   return client;
 }
 export const isStandIn = (client: unknown): boolean => !!client && typeof client === "object" && (client as Record<symbol, unknown>)[STAND_IN] === true;
+
+/**
+ * A model in Claude's place on the agents' own loop (1 Jan 2027: one of Azure's, src/azure/agents.ts): its one name, the list
+ * it has to be on, and what its tokens cost. The loop then asks for it by that name and no other, holds the answer to it, and
+ * writes it down: no run of such a model ever carries Claude's name.
+ */
+export interface OwnModel {
+  id: string; evaluated: readonly string[];
+  /** What a call took, and the most one can take for so many characters sent, in micro-USD. */
+  cost(u: { input: number; output: number }): number; worst(maxTokens: number, chars: number): number;
+}
+const OWN = Symbol.for("purser.own-model");
+export function markOwnModel<T extends object>(client: T, own: OwnModel): T {
+  Object.defineProperty(client, OWN, { value: own, enumerable: false });
+  return client;
+}
+export const ownModelOf = (client: unknown): OwnModel | null => (client && typeof client === "object" ? (client as Record<symbol, OwnModel | undefined>)[OWN] ?? null : null);
