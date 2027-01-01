@@ -24,8 +24,18 @@
       "contentUrl": "https://{{HOST}}/v1/teams/tab?theme={app.theme}&lang={app.locale}",
       "websiteUrl": "https://{{HOST}}/",
       "scopes": ["personal"]
+    },
+    {
+      "entityId": "key",
+      "name": "Ask for the key",
+      "contentUrl": "https://{{HOST}}/v1/teams/call?theme={app.theme}&lang={app.locale}",
+      "websiteUrl": "https://{{HOST}}/key",
+      "scopes": ["personal", "groupChat"],
+      "context": ["personalTab", "privateChatTab", "meetingChatTab", "meetingSidePanel", "meetingStage"]
     }
   ],
+  "authorization": { "permissions": { "resourceSpecific": [{ "name": "MeetingStage.Write.Chat", "type": "Delegated" }] } },
+  "meetingExtensionDefinition": { "supportsCustomShareToStage": true },
   "bots": [{ "botId": "{{CLIENT_ID}}", "scopes": ["personal", "groupChat"], "supportsFiles": false, "supportsTargetedMessages": true, "commandLists": [
     {
       "scopes": ["personal"],

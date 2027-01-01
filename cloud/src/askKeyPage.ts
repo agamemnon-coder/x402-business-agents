@@ -22,7 +22,8 @@ export const keyPageCsp = (n: string): string => `default-src 'none'; script-src
 /** What the page signs, word for word as the server makes it. */
 export const KEY_SAYS_JS = `const keySays=(s,answer,code)=>JSON.stringify({purpose:'purser/its-me',says:'I am here. This approves and pays nothing.',company:s.company,check:s.check,asked_by:s.asked_by,asked_of:s.asked_of,asked_at:s.asked_at,ends_at:s.ends_at,answer,code});`;
 
-const COMMON = String.raw`
+/** For every page that shows a question, here and in the panel in Teams (cloud/node-host/azure/teamsCall.ts). It wants `IK` and a #ik. */
+export const KEY_COMMON_JS = String.raw`
 const root=document.getElementById('ik'),{W,el,go,link,h,p,steps}=IK,wait=(ms)=>new Promise((ok)=>setTimeout(ok,ms));
 IK.setLang((()=>{try{const v=localStorage.getItem('purser.cloud.language');if(v)return v}catch(e){}return /^nl\b/i.test(navigator.language||'')?'nl':'en'})());
 const ask=async(path,o)=>{const r=await fetch('/v1/its-me'+path,{...o,cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{...(o&&o.body?{'content-type':'application/json'}:{}),...(o&&o.headers)}}),d=await r.json().catch(()=>null);return {status:r.status,d:d||{}}};
@@ -31,29 +32,33 @@ ${/* A question that is open is looked at every second and a half; its clock run
 const follow=async(read,show,mine)=>{let end=0,box=null,state='';const t=setInterval(()=>{if(box&&box.tick)box.tick(end-performance.now())},1000);
   try{for(;;){let r=null;try{r=await read()}catch(e){}if(!mine())return;if(r&&r.status===200){const s=r.d;end=performance.now()+s.left_ms;if(s.state!==state){state=s.state;box=show(s)}if(s.state!=='open')return}else if(r&&r.status!==429&&r.status<500){show(null,r.status);return}await wait(1500)}}finally{clearInterval(t)}};
 `;
-const ASK_JS = String.raw`
+const WEB_JS = String.raw`
 let S=null;try{const v=JSON.parse(sessionStorage.getItem('purser.cloud.session')||'null');S=v&&v.exp>Date.now()?v:null}catch(e){}
-const mineGet=(path,o)=>ask(path,{...o,headers:{authorization:'Bearer '+(S?S.token:'')}}),HOME='/#/overview';let turn=0;
+const mineGet=(path,o)=>ask(path,{...o,headers:{authorization:'Bearer '+(S?S.token:'')}}),HOME='/#/overview',OUT=(u)=>u,SHARE=(u)=>window.open(u,'_blank','noopener');
 const signIn=()=>{IK.draw(root,'',[h(W('who_h')),p(W('who_p')),go(W('signin'),'/#/key')],{})};
+`;
+/** Whoever asks. Around it: mineGet(path, options), signIn(), HOME (where "back" goes, or null), OUT(a page of Purser's) and SHARE(the page for the meeting). */
+export const KEY_ASK_JS = String.raw`
+let turn=0;
 function watch(s){const me=++turn;let amount=s.money?{amount:s.money.amount,currency:s.money.currency}:{},person=s.person_id;
   follow(()=>mineGet('/'+encodeURIComponent(s.id)),(x,status)=>{if(!x){if(status===401)signIn();else start();return null}
-    const kids=x.state==='open'?[go(W('show'),()=>window.open(x.stage,'_blank','noopener'),'not'),p(W('show_p'))]:[x.state==='none'&&person?go(W('again'),(b)=>{b.disabled=true;put(person,x.person,amount,b)}):null,x.state==='none'?link(W('other'),start):null];
+    const kids=x.state==='open'?[go(W('show'),()=>SHARE(x.stage),'not'),p(W('show_p'))]:[x.state==='none'&&person?go(W('again'),(b)=>{b.disabled=true;put(person,x.person,amount,b)}):null,x.state==='none'?link(W('other'),start):null];
     return IK.state(root,x,{kids,back:HOME})},()=>me===turn)}
 async function put(person,name,more,b,tell){const n=IK.first(name);let r=null;try{r=await mineGet('',{method:'POST',body:JSON.stringify({person,...more})})}catch(e){}
   if(r&&r.status===201){watch(r.d);return}if(r&&r.status===401){signIn();return}if(b)b.disabled=false;
   const t=W(r&&r.status===429?'often':r&&r.status===409?'busy':'err',{n});if(tell)tell.say(t,true);else{const e=said();root.querySelector('.ik-in').append(e);e.say(t,true)}}
-async function start(){const me=++turn;if(!S)return signIn();let r=null;try{r=await mineGet('')}catch(e){}if(me!==turn)return;if(!r||r.status!==200){if(r&&(r.status===401||r.status===404))return signIn();IK.draw(root,'',[h(W('who_h')),p(W('err')),go(W('again'),start)],{back:HOME});return}
+async function start(){const me=++turn;let r=null;try{r=await mineGet('')}catch(e){}if(me!==turn)return;if(!r||r.status!==200){if(r&&(r.status===401||r.status===404))return signIn();IK.draw(root,'',[h(W('who_h')),p(W('err')),go(W('again'),start)],{back:HOME});return}
   const D=r.d;if(D.asks){watch(D.asks);return}
   const sum=el('input');sum.id='ik-sum';sum.inputMode='decimal';sum.autocomplete='off';sum.maxLength=14;const note=said(),all=[];
   ${/* 48.000,00 and 48,000.00 and 48000: the last mark with one or two figures after it is the cents. */""}
   const typed=()=>{const v=sum.value.replace(/[^\d.,]/g,'');if(!v)return {};const m=/^(.*?)(?:[.,](\d{1,2}))?$/.exec(v),w=m[1].replace(/[.,]/g,'').replace(/^0+(?=\d)/,'');return w&&w.length<=9?{amount:w+(m[2]?'.'+m[2]:'')}:{}};
   const rows=D.people.map((x)=>{const b=el('button','ik-row',[el('span','',[W('ask',{n:x.name}),el('small','',W(x.role))]),IK.arrow()]);b.type='button';b.onclick=()=>{for(const y of all)y.disabled=true;note.say('');put(x.id,x.name,typed(),null,note).finally(()=>{for(const y of all)y.disabled=false})};all.push(b);return b});
   const label=el('label','',[W('money')+' ',el('small','',W('money_o'))]);label.htmlFor=sum.id;
-  IK.draw(root,'',[h(W('who_h')),p(W('who_p')),D.asked?go(W('for_you',{n:IK.first(D.asked.by)})+' '+W('for_you_go'),D.asked.page):null,rows.length?el('div','ik-list',rows):p(W('nobody'),'say'),note,rows.length?el('div','ik-f',[label,sum]):null],{back:HOME});
+  IK.draw(root,'',[h(W('who_h')),p(W('who_p')),D.asked?go(W('for_you',{n:IK.first(D.asked.by)})+' '+W('for_you_go'),OUT(D.asked.page)):null,rows.length?el('div','ik-list',rows):p(W('nobody'),'say'),note,rows.length?el('div','ik-f',[label,sum]):null],{back:HOME});
   ${/* Somebody may ask this person while the page is open: it says so by itself. */""}
   if(!D.asked)for(;;){await wait(4000);if(me!==turn)return;let n=null;try{n=await mineGet('')}catch(e){}if(me!==turn)return;if(n&&n.status===401)return signIn();if(n&&n.status===200&&n.d.asked&&document.visibilityState==='visible'&&document.activeElement!==sum){start();return}}}
 start();`;
-const STAGE_JS = String.raw`
+export const KEY_STAGE_JS = String.raw`
 follow(()=>ask('/stage/'+ID),(s)=>s?IK.state(root,s,{stage:true}):IK.draw(root,'',[h(W('gone')),p(W('gone_p'))],{}),()=>true);`;
 const ANSWER_JS = KEY_SAYS_JS + String.raw`
 const TAG=${JSON.stringify(ITS_ME_TAG)},b64=(b)=>{let s='';for(const x of new Uint8Array(b))s+=String.fromCharCode(x);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},sha=(b)=>crypto.subtle.digest('SHA-256',b);
@@ -80,6 +85,6 @@ follow(()=>ask('/answer/'+ID),(s)=>{if(done)return null;if(!s){gone();return nul
 
 /** The page. `rpId`: this cloud's relying party; `id`: of the address, letters, digits, - and _ alone. */
 export function keyPage(n: string, o: { rpId: string; kind: "ask" | "answer" | "stage"; id: string; nl: boolean }): string {
-  const js = `${KEY_VIEW_JS}const ID=${JSON.stringify(o.id)},RP=${JSON.stringify(o.rpId.replace(/[^a-z0-9.-]/gi, ""))};${COMMON}${o.kind === "ask" ? ASK_JS : o.kind === "stage" ? STAGE_JS : ANSWER_JS}`;
+  const js = `${KEY_VIEW_JS}const ID=${JSON.stringify(o.id)},RP=${JSON.stringify(o.rpId.replace(/[^a-z0-9.-]/gi, ""))};${KEY_COMMON_JS}${o.kind === "ask" ? WEB_JS + KEY_ASK_JS : o.kind === "stage" ? KEY_STAGE_JS : ANSWER_JS}`;
   return `<!doctype html><html lang="${o.nl ? "nl" : "en"}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>${o.nl ? "Vraag om de sleutel" : "Ask for the key"} · Purser</title><link rel="icon" href="/favicon.svg"><style nonce="${n}">${KEY_CSS}</style></head><body><div id="ik"></div><noscript><p>${o.nl ? "Deze pagina heeft JavaScript nodig om je passkey te vragen." : "This page needs JavaScript to ask your passkey."}</p></noscript><script nonce="${n}">${js}</script></body></html>`;
 }

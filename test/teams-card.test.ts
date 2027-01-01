@@ -56,7 +56,7 @@ it("beside Microsoft 365's card: both are there, each with its own answers, and 
 
 describe("the card", () => {
   it("nobody but a signed-in owner or CFO sees it", async () => {
-    for (const m of [{ kind: "key", role: "owner" }, { kind: "session", role: "accountant" }, { kind: "session", role: "clerk" }, { ...OWNER, demo: true }]) expect((await card(() => OFF, { m })).asked, JSON.stringify(m)).toEqual([]);
+    for (const m of [{ kind: "key", role: "owner" }, { ...OWNER, demo: true }]) expect((await card(() => OFF, { m })).asked, JSON.stringify(m)).toEqual([]);
     expect((await card(() => OFF, { m: { kind: "session", role: "cfo" } })).asked).toEqual(["GET /v1/teams"]);
   });
   it("not tied: says what Teams will show and that nothing there approves; no message can be switched on yet", async () => {
@@ -99,6 +99,11 @@ describe("the card", () => {
     const b = await card(() => OFF, { q: new URLSearchParams({ teams: "refused" }) });
     expect(b.asked).toEqual(["GET /v1/teams"]);
     expect(b.card.textContent).toContain("nothing changed");
+  });
+  it("somebody who is no owner and no CFO: one thing, tying their account to ask for a key, and nothing of messages, a tab or anybody else", async () => {
+    let me: object | null = null; const answers = { "POST /v1/teams/tie": () => no(409, "Tie your Teams account first") };
+    for (const role of ["clerk", "accountant", "viewer"]) { const { card: el, asked } = await card(() => ({ asks_only: true, me }), { m: { kind: "session", role }, answers }); expect(asked).toEqual(["GET /v1/teams"]); expect(el.textContent).toContain("Ask for the key, in Teams."); expect(el.textContent).toContain("It shows nothing of the company there."); expect(buttons(el)).toEqual(["Tie my Teams account"]); expect(el.textContent).not.toMatch(/Messages|Payment day|Also tied/); }
+    me = { ...ME, asks_only: true }; const { card: el } = await card(() => ({ asks_only: true, me }), { m: { kind: "session", role: "clerk" } }); expect(el.textContent).toContain("You can ask in Teams."); expect(buttons(el)).toEqual(["Untie"]);
   });
   const ROOM = { id: "r_made-up-1", by: "Anna <img>", since: "2026-12-10T09:00:00Z", day: "2026-12-11", trouble: null };
   it("payment day in a chat: the question, where there is one, is the one thing to do, and only a press says yes; it ends with one press", async () => {
