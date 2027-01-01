@@ -85,6 +85,21 @@ describe("the label on the mail", () => {
       pass(24 * 86_400); expect(await is({ status: "paid" })).toEqual(["Purser: wacht op jou"]);
     } finally { c.env.engine = real; }
   });
+  it("an older open mail is followed before the newer ones that are paid, however many; and of those each has its turn", async () => {
+    const A = await box("many", { language: "en" }); await A.drop("Y-1"); await m.run(A.w.t.id); expect(A.on("Y-1")).toEqual(["Purser: waits for you"]);
+    const real = c.env.engine!, back = new Set<string>();
+    for (let i = 0; i < 201; i++) { const mid = `paid-${String(i).padStart(3, "0")}`; A.who.mails.push({ id: mid, folder: "f-invoices", receivedDateTime: c.clock.now.toISOString(), hasAttachments: true, raw: null, categories: ["Purser: paid"] });
+      await c.env.sql.run("INSERT INTO m365_mail_more (tenant_id, message_id, filed_at, invoices, label) VALUES (?, ?, ?, ?, 'paid')", [A.w.t.id, mid, new Date(c.clock.now.getTime() + 1_000 + i).toISOString(), JSON.stringify([`inv-${mid}`])]); }
+    c.env.engine = (x) => new Proxy({} as EngineApi, { get: (_t, k) => (k === "invoices" ? async (o: { ids: string[] }) => o.ids.map((q) => ({ id: q, status: back.has(q) ? "needs_review" : "paid", proposal: null })) : (real(x) as unknown as Record<string | symbol, unknown>)[k]) });
+    m.off(); m = await withM365(c, ms);
+    try {
+      pass(10); await m.run(A.w.t.id);
+      expect(A.on("Y-1")).toEqual(["Purser: paid"]);
+      // Two of them come back, the first and the last in any order: both are seen within two looks.
+      back.add("inv-paid-000"); back.add("inv-paid-200"); for (let k = 0; k < 2; k++) { pass(10); await m.run(A.w.t.id); }
+      expect([A.on("paid-000"), A.on("paid-200"), A.on("paid-100")]).toEqual([["Purser: waits for you"], ["Purser: waits for you"], ["Purser: paid"]]);
+    } finally { c.env.engine = real; }
+  });
   it("of several invoices in one mail the one that asks most of a person; of none, or of one nobody knows, nothing", () => {
     const i = (status: string, p?: string) => ({ status, proposal: p ? ({ status: p } as InvoiceView["proposal"]) : null });
     expect(labelOf([i("paid"), i("waiting_cfo", "PENDING_APPROVAL")])).toBe("sign");

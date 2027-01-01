@@ -14,6 +14,7 @@ import { bankChangeLine } from "../policy/fraudCore.js";
 import { findInjections } from "../policy/injection.js";
 import { ibansIn } from "./checkerCore.js";
 import { inLines } from "./eInvoiceText.js";
+import { writtenOut } from "../lib/marks.js";
 import { cleanText } from "./reading.js";
 
 /** What a mail's words say that a person must look at before the bill in it is paid. */
@@ -35,13 +36,13 @@ const META = "mail_warning";
 
 /** Reads a mail's words; null when nothing in them is a reason to look. */
 export function mailWarning(words: string): MailWarning | null {
-  const text = inLines(words.slice(0, MAX_READ)).text;
+  const { text: read, cut } = writtenOut(words, MAX_READ), text = inLines(read).text;
   const bank = bankChangeLine(text);
   // Also one the mail calls old: "the number you called is no longer in use, our account is …" passed for one (red team).
   const accounts = ibansIn(text, true).slice(0, MAX_ACCOUNTS).map((x) => ({ last4: x.slice(-4), sha256: ibanSha(x) }));
   const out: MailWarning = {
     ...(bank ? { bank: accountsMasked(cleanText(bank, 160)) } : {}), ...(accounts.length ? { accounts } : {}),
-    ...(findInjections(text).some((x) => x.kind === "instruction") ? { steers: true as const } : {}), ...(words.length > MAX_READ ? { long: true as const } : {}),
+    ...(findInjections(text).some((x) => x.kind === "instruction") ? { steers: true as const } : {}), ...(cut ? { long: true as const } : {}),
   };
   return Object.keys(out).length ? out : null;
 }
