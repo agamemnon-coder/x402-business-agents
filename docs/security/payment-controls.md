@@ -279,6 +279,8 @@ flowchart LR
   waits. An invoice from Outlook waits too, until the sender check there is shown to be right. A mailbox outside the company that
   forwards for it, such as an accountant's, is not known to be the company's: it counts as the sender it is, so once a bill from
   there was paid, the next one of that same supplier and account can be paid by itself. Who wants none of those to be keeps the rule off.
+- **Mail services it does not know.** Which services are for everybody is a list ([freeMail.ts](../../src/compliance/freeMail.ts)). Between two addresses at one that is
+  missing there, a mail that was handed on without a mark on the envelope is taken for a company's own, and its service's signature for the sender's.
 - **What always waits, though it is honest.** A supplier whose name in the From line has brackets, and a mail with a digital
   signature (S/MIME, PGP), which is another file in it. The invoice's own page says so.
 

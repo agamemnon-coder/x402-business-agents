@@ -258,6 +258,14 @@ describe("one rule at a time, in the engine", () => {
 });
 
 describe("a bill of which its mail says that it takes the place of another", () => {
+  it("an e-invoice that calls itself a corrected invoice (type 384) says so by its code alone", async () => {
+    const w = await selfPayWorld(c, "ecode", { first: false, alone: null, rule: null }), xml = readFileSync("fixtures/peppol/handcrafted-bergtex-invoice.xml", "utf8"), said: unknown[] = [];
+    for (const code of ["380", "384"]) {
+      const r = await w.engine().upload({ bytes: Buffer.from(xml.replace("InvoiceTypeCode>380", `InvoiceTypeCode>${code}`)), filename: `bill-${code}.xml`, mime: "application/xml" });
+      said.push((w.db().prepare("SELECT json_extract(meta_json, '$.says_it_replaces') AS v FROM ap_documents WHERE sha256 = ?").get(r.sha256) as { v: unknown }).v);
+    }
+    expect(said).toEqual([null, "yes"]);
+  });
   it("in the subject, in the mail's words or in the file's name: it waits; one that only names an older bill is paid", async () => {
     const w = await selfPayWorld(c, "vervangt", { alone: "5000.00", rule: MANY }), was = w.payouts(); let k = 0;
     const why = async (m: { subject?: string; body?: string; heading?: string; more?: string[] }) => { const no = `X-${++k}`; await w.mail({ bills: [bill(no, { ...(m.more ? { more: m.more } : {}) })], ...(m.subject ? { subject: m.subject } : {}), ...(m.body ? { body: m.body } : {}) }); const r = (await w.row(no))!; return r.outcome === "waits" ? r.why : r.outcome; };
