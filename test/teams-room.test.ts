@@ -95,6 +95,21 @@ describe("one card that changes along", () => {
     await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); ms.wrong = (m, u) => (m === "POST" && u.endsWith("/activities") ? "lost" : null); await t.round(); ms.wrong = null; later(3 * 60_000); await t.round(); expect(shown()).toHaveLength(1);
     later(7 * 86_400_000); ms.wrong = (m, u) => (m === "POST" && u.endsWith("/activities") ? new Response("", { status: 429 }) : null); await t.round(); expect(shown()).toHaveLength(1); ms.wrong = null; later(3 * 60_000); await t.round(); expect(shown()).toHaveLength(2);
   });
+  it("an error of Purser's own after the card was posted: the day stays taken and no second card comes, and the one that nobody could note goes", async () => {
+    await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); const run = c.env.sql.run.bind(c.env.sql); let broke = 0;
+    c.env.sql.run = async (q, p) => { if (/SET activity = \?/.test(q) && p?.[0] && !broke++) throw new Error("the disk is full"); return run(q, p); };
+    try { await t.round(); } finally { c.env.sql.run = run; }
+    expect(broke).toBe(1); expect(ms.messages.filter((m) => m.person === "all")).toHaveLength(1); expect(shown()).toEqual([]); later(3 * 60_000); await t.round(); await t.round(); expect(ms.messages.filter((m) => m.person === "all")).toHaveLength(1);
+  });
+  it("stopped by an owner at the very moment the card goes out: the card that came after goes as well", async () => {
+    await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); const { id } = (await view()).room!; let did = 0;
+    const real = ms.fetch; ms.fetch = async (u, i) => { const r = await real(u, i); if (i.method === "POST" && u.endsWith("/activities") && !did++) expect((await c.req("DELETE", `/v1/teams/room/${id}`, { key: A.session })).status).toBe(200); return r; };
+    t.off(); t = await withTeams(c, ms, { engine }); try { await t.round(); } finally { ms.fetch = real; }
+    expect(did).toBe(1); expect(ms.messages.filter((m) => m.person === "all")).toHaveLength(1); expect(shown()).toEqual([]); expect(await c.env.sql.all("SELECT 1 FROM teams_rooms")).toEqual([]);
+  });
+  it("more that is stopped than can be counted: it says so, and no count", () => {
+    const say = JSON.stringify(roomMessage({ bills: [], stopped: 2_000, unsure: 0, cut: true }, { day: "2026-11-13", now: FRIDAY, origin: "https://purser.example", lang: "en" }).activity); expect(say).toContain("There are too many to count here"); expect(say).not.toContain("2000");
+  });
   it("an engine that does not answer: no card with a wrong count, and one as soon as it does", async () => { await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); down = true; await t.round(); expect(shown()).toEqual([]); down = false; later(3 * 60_000); await t.round(); expect(shown()).toHaveLength(1); });
   it("a card that somebody took away is not put back that day", async () => { await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); await t.round(); shown()[0]!.gone = true; await invoice(c, A.id, "AP-1"); await t.round(); await t.round(); expect(shown()).toEqual([]); });
 });
@@ -109,6 +124,14 @@ describe("how it ends", () => {
     await on(); await event("remove"); expect(await view()).toEqual({ offer: null, room: null });
     later(61_000); await on(); await c.req("DELETE", `/v1/teams/tie/${(await c.env.sql.first<{ user_id: string }>("SELECT user_id FROM teams_ties"))!.user_id}`, { key: A.session }); expect(await c.env.sql.all("SELECT 1 FROM teams_rooms")).toEqual([]);
     later(61_000); await tie(c, ms, A); await on(); await invoice(c, A.id, "AP-1", { status: "ready" }); await c.env.sql.run("UPDATE users SET role = 'cfo' WHERE tenant_id = ?", [A.id]); await t.round(); expect(shown()).toEqual([]);
+  });
+  it("the last card goes with the tie: untied, tied to another account, or its ninety days over; the same account again keeps it", async () => {
+    await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); await t.round(); expect(shown()).toHaveLength(1); later(61_000);
+    await tie(c, ms, A); expect(shown()).toHaveLength(1); await tie(c, ms, A, BORIS); expect(shown()).toEqual([]); expect(await c.env.sql.all("SELECT 1 FROM teams_rooms")).toEqual([]);
+    for (const end of [async () => { await c.req("DELETE", `/v1/teams/tie/${(await c.env.sql.first<{ user_id: string }>("SELECT user_id FROM teams_ties"))!.user_id}`, { key: A.session }); }, async () => { await c.env.sql.run("UPDATE teams_ties SET until = 1"); await t.round(); }]) { later(61_000); await tie(c, ms, A); await on(); await t.round(); expect(shown()).toHaveLength(1); await end(); expect(shown()).toEqual([]); }
+  });
+  it("the page in Purser says which chat, where Teams names it; its name is words", async () => {
+    await event("add", { conversation: { ...(ms.inRoom().conversation as object), name: "Betalingen <b>juni</b>" } }); expect((await view()).offer).toMatchObject({ name: expect.stringMatching(/^Betalingen [^<>]*$/) as string }); later(61_000); await event("add"); expect((await view()).offer).toMatchObject({ name: "" });
   });
   it("where Teams does not let Purser write there any more, the page in Purser says so", async () => { await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); ms.rooms.delete(ROOM); await t.round(); expect((await view()).room!.trouble).toBe("not_there"); });
 });

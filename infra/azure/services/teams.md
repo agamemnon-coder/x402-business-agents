@@ -227,8 +227,8 @@ are ready and how much, so many wait for a passkey, signed, so many of so many p
 
 - **Which chat** comes from Teams itself: an owner whose account is tied puts Purser in it. Only that owner then gets a message, and nothing is shown.
 - **The yes** is that owner's in Purser, under Connections, with the passkey, within a day. Every owner is told. One chat for a company.
-- **The end**: an owner or the CFO presses "Stop showing it" (no passkey; the last card goes too), Purser is taken out of the chat, or that owner's tie ends.
-- A card is never posted twice. Where nobody knows whether Teams took it, that day has none. An invoice that comes in after the card is for the next one. A changed card makes no sound.
+- **The end**: an owner or the CFO presses "Stop showing it" (no passkey; the last card goes too), Purser is taken out of the chat, or that owner's tie ends or goes to another account. The last card goes too, where Teams lets it.
+- A card is never posted twice. Where nobody knows whether Teams took it, or Purser could not note which one it is, that day has none. An invoice that comes in after the card is for the next one. A changed card makes no sound.
 - **Whoever is in the chat reads it**, also who comes in later, and it stays there under the rules of that Microsoft 365.
 
 ## Figures in Excel that stay true
@@ -239,7 +239,7 @@ Built on 1 January 2027, and not yet run in a real Excel. Purser's own functions
 |---|---|---|
 | `=PURSER.DUE("EUR")`, `=PURSER.DUE("EUR",TODAY()+7)` | still to pay: waiting for a signature, ready, or signed and not paid yet; all of it or up to a day | the tab's own list |
 | `=PURSER.STOPPED("EUR")` | what was stopped, together | the same |
-| `=PURSER.PAID("2026-12")`, `"2026Q4"`, `2026` | what was paid, by the day it was paid | the reading of the monthly report |
+| `=PURSER.PAID("2026-12")`, `"2026Q4"`, `2026` | what was paid, by the day it was paid, by your own bank too; not what you closed as paid another way | the reading of the monthly report; above 5,000 invoices the same from the database |
 | `=PURSER.VAT("2026Q4")`, and `"owed"` or `"balance"` | VAT on what was bought, by default. An overview, no return | the books |
 | `=PURSER.INVOICE("AP-0012","due")` | one thing of one invoice | the tab's list |
 | `=PURSER.OPEN()` | all that is open, as a list | the same |
@@ -247,6 +247,7 @@ Built on 1 January 2027, and not yet run in a real Excel. Purser's own functions
 
 - **A number that adds up.** A click on it opens a card: how many, the largest three, what is **not** in it, and where it comes from.
 - **Never an old figure as if it were new.** The whole workbook asks once a minute. Without an answer for two and a half minutes every cell shows `#N/A` with the reason. The block that the pane sets ends in a line of Excel's own arithmetic, which says "Old" an hour after the last answer, also for a colleague who has no Purser.
+- **What may have been paid is never "to pay".** A bill your own bank paid is paid. One whose line on the statement asks for a look is in no sum, and the card names it. What was paid is read once a minute for a company, so that figure can be two minutes old.
 - **No sum that leaves something out.** More than can be read at once, an amount that does not read, two currencies without saying which: a word, and no figure.
 - The figures travel with the file, and the pane says so. No account number is in any of them.
 - Microsoft's limits: not on an iPad, not in Office 2021 or older; who opens the file needs the app too; the first load can take minutes.

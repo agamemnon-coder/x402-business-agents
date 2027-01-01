@@ -143,10 +143,35 @@ async function opened(sql: Sql, t: TenantDb, most: number) {
   return { audit, two, rowsOf, over, approver, partial };
 }
 
-/** What was paid in each of these months, by the same reading as the monthly report and by the same day, practice invoices apart. `partial`: not every invoice could be read, so a sum would be too low. */
-export async function paidByMonth(sql: Sql, tenantId: string, months: readonly string[], most: number = DIGEST_LIMITS.invoices): Promise<{ months: Record<string, { own: DigestPaid[]; practice: DigestPaid[] }>; partial: boolean }> {
-  const { two, rowsOf, over, partial } = await opened(sql, new TenantDb(sql, tenantId), most), own = await rowsOf(two.own), practice = await rowsOf(two.practice);
-  return { partial, months: Object.fromEntries(months.map((m) => { const here = (at: string) => localMonth(at) === m; return [m, { own: over(own, here).paid, practice: over(practice, here).paid }]; })) };
+interface Sum { invoice: string; amount: string; currency: string }
+export interface PaidMonths { months: Record<string, { own: Sum[]; practice: Sum[]; /** Paid by the company's own bank, by the day Purser learned of it. */ bank: Sum[] }>; partial: boolean }
+/**
+ * What was paid in each of these months, by the same reading as the monthly report and by the same day: with test money, practice invoices apart, and by the
+ * company's own bank. A company with more invoices than the report reads gets the same from the database itself, which then looks for what was paid in those
+ * months and reads nothing else. `partial`: also that was too much, so a sum would be too low.
+ */
+export async function paidByMonth(sql: Sql, tenantId: string, months: readonly string[], most: number = DIGEST_LIMITS.invoices): Promise<PaidMonths> {
+  const db = new TenantDb(sql, tenantId);
+  if ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM invoices WHERE tenant_id = ? LIMIT ?)", [tenantId, most + 1]))!.n > most) return paidFromRows(sql, db, months);
+  const { two, rowsOf, over, partial } = await opened(sql, db, most), own = await rowsOf(two.own), practice = await rowsOf(two.practice);
+  return { partial, months: Object.fromEntries(months.map((m) => { const here = (at: string) => localMonth(at) === m, a = over(own, here), b = over(practice, here); return [m, { own: a.paid, practice: b.paid, bank: [...a.bank, ...b.bank] }]; })) };
+}
+/** As many as one answer adds up. */
+const ROWS_MOST = 50_000;
+async function paidFromRows(sql: Sql, db: TenantDb, months: readonly string[]): Promise<PaidMonths> {
+  const sorted = [...months].sort(), out: PaidMonths = { partial: false, months: Object.fromEntries(months.map((m) => [m, { own: [], practice: [], bank: [] }])) };
+  if (!sorted.length) return out;
+  // A day wider on both sides: a day is Amsterdam's, and the rows have the clock of the world.
+  const day = (iso: string, n: number) => new Date(Date.parse(iso) + n * 86_400_000).toISOString(), from = day(`${sorted[0]!}-01T00:00:00.000Z`, -1), [y, m] = sorted.at(-1)!.split("-").map(Number) as [number, number], to = day(new Date(Date.UTC(y, m, 1)).toISOString(), 1);
+  type Light = Sum & { at: string; proposal: string | null };
+  const AT = "json_extract(body_json, '$.paid_at')", STATE = "json_extract(body_json, '$.own_bank.state')";
+  const paid = await sql.all<Light>(`SELECT id AS invoice, total AS amount, currency, ${AT} AS at, NULL AS proposal FROM invoices WHERE tenant_id = ? AND status = 'paid' AND COALESCE(json_extract(body_json, '$.doc_kind'), '') <> 'credit_note' AND ${AT} >= ? AND ${AT} < ? ORDER BY ${AT}, id LIMIT ?`, [db.tenantId, from, to, ROWS_MOST + 1]);
+  const bank = await sql.all<Light>(`SELECT id AS invoice, total AS amount, currency, COALESCE(json_extract(body_json, '$.own_bank.on'), updated_at) AS at, json_extract(body_json, '$.proposal_id') AS proposal FROM invoices WHERE tenant_id = ? AND status NOT IN ('paid', 'paid_elsewhere', 'rejected') AND ${STATE} IN ('booked', 'confirmed') ORDER BY id LIMIT ?`, [db.tenantId, ROWS_MOST + 1]);
+  out.partial = paid.length > ROWS_MOST || bank.length > ROWS_MOST;
+  const made = await practiceIds(sql, db.tenantId), told = bank.length ? paymentLogOf(await readLog(db, BANK_EVENTS)) : null;
+  for (const p of paid) out.months[localMonth(p.at)]?.[made.has(p.invoice) ? "practice" : "own"].push(p);
+  for (const p of bank) out.months[localMonth(told!.bankTold(p.proposal, true) ?? p.at)]?.bank.push(p);
+  return out;
 }
 
 /**

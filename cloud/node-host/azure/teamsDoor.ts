@@ -43,11 +43,11 @@ type Key = z.infer<typeof Key>;
 const Activity = z.object({
   type: z.string().max(60), id: id.optional(), serviceUrl: z.string().max(300), channelId: z.literal(CHANNEL), text: z.string().max(40_000).optional(), locale: z.string().max(35).optional(), action: z.string().max(40).optional(),
   from: z.object({ id, aadObjectId: guid.optional() }), recipient: z.object({ id, isTargeted: z.boolean().optional() }),
-  conversation: z.object({ id, conversationType: z.string().max(40).optional(), tenantId: guid.optional() }), channelData: z.object({ tenant: z.object({ id: guid }).optional() }).optional(),
+  conversation: z.object({ id, name: z.string().max(300).nullish(), conversationType: z.string().max(40).optional(), tenantId: guid.optional() }), channelData: z.object({ tenant: z.object({ id: guid }).optional() }).optional(),
 });
 export interface Heard {
   type: string; id: string | null; text: string; locale: string; action: string; /** The sender, as Teams names them in this chat, and in the directory. */ from: string; person: string | null;
-  chat: { id: string; service: string }; /** The chat between the bot and one person; else a chat of several. Of a channel, or anything else, nothing is taken. */ kind: "personal" | "group" | "other"; /** Teams showed it to nobody but the bot. */ whispered: boolean;
+  chat: { id: string; service: string }; /** What the chat is called, where Teams says so; an outside word. */ name: string; /** The chat between the bot and one person; else a chat of several. Of a channel, or anything else, nothing is taken. */ kind: "personal" | "group" | "other"; /** Teams showed it to nobody but the bot. */ whispered: boolean;
 }
 
 const part = <T>(text: string, schema: z.ZodType<T>, what: string): T => {
@@ -114,7 +114,7 @@ export class Door {
     if (a.recipient.id.toLowerCase() !== `28:${clientId}`) throw new DoorShut(403, "the message is for another bot");
     const of = [a.conversation.tenantId, a.channelData?.tenant?.id].filter((t) => t !== undefined);
     if (!of.length || of.some((t) => t !== tenant)) throw new DoorShut(403, "the message is of another directory");
-    return { type: a.type, id: a.id ?? null, text: a.text ?? "", locale: a.locale ?? "", action: a.action ?? "", from: a.from.id, person: a.from.aadObjectId ?? null, chat: { id: a.conversation.id, service },
+    return { type: a.type, id: a.id ?? null, text: a.text ?? "", locale: a.locale ?? "", action: a.action ?? "", from: a.from.id, person: a.from.aadObjectId ?? null, chat: { id: a.conversation.id, service }, name: a.conversation.name ?? "",
       kind: a.conversation.conversationType === "personal" ? "personal" : a.conversation.conversationType === "groupChat" ? "group" : "other", whispered: a.recipient.isTargeted === true };
   }
 }
