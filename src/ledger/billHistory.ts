@@ -141,8 +141,9 @@ export function notices(db: DB, history: ReadonlyMap<string, Version[]>, answere
     const now: [1 | -1, LineInput[]][] = [...vs.flatMap((v): [1 | -1, LineInput[]][] => [...(inM(v) && v.back ? [[1, v.lines] as [1, LineInput[]]] : []), ...(inM(v.back) ? [[1, v.back.lines] as [1, LineInput[]]] : [])]), ...pair.filter(inM).map((h): [1, LineInput[]] => [1, h.lines])], over = amounts(now);
     const into = month(vs.find((v) => v.back && !inM(v.back))?.back?.posting_date ?? e.posting_date);
     if (over.vat || Object.keys(over.sums).length) { said.add(id); out.push({ bill: id, how: m <= through ? "closed" : "double", month: m, into, ...positive(over), moves: [] }); continue; }
-    // Posted again by an earlier Purser, before any person said that it was no copy.
-    const hand = handFirst.map((q) => (q.get(id, t.decided_at) as { at: string | null }).at).filter((x): x is string => !!x).sort()[0] ?? "9999", again = vs.filter((v) => v.entry_id > t.back && v.created_at < hand && v.back && inM(v));
+    // Posted again by an earlier Purser, and taken out by this one: before any person said that it was no copy, for what was booked by hand was
+    // taken back then, and changed nothing now. One stands at a time, so it is the last of them.
+    const hand = handFirst.map((q) => (q.get(id, t.decided_at) as { at: string | null }).at).filter((x): x is string => !!x).sort()[0] ?? "9999", again = vs.filter((v) => v.entry_id > t.back && v.created_at < hand && v.back && v.back.created_at < hand && inM(v)).slice(-1);
     if (pair.length || again.length) { said.add(id); out.push({ bill: id, how: "again", month: m, into, ...positive(amounts([...(pair.length ? [[1, e.lines] as [1, LineInput[]]] : []), ...again.map((v): [1, LineInput[]] => [1, v.lines])])), moves: [] }); }
   }
   for (const [id, vs] of history) {

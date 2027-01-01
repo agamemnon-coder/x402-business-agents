@@ -283,7 +283,7 @@ function tdSheet(k,i,row,label){const paid=k==='paid',name=String(paid?i.payee||
   const at=!paid&&k==='sign'&&row.querySelector('.td-m .m'),why=paid?td(i.by==='alone'?'by_purser':i.signatures==='passkey,pq'?'by_signed_pq':'by_signed',{day:dday(i.at)}):at?at.textContent:k==='held'?caseAll(i)||heldWhy(i)+(heldNext(i)?'. '+heldNext(i)+'.':'.'):k==='fresh'?td('new_p')+'.':noted?readyWhy(i)+'.':(i.due_date?nb(td('due',{day:dday(i.due_date)})):i.invoice_no||'');
   const go=paid?null:row.querySelector('.td-do .btn');if(go){go.className='td-go'+(k==='sign'?' sign':'');if(k==='sign'&&go.textContent===td('sign')){go.textContent=td('sheet_sign');go.setAttribute('aria-label',td('sheet_sign')+': '+name)}}
   const who=el(href?'a':'b','td-who',name);if(href)who.href=href;
-  return el('section','td-sheet td-r k-'+k,[art,el('h2','td-l',said),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp'+(sent?' sent':''),sent?td('sent'):[ic('check'),td('paid')]):go])}
+  return el('section','td-sheet td-r k-'+k+(k==='held'&&caseHead(i)?' td-case':''),[art,el('h2','td-l',said),who,el('p','td-amt num',paid?ma(i.currency,i.amount):maI(i)),el('p','td-y',why),paid?el('span','td-stamp'+(sent?' sent':''),sent?td('sent'):[ic('check'),td('paid')]):go])}
 ${/* Paid per week: Purser alone below, signed by a person on top, on one scale with its amounts at the right. */""}
 function paidCard(H){const T=H.totals,sum=T.alone_cents+T.signed_cents,sec=el('section','card td-c',[el('h2','k',td('c_paid'))]);
   if(!sum){sec.classList.add('td-none');sec.append(el('p','td-big','–'),el('p','m',td('c_none')));return sec}

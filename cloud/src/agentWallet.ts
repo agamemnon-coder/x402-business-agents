@@ -184,7 +184,7 @@ ${/* --- The deck's model: one entry per agent, from the roster and the company'
 function deckAgents(recs,CV,demo){
   const PAPERS=PAPER_W[NL?'nl':'en'],byId=new Map((recs||[]).map((a)=>{const p=PAPERS.find((x)=>x.id===a.id);${/* Their words come with this page, in its language; what they did is the record's. */""}
     return [a.id,p?Object.assign({},a,{name:p.name,role:p.role,job:p.job,may:p.may,may_not:p.may_not,decisions:(a.decisions||[]).map((d)=>Object.assign({},d,{text:p.did}))}):a]}));
-  const known=[PAPERS[0],PAPERS[1],...ROSTER.flatMap((r)=>r.id==='checker'?[r,PAPERS[2]]:[r])],extra=(recs||[]).filter((a)=>!known.some((r)=>r.id===a.id)).map((a)=>({id:a.id,name:a.name,team:'payables',role:a.role||'',job:a.job||'',model:(a.models||[])[0]||null,model_note:'',limit:'',switch:null,code:[]}));
+  const known=[PAPERS[0],PAPERS[1],...ROSTER.flatMap((r)=>r.id==='checker'?[r,PAPERS[2],PAPERS[3]]:[r])],extra=(recs||[]).filter((a)=>!known.some((r)=>r.id===a.id)).map((a)=>({id:a.id,name:a.name,team:'payables',role:a.role||'',job:a.job||'',model:(a.models||[])[0]||null,model_note:'',limit:'',switch:null,code:[]}));
   const all=[...known,...extra].map((r)=>{const rec=byId.get(r.id)||null;const live=CV&&(CV.agents||[]).find((x)=>x.agent===r.id)||null;
     const c=rec&&rec.card,lc=live&&live.card;
     ${/* An agent the records do not name yet may still hold a live sandbox card (its panel is in the drawer). */""}

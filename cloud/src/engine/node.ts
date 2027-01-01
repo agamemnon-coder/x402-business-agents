@@ -12,6 +12,7 @@ import { useDocStore, type DocStore } from "../../../src/ap/docStore.js";
 import { useLedgerTenant } from "../../../src/audit/ledgerTenant.js";
 import { openDb, type DB } from "../../../src/db/open.js";
 import { ledgerSealed } from "../../../src/db/sealedCount.js";
+import type { Asker } from "../../../src/ap/read.js";
 import { EngineHost, parserOnly } from "../../../src/engine/host.js";
 import { bankToText, standInBank } from "../../../src/engine/standInBank.js";
 import type { Blobs, Sql } from "../store.js";
@@ -71,6 +72,8 @@ export interface NodeEngineEnv {
   /** The approval passkey's relying party: the cloud's own host and origin. */
   rpId: string;
   origin: string;
+  /** The model that reads the invoices (tests); absent: Purser's own parser. */
+  reader?: (db: DB) => Asker;
   /** The cloud's clock, for what the read model stamps; the engine itself runs on the real clock, as its executor does. */
   now?: () => Date;
   /** The Airwallex gateway (tests hand in a fake one); absent: every action runs on the simulated bank, labelled. */
@@ -168,7 +171,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     planBank: (payee: string) => (awx.routed.current === "simulated" && awx.routed.bankOfId("ben", payee) === "simulated" ? "simulated" : "airwallex"),
     others: (person: string | null) => otherDeciders(env.sql, tenantId, person, env.now ? env.now() : new Date()),
     decidesLong: (person: string) => askedBefore(env.sql, tenantId, person, env.now ? env.now() : new Date()),
-    db, over, reader: parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
+    db, over, reader: env.reader?.(db) ?? parserOnly, rails: awx.rails, payeeVerifier: awx.verifier, afterMoney: () => { kept.text = bankToText(bank); },
     rp: { rpId: env.rpId, origin: env.origin }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl", ...(company.country ? { country: company.country } : {}) }, tenantId,
     vault: blobVault(env.blobs, tenantId, accepted), feed: books.feed,
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),

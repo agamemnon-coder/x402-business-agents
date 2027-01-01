@@ -6,7 +6,7 @@ import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
 import { sameName } from "../policy/fraudCore.js";
-import { candidates, CASE_STEPS, workable, type CaseFile, type CaseMade, type CaseStep, type CaseTwin, type CaseWhy } from "./caseCore.js";
+import { candidates, CASE_STEPS, workable, type CaseFile, type CaseMade, type CaseStep, type CaseTwin, type CaseWhy, VAT_NOTE } from "./caseCore.js";
 import { caseAct, caseMail, caseSays, type CaseFact, type CaseGround, type CaseView } from "./caseWords.js";
 import { plainCents } from "./checkerCore.js";
 import { contentSha256 } from "./holdClearance.js";
@@ -23,7 +23,7 @@ export function lastRow(db: DB, id: string): CaseRow | null {
   if (!r) return null;
   const p = JSON.parse(r.payload_json) as Record<string, unknown>, step = p["step"] as CaseStep;
   if (!CASE_STEPS.includes(step) || typeof p["case_sha256"] !== "string") return null;
-  return { step, why: p["why"] as CaseWhy, about: typeof p["about"] === "string" ? p["about"] : null, by: p["by"] === "model" ? "model" : "code", model: typeof p["model"] === "string" ? p["model"] : null, at: r.ts, sha: p["case_sha256"], down: p["down"] === true };
+  return { step, why: p["why"] as CaseWhy, about: typeof p["about"] === "string" ? p["about"] : null, by: p["by"] === "model" ? "model" : "code", model: typeof p["model"] === "string" ? p["model"] : null, ...(p["several"] === true ? { several: true as const } : {}), at: r.ts, sha: p["case_sha256"], down: p["down"] === true };
 }
 /** Whether the Caseworker looked at it, or a person said which order it is for: it is then never paid without anybody pressing Pay. */
 export const workedOn = (db: DB, id: string): boolean => !!db.prepare("SELECT 1 FROM audit_log WHERE subject = ? AND event IN (?, ?) LIMIT 1").get(id, CASE_MADE, PO_LINKED);
@@ -42,12 +42,12 @@ function twinsOf(db: DB, inv: ApInvoiceRow): CaseTwin[] {
 
 /** Everything a step rests on, as one hash: another one, and what was worked out before says nothing any more. */
 export function caseSha256(db: DB, inv: ApInvoiceRow): string {
-  return createHash("sha256").update(`purser/case/v1\n${JSON.stringify([inv.id, inv.doc_sha256, contentSha256(inv), inv.status, inv.doc_kind, inv.findings.filter((f) => f.level !== "warn").map((f) => [f.code, f.level, f.detail, f.of ?? f.twin_of ?? ""]), ordersNow(db, inv.vendor, inv.id), openOrdersOf(db, inv.vendor, "", inv.id).named, twinsOf(db, inv).map((t) => ({ ...t, status: "" }))])}`).digest("hex");
+  return createHash("sha256").update(`purser/case/v1\n${JSON.stringify([inv.id, inv.doc_sha256, contentSha256(inv), inv.status, inv.doc_kind, inv.findings.filter((f) => f.level !== "warn" || f.code === VAT_NOTE).map((f) => [f.code, f.level, f.detail, f.of ?? f.twin_of ?? ""]), ordersNow(db, inv.vendor, inv.id), openOrdersOf(db, inv.vendor, "", inv.id).named, twinsOf(db, inv).map((t) => ({ ...t, status: "" }))])}`).digest("hex");
 }
 
 export const fileOf = (db: DB, inv: ApInvoiceRow, reasons: string[], text: string): CaseFile => {
   const o = openOrdersOf(db, inv.vendor, text, inv.id);
-  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, twins: twinsOf(db, inv) };
+  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, ...(inv.findings.some((f) => f.code === VAT_NOTE) ? { vat_note: true as const } : {}), closed: o.closed.map((x) => x.po_no), twins: twinsOf(db, inv) };
 };
 
 /** What a person is shown of this invoice, or null: nothing was worked out, or it is not the same case any more. */
@@ -56,14 +56,15 @@ export function caseOf(db: DB, inv: ApInvoiceRow, company: string): CaseView | n
   const r = lastRow(db, inv.id);
   if (!r || r.step === "cannot_tell" || r.sha !== caseSha256(db, inv)) return null;
   // Looked up again, by its id, in this company's own ledger: an order of this supplier that is open, an invoice a check named.
-  const file = fileOf(db, inv, [], ""), copy = r.step === "same_bill" || r.why === "other_amount" || r.why === "bought_twice";
+  const file = fileOf(db, inv, [], ""), copy = r.step === "same_bill" || r.why === "other_amount" || r.why === "bought_twice", old = r.why === "closed_order" ? openOrdersOf(db, inv.vendor, "", inv.id).closed.find((o) => o.po_no === r.about) : undefined;
   const order = r.about && !copy ? file.orders.find((o) => o.po_no === r.about) : undefined, twin = r.about && copy ? file.twins.find((t) => t.id === r.about) : undefined;
-  if ((r.about && !order && !twin) || file.invoice.total === null) return null;
-  const g: CaseGround = { invoice: { invoice_no: inv.invoice_no, currency: inv.currency, total: file.invoice.total, subtotal: file.invoice.subtotal, account_ending: inv.iban_last4 }, order: order ? { ...order, also_on: drawnBy(db, order.po_no, inv.id) } : null, twin: twin ?? null, fitting: candidates(file).map((o) => o.po_no), vendor: inv.vendor };
+  if ((r.about && !order && !twin && !old) || file.invoice.total === null) return null;
+  const g: CaseGround = { invoice: { invoice_no: inv.invoice_no, currency: inv.currency, total: file.invoice.total, subtotal: file.invoice.subtotal, account_ending: inv.iban_last4 }, order: order ? { ...order, also_on: drawnBy(db, order.po_no, inv.id), waiting: drawnBy(db, order.po_no, inv.id).filter((id) => apInvoice(db, id)?.status === "needs_review") } : null, closed: old?.po_no ?? null, twin: twin ?? null, fitting: candidates(file).map((o) => o.po_no), vendor: inv.vendor };
   const en = caseSays(r, g, "en"), nl = caseSays(r, g, "nl");
   if (!en || !nl) return null;
   const a = caseMail(r, g, company, "en"), b = caseMail(r, g, company, "nl"), facts: CaseFact[] = [];
   if (g.order) facts.push({ kind: "order", id: g.order.po_no, currency: g.order.currency, ordered: fromCents(g.order.ordered), received: fromCents(g.order.received), on_others: fromCents(g.order.drawn), also_on: g.order.also_on.slice(0, 5) });
+  if (old) facts.push({ kind: "order", id: old.po_no, currency: old.currency, ordered: fromCents(old.ordered), received: fromCents(old.received), on_others: "0.00", also_on: [], closed: true });
   if (twin) facts.push({ kind: "invoice", id: twin.id, no: twin.invoice_no, currency: twin.currency, total: twin.total === null ? "" : fromCents(twin.total), date: twin.issue_date || twin.received_at.slice(0, 10), status: twin.status });
   return { step: r.step, why: r.why, by: r.by, model: r.model, made_at: r.at, facts, says: { en, nl }, act: caseAct(r, g), mail: a && b ? { en: a, nl: b } : null, note: a && b ? `Asked: ${en.h} ${en.p}`.slice(0, 480) : null };
 }

@@ -102,9 +102,12 @@ export async function standsOf(db: TenantDb, items: readonly { id: string; statu
   }
   return withBank(out, items);
 }
-/** What the company's own bank said goes before what Purser's own log says of a payment: one it paid stands nowhere any more, as any other that is paid. */
+/**
+ * What the company's own bank said goes before what Purser's own log says of a payment: one it paid stands nowhere any more, as any other that is paid.
+ * That money came back is said of one payment only: another one of the same bill that may be out (a file that was thrown away and carried out all the same) stays so.
+ */
 export function withBank(out: Map<string, Standing>, items: readonly { id: string; status?: string; own_bank?: unknown; unmatched_lines?: unknown }[]): Map<string, Standing> {
-  for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s) out.set(i.id, { stand: s === "unsure" ? "unfinished" : "nothing_out" }); }
+  for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s === "unsure") out.set(i.id, { stand: "unfinished" }); else if (s && out.get(i.id)?.stand !== "unfinished") out.set(i.id, { stand: "nothing_out" }); }
   return out;
 }
 

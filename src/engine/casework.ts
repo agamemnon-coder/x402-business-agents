@@ -13,8 +13,7 @@ import { runAgent, type AgentTool } from "../agents/loop.js";
 import { CANNOT_TELL, CASE_EFFORT, CASE_MAX_TOKENS, CASE_MAX_TURNS, CASE_RUN_CAP_MICROS, CASE_SYSTEM, CASE_TIMEOUT_MS, CASE_TOOL, CASE_TOOL_TEXT, CASE_UNFINISHED, CaseAnswer, casePrompt, checkAnswer, stepByCode, workable, WORKABLE, type CaseFile, type CaseMade } from "../ap/caseCore.js";
 import { CASE_MADE, caseSha256, fileOf, lastRow } from "../ap/caseLedger.js";
 import { CHECKER_MODEL } from "../ap/checkerCore.js";
-import { readDoc } from "../ap/docStore.js";
-import { documentText } from "../ap/docText.js";
+import { checkedWords } from "../ap/checkedWords.js";
 import { apInvoice } from "../ap/store.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -51,10 +50,9 @@ export function toWorkOut(db: DB, now: Date): string[] {
 export async function workOut(d: CaseDesk, id: string): Promise<CaseMade | null> {
   const { db } = d, inv = apInvoice(db, id), reasons = inv && !inv.unopened ? workable(inv) : null;
   if (!inv || !reasons) return null;
-  const sha = caseSha256(db, inv), doc = db.prepare("SELECT path FROM ap_documents WHERE sha256 = ?").get(inv.doc_sha256) as { path: string } | undefined;
-  if (!doc) return null;
-  const { text } = await documentText(readDoc(db, doc.path), db), file = fileOf(db, inv, reasons, text), code = stepByCode(file);
-  let made = code, by: "code" | "model" = "code", model: string | null = null, down = false, note: string | undefined;
+  // Words that cannot be read now say nothing, so nobody guesses: it is looked at again later, as after a model that did not answer.
+  const sha = caseSha256(db, inv), text = await checkedWords(db, id), file = fileOf(db, inv, reasons, text ?? ""), code = text === null ? CANNOT_TELL : stepByCode(file);
+  let made = code, by: "code" | "model" = "code", model: string | null = null, down = text === null, note: string | undefined;
   if (!made) {
     const got = await d.ask(id);
     if (got) {
@@ -68,7 +66,7 @@ export async function workOut(d: CaseDesk, id: string): Promise<CaseMade | null>
     // It took a while: an invoice, an order or a copy that changed meanwhile is another case, and this answer says nothing of it.
     const now = apInvoice(db, id);
     if (!now || now.unopened || !workable(now) || caseSha256(db, now) !== sha) return null;
-    audit(db, by === "model" ? CASE_AGENT : "system", CASE_MADE, id, { invoice_id: id, step: said.step, why: said.why, about: said.about, by, model, reasons, case_sha256: sha, ...(down ? { down: true } : {}), ...(note ? { note: note.slice(0, 200) } : {}) }, d.now());
+    audit(db, by === "model" ? CASE_AGENT : "system", CASE_MADE, id, { invoice_id: id, step: said.step, why: said.why, about: said.about, ...(said.several ? { several: true } : {}), by, model, reasons, case_sha256: sha, ...(down ? { down: true } : {}), ...(note ? { note: note.slice(0, 200) } : {}) }, d.now());
     return said;
   });
 }

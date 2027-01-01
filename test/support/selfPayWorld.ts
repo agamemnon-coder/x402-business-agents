@@ -6,6 +6,7 @@ import { fileMail, type Filed } from "../../cloud/src/edge/inbox.js";
 import type { EngineApi, InvoiceView } from "../../cloud/src/engine/api.js";
 import type { SelfPayRow } from "../../cloud/src/selfPayRun.js";
 import { MANUFACTURER } from "../../src/config/payees.js";
+import type { Asker } from "../../src/ap/read.js";
 import type { DocStore } from "../../src/ap/docStore.js";
 import type { DB } from "../../src/db/open.js";
 import { nodeEngines } from "../../cloud/src/engine/node.js";
@@ -66,10 +67,10 @@ export interface SelfPayCloud extends TestCloud {
   /** The engines start again: on the ledgers they had, and the named company's on this older copy. */
   restart(older?: { tenant: string; copy: Buffer }): void;
 }
-export function selfPayCloud(o: { secureDefaults?: boolean } = {}): SelfPayCloud {
+export function selfPayCloud(o: { secureDefaults?: boolean; /** A model that reads the invoices. */ reader?: (db: DB) => Asker } = {}): SelfPayCloud {
   const c = testCloud({ engine: true }), ledgers = new Map<string, DB>(), again = new Map<string, DB>(), kept = new Map<string, Buffer>();
   const docs: DocStore = { put: (sha, b) => { if (!kept.has(`mem:${sha}`)) kept.set(`mem:${sha}`, Buffer.from(b)); return `mem:${sha}`; }, get: (p) => { const b = kept.get(p); if (!b) throw new Error(`no document at ${p}`); return b; } };
-  const engines = () => nodeEngines({ sql: c.env.sql, blobs: c.env.blobs, rpId: RP, origin: ORIGIN, now: () => new Date(), ...(o.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }), onLedger: (id, l) => { ledgers.set(id, l); }, ledgerFor: (id) => again.get(id) ?? null, docsFor: () => docs });
+  const engines = () => nodeEngines({ sql: c.env.sql, blobs: c.env.blobs, rpId: RP, origin: ORIGIN, now: () => new Date(), ...(o.secureDefaults ? {} : { companyDefaults: TEST_CLOUD_DEFAULTS }), onLedger: (id, l) => { ledgers.set(id, l); }, ledgerFor: (id) => again.get(id) ?? null, docsFor: () => docs, ...(o.reader ? { reader: o.reader } : {}) });
   c.env.engine = engines();
   c.env.retryDelayMs = 0; c.env.outbound = async () => new Response("{}", { status: 200 });
   const bytes = (id: string): Buffer => (ledgers.get(id) as unknown as { serialize(): Buffer }).serialize();

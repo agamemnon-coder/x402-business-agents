@@ -14,7 +14,7 @@
 export const RECORDED_FALLBACKS = { "aws-bedrock": false, "cloudflare-workers-ai": false, "microsoft-azure": true, "azure-content-safety": true, "azure-translator": false } as const satisfies Record<string, boolean>;
 /**
  * What the owner said yes to of Microsoft's row, for a use that no measurement holds back (1 January 2027). His yes of that day is
- * to one thing: Azure OpenAI reads the text of made-up companies' invoices. The row is whole for all of it, so without this a
+ * to one thing: Azure OpenAI reads the text of what comes in as an invoice at made-up companies. The row is whole for all of it, so without this a
  * voice would have gone there by itself the day it was recorded (cloud/node-host/azure/speechAzure.ts). Scans, the agents and Ask
  * each wait for a list of their own (../azure/evaluated.ts).
  */

@@ -79,8 +79,9 @@ describe("no file that decides a payment knows of it", () => {
 
 describe("who may ask", () => {
   it("a person who signed in: a key, another company and a made-up name get the same \"not there\"", async () => {
-    for (const [name, r] of [["a key", await ask({}, A.key)], ["another company", await ask({}, B.session)], ["a made-up person", await ask({ person: "u_nobody" })]] as const) expect([name, r.status, r.json.error]).toEqual([name, 404, "there is no such question"]);
-    expect((await ask({}, "")).status).toBe(401); expect((await c.req("GET", "/v1/its-me", { key: A.key })).status).toBe(404); expect(await c.env.sql.all("SELECT 1 FROM key_checks")).toEqual([]); expect(mails).toEqual([]);
+    expect((await ask({}, A.key)).status).toBe(403); // A key is refused before the question is looked at (cloud/src/stepUp.ts).
+    for (const [name, r] of [["another company", await ask({}, B.session)], ["a made-up person", await ask({ person: "u_nobody" })]] as const) expect([name, r.status, r.json.error]).toEqual([name, 404, "there is no such question"]);
+    expect((await ask({}, "")).status).toBe(401); expect((await c.req("GET", "/v1/its-me", { key: A.key })).status).toBe(403); expect(await c.env.sql.all("SELECT 1 FROM key_checks")).toEqual([]); expect(mails).toEqual([]);
   });
   it("not oneself, not somebody without access or without a passkey, and not with fields that do not fit", async () => {
     expect((await ask({ person: tom.id })).status).toBe(400); await c.req("POST", `/v1/users/${anna.id}/deactivate`, { key: A.session, headers: await stepUpHeaders(c, A.session, A.ownerPasskey), body: {} });
@@ -149,7 +150,7 @@ describe("who sees what", () => {
     for (const [k, id] of [["answer", a.stage_id], ["stage", a.answer_id], ["answer", b.answer_id.slice(0, -24) + a.answer_id.slice(-24)], ["answer", `${a.answer_id.slice(0, -1)}${a.answer_id.endsWith("A") ? "B" : "A"}`], ["stage", `${a.stage_id.startsWith("A") ? "B" : "A"}${a.stage_id.slice(1)}`]] as const) expect(await look(k, id), `${k} ${id}`).toBe(404);
     for (const id of [a.answer_id, a.stage_id]) expect(Buffer.from(id, "base64url").toString("latin1")).not.toContain(A.id);
   });
-  it("somebody else's question is not there, for a colleague and another company alike", async () => { const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await own(id, k)).status).toBe(404); });
+  it("somebody else's question is not there, for a colleague and another company alike", async () => { const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await own(id, k)).status).toBe(k === A.key ? 403 : 404); });
   it("whoever is asked finds it in Purser too, and nobody else does", async () => {
     await ask(); const list = async (key: string) => (await c.req("GET", "/v1/its-me", { key })).json as unknown as { people: { id: string }[]; asks: Check | null; asked: { by: string; page: string } | null };
     expect((await list(anna.session)).asked).toMatchObject({ by: "Tom de Wit", page: `/key/a/${(await row()).answer_id}` }); const t = await list(tom.session); expect([t.asked, t.asks!.person]).toEqual([null, "Anna Visser"]); expect(t.people.map((p) => p.id)).not.toContain(tom.id); expect((await list(A.session)).asked).toBeNull();
@@ -194,11 +195,11 @@ describe("the three ends", () => {
   it("two late answers at the same moment: one warning", async () => { await ask(); const { answer_id } = await row(); later(KEY_CHECK_MS); mails = []; const r = await Promise.all([answer(answer_id, { answer: "not_me" }), answer(answer_id, { answer: "not_me" })]); expect(r.filter((x) => x.status === 200)).toHaveLength(1); expect(mails).toHaveLength(3); });
   it("the asker finds \"not me\" again after a reload, before any other question, until they say they saw it; nobody else can say so", async () => {
     const one = (await ask()).json, { answer_id } = await row(); later(KEY_CHECK_MS); const two = (await ask()).json; expect(two.not_me).toBeNull(); await answer(answer_id, { answer: "not_me" });
-    expect((await mine()).asks).toMatchObject({ id: one.id, state: "not_me" }); expect((await own(two.id)).json.not_me).toBe(one.id); for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(one.id, "seen", k)).status).toBe(404); expect((await mine()).asks!.id).toBe(one.id);
+    expect((await mine()).asks).toMatchObject({ id: one.id, state: "not_me" }); expect((await own(two.id)).json.not_me).toBe(one.id); for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(one.id, "seen", k)).status).toBe(k === A.key ? 403 : 404); expect((await mine()).asks!.id).toBe(one.id);
     expect((await press(one.id, "seen")).status).toBe(200); expect((await mine()).asks!.id).toBe(two.id); expect((await own(two.id)).json.not_me).toBeNull(); expect((await own(one.id)).json.state).toBe("not_me");
   });
   it("the asker can take a question back, and nobody else; the same person can be asked again at once, and it does not give a turn back", async () => {
-    const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(id, "back", k)).status).toBe(404); expect((await press(id, "seen")).status).toBe(409); expect((await press(id, "back")).status).toBe(200); expect((await own(id)).json).toMatchObject({ state: "none", why: "back" }); expect((await press(id, "back")).status).toBe(409);
+    const { id } = (await ask()).json; for (const k of [A.session, anna.session, B.session, A.key]) expect((await press(id, "back", k)).status).toBe(k === A.key ? 403 : 404); expect((await press(id, "seen")).status).toBe(409); expect((await press(id, "back")).status).toBe(200); expect((await own(id)).json).toMatchObject({ state: "none", why: "back" }); expect((await press(id, "back")).status).toBe(409);
     expect((await events("key_check.none")).map((e) => [e.actor, e.detail.why])).toEqual([[tom.id, "back"]]); for (let i = 1; i < ASKS_BY_ONE; i++) expect((await press((await ask()).json.id, "back")).status).toBe(200); expect((await ask()).status).toBe(429);
   });
   it("says who was told only as far as it went: not \"every owner\" where no mail can go, or where one of them has no address", async () => {

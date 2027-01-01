@@ -147,6 +147,12 @@ describe("what a press posts", () => {
 describe("two bills that are alike", () => {
   const KW = { vendor: "Kwartier Bouw B.V.", vat_id: "NL123456782B01" };
   const two = async (a: [no: string, net: number, issued: string], b: [no: string, net: number, issued: string]) => { const w = await emptyWorld(), of = ([no, net, issued]: typeof a) => w.file({ ...KW, no, net, vat: net * 0.21, issued }); await of(a); await of(b); w.sync(); return monthEnd(w.db, MONTH, []).lines.filter((l) => l.facts.what === "twice"); };
+  it("the same number as it is written, from a supplier whose name is written another way: it is the supplier's number that counts, not the name beside it", async () => {
+    const { alike } = await import("../src/agents/controllerCore.js"), one = { doc_ref: "PB-77 · Papier en Boek B.V.", date: "2026-10-02", total_cents: 26_983 };
+    expect(alike(one, { doc_ref: "PB-77 · Papier en Boek BV", date: "2026-12-11", total_cents: 24_200 })).toBe("number");
+    expect(alike(one, { doc_ref: "PB77 · Papier en Boek BV", date: "2026-12-11", total_cents: 26_983 })).toBe("both");
+    expect(alike(one, { doc_ref: "PB-78 · Papier en Boek B.V.", date: "2026-12-11", total_cents: 26_983 })).toBeNull();
+  });
   it("KW-31-1 of 121.00 and KW-311 of 1,210.00 a year before are not: another amount, another year, and numbers that only look the same without their dashes", async () => {
     expect(await two(["KW-311", 100_000, "2025-11-15"], ["KW-31-1", 10_000, "2026-12-02"])).toEqual([]);
   });

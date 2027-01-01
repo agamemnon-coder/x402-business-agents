@@ -41,7 +41,7 @@ describe("what the ledger keeps", () => {
   const seal = () => useLedgerSeal(db, { on: () => true, seal: (plain, aad) => Buffer.from(`${aad}\n${plain}`).toString("base64"),
     open: (s, aad) => { const [bound, ...rest] = Buffer.from(s, "base64").toString("utf8").split("\n"); if (!opens || bound !== aad) throw new DocUnopenable("no"); return rest.join("\n"); } });
   const file = async (last: Answer[], width = 300) => {
-    const f = azureFetch([said(SCAN), said(SCAN), ...last, said({ note: "Look at it." })]);
+    const f = azureFetch([said(SCAN), said(SCAN), ...last]);
     const out = await ingestDocument(db, { dir, reader: azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget: actionBudget(2e6), evaluated: BOTH, fetcher: f.fetcher, sleep: async () => undefined }), now: () => now }, { bytes: await scanPdf(width), filename: "i.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     return { id: out.invoice.id, sent: f.sent };
@@ -60,8 +60,8 @@ describe("what the ledger keeps", () => {
     expect(scanName(db, id)).toEqual({ png: DOT, read: "Zeeland Verpakkingen B.V.", on_file: "Zeeland Verpakkingen B.V." });
     expect(scanView(db, id)!.boxes).toEqual(SCAN.boxes);
     expect(JSON.stringify(db.prepare("SELECT * FROM audit_log").all())).not.toContain(DOT); expect(json(id)).not.toContain(DOT);
-    // To a model it goes once, as the line to spell, and never from what is kept: the question for a note has none of it.
-    expect(sent.filter((s) => JSON.stringify(s.body).includes(DOT))).toHaveLength(1); expect(JSON.stringify(sent.at(-1)!.body)).not.toContain(DOT);
+    // To a model it goes once, as the line to spell, and never from what is kept: nothing else is asked after it.
+    expect(sent.filter((s) => JSON.stringify(s.body).includes(DOT))).toHaveLength(1); expect(JSON.stringify(sent.at(-1)!.body)).toContain(DOT);
   });
 
   it("also where Document Intelligence itself read another name; a name like none on file says so", async () => {

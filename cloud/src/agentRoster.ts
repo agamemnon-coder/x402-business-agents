@@ -97,8 +97,8 @@ export const ROSTER: readonly RosterAgent[] = [
 ];
 
 /**
- * The three that work on every invoice and hold no card (31 Dec 2026): they read it and book it, so there is nothing for them to
- * spend and no card to design. Their work is in the log under other names (cloud/src/consoleData.ts workerOf). The models are the
+ * Those that work on the invoices and hold no card (31 Dec 2026; the Caseworker since 1 Jan 2027): they read one, book it or work out
+ * why it waits, so there is nothing for them to spend and no card to design. Their work is in the log under other names (cloud/src/consoleData.ts workerOf). The models are the
  * cloud's own (cloud/src/engine/claudeAccess.ts READER_MODELS, src/ap/coderCore.ts CODER_MODEL).
  */
 export const PAPER_ROSTER: readonly RosterAgent[] = [
@@ -122,5 +122,12 @@ export const PAPER_ROSTER: readonly RosterAgent[] = [
     model: "claude-haiku-5-5", model_note: "Haiku chooses; code refuses an account or a VAT code that does not fit the invoice",
     limit: "Books nothing that does not add up to the invoice, to the cent",
     switch: "KIT11_AP_AGENTS", code: ["src/ap/coderAgent.ts", "src/ap/coderCore.ts"],
+  },
+  {
+    id: "caseworker", name: "Caseworker", team: "payables", role: "Payables: an invoice that waits",
+    job: "Works out why an invoice waits and what to do next. Purser's own rules go first; AI only where they cannot tell.",
+    model: "claude-haiku-5-5", model_note: "Haiku names one order or invoice from a list; code looks it up again and writes every word and amount itself",
+    limit: "Proposes one step and does none of it: a person presses",
+    switch: null, code: ["src/engine/casework.ts", "src/ap/caseCore.ts", "src/ap/caseWords.ts"],
   },
 ];

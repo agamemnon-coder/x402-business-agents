@@ -10,7 +10,7 @@ const BUDGET = Number(/budget is ([\d,]+) lines/.exec(page)![1]!.replace(/,/g, "
 
 describe("the money path's TCB", () => {
   it("names files that exist", () => {
-    expect(files.length).toBe(17);
+    expect(files.length).toBe(21);
     expect(files.filter((f) => !existsSync(f))).toEqual([]);
   });
   it("stays within its budget", () => {

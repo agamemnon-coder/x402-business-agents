@@ -58,8 +58,8 @@ const file = async (w: ReturnType<typeof world>, bytes: Buffer) => {
 };
 /** The invoice with its text read by Azure OpenAI, whose reading is `answers`. */
 const fileText = async (answers: Answer[], o: Parameters<typeof world>[1] = {}) => { const w = world([KIND(), ...answers], o); return { w, inv: await file(w, await pdfOf(NL)) }; };
-/** What was asked to read it: not the question for a note on a held invoice (src/ap/review.ts), which comes after. */
-const asked = (w: { sent: Sent[] }) => w.sent.filter((s) => !/"note"/.test(JSON.stringify((s.body?.text as object | undefined) ?? {})));
+/** All that was asked: no note on a held invoice is (test/azure-only-reads.test.ts). */
+const asked = (w: { sent: Sent[] }) => w.sent;
 const codes = (inv: { findings: { code: string; level: string }[] }) => inv.findings.filter((f) => f.level === "review").map((f) => f.code);
 
 describe("Azure OpenAI reads an invoice's text", () => {

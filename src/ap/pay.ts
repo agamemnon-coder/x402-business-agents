@@ -51,6 +51,7 @@ import { documentText } from "./docText.js";
 import { NOT_READ_IN_FULL, notReadInFull, TextNotInFull } from "./textBounds.js";
 import { opinionOwed } from "./textOpinion.js";
 import type { Asker } from "./read.js";
+import { readByCodeToo } from "./ownReading.js";
 import { reviewNoteBehind, writeReviewNote, type NoteBehind } from "./review.js";
 import { ledgerInvoiceNo } from "./ledgerKey.js";
 import { cleanText, totalLine, totalLineCurrency } from "./reading.js";
@@ -124,6 +125,11 @@ export interface PayAgents {
    * every line of a batch (./batchPay.ts).
    */
   neverAlone?: boolean;
+  /**
+   * No person asked for it: the runner that nobody watches (./autopilot.ts), or an agent with its own task token (then also when this
+   * is left out). Code approves it alone only where its own rules read the same as what is filed (./ownReading.ts): what only a model says never pays.
+   */
+  unattended?: true;
   /**
    * Nobody pressed Pay (src/engine/selfPay.ts): written in the very transaction in which code approves the payment, so a stop
    * or an error after it never leaves an approved payment of which nobody knows who started it. It decides nothing.
@@ -279,6 +285,7 @@ export interface PaidAlone { limit: string; by: "agents" | "code"; why: string }
  */
 export interface AloneDeclined { by: "code" | "checker" | "payer" | "cash" | "limit" | "mandate" | "token" | "anomaly" | "cap" | "structuring" | "canary" | "fraud_intel" | "vop" | "anomaly_model" | "clone" | "direct_debit" | "sanctions" | "guard"; why: string }
 export const ALONE_DECLINED = "ap.alone_declined";
+const ONLY_A_MODEL = "an AI read this invoice, and Purser's own rules did not read all of it the same, so a person looks at it first";
 
 /**
  * Whether the payment just filed for this invoice is one the agent pays alone, and if so approves it (owner, 16 Nov).
@@ -478,7 +485,8 @@ export async function payApInvoice(db: DB, rail: AirwallexRail & PayoutRail, id:
       return { kind: "escalated", reason };
     }
     // Within the CFO's limit, approved by code for the agent to pay alone (the caller runs it); else filed for the CFO.
-    const decide = () => payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank, agents.personFirst);
+    const decide = () => payAlone(db, inv, text, out.proposal.proposal_id, payer, now, agents.taskToken, agents.practiceBank,
+      agents.personFirst ?? ((agents.unattended || agents.taskToken !== undefined) && !readByCodeToo(db, inv.doc_sha256, inv) ? ONLY_A_MODEL : undefined));
     const decided = own || agents.neverAlone ? null : agents.startedItself ? db.transaction(() => { const d = decide(); if (isPaidAlone(d)) agents.startedItself!(out.proposal.proposal_id); return d; }).immediate() : decide();
     const alone = isPaidAlone(decided) ? decided : null;
     const declined = decided && !alone ? (decided as AloneDeclined) : null;

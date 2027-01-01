@@ -16,13 +16,15 @@ import { NEVER_ASK } from "./supplierQuestion.js";
 export const CASE_STEPS = ["link_order", "ask_receipt", "same_bill", "ask_supplier", "ask_colleague", "cannot_tell"] as const;
 export type CaseStep = (typeof CASE_STEPS)[number];
 /** Why that step: one word of a closed list, from which the sentence is made. */
-export type CaseWhy = "number" | "amount" | "model" | "part_came" | "none_came" | "same_number" | "same_paper" | "more_than_ordered" | "without_vat" | "other_amount" | "no_order_fits" | "which_order" | "which_vat" | "who_ordered" | "bought_twice" | "unsure";
-export interface CaseMade { step: CaseStep; why: CaseWhy; /** The order or the invoice it is about, by its id. */ about: string | null }
+export type CaseWhy = "number" | "amount" | "model" | "part_came" | "none_came" | "same_number" | "same_paper" | "more_than_ordered" | "without_vat" | "other_amount" | "no_order_fits" | "which_order" | "which_vat" | "closed_order" | "unknown_order" | "who_ordered" | "bought_twice" | "unsure";
+export interface CaseMade { step: CaseStep; why: CaseWhy; /** The order or the invoice it is about, by its id. */ about: string | null; /** Its text names more than one open order. */ several?: true }
 export const CANNOT_TELL: CaseMade = { step: "cannot_tell", why: "unsure", about: null };
 
+/** VAT on a bill where none is expected (./vatExpected.ts): said beside what is worked out, signed for by a person, and never explained away here. */
+export const VAT_NOTE = "vat_not_expected";
 /** What may hold an invoice that is looked at, and the notes that may stand beside it. Anything else: not looked at. */
 export const WORKABLE: ReadonlySet<string> = new Set(["amount_not_expected", "possible_duplicate", "vat_unclear"]);
-export const BESIDE: ReadonlySet<string> = new Set(["unusual_amount", "overdue"]);
+export const BESIDE: ReadonlySet<string> = new Set(["unusual_amount", "overdue", VAT_NOTE]);
 export interface CaseFinding { code: string; level: string; of?: string; twin_of?: string; other_supplier?: true; cleared?: string }
 /** The reasons to work out, or null: this one is not looked at. One reason of another kind beside an innocent one is enough for that. */
 export function workable(inv: { status: string; doc_kind: string; findings: readonly CaseFinding[] }): string[] | null {
@@ -42,8 +44,12 @@ export interface CaseFile {
   orders: readonly CaseOrder[];
   /** The orders it names itself, or a person said it is for. */
   named: readonly string[];
+  /** The closed orders of this supplier, by number. */
+  closed: readonly string[];
   /** There is an order of a name that may be another supplier's. */
   unsure: boolean;
+  /** It carries the note VAT_NOTE: then VAT on top of an order is no explanation of a difference. */
+  vat_note?: true;
   twins: readonly CaseTwin[];
 }
 
@@ -55,7 +61,24 @@ export function namedOtherwise(text: string, poNo: string): boolean {
   return digits.length === 1 && new RegExp(`(?<![A-Z])(?:PO|ORDER|PURCHASE ORDER|ORDERNUMMER|INKOOPORDER|BESTELLING|BESTELNUMMER|BESTELBON|BESTELLUNG|BESTELLNUMMER|COMMANDE)(?![A-Z])[\\s._/#:-]{0,3}(?:(?:NO|NR|NUMBER|NUMMER)\\.?[\\s:#]{0,3})?${digits[0]}(?![A-Z0-9])`).test(t);
 }
 
+const ORDER_WORD = "PO|P\\.O\\.|PURCHASE ORDERS?|ORDERS?|ORDERNUMMERS?|ORDERNR|INKOOPORDERS?|INKOOPNUMMER|BESTELLING(?:EN)?|BESTELNUMMER|BESTELNR|BESTELBON|BESTELLUNG|BESTELLNUMMER|BESTELL-NR|COMMANDE|AUFTRAG";
+const DAY_OR_SUM = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|(?:19|20)\d\d|\d{1,3}(?:\.\d{3})*\.\d{2})$/;
+/**
+ * Whether it prints an order number that is none of these (`known`: this supplier's orders, open and closed, and the invoice's own
+ * number). In doubt it does: then no order is offered by its amount alone. What it prints there is never said, for it is the supplier's text.
+ */
+export function namesUnknownOrder(text: string, known: readonly string[]): boolean {
+  const t = text.toUpperCase().slice(0, 200_000), bare = (s: string): string => s.replace(/[^A-Z0-9]/g, ""), digits = (s: string): string => s.replace(/\D/g, ""), have = new Set(known.flatMap((k) => { const u = k.toUpperCase(); return [bare(u), (u.match(/\d+/g) ?? []).length === 1 && !/\d[A-Z]/.test(u) ? digits(u) : ""]; }).filter(Boolean));
+  const starts = [...new Set(known.flatMap((k) => /^[A-Z]{2,}/.exec(k.toUpperCase())?.[0] ?? []))].filter((x) => x !== "PO"), no = "([A-Z0-9][A-Z0-9/._-]{0,38})", found: [string, number][] = [];
+  for (const m of t.matchAll(new RegExp(`(?<![A-Z])(?:${ORDER_WORD})(?![A-Z])[\\s._/#:-]{0,3}(?:(?:NO|NR|NUMBER|NUMMER)\\b\\.?[\\s:#]{0,3})?${no}`, "g"))) found.push([m[1]!, /^P\.?O/.test(m[0]) ? 2 : 3]);
+  for (const s of starts) for (const m of t.matchAll(new RegExp(`(?<![A-Z0-9/._-])(${s}[-/._ ]?\\d[A-Z0-9/._-]{1,38})`, "g"))) found.push([m[1]!, 3]);
+  return found.some(([w, least]) => { const x = w.replace(/[._/-]+$/, ""), b = bare(x); return digits(x).length >= 2 && b.length >= least && !DAY_OR_SUM.test(x) && !have.has(b); });
+}
+
 const only = <T>(xs: readonly T[]): T | null => (xs.length === 1 ? xs[0]! : null);
+
+/** The words of a text as an order number is looked for in it (./purchaseOrders.ts). */
+const words = (text: string): Set<string> => new Set(text.toUpperCase().split(/[^A-Z0-9/._-]+/).map((w) => w.replace(/[._/-]+$/, "")));
 
 /** The invoice may be another one again. */
 function aboutTwins(c: CaseFile): CaseMade | null {
@@ -71,18 +94,23 @@ function aboutOrder(c: CaseFile): CaseMade | null {
   const { total, currency } = c.invoice;
   if (c.unsure || total === null || total <= 0 || !c.orders.length) return CANNOT_TELL;
   const named = only(c.named), mine = named === null ? undefined : c.orders.find((o) => o.po_no === named);
-  const tooMuch = (o: CaseOrder): CaseMade => (o.drawn === 0 && c.invoice.subtotal === o.ordered ? { step: "ask_colleague", why: "without_vat", about: o.po_no } : { step: "ask_supplier", why: "more_than_ordered", about: o.po_no });
+  const tooMuch = (o: CaseOrder): CaseMade => (!c.vat_note && o.drawn === 0 && c.invoice.subtotal === o.ordered ? { step: "ask_colleague", why: "without_vat", about: o.po_no } : { step: "ask_supplier", why: "more_than_ordered", about: o.po_no });
   if (mine) {
     if (mine.currency !== currency || total <= mine.left) return CANNOT_TELL;
     return total <= mine.room ? { step: "ask_receipt", why: mine.received > 0 ? "part_came" : "none_came", about: mine.po_no } : tooMuch(mine);
   }
+  const several = c.named.length > 1 ? { several: true as const } : {};
+  // It names one that is closed, or one that nobody recorded here: then the amount of another order says nothing.
+  const closed = c.closed.find((po) => words(c.invoice.text).has(po.toUpperCase()) || namedOtherwise(c.invoice.text, po));
+  if (!c.named.length && closed) return { step: "ask_colleague", why: "closed_order", about: closed };
+  if (!c.named.length && namesUnknownOrder(c.invoice.text, [...c.orders.map((o) => o.po_no), ...c.closed, c.invoice.invoice_no])) return { step: "ask_colleague", why: "unknown_order", about: null };
   // Of several that it names, only those.
   const may = candidates(c), by = only(c.named.length ? [] : c.orders.filter((o) => o.currency === currency && namedOtherwise(c.invoice.text, o.po_no)));
   const amount = only(may.filter((o) => total === o.left || total === o.room));
   if (by && amount && by.po_no !== amount.po_no) return null;
   // More than is left of it: linking them would help nobody.
   if (by) return total > by.room ? tooMuch(by) : { step: "link_order", why: "number", about: by.po_no };
-  if (amount) return { step: "link_order", why: "amount", about: amount.po_no };
+  if (amount) return { step: "link_order", why: "amount", about: amount.po_no, ...several };
   return may.length ? null : c.named.length ? CANNOT_TELL : { step: "ask_supplier", why: "no_order_fits", about: null };
 }
 
@@ -126,7 +154,7 @@ export function casePrompt(c: CaseFile, company: string): string {
   const list = copy ? c.twins.map((t) => ({ id: t.id, invoice_number: t.invoice_no, date: t.issue_date || t.received_at.slice(0, 10), total: m(t.total, t.currency), status: t.status, prints_the_same_lines: t.same_lines === null ? "not known" : t.same_lines ? "yes" : "no" }))
     : candidates(c).map((o) => ({ order: o.po_no, ordered: m(o.ordered, o.currency), came_in: m(o.received, o.currency), on_other_invoices: m(o.drawn, o.currency), recorded_on: o.at.slice(0, 10) }));
   return [
-    `An invoice of a supplier to ${company}. ${copy ? "It may be one of the invoices on the list again, or another bill for the same amount." : "It names no order that Purser can tell. The list has the open orders of this very supplier that it could be for."}`,
+    `An invoice of a supplier to ${company}. ${copy ? "It may be one of the invoices on the list again, or another bill for the same amount." : "Purser cannot tell which order it is for. The list has the open orders of this very supplier that it could be for."}`,
     `<list>\n${list.map((x) => untagged(JSON.stringify(x))).join("\n")}\n</list>`,
     `<document>\n${untagged(JSON.stringify({ supplier: i.vendor, invoice_number: i.invoice_no, date: i.issue_date, total: m(i.total) }))}\n${untagged(i.text.slice(0, CASE_TEXT_LIMIT))}\n</document>`,
     `The steps you may choose: ${stepsFor(c).join(", ")}. Call ${CASE_TOOL} once.`,
@@ -141,7 +169,7 @@ export function checkAnswer(c: CaseFile, raw: unknown): { ok: true; made: CaseMa
   if (!stepsFor(c).includes(step)) return no(`${step} is no step for this invoice.`);
   if (step === "link_order") {
     const o = candidates(c).find((x) => x.po_no.toUpperCase() === about.trim().toUpperCase());
-    return o ? { ok: true, made: { step, why: "model", about: o.po_no } } : no("that is no open order of this supplier that this invoice can be for. Name one from the list, or answer cannot_tell.");
+    return o ? { ok: true, made: { step, why: "model", about: o.po_no, ...(c.named.length > 1 ? { several: true as const } : {}) } } : no("that is no open order of this supplier that this invoice can be for. Name one from the list, or answer cannot_tell.");
   }
   if (step === "same_bill") {
     const t = c.twins.find((x) => x.id === about.trim());
@@ -149,5 +177,5 @@ export function checkAnswer(c: CaseFile, raw: unknown): { ok: true; made: CaseMa
   }
   if (about.trim()) return no(`${step} names nothing: leave about empty.`);
   if (step === "cannot_tell") return { ok: true, made: CANNOT_TELL };
-  return { ok: true, made: copy ? { step, why: "bought_twice", about: c.twins[0]!.id } : { step, why: step === "ask_supplier" ? "which_order" : "who_ordered", about: null } };
+  return { ok: true, made: copy ? { step, why: "bought_twice", about: c.twins[0]!.id } : { step, why: step === "ask_supplier" ? "which_order" : "who_ordered", about: null, ...(c.named.length > 1 ? { several: true as const } : {}) } };
 }

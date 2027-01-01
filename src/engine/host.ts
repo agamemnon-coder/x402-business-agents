@@ -39,7 +39,7 @@ import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
-import { documentText } from "../ap/docText.js";
+import { checkedWords } from "../ap/checkedWords.js";
 import { decideQuarantined, mayRelease, purgeQuarantine, quarantinedFiles, released, toRelease, type Carry } from "../ap/fileQuarantine.js";
 import { refusalOf, type FileRefusal } from "../lib/fileRefusal.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
@@ -71,7 +71,7 @@ import { MonthEndRefused, type MonthEndView } from "../accounting/monthEnd.js";
 import { caseOf } from "../ap/caseLedger.js";
 import type { CaseView } from "../ap/caseWords.js";
 import { toWorkOut, workOut, type CaseDesk } from "./casework.js";
-import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, linkByPerson, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
+import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, linkByPerson, linkedView, unlinkByPerson, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { scanName, type ScanName } from "../ap/scanName.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
@@ -528,9 +528,10 @@ export interface OrdersView { orders: PurchaseOrderView[]; total: number }
 /** What a person records about a purchase order (EngineHost.recordOrder): amounts as text, checked in src/ap/purchaseOrders.ts. */
 export type OrderRecord = { person: string } & (
   | { do: "add"; po_no: string; vendor: string; currency: string; amount: string }
-  | { do: "receive"; po_no: string; amount: string }
+  | { do: "receive"; po_no: string; amount: string; seen?: string }
   | { do: "close"; po_no: string }
   | { do: "link"; po_no: string; invoice_id: string }
+  | { do: "unlink"; invoice_id: string }
   | { do: "import"; csv: string });
 /** A difference between the books and the bank that nobody closed yet, for the people who deal with it. */
 export interface ReconExceptionView {
@@ -572,6 +573,8 @@ export interface InvoiceView {
   self_paid?: { at: string; signed_at: string };
   /** 1 Jan 2027: what the Caseworker worked out of a held invoice (./casework.ts): one step, its facts and its sentence. Absent: nothing, or it is another case by now. */
   case?: CaseView;
+  /** 1 Jan 2027: the order a person said this invoice is for, and who; can: whether that can still be taken back (src/ap/purchaseOrders.ts). */
+  linked_order?: { po_no: string; by: string; can: boolean };
   /** 30 Dec 2026: what a second opinion on its words came to (src/ap/textOpinion.ts). Absent where nobody is asked, so always on the live product. It is only told: what it holds stands in findings. */
   text_opinion?: OpinionKept;
   proposal: ProposalView | null;
@@ -1646,6 +1649,7 @@ export class EngineHost {
       alone_limit: this.aloneLimitOf(inv),
       ...((s) => (s ? { self_paid: s } : {}))(selfPaidView(this.deps.db, inv)),
       ...((c) => (c ? { case: c } : {}))(caseOf(this.deps.db, inv, this.deps.company.name)),
+      ...((l) => (l ? { linked_order: l } : {}))(linkedView(this.deps.db, inv)),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
@@ -4059,17 +4063,18 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps, now = this.now(), by = a.person.trim().slice(0, 80);
       if (!by) return { ok: false as const, reason: "only a signed-in person records a purchase order" };
-      let counts: { added?: number; received?: number } = {}, vendors: string[];
+      let counts: { added?: number; received?: number } = {}, vendors: string[], of = "";
       try {
         const known = new Set((db.prepare("SELECT po_no FROM purchase_orders").all() as { po_no: string }[]).map((r) => r.po_no));
         if (known.size + (a.do === "add" ? 1 : a.do === "import" ? PO_IMPORT_MAX_ROWS : 0) > PO_MAX && (a.do === "add" || a.do === "import")) throw new PoRefused(`Purser keeps at most ${PO_MAX} purchase orders for a company`);
         if (a.do === "add") addPurchaseOrder(db, { po_no: a.po_no, vendor: a.vendor, currency: a.currency, amount: a.amount, by }, now);
-        else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, by }, now);
+        else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, ...(a.seen === undefined ? {} : { seen: a.seen }), by }, now);
         else if (a.do === "close") closePurchaseOrder(db, { po_no: a.po_no, by }, now);
-        else if (a.do === "link") linkByPerson(db, { invoice_id: a.invoice_id, po_no: a.po_no, by }, await this.wordsOf(a.invoice_id), now);
+        else if (a.do === "link") linkByPerson(db, { invoice_id: a.invoice_id, po_no: a.po_no, by }, await checkedWords(db, a.invoice_id), now);
+        else if (a.do === "unlink") of = unlinkByPerson(db, { invoice_id: a.invoice_id, by }, now);
         else counts = importPurchaseOrdersCsv(db, a.csv, { by, source: "portal" }, now);
         vendors = a.do === "import" ? (db.prepare("SELECT po_no, vendor FROM purchase_orders").all() as { po_no: string; vendor: string }[]).filter((r) => !known.has(r.po_no)).map((r) => r.vendor)
-          : [orderVendor(db, a.po_no) ?? ""];
+          : [orderVendor(db, a.do === "unlink" ? of : a.po_no) ?? ""];
       } catch (e) {
         if (e instanceof PoRefused) return { ok: false as const, reason: e.message };
         throw e;
@@ -4079,12 +4084,6 @@ export class EngineHost {
       const after = before.size ? await recheckUnsent(db, { now: () => this.now(), reader: parserOnly, agents: false }, [...before.keys()]) : [];
       return { ok: true as const, checked_again: after.filter((i) => before.get(i.id) !== i.status).map((i) => ({ id: i.id, status: i.status })), ...counts };
     }).then(async (r) => { if (this.deps.casework) await this.workedOutSoon(); return r; });
-  }
-
-  /** The words of an invoice's own document; none where it has none, or they cannot be read now. */
-  private async wordsOf(invoiceId: string): Promise<string> {
-    const { db } = this.deps, r = db.prepare("SELECT d.path FROM ap_invoices i JOIN ap_documents d ON d.sha256 = i.doc_sha256 WHERE i.id = ?").get(invoiceId) as { path: string } | undefined;
-    try { return r ? (await documentText(readDoc(db, r.path), db)).text : ""; } catch { return ""; }
   }
 
   /**

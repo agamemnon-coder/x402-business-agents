@@ -70,8 +70,8 @@ export function readingOf<S extends z.ZodType>(m: AzureModel, schema: S, res: Pi
   if (!p.success) return { unused: `its answer does not fit (${p.error.issues[0]?.path.join(".") || "root"})`, held: "malformed", micros: worst, request_id };
   const a = p.data, usage = { input: a.usage.input_tokens, output: a.usage.output_tokens }, billed = { micros: costOf(m, usage.input, usage.output), usage, request_id, served: a.model };
   const no = (unused: string, held: "refused" | "malformed" = "malformed"): Answered<z.infer<S>> => ({ unused, held, ...billed });
-  // The deployment is named after the model and its version; an answer names one or the other.
-  if (a.model !== azureModelId(m) && a.model !== m.model) return no(`model unexpected: ${a.model.slice(0, 80)} answered, ${azureModelId(m)} was asked`);
+  // The model and its version, as it was asked for: an answer that names less could be another version's (as ./agents.ts holds it).
+  if (a.model !== azureModelId(m)) return no(`model unexpected: ${a.model.slice(0, 80)} answered, ${azureModelId(m)} was asked`);
   const why = a.incomplete_details?.reason ?? "";
   if (/content_filter/.test(why)) return no("refused (content filter)", "refused");
   if (a.status !== "completed") return no(`no whole answer (${why === "max_output_tokens" ? "cut off at its length" : "status not completed"})`);
