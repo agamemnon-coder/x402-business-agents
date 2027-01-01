@@ -183,7 +183,7 @@ try {
   // Paid at the bank, and said here: closed, never "paid by Purser".
   await page.click("a.row.own >> nth=0"); await page.waitForSelector("#own-answer [data-act=paid_elsewhere]", { timeout: 20_000 * SLOW }); await page.click("[data-act=paid_elsewhere]");
   await page.waitForSelector("#outside[data-state=closed]", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
-  ok(/Purser did not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "13-own-closed", true);
+  ok(/Purser does not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "13-own-closed", true);
   // Two bills of its own are in, and a trap was found: the first page has both ticks.
   await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-own.done", { timeout: 20_000 * SLOW }); ok(await page.locator("#wl-trick.done").count() === 1, "the first page ticks what was done, from the company's records");
   await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector(".td-h", { timeout: 20_000 * SLOW }); await page.waitForTimeout(1200); await look(page, "14-home", true);
