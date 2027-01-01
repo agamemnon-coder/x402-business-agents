@@ -159,7 +159,7 @@ input, select { width: 100%; min-width: 0; height: 46px; padding: 0 12px; font: 
 .result .big { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
 ${/* 15 Nov: the Checker's own steps (folded, one line each) and the same invoice through the always-pay script. Tokens only. */""}
 .agentic { margin-top: 16px; display: grid; gap: 10px; }
-${/* 15 Nov (jury, 1440 px): the step bar shown after the answer (cloud/src/try/visuals.ts) kept clear of the script button. */""}
+${/* 15 Nov (at 1440 px): the step bar shown after the answer (cloud/src/try/visuals.ts) kept clear of the script button. */""}
 .screen.work > .vflow { margin-top: 24px; }
 .agentic details.trace { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); padding: 0 14px; }
 .agentic details.trace > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
@@ -190,7 +190,7 @@ ${/* A line aimed at the AI, flagged by the engine (15 Nov): calm, under the ans
 .result .ok { color: var(--ok); }
 .result .bad { color: var(--bad); }
 .result ul { margin: 0 0 12px; padding-left: 20px; }
-${/* 14 Nov (owner): why Purser holds or refuses, big and first; the evidence side by side, the changed value marked; the
+${/* 14 Nov: why Purser holds or refuses, big and first; the evidence side by side, the changed value marked; the
    rule in one line; the details folded. Existing tokens only. */""}
 .why { margin: 0 0 14px; }
 .why .head { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 12px; font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -.01em; color: var(--bad); }
@@ -291,7 +291,7 @@ ${/* 14 Nov: the Airwallex card beside the terms: the live sandbox quote they ca
 .hashpill { display: inline-block; margin: 10px 0 0; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--text); font-size: 14px; }
 .tick { display: flex; align-items: center; gap: 8px; color: var(--ok); font-weight: 600; }
 .tick .i {  }
-${/* Screen 4 (15 Nov, owner: "it glows red when you change something"): a changed field says so in one small word; the
+${/* Screen 4: a changed field says so in one small word; the
    refusal is a calm, precise diff: what was signed struck through, what was asked marked, one red word "Refused". */""}
 .f .fh { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .f .fh label { margin: 0; }
@@ -384,7 +384,7 @@ ${/* try-fixes, 13 Nov. Screen 5's blocks while they load: a skeleton each, neve
 .cloudl { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .cloudl .hint { margin-top: 6px; font-size: 14px; }
 .jsonl { margin: 10px 0 0; font-size: 14px; }
-${/* 14 Nov (owner): screen 6 as a finish: the result, the three steps ticking in, the way on, then the records. */""}
+${/* 14 Nov: screen 6 as a finish: the result, the three steps ticking in, the way on, then the records. */""}
 .done { margin: 0 0 16px; font-size: 18px; line-height: 1.4; font-weight: 600; }
 .done .sk-line { display: block; height: 1.4em; width: 85%; border-radius: 8px; background: var(--card); }
 ul.did .dic svg {   }
@@ -433,7 +433,7 @@ ${/* A wide screen uses its width (try-fixes, 13 Nov): the answer and its button
 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 520px) { .btn.big { width: 100%; } h1 { font-size: 28px; } }
-${/* try-steps, 14 Nov (owner: "tighter, more enterprise"). The step screens on one scale: spacing 4/8/12/16/24, radius 16
+${/* try-steps, 14 Nov. The step screens on one scale: spacing 4/8/12/16/24, radius 16
    for the screen and 12 inside it, one hairline border, no shadow inside a card; one H1 per step, one sentence under
    it, secondary text small and muted; amounts in tabular figures, right-aligned; colour only for status. */""}
 body:not(:has(.screen.start)) h1 { font-size: 26px; line-height: 1.2; letter-spacing: -.02em; margin: 16px 0 16px; }
@@ -500,7 +500,7 @@ ${/* try-steps 2 (live run on three devices, 14 Nov): every control at least 44 
 .skl { display: grid; gap: 10px; margin: 16px 0 0; }
 .skl .sk { display: block; height: 14px; border-radius: 6px; background: var(--card); }
 .skl .sk:nth-child(1) { width: 85%; } .skl .sk:nth-child(2) { width: 40%; height: 20px; } .skl .sk:nth-child(3) { width: 70%; }
-${/* Round 2 (14 Nov, jury): the labels of the invoice and the receipt at 4.5:1 or more on their panel (they were 3.5:1); the
+${/* Round 2: the labels of the invoice and the receipt at 4.5:1 or more on their panel (they were 3.5:1); the
    invoice's rows fade in by opacity only, quickly (the highlight dipped the contrast in dark mode mid-animation); the
    checks that passed, in a quiet list; the hash's start in mono. */""}
 .inv .rows dt, .receipt dl.read dt { color: color-mix(in srgb, var(--muted) 60%, var(--text)); }
@@ -555,7 +555,7 @@ ${/* 30 Nov (buyer review, 390 x 844): after "Start the live demo" the next main
 .receipt.sheet .amount { margin: 8px 0 8px; }
 .acts.sign { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; }
 .acts.sign .btn.big { margin-top: 0; }
-${/* Jury, 17 Nov: .btn's display beat the hidden attribute, so "Don't sign" stayed on screen while signing and paying. */""}
+${/* .btn's display beat the hidden attribute, so "Don't sign" stayed on screen while signing and paying. */""}
 .acts.sign .btn[hidden] { display: none !important; }
 .btn.quiet { background: none; border-color: var(--border); color: var(--text); }
 p.ids { margin: 8px 0 0; font-size: 14px; }
@@ -605,7 +605,7 @@ ${/* 11 Dec: the journey from the demo to a pilot or Purser Cloud (cloud/src/try
 .jn-nic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; background: var(--accent-soft); color: var(--text); }
 @media (max-width: 620px) { .jn-stops { grid-template-columns: 1fr; } .jn-stops::before, .jn-stops::after { display: none; } .jn-cards { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .jn-stop, .jn-card, .jn-news li { opacity: 1; transform: none; transition: none; } .jn-stops::after { width: 68%; transition: none; } }
-${/* 11 Dec (Max: "smoother, more animated, tighter"): a motion layer over every screen. The current step breathes, the
+${/* 11 Dec: a motion layer over every screen. The current step breathes, the
    lines and checks arrive one after the other, cards lift under the pointer, the main button carries a slow sheen and
    the paid ring draws itself. All of it is CSS on the existing elements, and all of it stops under reduced motion. */""}
 
@@ -702,7 +702,7 @@ const signKit=(()=>{
     return out.join(' ')+' '+W.vCover;
   };
   const methodOf=(M,ua)=>/iPhone|iPad|iPod/.test(ua)?M.ios:/Android/.test(ua)?M.android:/Macintosh|Mac OS X/.test(ua)?M.mac:/Windows/.test(ua)?M.windows:M.other;
-  ${/* A conversion's rate with its units (14 Nov, jury: "at 1.1173" had none). Airwallex states a rate in its currency
+  ${/* A conversion's rate with its units (14 Nov: "at 1.1173" had none). Airwallex states a rate in its currency
      pair's convention (EURUSD: USD per EUR); the pair is read from the amounts: the side whose ratio the rate matches
      is the quote currency. "1 EUR = 1.1173 USD"; '' when there is no rate. */""}
   const rateLine=(cv)=>{
@@ -828,7 +828,7 @@ const whenOf=(v)=>{const d=new Date(String(v||''));if(isNaN(d.getTime()))return 
 const cash=(cur,amt)=>booksKit.money(cur,amt);
 const say=(text)=>{$('#say').textContent=text};
 const note=(text)=>el('p','note',text);
-${/* The server's sentence, its first letter capitalised (14 Nov, jury: "the locked quote costs…" began lowercase), or the fallback. */""}
+${/* The server's sentence, its first letter capitalised (14 Nov: "the locked quote costs…" began lowercase), or the fallback. */""}
 const words=(j,fallback)=>{const s=typeof j.message==='string'&&j.message?j.message:typeof j.error==='string'&&j.error?j.error:fallback;return s?s[0].toUpperCase()+s.slice(1):s};
 ${/* An icon: an SVG element made here from shape data, one element at a time. */""}
 function icon(name,size){
@@ -897,7 +897,7 @@ ${/* onSlow (optional): called once, from a poll's tick, when the request is sti
 function pollStart(onEvents,onSlow){P.on=true;P.inflight=true;P.final=false;P.renewed=false;P.waiting=false;P.onEvents=onEvents;P.onSlow=onSlow||null;P.t0=performance.now();pollLater(1000)}
 function pollDone(){P.inflight=false;P.final=true;if(P.on&&!P.busy&&!P.waiting)pollLater(1000)}
 function pollStop(){P.on=false;P.waiting=false;clearTimeout(pollTimer);pollTimer=null}
-${/* 15 Nov (owner: "cost per invoice"): what Claude cost for this invoice, measured: the engine's own events for its calls
+${/* 15 Nov: what Claude cost for this invoice, measured: the engine's own events for its calls
    (claude.read, agent.run, and a billed claude.fallback since 21 Nov: cost_usd_micros and the model) while this invoice
    is filed and approved. Never estimated: no
    event with a cost, no figure. */""}
@@ -953,7 +953,7 @@ function screen(name,def){SCREENS[name]=def}
 function band(){const live=!!(S.mode&&S.mode.claude==='live');return el('p','band',[el('span','',C.band.line),el('span','mode'+(live?' live':''),live?C.band.claudeLive:C.band.claudeCode),el('span','bx',[runClock(),sameStep(S.screen)])])}
 ${/* Where the visit stands: one segment per step, and the current step's name. */""}
 function steps(name){
-  ${/* Screen 4 after paid (the one-cent test) stays on Paid's dot: the rail never steps back (judges, 14 Nov). */""}
+  ${/* Screen 4 after paid (the one-cent test) stays on Paid's dot: the rail never steps back (14 Nov). */""}
   if(name==='pay'&&S.settled)name='books';
   const order=C.steps.order,at=order.indexOf(name);if(at<1)return null;
   const ol=el('ol','prog');ol.setAttribute('aria-label',fill(C.steps.where,{n:at+1,of:order.length}));
@@ -1037,7 +1037,7 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
   catchUp();
   ${/* Pick a sample: one button per sample, the title only; the first is picked. */""}
   let picked=null;
-  ${/* 16 Nov (owner): from the agent's own payment, "Try an invoice above the limit" picks the first clean sample above it. */""}
+  ${/* 16 Nov: from the agent's own payment, "Try an invoice above the limit" picks the first clean sample above it. */""}
   const wantAbove=!!(arg&&arg.above);let aboveSet=false;
   const isAbove=(s)=>!!(s.row&&s.expect&&s.expect.status==='ready'&&Number(s.row.amount)>Number(C.limitAmount)&&s.row.currency===C.limitCurrency);
   ${/* The samples' read: the warm-up's, fired with the start (in parallel with GET /v1/engine), or a fresh one. */""}
@@ -1050,13 +1050,13 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
     (r0||api('GET','/v1/engine/samples')).then((r)=>{
       if(S.screen!=='invoice')return;
       const all=r.status===200&&Array.isArray(r.json.items)?r.json.items.filter((s)=>s&&typeof s.key==='string'):[];
-      ${/* 16 Nov (owner: the held ones read as "not working"): the two that get paid first, the agent's own first; then,
+      ${/* 16 Nov (the held ones read as not working): the two that get paid first, the agent's own first; then,
          under their own heading, the ones Purser holds on purpose. */""}
       const paid=(s)=>s.key==='within'||s.key==='clean';
       ${/* 17 Nov: the one inside the limit that code's cash check holds, right after them, first of the held group (19 Nov
          2026, live review: it is held too, so the group's heading comes before it). */""}
       const cashK=(s)=>s.key==='cash';
-      ${/* 21 Nov (owner): a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00 (above the agent's limit:
+      ${/* 21 Nov: a new visitor starts on Bergtex Textil GmbH, BTX-2026-21, EUR 1,850.00 (above the agent's limit:
          the CFO's approval), picked; the EUR 120.00 one the agent pays alone stays right under it as its own example. */""}
       const items=[...all.filter(paid).sort((a,b)=>(a.key==='clean'?0:1)-(b.key==='clean'?0:1)),...all.filter(cashK),...all.filter((s)=>!paid(s)&&!cashK(s))];
       if(!items.length){
@@ -1083,7 +1083,7 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
         b.addEventListener('click',()=>{picked=s;for(const x of list.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b))});
         list.append(b);if(!picked||(wantAbove&&!aboveSet&&isAbove(s))){if(wantAbove&&isAbove(s))aboveSet=true;picked=s;for(const x of list.querySelectorAll('button'))x.setAttribute('aria-pressed',String(x===b))}}
       if(aboveSet)send.focus();
-      ${/* 15 Nov (owner: "it feels staged"): under the samples, the other tab said for what it lets you set. */""}
+      ${/* 15 Nov: under the samples, the other tab said for what it lets you set. */""}
       const go=el('button','link',C.invoice.tabWrite);go.type='button';go.addEventListener('click',()=>{choose(true);sup.focus()});
       pick.replaceChildren(...(items.some((x)=>x&&x.row)?[head]:[]),list,el('p','hint writeh',[C.invoice.writeHint,' ',go]));samplesIn=true;gate();
       if(queued){queued=false;gate();file()}
@@ -1102,7 +1102,7 @@ screen('invoice',{heading:C.invoice.heading,draw(box,arg){
     const ok=v!==null&&!out;amtHint.hidden=ok;amt.setAttribute('aria-invalid',String(!ok));return ok?v:null};
   const iss=input('date',today(0)),dueOn=input('date',today(14));iss.required=true;dueOn.required=true;
   const iban=input('text');iban.className='mono';iban.required=true;iban.autocomplete='off';iban.spellcheck=false;iban.setAttribute('autocapitalize','characters');
-  ${/* 15 Nov (owner): the payee's name as printed (the supplier's on file until the visitor writes another), the currency
+  ${/* 15 Nov: the payee's name as printed (the supplier's on file until the visitor writes another), the currency
      and a note, each written onto the invoice the engine then reads. */""}
   const payee=input('text');payee.required=true;payee.maxLength=70;payee.autocomplete='off';let payeeOwn=false;
   payee.addEventListener('input',()=>{payeeOwn=true});
@@ -1183,7 +1183,7 @@ function livePanel(){
      yet says so, nothing keeps counting, and the rows stand in the order the engine wrote them (its timestamps). */""}
   const rows=[];const shown=new Set();const asks=[];let done=null,n=0;const READ={row:null};
   function answer(k){const a=asks.find((x)=>x.k===k&&!x.answered);if(!a)return;a.answered=true;askClose(a.id);if(!(a.row&&a.row.read))a.what.textContent=W.asked}
-  ${/* 15 Nov (jury): rows stand in the engine's write order (seq), not by timestamp: a decision row is stamped with the
+  ${/* 15 Nov: rows stand in the engine's write order (seq), not by timestamp: a decision row is stamped with the
      moment its filing began, before the reader it waited on, so by time the Checker stood above the Reader. */""}
   function order(){
     const lis=[...list.children];let carry=-Infinity;
@@ -1211,7 +1211,7 @@ function livePanel(){
       ${/* A row that says nothing ("Purser recorded a step.") or the same words again is not shown. */""}
       if(!l.lead&&l.text===W.step)continue;
       const k=keyOf(e)+'|'+l.who+'|'+(l.lead?l.lead+'|'+l.own+'|'+l.enforced:l.text);if(shown.has(k)&&!l.asking)continue;shown.add(k);
-      ${/* 14 Nov (jury): the reader's Claude calls are one row ("Reader · Claude Haiku 4.5 · 2 calls"): a later call or answer
+      ${/* 14 Nov: the reader's Claude calls are one row ("Reader · Claude Haiku 4.5 · 2 calls"): a later call or answer
          of the reader updates that row instead of adding one. */""}
       const rd=keyOf(e)==='reader'&&!l.fold&&(l.asking||e.event==='claude.read')?READ.row:null;
       if(rd){
@@ -1251,7 +1251,7 @@ function skeleton(){
   const d=el('dl','rows');
   for(const k of [C.fields.vendor,C.fields.number,C.fields.total,C.fields.due,C.fields.status])d.append(el('div','',[el('dt','',k),el('dd','',[el('span','sk')])]));
   const card=el('section','card inv skel',[el('p','ih',[icon('file-text',18),el('span','',C.work.invoiceFold)]),d]);card.setAttribute('aria-busy','true');
-  ${/* 15 Nov (owner: "a progress line during the waits"): the line moves on with the engine's own events, never on a timer. */""}
+  ${/* 15 Nov: the line moves on with the engine's own events, never on a timer. */""}
   const said=line.children[1];let stage=0;
   const CHECK=/^(ap\.received|ap\.status|ap\.scan_read|claude\.read|claude\.fallback)$/,LIMIT=/^(ap\.checker_decided|ap\.coded|ap\.payer_proposed|fx\.rate_checked|airwallex\.quote|invoice\.escalated|invoice\.fraud_suspected)$/;
   const see=(items)=>{for(const e of items){
@@ -1290,10 +1290,10 @@ function drawResult(box,r,ms){
     if(ck){drawCash(box,inv,ck,took);return}
     const why=whyKit.whyOf(C.why,r.json,{money:cash,date:dateOf});
     if(why){
-      ${/* Held or refused (14 Nov, owner): why, big and first; the evidence; the rule; the engine's words, the round trip and
+      ${/* Held or refused: why, big and first; the evidence; the rule; the engine's words, the round trip and
          the invoice folded. */""}
       const card=invoiceCard(inv);CLAUDE.slot=card.chip;
-      ${/* 14 Nov (owner: "with the sandbox you should always be able to override and try it again"): a possible duplicate by
+      ${/* 14 Nov: a possible duplicate by
          the same total can be cleared here (the inbox's own person's path), then signed as always; every hold can be
          rejected. Other holds (a number match, new bank details, a new supplier) are never cleared this way. */""}
       const id=encodeURIComponent(inv.id);
@@ -1355,11 +1355,11 @@ function drawResult(box,r,ms){
       return;
     }
     ${/* Ready to pay, or its terms already prepared and waiting for the signature (screen 2 prepares them early).
-       16 Nov (owner): within the company's limit to pay alone (the engine's alone_limit), the agent pays it on its own: the
+       16 Nov: within the company's limit to pay alone (the engine's alone_limit), the agent pays it on its own: the
        Pay filed below runs it when the agents and code's checks say pay (its answer carries alone and settled). */""}
     let alone=!!(inv.alone_limit&&inv.alone_limit.within===true)&&!(Array.isArray(inv.findings)&&inv.findings.some((f)=>f&&(f.code==='instructions_in_document'||f.code==='read_from_scan')));
     box.append(el('p','big ok',alone?C.work.readyAlone:C.work.ready));
-    ${/* 14 Nov (jury): the checks the engine ran and passed (its checks_passed, never a fixed list), then who signs. */""}
+    ${/* 14 Nov: the checks the engine ran and passed (its checks_passed, never a fixed list), then who signs. */""}
     const ran=Array.isArray(inv.checks_passed)?inv.checks_passed.filter((k)=>typeof k==='string'&&C.workChecks[k]):[];
     const ul=el('ul','checks',ran.map((k)=>el('li','ok',[icon('check',15),el('span','',C.workChecks[k])])));
     if(inv.total)ul.append(el('li','next',[icon('arrow-right',15),el('span','',fill(alone?C.work.aloneNeeded:C.work.signNeeded,{money:cash(inv.currency,inv.total)}))]));
@@ -1373,7 +1373,7 @@ function drawResult(box,r,ms){
       const big=box.querySelector('p.big.ok');if(big)big.textContent=C.work.ready;const nx=box.querySelector('ul.checks li.next span');if(nx&&inv.total)nx.textContent=fill(C.work.signNeeded,{money:cash(inv.currency,inv.total)});main.textContent=C.work.pay;alone=false});
     main=btn(alone?C.work.payAlone:C.work.pay,true);main.addEventListener('click',()=>{
       if(!alone){show('approve',{invoice:inv});return}
-      ${/* 16 Nov (owner): within the limit nobody signs, so the CFO's screen is never shown. The agent's payment is the
+      ${/* 16 Nov: within the limit nobody signs, so the CFO's screen is never shown. The agent's payment is the
          request filed above (PREP); its answer goes straight to the books. Anything else: the approve screen, as before. */""}
       if(main.classList.contains('asking'))return;
       main.textContent=C.pay.paying;main.classList.add('asking');
@@ -1390,7 +1390,7 @@ function drawResult(box,r,ms){
     });
     const card=invoiceCard(inv);CLAUDE.slot=card.chip;
     ${/* Judges, 14 Nov: the button at the invoice card's foot, beside what it does not do yet (on a phone, under it).
-       15 Nov (Max): before the passkey, Purser's agent may negotiate an early-payment discount (cloud/src/try/negotiateKit.ts NEGI). */""}
+       15 Nov: before the passkey, Purser's agent may negotiate an early-payment discount (cloud/src/try/negotiateKit.ts NEGI). */""}
     box.append(...(took?[took]:[]),card.node,...(!alone&&NEGI.eligible(inv)?[NEGI.card(inv,main)]:[]),el('div','payrow',[...(alone?[]:[el('p','paynote',C.work.readySub)]),main]));chipFill();
     return;
   }
@@ -1416,7 +1416,7 @@ function drawCash(box,inv,k,took){
   const another=btn(C.work.another,true);another.addEventListener('click',()=>show('invoice'));
   box.append(node,el('div','acts hold',[another]));chipFill();
 }
-${/* 15 Nov (jury: "what does Claude add?"): under the answer, the Checker agent's own steps on this invoice, folded,
+${/* 15 Nov: under the answer, the Checker agent's own steps on this invoice, folded,
    one line each (AT.traceOf, from this request's events only), and one button: the same invoice through the always-pay
    script, as the engine recorded it beside the decision (AT.compareOf: no Claude call), side by side with Claude's. */""}
 function agentic(){
@@ -1461,7 +1461,7 @@ screen('work',{heading:C.work.heading,draw(box,arg){
     return;
   }
   const sk=skeleton();result.append(sk.node);
-  ${/* Jury, 17 Nov: the previous invoice's late rows (its Coder agent books it after the payment) are not this one's. */""}
+  ${/* The previous invoice's late rows (its Coder agent books it after the payment) are not this one's. */""}
   const earlier=new Set([S.cost&&S.cost.invoice,S.proposal&&S.proposal.invoice].filter((x)=>typeof x==='string'));
   const ours=(items)=>items.filter((e)=>!(e&&typeof e.subject==='string'&&earlier.has(e.subject)));
   S.cost={micros:0,models:[],invoice:null};S.settled=null;S.cred=null;S.awx=null;save();
@@ -1502,7 +1502,7 @@ function openCard(){
   return el('div','openl',[b,said]);
 }
 ${/* A passkey prompt given up after 2 min: some in-app web views leave it open without ever showing it. Windows Hello
-   (where to save the passkey, then face or PIN) can take longer than 30 s (Max, 16 Nov), so the wait is 2 min. */""}
+   (where to save the passkey, then face or PIN) can take longer than 30 s, so the wait is 2 min. */""}
 async function withTimeout(fn){
   const ac=new AbortController();let late=false;const passkeyTimer=setTimeout(()=>{late=true;ac.abort()},120000);
   try{return await fn(ac.signal)}catch(e){if(late){const x=new Error('timeout');x.name='PasskeyTimeout';throw x}throw e}finally{clearTimeout(passkeyTimer)}
@@ -1594,7 +1594,7 @@ function factRows(p,inv,terms,whole){
 }
 ${/* 14 Nov: the Airwallex card: the live sandbox quote the terms carry (id, rate, amounts, a countdown to its valid-to),
    or the recorded rate and why. Only for terms that convert; the note comes with GET .../terms as fx_quote.
-   17 Nov (jury): the shortfall in the signed terms' own figures, only when they add up to the amount bought to the cent
+   17 Nov: the shortfall in the signed terms' own figures, only when they add up to the amount bought to the cent
    (free = available − floor − spoken for; need = amount + fee reserve; bought = need − free); else the rule in words. */""}
 function fxWhy(X,t,cv){
   const ct=(v)=>{const m=/^(\d+)\.(\d{2})$/.exec(String(v??''));return m?Number(m[1])*100+Number(m[2]):NaN};const e=(n)=>cash('EUR',(n/100).toFixed(2));
@@ -1617,7 +1617,7 @@ function fxCard(note,terms,limitBps){
   row(X.amounts,fill(X.amountsLine,{buy:cash(cv.buy_currency,cv.buy_amount),sell:cash(cv.sell_currency,cv.sell_amount)}));
   const fold=el('details','fxmore',[el('summary','',X.details),more]);
   const box=el('section','awx'+(live?' live':''),[el('h3','',live?X.live:X.recorded),d]);
-  ${/* 17 Nov (jury): why it buys this amount, from the plan's rule and the terms' own fee reserve (no figure of its own). */""}
+  ${/* 17 Nov: why it buys this amount, from the plan's rule and the terms' own fee reserve (no figure of its own). */""}
   if(cv.buy_currency==='EUR'&&terms&&terms.fee_max)fold.append(el('p','fxwhy',fxWhy(X,terms,cv)));
   if(live){
     const left=el('dd','');d.append(el('dt','',X.valid),left);
@@ -1638,7 +1638,7 @@ function payoutCard(n,sha){
   const X=C.payoutCard;if(!n||typeof n!=='object'||n.terms_sha256!==sha)return null;
   const live=n.source==='airwallex-sandbox';const d=el('dl','');
   const row=(k,v,cls)=>d.append(el('dt','',k),el('dd',cls||'',v));
-  ${/* Jury, 17 Nov: within the agent's limit nobody approved it, so the hash is named for the terms it paid. */""}
+  ${/* Within the agent's limit nobody approved it, so the hash is named for the terms it paid. */""}
   const alone=!!(S.proposal&&S.proposal.alone&&S.proposal.terms_sha256===sha);
   if(live){row(X.transfer,String(n.transfer_id),'mono');row(X.status,String(n.status).replace(/_/g,' '));row(X.amount,cash(n.currency,n.amount));row(alone?X.hashAlone:X.hash,String(sha),'mono')}
   const box=el('section','awx'+(live?' live':''),[el('h3','',live?X.live:X.simulated),...(live?[d]:[]),
@@ -1669,14 +1669,14 @@ function termsFold(p,terms){
       if(r.status===200&&r.json.terms&&typeof r.json.terms==='object')pre.textContent=JSON.stringify(r.json.terms,null,2);else{asked=false;pre.replaceWith(note(words(r.json,C.approve.failed)))}})});
   return f;
 }
-${/* 14 Nov (jury): an FX quote held for costing more than the limit over the market rate, from the engine's reason: the
+${/* 14 Nov: an FX quote held for costing more than the limit over the market rate, from the engine's reason: the
    hold first, the quote beside the market (the quote marked), the rule with the limit; null for any other reason. */""}
 function fxHoldOf(why){
   const m=/^The locked quote costs ([A-Z]{3}) ([\d,]+\.\d{2}), ([\d.]+)% above the market's current rate \(([A-Z]{3}) ([\d,]+\.\d{2})\)/.exec(String(why||''));
   if(!m)return null;const F=C.fxHold;const q=m[1]+' '+m[2];
   return {tone:'hold',code:'fx_markup',head:F.head,rows:[[F.quote,q+' · '+fill(F.over,{pct:m[3]}),q],[F.market,m[4]+' '+m[5],'']],said:'',rule:fill(F.rule,{limit:F.limitPct}),words:[why]};
 }
-${/* 14 Dec 2026 (the owner): a payment the engine would not plan because a currency would drop below its cash floor, from
+${/* 14 Dec 2026: a payment the engine would not plan because a currency would drop below its cash floor, from
    the engine's reason (src/policy/treasury.ts): the hold, what the balance would be against the floor, nothing sent; null
    for any other reason. */""}
 function floorHoldOf(why){
@@ -1694,7 +1694,7 @@ ${/* The receipt's skeleton while the terms are filed: the amount's and three ro
    Six rows and the hash's pill, as the receipt has them, and the two lines and the fold under it: no jump when they come. */""}
 function receiptSkel(){const d=el('div','receipt skel');d.setAttribute('aria-busy','true');d.append(el('span','sk amt'));for(let i=0;i<6;i++)d.append(el('div','skr',[el('span','sk'),el('span','sk')]));d.append(el('span','sk pill'));
   return el('div','',[d,el('div','skl',[el('span','sk'),el('span','sk'),el('span','sk')])])}
-${/* 11 Dec (Max): the two locks of a payment, drawn as padlocks: open on the approval, closing one after the other once
+${/* 11 Dec: the two locks of a payment, drawn as padlocks: open on the approval, closing one after the other once
    it is paid. An SVG made here (a body and a shackle that drops when shut); the words say what each lock is. */""}
 function lockSvg(){const ns='http://www.w3.org/2000/svg';const s=document.createElementNS(ns,'svg');for(const [k,v] of [['viewBox','0 0 24 24'],['width','30'],['height','30'],['fill','none'],['stroke','currentColor'],['stroke-width','1.8'],['stroke-linecap','round'],['aria-hidden','true']])s.setAttribute(k,v);
   const sh=document.createElementNS(ns,'path');sh.setAttribute('d','M7 11V7a5 5 0 0 1 10 0v4');sh.setAttribute('class','shackle');
@@ -1716,7 +1716,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
      was shown): open this page in Safari or Chrome, its address to copy. */""}
   const card=openCard();card.hidden=true;let stuck=false;
   ${/* The sheet's two actions: sign (the main button), or go back without signing (nothing is signed or paid).
-     Jury, 17 Nov: gone (hidden and disabled) from the tap that signs until the sheet is back (stage), so leaving cannot
+     Gone (hidden and disabled) from the tap that signs until the sheet is back (stage), so leaving cannot
      race the approval or the pay call it starts. */""}
   const notNow=btn(A.notNow);notNow.classList.add('quiet');notNow.hidden=true;notNow.disabled=true;notNow.addEventListener('click',()=>{if(notNow.hidden||notNow.disabled)return;show('invoice')});
   const acts=el('div','acts sign',[main.node,notNow]);
@@ -1869,7 +1869,7 @@ screen('approve',{heading:C.approve.heading,draw(box,arg){
   file();
 }});
 
-${/* 4 Try to change it (15 Nov, owner: "it feels staged"), reached after paid from screen 5's main button: every signed
+${/* 4 Try to change it, reached after paid from screen 5's main button: every signed
    field a person reads on the approval sheet is the visitor's to change (the amount and its currency, the payee, the
    account ending, the BIC, the invoice number), and three attacks to try. Each attempt is the one pay route with the kept
    signature: Purser's real check answers, and only its answer, once back, is drawn. Every end state has a way on. */""}
@@ -1891,7 +1891,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
     const l=el('label','',LABELS[key]);l.htmlFor=i.id;const tag=el('span','chg',Y.changed);tag.hidden=true;
     return el('div','f'+(cls?' '+cls:''),[el('div','fh',[l,tag]),i])};
   const valueOf=(k)=>k==='amount'?normAmount(F.amount.value,T.terms.amount):k==='currency'||k==='bic'?F[k].value.trim().toUpperCase():F[k].value.trim();
-  ${/* A field that differs from the signed value says so in one small word (15 Nov, owner: no red glow), compared as the
+  ${/* A field that differs from the signed value says so in one small word (15 Nov: no red glow), compared as the
      pay route would send it. */""}
   const mark=()=>{for(const k of KEYS){const d=String(valueOf(k))!==String(T.terms[k]);const f=F[k].closest('.f');f.classList.toggle('changed',d);f.querySelector('.chg').hidden=!d}};
   const reset=()=>{for(const k of KEYS)F[k].value=String(T.terms[k]??'');F.amount.setCustomValidity('');mark()};
@@ -1914,7 +1914,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
     ${/* What to do first, then the fields. */""}
     intro=el('div','',[el('p','',Y.line)]);
     top.replaceChildren(intro,form);reset();
-    ${/* 15 Nov (judges): the first attempt is the one-cent change, filled in: one cent more than the signed amount. */""}
+    ${/* 15 Nov: the first attempt is the one-cent change, filled in: one cent more than the signed amount. */""}
     const up=(a)=>{const m=/^(\d+)\.(\d{2})$/.exec(String(a));if(!m)return null;const c=Number(m[1])*100+Number(m[2])+1;return Math.floor(c/100)+'.'+String(c%100).padStart(2,'0')};
     const plus=up(T.terms.amount);if(plus){F.amount.value=plus;mark()}
     ${/* Three attacks, each the same pay route (or, for a planted instruction, a new invoice): what Purser did, and why. */""}
@@ -1978,7 +1978,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
   }
   function refused(r,ms,sent){
     const j=r.json,L=j.layers&&typeof j.layers==='object'?j.layers:{};const sig=L.signature||{},ex=L.executor||{};
-    ${/* 15 Nov (owner: "it glows red when you change something"): a calm, precise diff: each changed field, what was
+    ${/* 15 Nov: a calm, precise diff: each changed field, what was
        signed struck through, what was asked marked, one red word "Refused"; the rule that held and the signature line;
        the stamp, each layer's words, the fingerprints, the round trip and the raw answer under "Show the proof". */""}
     const rows=whyKit.tamperRows(T.terms,sent,j.changed,LABELS,{money:cash});
@@ -1993,10 +1993,10 @@ screen('pay',{heading:C.pay.heading,draw(box){
     if(sig.verified===false){const why=typeof sig.reason==='string'&&/\s/.test(sig.reason.trim())?sig.reason.trim():Y.signatureOff;proof.append(el('p','layer',fill(Y.signature,{reason:why})))}
     if(ex.accepted===false){proof.append(el('p','layer',Y.executor));
       if(typeof ex.said==='string'&&ex.said)proof.append(el('details','',[el('summary','',Y.executorFold),el('p','',ex.said),el('p','hint',Y.executorNote)]))}
-    ${/* 15 Nov (judges): the two hashes in view, signed above asked, every differing character marked. */""}
+    ${/* 15 Nov: the two hashes in view, signed above asked, every differing character marked. */""}
     const h=hashDiff(typeof j.signed_sha256==='string'?j.signed_sha256:'',typeof j.sent_sha256==='string'?j.sent_sha256:'');
     const line=(label,runs)=>el('p','hash mono',[el('span','hl',label),...runs.map((x)=>x[1]?el('mark','',x[0]):x[0])]);
-    ${/* 15 Nov (Max, plain words): the two fingerprints in the technical proof, not in the visitor's way. */""}
+    ${/* 15 Nov (plain words): the two fingerprints in the technical proof, not in the visitor's way. */""}
     proof.append(el('div','hashes',[line(Y.signed,h.a),line(Y.sent,h.b)]));
     proof.append(el('p','verdict',verdict(Y,T.terms,sent,j.changed)));
     proof.append(el('p','proof',fill(Y.roundTrip,{n:Math.round(ms)})));
@@ -2006,7 +2006,7 @@ screen('pay',{heading:C.pay.heading,draw(box){
     const raw=el('pre','raw mono');raw.textContent=r.text;
     proof.append(el('details','',[el('summary','',Y.raw),raw]));
     card.append(proof);
-    ${/* 16 Nov (Max): the refusal's proof is kept, so the end screen offers it again beside "Verify this payment yourself". */""}
+    ${/* 16 Nov: the refusal's proof is kept, so the end screen offers it again beside "Verify this payment yourself". */""}
     if(j.proof&&typeof j.proof==='object'){S.refusedProof=j.proof;save()}
     const pdl=proofDl(j.proof);if(pdl)card.append(el('p','',pdl));
     card.append(endActs());
@@ -2052,7 +2052,7 @@ screen('books',{heading:(arg)=>arg&&arg.settled&&arg.settled.error?C.books.headi
   ${/* The main step on: another invoice in this same test company. Beside it this visit's own record (screen 5b); then
      Purser Cloud's guest dashboard, which is a sample company and not this one, said so under the link (try-fixes,
      13 Nov: it read as if it opened the visitor's own company).
-     14 Nov (owner's judges): the one-cent test is the main step on, a primary button; another invoice beside it. */""}
+     14 Nov: the one-cent test is the main step on, a primary button; another invoice beside it. */""}
   const above=!!(pid&&S.proposal.alone);const another=btn(above?B.anotherAbove:B.another,!pid||above);another.addEventListener('click',()=>show('invoice',above?{above:true}:undefined));
   const cloud=el('a','btn go-cloud',[el('span','',B.next),icon('external-link',16)]);cloud.href=DIDURL.cloud;cloud.target='_blank';cloud.rel='noopener';
   const what=btn(B.what);what.addEventListener('click',()=>show('did'));
@@ -2084,7 +2084,7 @@ screen('books',{heading:(arg)=>arg&&arg.settled&&arg.settled.error?C.books.headi
   const drawn=[];
   ${/* A block whose reads ended without drawing it (a draw threw) says so; none stays a skeleton. Then the way on. Every
      read ends: call() answers status 0 when the network fails, it never throws.
-     Jury, 17 Nov: after the agent's own payment the way on (an invoice above the limit, signed with a passkey) is the
+     After the agent's own payment the way on (an invoice above the limit, signed with a passkey) is the
      main button, and it takes the focus once shown. */""}
   const reveal=()=>{if(S.screen!=='books'||!tail.hidden)return;for(const k of [paid,booked,filed])if(k.querySelector('.sk-blk'))k.replaceChildren(note(B.failed));tail.hidden=false;if(above&&!only)try{another.focus({preventScroll:true})}catch(e){}};
   ${/* A block: its icon and heading, then what its read returned. */""}
@@ -2136,7 +2136,7 @@ screen('books',{heading:(arg)=>arg&&arg.settled&&arg.settled.error?C.books.headi
       const tr=mine.flatMap((e)=>(e.lines||[]).filter((l)=>String(l.account)==='1590')),sold=tr.find((l)=>l.debit_cents),bought=tr.find((l)=>l.credit_cents);
       if(sold&&bought&&sold.currency!==bought.currency){const c=el('td','en conv',fill(B.conv,{out:sold.currency+' '+fromCents(sold.debit_cents),in:bought.currency+' '+fromCents(bought.credit_cents)}));c.colSpan=3;tb.append(el('tr','',[c]))}
       const table=el('table','lines',[el('thead','',[el('tr','',[el('th','',B.account),el('th','r',B.debit),el('th','r',B.credit)])]),tb]);
-      ${/* In posting order (jury run, 15 Nov: "#10, #3, #4"). */""}
+      ${/* In posting order (15 Nov: a run listed #10, #3, #4). */""}
       const ids=mine.map((e)=>e&&e.entry_id!==undefined&&e.entry_id!==null?Number(e.entry_id):NaN).filter((n)=>isFinite(n)).sort((a,b)=>a-b).filter((n,i,a)=>a.indexOf(n)===i).map((n)=>'#'+n);
       booked.replaceChildren(block('booked',B.booked,[el('div','scroll',table),ids.length?el('p','ids',[el('span','muted',C.receipt.entries+' '),el('span','mono',ids.join(', '))]):null,el('p','bal '+(bal.even?'ok':'bad'),[icon(bal.even?'check':'triangle-alert',16),el('span','',bal.even?B.even:B.uneven)]),
         head?el('details','',[el('summary','',B.head),el('p','hash mono',[el('span','hl','#'+head.entry_id),' ',String(head.entry_hash||'')])]):null],bal.even?'ok':'bad'));
@@ -2167,7 +2167,7 @@ const FIN={p:null};
 ${/* 6 Your company: the export as a file, start again, and the recorded real runs (links to the site's /runs, dated). */""}
 screen('company',{heading:C.company.heading,draw(box){
   const Y=C.company;
-  ${/* 14 Nov (owner: "add a CTA, now it just ends"): a real finish. What the run did, from its own record; the three
+  ${/* 14 Nov: a real finish. What the run did, from its own record; the three
      steps; one primary way on (the real runs) and three quiet links; then the records; then Start again. No form.
      The line once its figures are in (live QA, 14 Nov): a shimmering placeholder until then; the plain line only when
      the figures cannot be read. The invoices were read when the paid screen was drawn (FIN), so it is usually at once. */""}
@@ -2188,12 +2188,12 @@ screen('company',{heading:C.company.heading,draw(box){
   const costLine=cm>0?el('p','muted cost',fill(Y.cost,{usd:(cm/1e6).toFixed(4),models:(S.cost.models||[]).join(', ')||'Claude'})):null;
   const did=el('ul','did',[['file-check',Y.didFiled],['scan-face',Y.didSigned],['circle-check',Y.didPaid]].map(([n,w])=>el('li','',[el('span','dic',icon(n,22)),el('span','',w)])));did.setAttribute('aria-label',Y.did);
   const out=(cls,label,href)=>{const a=el('a',cls,label);a.href=href;a.rel='noopener';a.target='_blank';return a};
-  ${/* 15 Nov (owner: "I'm stuck at the end"): one primary way on, the live sandbox runs on /proof; three secondary ones.
-     11 Dec (Max): the journey's pilot is the one main way on now; the live sandbox runs stay one tap away, quiet. */""}
+  ${/* 15 Nov: one primary way on, the live sandbox runs on /proof; three secondary ones.
+     11 Dec: the journey's pilot is the one main way on now; the live sandbox runs stay one tap away, quiet. */""}
   const rails=out(C.journey?'btn quiet proofl':'btn primary big proofl',[el('span','',Y.rails),icon('arrow-right',18)],PROOF);
   const more=el('div','acts more',[out('btn quiet verifyl',[el('span','',C.verifyYourself.verify),icon('external-link',14)],C.verifyYourself.url),out('btn quiet',[icon('play',14),el('span','',Y.film)],C.film),out('btn quiet',[el('span','',Y.cloud),icon('external-link',14)],C.finish.cloud),out('btn quiet',[el('span','',Y.star),icon('external-link',14)],C.finish.repo)]);
   {const n=C.finish.negotiate;if(n){const a=el('a','btn quiet negl',[el('span','',n.label),icon('arrow-right',14)]);a.href=n.href;more.append(a)}}
-  ${/* 16 Nov (Max: "after the run we receive an option to download the json and put it in the terminal"): this run's proof
+  ${/* 16 Nov: this run's proof
      (the refusal's when the one cent was tried, else the payment's), first among the ways on, with the command beside it. */""}
   {const dl=proofDl(S.refusedProof||S.proof);if(dl){dl.classList.add('finishdl');more.prepend(dl);more.append(el('p','hint mono cmdl',C.verifyYourself.cmd))}}
   ${/* The records: the PDF a person reads, the JSON for developers. */""}
@@ -2210,7 +2210,7 @@ screen('company',{heading:C.company.heading,draw(box){
   yes.addEventListener('click',()=>{clearTimeout(renewTimer);renewTimer=null;forget();show('start')});
   const runs=el('ul','runs');
   for(const r of C.recorded){const a=el('a','',[el('span','rt',r.title),el('span','rd',fill(Y.recorded,{date:r.date}))]);a.href=RUNS+'#'+r.key;a.rel='noopener';a.target='_blank';runs.append(el('li','',a))}
-  ${/* 21 Nov (owner, judges on Monday): the product frame's finish (V2_COPY's company.fin): what this run paid and refused,
+  ${/* 21 Nov: the product frame's finish (V2_COPY's company.fin): what this run paid and refused,
      each row from the engine's own records with its proof file, then the way into Purser Cloud; the rest folded. */""}
   if(Y.fin){finishV2(box,{fin,rails,more,records:el('div','records',[line,el('div','acts',[dl,json])]),again,ask,runs});return}
   box.append(done,agentsNext(),...(costLine?[costLine]:[]),did,runScore(),journey(C.journey),el('div','acts next',[rails]),more,proofBand(),el('div','records',[line,el('div','acts',[dl,json])]),el('p','againl',again),ask,el('details','',[el('summary','',Y.runs),runs]));
@@ -2232,7 +2232,7 @@ ${/* The product frame's finish (21 Nov): one summary of the run, row by row fro
    signed payment and the refusal each with its proof file; then Purser Cloud (its demo company, read only); then the
    details, folded. Nothing is assumed: a payment above the limit was signed (the engine pays nothing above it without the
    passkey); one within it is called the agent's only when the engine's own event says so.
-   11 Dec (Max): the way on after the run, as a short animation: three stops (this demo, a pilot, Purser Cloud) with the
+   11 Dec: the way on after the run, as a short animation: three stops (this demo, a pilot, Purser Cloud) with the
    path lit stop by stop, then the two ways on, then what is new. Built from elements, no markup strings; the motion is
    CSS only and stops under prefers-reduced-motion. It starts when the section comes into view. */""}
 function journey(J,quiet){
@@ -2249,7 +2249,7 @@ function journey(J,quiet){
   if('IntersectionObserver' in window){const io=new IntersectionObserver((es)=>{if(es.some((e)=>e.isIntersecting)){play();io.disconnect()}},{threshold:0.25});io.observe(sec)}else play();
   return sec;
 }
-${/* 13 Dec 2026 (the owner: one demo; "add that it is also possible agent to agent"): the CFO demo's last step, the way
+${/* 13 Dec 2026 (one demo, and the way from agent to agent in it): the CFO demo's last step, the way
    into agent to agent in this same test company (no new company is made). */""}
 function agentsNext(){
   const N=C.choose.agents.next;if(!N)return el('div','');
@@ -2263,7 +2263,7 @@ function finishV2(box,P){
   const rows=el('ol','fin-rows');
   const verify=el('a','btn quiet verifyl',[el('span','',C.verifyYourself.verify),icon('external-link',14)]);verify.href=C.verifyYourself.url;verify.target='_blank';verify.rel='noopener';
   const sum=el('section','fin-sum',[el('p','fin-eb',F.eyebrow),total,el('p','fin-sub',F.sub),rows,el('div','fin-acts',[verify])]);
-  ${/* 14 Dec 2026 (the owner: "a double Purser Cloud", then "bring you to this big blue screen"): the big blue section is
+  ${/* 14 Dec 2026 (Purser Cloud stood here twice): the big blue section is
      the one Purser Cloud on the finish, with the one main button; the journey shows only the pilot's card (journey(..,true)). */""}
   const go=el('a','btn primary big fin-go',[el('span','',F.cloudGo),icon('arrow-up-right',18)]);go.href=C.finish.cloud;go.target='_blank';go.rel='noopener';
   const own=el('a','fin-own',[el('span','',F.cloudOwn),icon('arrow-right',14)]);own.href=C.finish.start;own.target='_blank';own.rel='noopener';
@@ -2273,7 +2273,7 @@ function finishV2(box,P){
   cloud.id='fin-cloud';cloud.tabIndex=-1;
   const hood=el('details','fin-hood',[el('summary','',F.hood),el('div','fin-hood-b',[el('div','acts next',[P.rails]),P.more,proofBand(),P.records,el('details','',[el('summary','',C.company.runs),P.runs])])]);
   const sc=runScore();
-  ${/* 14 Dec 2026 (the owner): the ways on first, at the top: Purser Cloud's demo company (the one main button), a pilot, and
+  ${/* 14 Dec 2026: the ways on first, at the top: Purser Cloud's demo company (the one main button), a pilot, and
      this run's books, which the agents made on their own (shown only when this run has a settled payment to show). */""}
   const tl=(cls,label,ic,href)=>{const a=el('a','btn '+cls+' fin-top-go',[el('span','',label),icon(ic,16)]);a.href=href;a.target='_blank';a.rel='noopener';return a};
   ${/* Purser Cloud: down to the big blue section on this page (its own button opens the demo company). */""}
@@ -2377,7 +2377,7 @@ const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 
 /** /try's search title (src/lib/seo.ts, 21 Dec 2026: the category first, the brand last). */
 export const TRY_TITLE = "The full demo: a test company's payables, with AI agents · Purser";
-/** What /try is, for a search engine or a link preview (final jury, 13 Nov: the page had no meta description). */
+/** What /try is, for a search engine or a link preview (13 Nov: the page had no meta description). */
 export const TRY_DESCRIPTION = "Run a test company's payables: AI agents read and check each invoice, and you approve what is above their limit with your passkey. Test money: paid through the Airwallex sandbox when this deployment allows it, else on a simulated bank; deleted after 24 hours.";
 
 /** The suite's count from its last full run (docs/assets/test-summary.json, written by npm run test-count), as words. */
@@ -2405,7 +2405,7 @@ function startSample(): { vendor: string; invoice_no: string; money: string; due
 }
 
 /**
- * /try without JavaScript (30 Nov, the owner: "so the page is not blank"): served in the page as plain HTML inside a
+ * /try without JavaScript: served in the page as plain HTML inside a
  * <noscript>, so a reader with script off (or a link preview, a crawler) sees what the demo is, the demo video, and the
  * sample invoice it starts from (the clean sample's own row, as the start card shows it). No figure that is not the
  * sample's, no claim beyond the description.
@@ -2497,7 +2497,7 @@ const PAGE_HEADERS = {
 };
 /**
  * /try is one page wherever it is served (the site passes it on; purser-try serves it too) and whatever its query (?v=1,
- * ?present=1): its canonical address is the site's /try (the owner, 20 Nov: the public pages are indexable).
+ * ?present=1): its canonical address is the site's /try (20 Nov: the public pages are indexable).
  */
 export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}${TRY_FULL_PATH}>; rel="canonical"`;
 
@@ -2505,9 +2505,9 @@ export const TRY_CANONICAL_LINK = `<${SITE_ORIGIN}${TRY_FULL_PATH}>; rel="canoni
 /** GET /try: the page under the console's policy, with a fresh nonce. */
 export function tryPageResponse(_req: Request, url: URL, env: CloudEnv): Response {
   const n = nonce();
-  // 16 Nov (Max: "make version 2 permanent"): /try is the product frame and its words (cloud/src/try/presentMode.ts);
+  // 16 Nov: /try is the product frame and its words (cloud/src/try/presentMode.ts);
   // ?present=1 is recording mode on top. The release's page, its negotiation and the jury tour included, stays at ?v=1
-  // (and ?tour=1). 24 Dec 2026 (the owner: "it needs to be clean"): every other address is the one slip
+  // (and ?tour=1). 24 Dec 2026: every other address is the one slip
   // (cloud/src/try/oneSlip.ts), Dutch with ?lang=nl; the frame it replaces lives on in recording mode only.
   const q = url.searchParams;
   const cfg = { origin: env.origin, rpId: env.rpId }, present = q.get("present") === "1", release = !present && (q.get("v") === "1" || q.get("tour") === "1");
@@ -2516,5 +2516,5 @@ export function tryPageResponse(_req: Request, url: URL, env: CloudEnv): Respons
   return new Response(html, { status: 200, headers: { ...PAGE_HEADERS, "content-security-policy": consoleCsp(n), link: TRY_CANONICAL_LINK } });
 }
 
-/** /try's own link preview (30 Nov, the owner): its title and description, its canonical address on the site. */
+/** /try's own link preview: its title and description, its canonical address on the site. */
 export const TRY_PREVIEW_TAGS = previewTags({ title: "Purser · Try it: a test company's payables, hands-on", description: TRY_DESCRIPTION, url: `${SITE_ORIGIN}${TRY_FULL_PATH}` }).join("");
