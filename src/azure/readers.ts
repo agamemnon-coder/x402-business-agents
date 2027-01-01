@@ -11,7 +11,9 @@
 // the Worker and the engine, with the words that go with it (./elsewhere.ts).
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { ClassifySchema } from "../ap/classify.js";
 import type { Asker } from "../ap/read.js";
+import { ApReadingSchema } from "../ap/reading.js";
 import { SecondReadingSchema, type SecondReading } from "../ap/secondReader.js";
 import type { Read } from "../claude/reader.js";
 import { fallbackRecorded, ownerSaidYes } from "../compliance/recordedServices.js";
@@ -47,16 +49,20 @@ export const readerNames = (s: AzureSettings): string[] => [...textReaders(s), D
 /** What the invoice says of a scan while no such plan has passed. */
 export const NO_SCANS = "no AI here has read enough scans right to read one without you, so read this one yourself";
 
+/** What a text is sent for: to be told what it is, and to be read. */
+const READS = [ClassifySchema, ApReadingSchema] as const;
+
 /** `evaluated`: the models for a text, and the plans for a scan. */
 export function azureAsker(db: DB, s: AzureSettings, tokens: AzureTokens, deps: Omit<AzureDeps, "tokens">): Asker {
   // Inside, the scan's list is the names of the one plan that passed, or nobody.
   const scans = deps.evaluated.scan.includes(scanPlan(s)), inner = { ...deps, evaluated: { text: deps.evaluated.text, scan: scans ? readerNames(s) : [] } };
   const first = new AzureOpenAiReader(db, s.openai, { ...inner, tokens: tokens.openai });
   const second = new DocumentIntelligenceReader(db, s.document_intelligence, { ...inner, tokens: tokens.documents });
-  const ask: Asker["ask"] = (a, fallback) => first.ask(a, fallback);
-  if (!scans) return { name: aiName("azure"), ask, noScans: NO_SCANS };
+  // What the owner said yes to, and its row in the register says: what comes in as an invoice is read. Any other question is not sent.
+  const ask: Asker["ask"] = async (a, fallback) => ((READS as readonly unknown[]).includes(a.schema) ? first.ask(a, fallback) : { value: fallback(), source: "fallback", model: null, note: "Azure only reads here" });
+  if (!scans) return { name: aiName("azure"), onlyReads: true, ask, noScans: NO_SCANS };
   return {
-    name: aiName("azure"),
+    name: aiName("azure"), onlyReads: true,
     ask,
     askPdf: (a, fallback) => ((a.schema as unknown) === SecondReadingSchema
       ? second.second(a, fallback as () => SecondReading) as Promise<Read<never>>

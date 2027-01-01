@@ -5,7 +5,7 @@
 // It is a piece of the document, so it is kept as the scan's text is: under the company's own key or not at all, in the row of
 // the scan (boxes_json, beside the places), and it is opened for nobody but who may open the document (cloud/node-host/azure/
 // scanName.ts). It goes to no model from here, into no log, no export and no copy in the cloud's database.
-import { DocUnopenable, LEDGER_SEALED, ledgerSealOf, openLedgerText, sealLedgerText } from "../db/ledgerSeal.js";
+import { cutAad, DocUnopenable, isCut, LEDGER_SEALED, ledgerSealOf, openLedgerText, sealLedgerText, type SealedCut } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
 import { assessAgainst } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
@@ -14,13 +14,10 @@ import { apInvoice } from "./store.js";
 
 /** A line longer than this is no line: not kept (base64). */
 const CUT_MAX = 400_000;
-const aad = (docSha: string): string => `ap_scan_readings.boxes_json.name|${docSha}`;
-interface SealedCut { cut: "name"; sealed: string }
-const isCut = (x: unknown): x is SealedCut => !!x && typeof x === "object" && (x as Partial<SealedCut>).cut === "name" && typeof (x as Partial<SealedCut>).sealed === "string";
 
 /** What is kept of where things stand on a scan's page, and the cut of the name with it where this ledger has a key to keep it under. */
 export function boxesJson(db: DB, docSha: string, boxes: readonly Box[], name: string | null | undefined): string {
-  return JSON.stringify(name && name.length <= CUT_MAX && ledgerSealOf(db)?.on() ? [...boxes, { cut: "name", sealed: sealLedgerText(db, name, aad(docSha)) } satisfies SealedCut] : boxes);
+  return JSON.stringify(name && name.length <= CUT_MAX && ledgerSealOf(db)?.on() ? [...boxes, { cut: "name", sealed: sealLedgerText(db, name, cutAad(docSha)) } satisfies SealedCut] : boxes);
 }
 /** The places alone. */
 export const boxesIn = (json: string): Box[] => (JSON.parse(json) as unknown[]).filter((x) => !isCut(x)) as Box[];
@@ -37,7 +34,7 @@ export function scanName(db: DB, invoiceId: string): ScanName | null {
   // One that stands there unencrypted was put there by somebody else.
   if (!row || !kept || row.doc_sha256 !== inv.doc_sha256 || !kept.sealed.startsWith(LEDGER_SEALED)) return null;
   let png: string;
-  try { png = openLedgerText(db, kept.sealed, aad(row.doc_sha256)); } catch (e) { if (e instanceof DocUnopenable) return null; throw e; }
+  try { png = openLedgerText(db, kept.sealed, cutAad(row.doc_sha256)); } catch (e) { if (e instanceof DocUnopenable) return null; throw e; }
   if (!/^iVBORw0KGgo[A-Za-z0-9+/]+={0,2}$/.test(png)) return null;
   const found = assessAgainst(suppliersOnFile(db), { vendor: inv.vendor, iban: "", bic: "" }, "", "");
   return { png, read: inv.vendor, on_file: found.allowlisted?.name ?? found.signals.find((s) => s.code === "lookalike_vendor")?.on_file ?? null };

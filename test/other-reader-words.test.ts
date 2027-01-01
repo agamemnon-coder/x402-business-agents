@@ -33,6 +33,7 @@ import { azureAsker } from "../src/azure/readers.js";
 import { fallbackRecorded } from "../src/compliance/recordedServices.js";
 import type { TransferRow } from "../src/compliance/transferRecord.js";
 import { parseReview } from "../src/dashboard/snapshot.js";
+import { audit } from "../src/audit/log.js";
 import { openDb } from "../src/db/open.js";
 import { actionBudget } from "../src/engine/budget.js";
 import { publicEvent } from "../src/engine/events.js";
@@ -82,8 +83,8 @@ describe("the pages' own sentences", () => {
 
   it("who keeps the data: Microsoft, in both languages, also where only that is said and Claude reads", () => {
     azure();
-    for (const s of ["The storage they are in is encrypted by Microsoft Azure", "De opslag waar ze in staan is versleuteld door Microsoft Azure", '"cs.rec.acc.r.microsoft-azure":"Keeps everything Purser holds for your company: invoices, books and people, and its AI reads the text of invoices of made-up companies until your company turns that off."',
-      '"cs.rec.acc.r.microsoft-azure":"Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen, en de AI ervan leest de tekst van facturen van verzonnen bedrijven tot je bedrijf dat uitzet."', "Runs Purser and keeps your data, and its AI reads the text of invoices of made-up companies", "Hier draait Purser en staan je gegevens, en de AI ervan leest de tekst van facturen van verzonnen bedrijven", "sv_microsoft-azure"]) expect(consolePage("n", CFG)).toContain(s);
+    for (const s of ["The storage they are in is encrypted by Microsoft Azure", "De opslag waar ze in staan is versleuteld door Microsoft Azure", '"cs.rec.acc.r.microsoft-azure":"Keeps everything Purser holds for your company: invoices, books and people, and its AI reads the text of what comes in as an invoice at made-up companies until your company turns that off."',
+      '"cs.rec.acc.r.microsoft-azure":"Bewaart alles wat Purser van je bedrijf heeft: facturen, boekhouding en mensen, en de AI ervan leest de tekst van wat als factuur binnenkomt bij verzonnen bedrijven tot je bedrijf dat uitzet."', "Runs Purser and keeps your data, and its AI reads the text of what comes in as an invoice at made-up companies", "Hier draait Purser en staan je gegevens, en de AI ervan leest de tekst van wat als factuur binnenkomt bij verzonnen bedrijven", "sv_microsoft-azure"]) expect(consolePage("n", CFG)).toContain(s);
     forgetDeployment(); useDeployment({ ELSEWHERE: azureElsewhere(null) });
     const page = consolePage("n", CFG);
     expect(page).toContain("AI-generated: Claude read these details from the invoice.");
@@ -280,12 +281,15 @@ describe("what a model of Azure's read and wrote is said to be a model's", () =>
     return { db, id: out.invoice.id, proposal: paid.proposal.proposal_id, dir };
   };
 
-  it("the advice beside a payment names the model, for the CFO and for machines; the detail page and the record too", async () => {
+  it("the advice beside a payment is code's, as Azure is asked for none; one a model wrote names it, for the CFO and for machines", async () => {
     const { db, id, proposal, dir } = await filed();
     const said = (db.prepare("SELECT explanation FROM proposals WHERE proposal_id = ?").get(proposal) as { explanation: string }).explanation;
-    expect(said).toBe(`[${LARGE}] NOTE: ${NOTE}`);
-    expect(parseReview(said)).toMatchObject({ model: LARGE, ai_generated: true });
-    expect(timeline(db, id).find((t) => t.kind === "note")).toMatchObject({ detail: `by ${LARGE} (advisory)`, by: "Azure OpenAI", vars: { model: LARGE } });
+    for (const x of [NOTE, LARGE, "Azure"]) expect([x, said.includes(x)]).toEqual([x, false]);
+    expect(db.prepare("SELECT review_by AS b, read_by LIKE 'azure:%' AS r FROM ap_invoices WHERE id = ?").get(id)).toEqual({ b: "code", r: 1 });
+    // A note a model wrote before, in a ledger that has one.
+    audit(db, "treasury", "ap.review_note", id, { by: `azure:${LARGE}`, status: "ready" });
+    expect(timeline(db, id).filter((t) => t.kind === "note").at(-1)).toMatchObject({ detail: `by ${LARGE} (advisory)`, by: "Azure OpenAI", vars: { model: LARGE } });
+    expect(parseReview(`[${LARGE}] NOTE: ${NOTE}`)).toMatchObject({ model: LARGE, ai_generated: true });
     rmSync(dir, { recursive: true, force: true });
   });
 

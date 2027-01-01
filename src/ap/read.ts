@@ -26,6 +26,8 @@ export interface Asker {
   closeUp?: (a: { task: string; pictures: readonly ClosePicture[] }) => Promise<Read<CloseUp | null>>;
   /** Why a reader without askPdf reads no scans, in the words the invoice carries. */
   noScans?: string;
+  /** It reads what comes in as an invoice, and nothing else is asked of it: the note about a held one is code's (./review.ts). */
+  onlyReads?: true;
 }
 
 /** The expense accounts a supplier invoice may be booked to (a model may only suggest one of these). */

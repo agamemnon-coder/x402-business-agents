@@ -61,6 +61,10 @@ export const plainWhereSealed = (db: DB, stored: string): boolean => !stored.sta
 
 /** What a scan's transcription is bound to. */
 export const transcriptionAad = (docSha256: string): string => `ap_scan_readings.transcription|${docSha256}`;
+/** The line with the supplier's name, cut out of a scan, and where it stands: in boxes_json, beside the places (src/ap/scanName.ts). */
+export const cutAad = (docSha256: string): string => `ap_scan_readings.boxes_json.name|${docSha256}`;
+export interface SealedCut { cut: "name"; sealed: string }
+export const isCut = (x: unknown): x is SealedCut => !!x && typeof x === "object" && (x as Partial<SealedCut>).cut === "name" && typeof (x as Partial<SealedCut>).sealed === "string";
 /** What the Finder's facts of one document are bound to (src/finder/ledger.ts). */
 export const finderAad = (docSha256: string): string => `ap_finder_facts.facts|${docSha256}`;
 /** What the key of a text beside the audit chain is bound to. */

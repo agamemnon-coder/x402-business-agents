@@ -87,6 +87,7 @@ import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
 import { boxesJson } from "./scanName.js";
+import { noteOwnReading } from "./ownReading.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
@@ -762,6 +763,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       reading.iban.slice(-4), reading.bic, sealColumn(db, "ap_invoices.reading_json", id, JSON.stringify(reading)), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText && !partly ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null,
       kind === "credit_note" ? cleanText(peppol?.invoice.credits ?? creditedInvoiceNo(checkText), 80) || null : null);
+  // Whether plain code read the same as what is filed: what is paid by itself has to (./ownReading.ts). A scan has no text of its own, so never.
+  noteOwnReading(db, sha, { ...reading, doc_kind: kind, read_by: readBy }, reading, scan ? "" : text, !!peppol);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.
