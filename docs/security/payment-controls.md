@@ -247,7 +247,8 @@ flowchart LR
 | an agent or a model asked for the rule | `proposePolicyChange` in [policyChange.ts](../../src/executors/policyChange.ts) | the same |
 | the engine was put back from a backup that holds another rule than the one kept outside it | [`keptSelfPay`](../../cloud/src/engine/selfPayKept.ts) | [self-pay.test.ts](../../test/self-pay.test.ts) |
 | the mail server did not show who sent it, or the mail brought another invoice or another file | `cameByMail` in [selfPay.ts](../../src/engine/selfPay.ts), `afterFiled` | the same |
-| the From line is not plainly one address, or the address is the company's own: a member's, or at the company's domain | [`senderAddressOf`](../../src/lib/mailAuth.ts), `ownAddress` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [mail-new-senders.test.ts](../../test/mail-new-senders.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| the From line is not plainly one address, or the address is the company's own: a member's, or at the company's domain | [`senderAddressOf`](../../src/lib/mailAuth.ts), `whoseMail` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [mail-new-senders.test.ts](../../test/mail-new-senders.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| no mail domain of the company's own is known: no member at one, no identity check, and none named in the signed rule. In a sandbox company too | `whoseMail`, `ownMail` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
 | it did not come by the mail's own way in: a mail somebody saved and handed in is none, whatever it says of itself | `refusal` in [selfPay.ts](../../src/engine/selfPay.ts) | [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
 | the mail came before the rule was signed, or more than an hour ago, however late it is filed | `refusal` | the same |
 | this address never mailed an invoice of this very supplier and account that was paid, its sender shown | `cameByMail` | the same |
@@ -273,7 +274,11 @@ flowchart LR
   the practice limit where its CFO never decided about a limit. That record is worth nothing in any other company.
 - **What it is not against.** A supplier's own mailbox in other hands can send an invoice for the supplier's own account on file:
   the amounts of the rule are the bound. A fixed monthly amount is held as a possible copy within 45 days, as always, so it
-  waits. An invoice from Outlook waits too, until the sender check there is shown to be right.
+  waits. An invoice from Outlook waits too, until the sender check there is shown to be right. A mailbox outside the company that
+  forwards for it, such as an accountant's, is not known to be the company's: it counts as the sender it is, so once a bill from
+  there was paid, the next one of that same supplier and account can be paid by itself. Who wants none of those to be keeps the rule off.
+- **What always waits, though it is honest.** A supplier whose name in the From line has brackets, and a mail with a digital
+  signature (S/MIME, PGP), which is another file in it. The invoice's own page says so.
 
 ## A bill the supplier collects itself
 
@@ -325,7 +330,7 @@ Refusals first: [`direct-debit-hold.test.ts`](../../test/direct-debit-hold.test.
 | `payee.cooling_hours` | 0 (off) | longer | shorter, off |
 | `payee.cooling_small_eur` | 0.00 | lower | higher |
 | `payee.micro_verify` | off | `on` (refused: not connected) | off |
-| `ap.self_pay` | off (empty) | a lower amount or number, off | on, or any number higher |
+| `ap.self_pay` | off (empty) | a lower amount or number, off | on, any number higher, or another own mail domain |
 
 All off by default, like the cancel window on the runner, so a company that has not chosen them pays as before.
 Recommended for a real company: `payee.cooling_hours` 72, and `time.secure_required` on on the runner; `payee.micro_verify` and

@@ -27,7 +27,8 @@ import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY }
 import { FRAUD_INTEL_CHOICES, FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "../fraudintel/rule.js";
 import { SANCTIONS_MAX_AGE_CHOICES, SANCTIONS_MAX_AGE_DEFAULT, SANCTIONS_MAX_AGE_KEY, SANCTIONS_STALE_HOLD_CHOICES, SANCTIONS_STALE_HOLD_DEFAULT, SANCTIONS_STALE_HOLD_KEY, SANCTIONS_THRESHOLD_CHOICES, SANCTIONS_THRESHOLD_DEFAULT, SANCTIONS_THRESHOLD_KEY } from "../compliance/sanctions/rule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
-import { SELF_PAY_KEY, SELF_PAY_LABEL, selfPayProblem } from "./selfPayRule.js";
+import { SELF_PAY_KEY, SELF_PAY_LABEL, readSelfPay, selfPayProblem } from "./selfPayRule.js";
+import { FREE_MAIL } from "../compliance/freeMail.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
 import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
@@ -155,7 +156,7 @@ const STATIC: Rule[] = [
 /** Why `to` cannot be the value of a text setting (a card's hours, merchant categories, currencies), or null. */
 function textProblem(r: Rule, to: string): string | null {
   if (r.key === "approval.aaguids") { const p = aaguidListProblem(to); return p ? `${r.label}: ${p}` : null; }
-  if (r.key === SELF_PAY_KEY) { const p = selfPayProblem(to); return p ? `${r.label}: ${p}` : null; }
+  if (r.key === SELF_PAY_KEY) { const own = readSelfPay(to)?.own, p = selfPayProblem(to) ?? (own && FREE_MAIL.has(own) ? `${own} is a mail service for everybody, not the company's own domain` : null); return p ? `${r.label}: ${p}` : null; }
   if ((CORRIDOR_KEYS as readonly string[]).includes(r.key)) { const p = corridorListProblem(r.key, to); return p ? `${r.label}: ${p}` : null; }
   const c = cardControlOf(r.key);
   if (!c) return `${r.label}: no rule reads this setting`;

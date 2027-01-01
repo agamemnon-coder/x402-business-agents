@@ -7,12 +7,13 @@ import { readFileSync } from "node:fs";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { EngineApi } from "../cloud/src/engine/api.js";
 import { SELF_PAY_KEPT_TABLE } from "../cloud/src/engine/selfPayKept.js";
+import { setCompanyMode } from "../cloud/src/pilot.js";
 import { afterFiled, SELF_PAY_RUNS_TABLE } from "../cloud/src/selfPayRun.js";
 import { useDocStore } from "../src/ap/docStore.js";
 import { audit } from "../src/audit/log.js";
 import type { DB } from "../src/db/open.js";
 import { EngineHost, parserOnly } from "../src/engine/host.js";
-import { selfPayRefusal, type SelfPayAsk } from "../src/engine/selfPay.js";
+import { noteSelfPaid, selfPayRefusal, type SelfPayAsk } from "../src/engine/selfPay.js";
 import { standInBank } from "../src/engine/standInBank.js";
 import { parseEml } from "../src/lib/eml.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
@@ -77,6 +78,24 @@ describe("an error or a stop right after code approved the payment", () => {
   });
 });
 
+describe("a payment that the execution guard declined", () => {
+  it("waits for a person, is not said to be started, and gives its place back; the engine says which it is", async () => {
+    const w = await selfPayWorld(c, "bewaker", { rule: ONE }), id = await untried(w, bill("Z-1"), ONE), was = w.payouts(), real = w.engine();
+    for (const [may, outcome] of [[false, "waits"], [true, "started"]] as const) {
+      await c.env.sql.run("DELETE FROM self_pay_runs WHERE tenant_id = ?", [w.t.id]);
+      const e = { ...env, engine: () => new Proxy({} as EngineApi, { get: (_t, k) => (k === "selfPay" ? async () => ({ outcome: "waits", why: "stopped", proposal_id: "P-9", ...(may ? { may_still_pay: true } : {}) }) : (real as unknown as Record<string | symbol, unknown>)[k]) }) };
+      await afterFiled(e, w.t.id, [id], "mail", FROM);
+      expect(await w.row("Z-1"), String(may)).toMatchObject({ outcome, why: "stopped", proposal_id: "P-9" });
+    }
+    const { host, db } = hostOn(c.copy(w.t.id)), p = (db.prepare("SELECT proposal_id AS id FROM ap_invoices WHERE invoice_no = 'BTX-1'").get() as { id: string }).id;
+    const declined = async () => { db.pragma("foreign_keys = OFF"); db.prepare("DELETE FROM transfers").run(); db.prepare("UPDATE proposals SET status = 'PENDING_APPROVAL' WHERE proposal_id = ?").run(p); db.prepare("UPDATE ap_invoices SET proposal_id = ?, status = 'waiting_cfo' WHERE id = ?").run(p, id); noteSelfPaid(db as unknown as DB, id, p, new Date()); return { ok: false as const, reason: "the guard declined it" }; };
+    const a = await host.selfPay(id, declined);
+    expect(a).toEqual({ outcome: "waits", why: "stopped", proposal_id: p });
+    expect((await host.selfPayState()).today).toBe(0);
+    db.close(); expect(w.payouts()).toBe(was);
+  });
+});
+
 describe("a payment of it that is approved, runs or has a payout, whoever began that", () => {
   it("is never said to wait for another try, and its place is not given back", async () => {
     const w = await selfPayWorld(c, "loopt"), id = await untried(w, bill("L-1"));
@@ -109,10 +128,33 @@ describe("whose mail it is, and when it came", () => {
     // A member's own free mailbox is that address alone: the service is everybody's.
     const free = { sender: "anna@gmail.com" }, id = await untried(w, bill("E-4")), two = await untried(w, bill("E-5"));
     await email("anna@gmail.com");
+    await w.set(KEY, writeSelfPay("250.00", 50, "10000.00", "northwind.example"));
     expect(await afterFiled(env, w.t.id, [id], "mail", free)).toEqual([{ outcome: "waits", why: "source" }]);
     expect(await afterFiled(env, w.t.id, [two], "mail", { sender: "anna2@gmail.com" })).toEqual([{ outcome: "paid", proposal_id: expect.any(String) }]);
     expect(await afterFiled(env, w.t.id, [await untried(w, bill("E-6"))], "mail", { sender: "" })).toEqual([{ outcome: "waits", why: "sender" }]);
     expect(w.payouts()).toBe(was + 1);
+  });
+  it("where no mail domain of the company's own is known, nothing that comes by mail is paid by itself, in a sandbox too, and the page says what to do; named in the signed rule, it is", async () => {
+    const { ownMail } = await import("../cloud/src/selfPayRun.js"), { SELF_PAID_WORDS } = await import("../cloud/src/selfPayView.js");
+    for (const [slug, email, k] of [["geen", null, 1], ["gratis", "anna@gmail.com", 2]] as const) {
+      const w = await selfPayWorld(c, slug, { email, alone: "5000.00", rule: MANY }), was = w.payouts(), no = `Q-${k}`;
+      if (k === 2) await setCompanyMode(c.env.sql, w.t.id, { sandbox: true, pilot: false }, "test", new Date());
+      await w.mail({ bills: [bill(no)] });
+      expect(await w.row(no), slug).toMatchObject({ outcome: "waits", why: "own_domain" });
+      expect([await ownMail(c.env.sql, w.t.id), w.payouts()]).toEqual([[], was]);
+      const page = (await c.req("GET", "/v1/engine/policy/security", { key: w.t.session })).json as { self_pay: { own_mail: string[] } };
+      expect(page.self_pay?.own_mail, JSON.stringify(page).slice(0, 300)).toEqual([]);
+      // Saying it is part of the very rule the CFO signs: without the signature nothing changes, and a service for everybody is refused.
+      const named = writeSelfPay("250.00", 50, "10000.00", "northwind.example");
+      await w.set(KEY, named, false); expect((await w.engine().selfPayState()).own).toBeUndefined();
+      for (const d of ["gmail.com", "hotmail.nl", "northwind", "a b.example"]) await expect(w.set(KEY, writeSelfPay("250.00", 50, "10000.00", d)), d).rejects.toThrow();
+      const x = await selfPayWorld(c, `${slug}2`, { email, alone: "5000.00", rule: named }), b4 = x.payouts();
+      await x.mail({ bills: [bill(`${no}2`)] });
+      expect([(await x.row(`${no}2`))!.outcome, x.payouts()]).toEqual(["paid", b4 + 1]);
+      await x.mail({ bills: [bill(`${no}3`)], from: "billing@mail.northwind.example", auth: "dkim=pass header.d=northwind.example; spf=pass smtp.mailfrom=a@northwind.example; dmarc=pass header.from=mail.northwind.example" });
+      expect(await x.row(`${no}3`)).toMatchObject({ outcome: "waits", why: "source" });
+    }
+    for (const l of ["en", "nl"] as const) expect(SELF_PAID_WORDS[l].own_domain).toMatch(l === "en" ? /Tell Purser your company's own mail domain/ : /Vertel Purser eerst het eigen maildomein/);
   });
   it("a mail somebody saved and handed in proves nothing, whatever it says of itself, and is not paid by itself", async () => {
     const w = await selfPayWorld(c, "map", { first: false }), hand = async (b: Bill) => { const r = await c.req("POST", "/v1/engine/documents", { key: w.t.session, body: { filename: "saved.eml", mime: "message/rfc822", base64: (await mailOf({ bills: [b] }, new Date())).toString("base64"), arrived_at: new Date().toISOString() } }); return r.status; };
@@ -234,6 +276,9 @@ describe("a rule that could not be noted outside the engine", () => {
     const away = vi.spyOn(c.env.sql, "run").mockImplementation((q, p) => (/self_pay_kept/.test(q) ? Promise.reject(new Error("D1 timed out")) : run(q, p)));
     expect(await w.engine().changeSecurity([{ key: KEY, to: "" }], off)).toMatchObject({ ok: false, code: "not_kept", reason: expect.stringMatching(/could not note it/) });
     expect((await w.engine().selfPayState()).on).toBe(false);
+    // Beside another setting it speaks for that rule alone: the other one was done, and is said to be.
+    const both = await w.engine().changeSecurity([{ key: KEY, to: "" }, { key: "ap.alone_eur", to: "" }], off);
+    expect(both).toMatchObject({ ok: true, not_kept: expect.stringMatching(/could not note it/) });
     away.mockRestore();
     await w.engine().sync();
     expect(await c.env.sql.first("SELECT mark FROM self_pay_kept WHERE tenant_id = ?", [w.t.id])).toEqual({ mark: "" });

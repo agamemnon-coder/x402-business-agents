@@ -9,7 +9,7 @@ import { proposePolicyChange } from "../src/executors/policyChange.js";
 import { MICRO_VERIFY_KEY, neverCompleted, SECOND_CHANNEL_KEY } from "../src/policy/paymentControlsRule.js";
 import { loosens, ruleFor, validateChange } from "../src/policy/rules.js";
 import { selfPayInForce, selfPayMark } from "../src/policy/selfPayInForce.js";
-import { readSelfPay, SELF_PAY_KEY, selfPayLoosens, selfPayProblem, writeSelfPay } from "../src/policy/selfPayRule.js";
+import { readSelfPay, SELF_PAY_KEY, selfPayDutch, selfPayLoosens, selfPayProblem, writeSelfPay } from "../src/policy/selfPayRule.js";
 import { KEY, RULE, selfPayCloud, selfPayWorld, type SelfPayWorld } from "./support/selfPayWorld.js";
 import { addPerson, stepUpHeaders } from "./support/cloud.js";
 
@@ -21,8 +21,16 @@ const write = (w: SelfPayWorld, value: string) => w.db().prepare("INSERT INTO se
 const on = async (w: SelfPayWorld) => (await w.engine().selfPayState()).on;
 
 describe("what the rule may say", () => {
+  it("the company's own mail domain is part of the signed words: another one, a new one or none any more asks for a signature again; no list, no address", () => {
+    const v = (own?: string) => writeSelfPay("250.00", 5, "1000.00", own);
+    expect(readSelfPay(v("northwind.example"))).toMatchObject({ a_day: 5, own: "northwind.example" });
+    for (const bad of ["Northwind.example", "northwind", "a@northwind.example", "a.example, b.example", "-a.example", "a..example", " a.example", "a.example\n"]) expect(readSelfPay(v(bad)), bad).toBeNull();
+    for (const [f, t, signed] of [["", "a.example", true], ["a.example", "b.example", true], ["a.example", "", true], ["a.example", "a.example", false]] as const) expect(selfPayLoosens(SELF_PAY_KEY, v(f || undefined), v(t || undefined)), `${f} to ${t}`).toBe(signed);
+    expect(selfPayLoosens(SELF_PAY_KEY, v("a.example"), "")).toBe(false);
+    expect(selfPayDutch(v("northwind.example"))).toBe("EUR 250.00 per factuur, 5 per dag, EUR 1000.00 per dag, eigen mail op northwind.example");
+  });
   it("only the one written form, within its bounds; anything else is no rule", () => {
-    expect(readSelfPay("EUR 250.00 each, 5 a day, EUR 1000.00 a day")).toEqual({ each: "250.00", each_cents: 25_000, a_day: 5, day: "1000.00", day_cents: 100_000 });
+    expect(readSelfPay("EUR 250.00 each, 5 a day, EUR 1000.00 a day")).toEqual({ each: "250.00", each_cents: 25_000, a_day: 5, day: "1000.00", day_cents: 100_000, own: null });
     for (const v of ["", "on", "250.00", "EUR 250 each, 5 a day, EUR 1000.00 a day", "EUR 250.00 each, 0 a day, EUR 1000.00 a day", "EUR 250.00 each, 51 a day, EUR 1000.00 a day", "EUR 250.00 each, 05 a day, EUR 1000.00 a day", "EUR 0.99 each, 5 a day, EUR 1000.00 a day", "EUR 10000.01 each, 5 a day, EUR 20000.00 a day",
       "EUR 250.00 each, 5 a day, EUR 249.99 a day", "EUR 250.00 each, 5 a day, EUR 100000.01 a day", "USD 250.00 each, 5 a day, EUR 1000.00 a day", " EUR 250.00 each, 5 a day, EUR 1000.00 a day", "EUR 250.00 each, 5 a day, EUR 1000.00 a day\n", "EUR -1.00 each, 5 a day, EUR 1000.00 a day", "EUR 00250.00 each, 5 a day, EUR 1000.00 a day"]) {
       expect(readSelfPay(v), v).toBeNull();

@@ -82,7 +82,7 @@ export function selfPayCloud(o: { secureDefaults?: boolean } = {}): SelfPayCloud
   });
 }
 
-export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: Parameters<TestCloud["tenant"]>[1]; alone?: string | null; rule?: string | null; first?: boolean } = {}): Promise<SelfPayWorld> {
+export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: Parameters<TestCloud["tenant"]>[1]; alone?: string | null; rule?: string | null; first?: boolean; /** The member's address; null: none. */ email?: string | null } = {}): Promise<SelfPayWorld> {
   const t = await c.tenant(slug, o.tenant), phone = new FakeAuthenticator("platform");
   const s = await c.req("POST", "/v1/engine/passkey/start", { key: t.session });
   const fin = await c.req("POST", "/v1/engine/passkey/finish", { key: t.session, body: { code: s.json.code, credential: phone.register({ challenge: s.json.challenge as string, origin: ORIGIN, rpId: RP }) } });
@@ -120,6 +120,8 @@ export async function selfPayWorld(c: SelfPayCloud, slug: string, o: { tenant?: 
     rows: (event) => (db().prepare("SELECT subject, payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { subject: string; payload_json: string }[]).map((r) => ({ subject: r.subject, payload: JSON.parse(r.payload_json) as Record<string, unknown> })),
   };
   await engine().status();
+  // Whose mail a company's own is has to be known before anything is paid by itself (cloud/src/selfPayRun.ts ownMail).
+  await c.env.sql.run("UPDATE users SET email = ? WHERE tenant_id = ? AND email IS NULL", [o.email === undefined ? "cfo@northwind.example" : o.email, t.id]);
   if (o.first !== false) await w.firstPaid();
   if (o.alone !== null) await w.set("ap.alone_eur", o.alone ?? "900.00");
   if (o.rule !== null) await w.set(KEY, o.rule ?? RULE);
