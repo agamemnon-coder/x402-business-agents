@@ -1268,9 +1268,13 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
-    const next = setStatus(db, inv.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
-    // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
-    if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
+    // P13-011: an invoice stored before its order existed draws on it once it is checked again. What it may ask and what it draws are about
+    // the same order, so both are written in one step: nobody finds it ready on one order while it draws on another.
+    const about = inv, next = db.transaction(() => {
+      const n = setStatus(db, about.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
+      if (about.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, about.id, about.vendor, scanned ? scanned.transcription ?? "" : text, about.total, about.currency, now);
+      return n;
+    })();
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
     if (said) recordEnded(db, inv.id, said, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);
