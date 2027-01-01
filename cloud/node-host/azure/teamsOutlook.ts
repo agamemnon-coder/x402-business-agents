@@ -33,12 +33,14 @@ import { QuotaExceeded } from "../../src/storageQuota.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { liveAnswer, officeAnswer } from "./officeAnswer.js";
+import { cellRoutes } from "./officeCells.js";
+import { cellsJs, cellsMetadata } from "./officeCellsJs.js";
 import { excelRoutes } from "./officeExcel.js";
 import { moreRoutes } from "./officeMore.js";
 import { officeSay, type OfficeWord } from "./officeWords.js";
 import type { Share } from "./teams.js";
 import { PANE_ICONS } from "./teamsIcons.gen.js";
-import { paneHeaders, panePage, type PaneFor } from "./teamsPane.js";
+import { CELLS_JS, CELLS_JSON, paneHeaders, panePage, type PaneFor } from "./teamsPane.js";
 import { langOf } from "./teamsTab.js";
 import type { Tied } from "./teamsTies.js";
 import { PANE_CLIENTS } from "./teamsToken.js";
@@ -175,10 +177,15 @@ export function paneOf(d: OutlookDeps): Pane {
 
 export function outlookRoutes(d: OutlookDeps): Route[] {
   const { sql, origin } = d, pane = paneOf(d);
-  const page = (of: PaneFor) => async (c: Ctx): Promise<Response> => { const nonce = randomToken(16); return new Response(panePage({ origin, nonce, lang: langOf(c.url.searchParams.get("lang")) }), { status: 200, headers: paneHeaders(nonce, of) }); };
+  const page = (of: PaneFor, cells = false) => async (c: Ctx): Promise<Response> => { const nonce = randomToken(16); return new Response(panePage({ origin, nonce, lang: langOf(c.url.searchParams.get("lang")), cells }), { status: 200, headers: paneHeaders(nonce, of) }); };
+  // The same for everybody and nothing of a company: Excel in a browser fetches them from its own address, so any page may read them.
+  const open = (type: string, body: string) => async (): Promise<Response> => new Response(body, { status: 200, headers: { "content-type": `${type}; charset=utf-8`, "cache-control": "public, max-age=3600", "access-control-allow-origin": "*", "cross-origin-resource-policy": "cross-origin", "x-content-type-options": "nosniff" } });
   return [
     { method: "GET", path: "/v1/teams/outlook", summary: "The page of Purser's pane beside a mail in Outlook. It holds nothing of a company; only Outlook may show it in a frame.", need: "public", run: page("outlook") },
     { method: "GET", path: "/v1/teams/office", summary: "The same page for Word, Excel and PowerPoint. It holds nothing of a company; only those may show it in a frame.", need: "public", run: page("office") },
+    { method: "GET", path: "/v1/teams/excel", summary: "The same page for Excel, with the script of Purser's functions (=PURSER.DUE() and the others), which Excel keeps running while the workbook is open. It holds nothing of a company.", need: "public", run: page("office", true) },
+    { method: "GET", path: CELLS_JSON, summary: "The list of Purser's functions as Excel reads it: names, words and parameters. The same for everybody.", need: "public", run: open("application/json", JSON.stringify(cellsMetadata(origin))) },
+    { method: "GET", path: CELLS_JS, summary: "The script of Purser's functions in Excel. The same for everybody; it asks GET /v1/teams/outlook/cells with the token Excel gives it.", need: "public", run: open("text/javascript", cellsJs(origin)) },
     { method: "GET", path: "/v1/teams/outlook/icon/{size}", summary: "Purser's mark for its button in Outlook, Word, Excel and PowerPoint: a PNG of 16, 32 or 80 pixels.", need: "public", run: async (c) => {
       const png = Object.hasOwn(PANE_ICONS, c.params[0]!) ? PANE_ICONS[c.params[0] as keyof typeof PANE_ICONS] : null;
       return png ? new Response(new Uint8Array(Buffer.from(png, "base64")), { status: 200, headers: { "content-type": "image/png", "cache-control": "public, max-age=86400" } }) : json(404, { error: "no such size" });
@@ -226,6 +233,7 @@ export function outlookRoutes(d: OutlookDeps): Route[] {
       return json(200, { files, left: all.length - files.length + m.other.filter((n) => !m.xml.some((x) => x.filename === n)).length, headers: headers.length > 64_000 ? "" : headers });
     } },
     ...excelRoutes(d, pane),
+    ...cellRoutes(d),
     ...moreRoutes(d, pane),
   ];
 }

@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AFTER_SIGN_JS, AFTER_WORDS } from "../cloud/src/afterSign.js";
 import { NL_PATTERNS } from "../cloud/src/consoleNl.js";
-import { batchNamed, listedWords, notedWords } from "../src/payouts/openBatches.js";
+import { batchNamed, batchUnreadWords, goneWords, listedWords, notedWords, unreadWords } from "../src/payouts/openBatches.js";
 import { APPROVE_TERMS_JS, approveViewPage } from "../cloud/src/approveView.js";
 import { consolePage } from "../cloud/src/console.js";
 import { MOVES_NOTHING } from "../cloud/src/batchCard.js";
@@ -56,12 +56,22 @@ describe("where a signed payment stands, from what was read and nothing else", (
   });
 
   it("the reason that asks a person to look up a batch at the bank is said in the page's own language, whole", () => {
-    for (const [words_, nl] of [[notedWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [listedWords, /zit in batch btr_0123456789abcdef0123456789abcd bij Airwallex/]] as const) {
+    for (const [words_, nl] of [[notedWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [listedWords, /zit in batch btr_0123456789abcdef0123456789abcd bij Airwallex/], [goneWords, /misschien betaald in batch btr_0123456789abcdef0123456789abcd, die Airwallex niet meer vindt/]] as const) {
     const why = words_("btr_0123456789abcdef0123456789abcd"), q = { status: "APPROVED", again: { state: "dead", check: "paid_before_restore", why } };
     const said = (l: "en" | "nl", s: unknown = null) => { const w = words(l); return w.afterLines(w.afterState(q, s, pay), "", pay)[0]![0]; };
-    expect(said("en")).toContain(why); expect(said("nl")).toMatch(nl); expect(said("nl")).toMatch(/Zoek die batch daar op.*anders betaald.*Betaal de factuur opnieuw.*voorbij is\./); expect(said("nl")).not.toMatch(/…|this bill/);
+    expect(said("en")).toContain(why); expect(said("nl")).toMatch(nl); expect(said("nl")).toMatch(words_ === goneWords ? /Kijk eerst bij je bank.*anders betaald.*Annuleer deze betaling, betaal de factuur vanaf je eigen bank/ : /Zoek die batch daar op.*anders betaald.*Betaal de factuur opnieuw.*voorbij is\./); expect(said("nl")).not.toMatch(/…|this bill/);
     const p = NL_PATTERNS.find(([re]) => new RegExp(re).test(why))!; expect(why.replace(new RegExp(p[0]), p[1])).toMatch(nl); expect(batchNamed(why)).toBe("btr_0123456789abcdef0123456789abcd");
     }
+  });
+
+  it("a batch that could not be read in full is named, with why and what a person can do, in both languages", () => {
+    for (const [why, nl] of [["it does not say how many lines it has", "hij zegt niet hoeveel regels hij heeft"], ["it shows 1 of its 2 lines", "hij toont 1 van de 2 regels"], ["it shows no lines", "hij toont geen regels"], ["one of its lines does not say which payment it is", "een van de regels zegt niet bij welke betaling hij hoort"], ["Airwallex does not let Purser see it, 403", "Purser mag hem bij Airwallex niet zien, 403"],
+      ["Airwallex answered with error 503", "Airwallex gaf fout 503"], ["Airwallex did not answer", "Airwallex gaf geen antwoord"], ["Airwallex answered with another batch", "Airwallex gaf een andere batch"]] as const) {
+      const text = batchUnreadWords("B261112-1", why), q = { status: "APPROVED", again: { state: "stopped", check: "payment_unchecked", why: text } }, said = (l: "en" | "nl") => { const w = words(l); return w.afterLines(w.afterState(q, null, pay), "", pay)[0]![0]; };
+      expect(said("en")).toContain(text); expect(said("nl"), why).toContain(`batch B261112-1 bij Airwallex kon niet volledig gelezen worden (${nl})`); expect(said("nl")).toMatch(/Annuleer deze betaling en betaal de factuur vanaf je eigen bank\./); expect(said("nl")).not.toMatch(/…/);
+      const p = NL_PATTERNS.find(([re]) => new RegExp(re).test(text))!; expect(text.replace(new RegExp(p[0]), p[1])).toContain(nl); expect(text.length).toBeLessThan(375);
+    }
+    const all = unreadWords(new Error("503")), p = NL_PATTERNS.find(([re]) => new RegExp(re).test(all))!; expect(all.replace(new RegExp(p[0]), p[1])).toMatch(/^de batches bij Airwallex konden niet volledig gelezen worden/);
   });
 
   // The engine pays an approved payment that nothing holds by itself (cloud/src/engine/object.ts resumeIfDue): "not sent,

@@ -29,6 +29,8 @@ export const SS_KEYS: Readonly<Record<string, { h: readonly [string, string]; p?
   "approval.pq_large_eur": { h: ["Large payments need it either way", "Grote betalingen vragen die altijd"], p: ["A payment a person signs above this amount needs both signatures, also when the rule above is off.", "Een betaling die iemand tekent boven dit bedrag vraagt beide handtekeningen, ook als de regel hierboven uit staat."], off: ["Off: a large payment only follows the rule above.", "Uit: een grote betaling volgt alleen de regel hierboven."] },
   "bank_key.quorum": { h: ["The bank key opens only with the co-signers", "De banksleutel gaat alleen open met de medeondertekenaars"], off: ["Off: Purser can use the bank key without them.", "Uit: Purser kan de banksleutel zonder hen gebruiken."] },
   "ap.alone_eur": { h: ["Paid without a signature, up to", "Betaald zonder handtekening, tot"], p: ["Every change of this amount needs a signature, a lower one too.", "Elke wijziging van dit bedrag vraagt een handtekening, een lagere ook."], off: ["Empty: every payment needs a signature.", "Leeg: elke betaling vraagt een handtekening."] },
+  // The row itself: ./selfPayView.ts.
+  "ap.self_pay": { h: ["Invoices that come by mail", "Facturen die per mail komen"], p: ["From a supplier you paid before: paid at once, and nobody has to press Pay. At any doubt it waits for you.", "Van een leverancier die je al eerder betaalde: meteen betaald, en niemand hoeft op Betaal te drukken. Bij elke twijfel wacht hij op jou."], off: ["Off: somebody presses Pay for every invoice.", "Uit: bij elke factuur drukt iemand op Betaal."] },
   cap: { h: ["{who} agent: most per payment", "{who}-agent: hoogstens per betaling"], off: ["Empty: this agent has no limit of its own.", "Leeg: deze agent heeft geen eigen limiet."] },
   per_tx: { h: ["{who} card: most per purchase", "Kaart van {who}: hoogstens per aankoop"] },
   monthly: { h: ["{who} card: most per month", "Kaart van {who}: hoogstens per maand"] },
@@ -75,6 +77,7 @@ export const SS_WORDS = {
   },
 } as const;
 
+import { SELF_PAY_CSS, SELF_PAY_JS } from "./selfPayView.js";
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
 const keyWords = (l: 0 | 1) => Object.fromEntries(Object.entries(SS_KEYS).map(([k, w]) => [k, [w.h[l], w.p?.[l] ?? "", w.off?.[l] ?? ""]]));
 
@@ -116,7 +119,7 @@ const ssOff=(v)=>v===''||v==='off'||v==='0'||v===false;
 ${/* A setting's title, what it does and what "off" leaves open: a card's or an agent's own name in the shared words. */""}
 function ssText(key){const m=/^(?:cap|card)\.([^.]+)(?:\.(\w+))?$/.exec(key),w=SS_K[NL?'nl':'en'][m?m[2]||'cap':key];if(!w)return null;const who=m?m[1].charAt(0).toUpperCase()+m[1].slice(1):'';return w.map((x)=>x.split('{who}').join(who))}
 const ssChoice=(key,c)=>c==='off'||c==='on'||c==='hold'||c==='allow'||c==='auto'?ssw(c):c==='0'?ssw('off'):key==='payee.cooling_hours'?ssw('hours',{n:c}):key==='approval.cooldown_minutes'?ssw('minutes',{n:c}):ssw('times',{n:c});
-`+COPY_CHECK_JS+SS_HEARS_JS+String.raw`
+`+COPY_CHECK_JS+SS_HEARS_JS+SELF_PAY_JS+String.raw`
 ${/* A row with its message under it, and what it leaves open while it is off (say() again after a change). */""}
 function ssRow(title,desc,control,o){o=o||{};const msg=el('div','');msg.setAttribute('role','status');const open=o.off?el('p','ss-off',o.off):null;
   const one=control instanceof Element&&control.classList.contains('btn'),row=el('div','ss-row',[settingsRow(title,desc||null,control,{for:o.for,cls:one?'set-sw-row':''}),open,msg]);if(o.id)row.id=o.id;row.say=(off)=>{if(open)open.hidden=!off};row.said=(...n)=>msg.replaceChildren(...n.filter(Boolean));return row}
@@ -215,7 +218,8 @@ async function securitySettingsView(){const onPage=running();
   const limits=pol(...settings('agent_limits'),...settings('card_limits'));
   const fold=(id,rows)=>{if(!rows.length)return null;const d=settingsFold(el('div','ss-h',[el('b','',ssw(id)),el('span','',ssw(id+'_s'))]),null,[el('div','ss-in',rows)]);d.id='ss-'+id;return d};
   seen();
-  view().replaceChildren(head(ssw('title'),ssw('lede')),wait,mine?'':note(ssw('read_only'),'info'),el('div','lab',[el('h2','',ssw('three'))]),lead,top,el('div','lab',[el('h2','',ssw('more'))]),el('div','ss-folds',[fold('access',access),fold('fraud',fraud),fold('proof',proof),fold('alarms',alarms),fold('data',data),fold('limits',limits)]));
+  const top1=head(ssw('title'),ssw('lede'));top1.classList.add('ss-head');
+  view().replaceChildren(top1,wait,mine?'':note(ssw('read_only'),'info'),el('div','lab',[el('h2','',ssw('three'))]),lead,top,ssSelf(area,eng,V,mine,m),el('div','lab',[el('h2','',ssw('more'))]),el('div','ss-folds',[fold('access',access),fold('fraud',fraud),fold('proof',proof),fold('alarms',alarms),fold('data',data),fold('limits',limits)]));
 }
 function securitySettingsCard(m){
   if(!CFG.engine||!m||m.kind!=='session')return null;
@@ -225,6 +229,7 @@ function securitySettingsCard(m){
 
 export const SECURITY_SETTINGS_CSS = `
 .signed-in #view .ss-card, .signed-in #view .ss-folds { max-width: 760px; }
+.signed-in #view .ss-head h1 { overflow-wrap: anywhere; hyphens: auto; }
 .signed-in #view .ss-lead { margin: 0 0 12px; }
 :root:root body.signed-in #view #ss-three { padding: 4px 0; } :root:root body.signed-in #view #ss-three > .ss-row { margin: 0; }
 .signed-in #view .ss-folds { border-bottom: 1px solid var(--border); }
@@ -237,4 +242,4 @@ export const SECURITY_SETTINGS_CSS = `
 :root:root body #view .ss-off, :root:root body #view .ss-slo .bad { color: var(--warn); font-weight: 560; }
 .signed-in #view .ss-row :is(.field, .btn) { min-height: 44px; font-size: 16px; } .signed-in #view input.ss-amt { width: 140px; text-align: right; }
 .ss-form { display: grid; gap: 12px; max-width: 520px; } .ss-form .field { width: 100%; }
-`;
+` + SELF_PAY_CSS;

@@ -3,6 +3,7 @@
 // the checks and the reason, as the tab in Teams has them (./teamsPaper.ts). It reads, and decides nothing. What the engine did not
 // say is not here: no step is shown before its event, and no check that did not run.
 import { LIVE_WORDS } from "../../src/consoleLive.js";
+import { WHY } from "../../src/consoleToday.js";
 import type { EngineApi } from "../../src/engine/api.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
@@ -33,8 +34,10 @@ export async function officeAnswer(sql: Sql, p: Person, id: string, o: { now: Da
   const holds = (findingsOf(body.findings) ?? [{ code: "unknown", level: "review", detail: "" } satisfies Finding]).filter((f) => !["info", "warn"].includes(f.level) && !f.cleared), has = (c: string) => holds.some((f) => f.code === c);
   const { state } = one.row, held = state === "stopped" && holds.length > 0;
   const none = held && holds.some((f) => NO_BILL.has(f.code)), mine = held && !none && holds.every((f) => THEIRS.has(f.code));
+  // Its day has passed, by the day itself or by what the check said when it came in: then it is not simply ready.
+  const late = one.row.late || (findingsOf(body.findings) ?? []).some((f) => WHY[f.code] === "w_late" && f.level !== "info" && !f.cleared);
   const head: OfficeWord = none ? "v_not" : has("credit_note") && mine ? "v_credit" : mine ? has("came_unseen") || has("came_by_flow") ? "v_look" : "v_new"
-    : { waits: one.row.label && one.paper.sign ? "v_waits" : "v_other", ready: "v_ready", stopped: "v_stop", unsure: "v_unsure", signed: "v_signed", paid: "v_paid", ended: "v_ended" }[state] as OfficeWord;
+    : { waits: one.row.label && one.paper.sign ? "v_waits" : "v_other", ready: late ? "v_late" : "v_ready", stopped: "v_stop", unsure: "v_unsure", signed: "v_signed", paid: "v_paid", ended: "v_ended" }[state] as OfficeWord;
   const why = one.reason ? [one.reason.why, one.reason.next].filter(Boolean).join(" ") : one.says;
   const tag = none ? { icon: "file-text", label: officeSay(l, "t_not") } : head === "v_credit" ? { icon: "file-text", label: officeSay(l, "t_credit") } : head === "v_look" ? { icon: "clock", label: officeSay(l, "t_look") } : one.paper.tag;
   return {

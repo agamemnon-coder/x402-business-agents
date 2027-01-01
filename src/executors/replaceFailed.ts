@@ -26,7 +26,7 @@ import { SUBMIT_SEAL, submitSealRefusal } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
 import { heldUnderOwnId } from "../payouts/outside.js";
 import { closedButHeld, laterAttemptHeld, ledgerBehindWords, replacementRequestId } from "../payouts/requestId.js";
-import { billRequestIds, heldInUnknownBatches, heldWords } from "../payouts/openBatches.js";
+import { billRequestIds, heldInUnknownBatches, heldWords, signedWith } from "../payouts/openBatches.js";
 import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
 import { AirwallexAmbiguous, AirwallexError } from "../airwallex/client.js";
 import type { AirwallexRail, PayoutRail, SandboxSim, Transfer } from "../airwallex/port.js";
@@ -223,7 +223,7 @@ async function replace(db: DB, rail: ReplaceRail, sim: SandboxSim | null, propos
     earlier = await closedButHeld(db, rail, t, now());
     const later = earlier ? null : await laterAttemptHeld(rail, newId);
     if (later) earlier = ledgerBehindWords(later);
-    const [held] = earlier ? [] : await heldInUnknownBatches(db, batches ?? null, [{ proposalId, requestId: original, all: billRequestIds(db, t, newId) }], { now: now() });
+    const held = earlier ? undefined : (await heldInUnknownBatches(db, batches ?? null, [{ proposalId, requestId: original, all: billRequestIds(db, t, newId) }, ...signedWith(db, proposalId)], { now: now() })).find((h) => h.proposalId === proposalId);
     if (held) earlier = heldWords(held);
     if (!earlier) there = await heldUnderOwnId(db, rail, newId);
   } catch (e) { return stop("read_failed", `whether Airwallex holds another payment of this bill could not be read (${(e as Error).message.slice(0, 120)})`); }

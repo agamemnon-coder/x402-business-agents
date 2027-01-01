@@ -40,7 +40,7 @@
   ".github/workflows/osv-scanner.yml": "6ada7e2b9547bc99caedfeb5bc31a1e99427a1b2816be61b32388df33776cffb",
   ".github/workflows/package-contents.yml": "830ea839ac1172bdcf1c07b7767c469931025bbd281919e7b8939b04d2e8100b",
   ".github/workflows/pq-tls.yml": "8c30ce77b509f6989e3208206e752ec8ab1ba9a69ab116a8b8e4572fa098935e",
-  ".github/workflows/publish.yml": "c45515aabed1216e05abe536961e7edbc1645beb4ce9173113686763827977da",
+  ".github/workflows/publish.yml": "1e8a6a10014b8be6f7208edc30500bbbaf635f078129ef2371a3b443c1530251",
   ".github/workflows/purser-os-rebuild.yml": "b948b9d378ea0dfed22b437e89360933f8c308ae266045092e9eb4858e772ee6",
   ".github/workflows/purser-security.yml": "6e9737209841c25bce149e6144125d2ec7e5a41fea72e798c50bdcb6dd1559ce",
   ".github/workflows/python-sdk.yml": "002b56fe2c3e23c83608920e8eb940cbb2d1351dffec611f75c718291a014ef1",

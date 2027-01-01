@@ -111,6 +111,14 @@ async function paydayView(c: PaydayCtx) {
   };
 }
 
+/** What is ready on the company's payment day, once its hour is there, for who shows it elsewhere (the chat in Teams on the Node host); null: no such day, too early, or `had` is that day. The same list and the same hour as the day's message. */
+export async function paydayToday(sql: Sql, tenantId: string, engine: PaydayEngine, now: Date, had: string | null): Promise<{ day: string; ready: string[] } | null> {
+  const db = new TenantDb(sql, tenantId), day = businessDay(now), s = day === had ? null : await db.one<Setting>("payday_settings", {});
+  if (!s || !paydayOf(day, s.weekday) || hourOf(now) < s.hour) return null;
+  await engine.sync();
+  return { day, ready: paydayList([...(await listed(db, engine, now)).by.values()], day, s.weekday).now.map((r) => r.id) };
+}
+
 async function setPayday(c: PaydayCtx, b: z.infer<typeof Payday>, by: string): Promise<void> {
   const db = c.db!, row = { weekday: b.weekday, hour: b.hour, brief: b.brief ? 1 : 0, set_by: by, set_at: c.now.toISOString() };
   if (await db.change(db.update("payday_settings", {}, row))) return;

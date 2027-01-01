@@ -21,6 +21,8 @@ interface Row {
   credit_accepted_at: string | null; credit_accepted_by: string | null;
   /** The invoice a credit note credits, by its number; only on one that names it. */
   credits_no?: string | null;
+  /** In the books from before they waited for the supplier (src/ap/books.ts bookable); only on one that is. */
+  booked_before?: number | null;
   received_at: string; updated_at: string; paid_at: string | null;
 }
 
@@ -52,6 +54,7 @@ const shape = (db: DB, r: Row, coding: StoredCoding | null | undefined, fixed: r
   delete (rest as { lines?: unknown }).lines;
   delete (rest as { own_issue_date?: unknown }).own_issue_date;
   if (!rest.credits_no) delete rest.credits_no;
+  if (!rest.booked_before) delete rest.booked_before;
   const row = { ...rest, ...(elsewhere ? { status: "paid_elsewhere" as const } : {}), findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
   let text: string;
   try {

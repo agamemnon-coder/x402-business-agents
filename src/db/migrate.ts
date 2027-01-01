@@ -66,6 +66,14 @@ function migrate(db: DB): void {
   if (!has("ap_invoices", "own_issue_date")) db.exec("ALTER TABLE ap_invoices ADD COLUMN own_issue_date TEXT");
   // 22 Dec 2026, the pilot walk: the invoice a credit note credits, by the number its own lines name; never back-filled.
   if (!has("ap_invoices", "credits_no")) db.exec("ALTER TABLE ap_invoices ADD COLUMN credits_no TEXT");
+  // 1 January 2027: a bill of a supplier nobody accepted yet is no longer booked (src/ap/books.ts bookable). One that stands in the books now may
+  // be in a file at the accountant's already, so it keeps its place: marked once, when the column is made.
+  if (!has("ap_invoices", "booked_before")) {
+    db.exec("ALTER TABLE ap_invoices ADD COLUMN booked_before INTEGER");
+    db.exec(`UPDATE ap_invoices SET booked_before = 1 WHERE status = 'needs_vendor' AND (EXISTS (SELECT 1 FROM ap_sink_events s WHERE s.invoice_id = ap_invoices.id AND s.event = 'accrual')
+      OR EXISTS (SELECT 1 FROM ledger_entries e WHERE (e.source_key = 'ap-accrual|' || ap_invoices.id OR e.source_key LIKE 'ap-accrual|' || ap_invoices.id || '@v%')
+        AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id)))`);
+  }
   // D24: who decided each money action, recorded when it starts (src/provenance/origin.ts); readers look events up by name.
   db.exec("CREATE INDEX IF NOT EXISTS audit_event ON audit_log (event, seq)");
   // P10-032 (26 Dec 2026): what one payment asks of the ledger stays the same however many came before it.

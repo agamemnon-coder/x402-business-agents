@@ -180,6 +180,8 @@ describe("a batch's items", () => {
     expect(read).toMatchObject({ id: "it-1", status: "INVALID", errors: ["invalid_beneficiary at beneficiary_id"], draft: { amountCents: 185000, feeCents: null } });
     const { api: more } = api(() => ({ items: [item], page_after: "p2" }));
     await expect(new AirwallexBatchRest(more).listItems("bt-1")).rejects.toThrow("more pages than a Purser batch can hold");
+    // One that says there is more and not how to read it, and a full page that says nothing of more.
+    for (const answer of [{ items: [], has_more: true }, { items: Array.from({ length: 1000 }, (_, k) => ({ id: `i${k}`, request_id: `r${k}`, status: "BOOKED" })) }]) await expect(new AirwallexBatchRest({ onBehalfOf: null, call: async () => answer } as never).listItems("bt-1")).rejects.toThrow("more pages than a Purser batch can hold");
     const { api: none } = api(() => ({}));
     await expect(new AirwallexBatchRest(none).listItems("bt-1")).rejects.toThrow("came without items");
   });

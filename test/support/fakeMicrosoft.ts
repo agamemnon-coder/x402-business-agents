@@ -13,7 +13,7 @@ export const APP = "0a0a0a0a-1111-4222-8333-444444444444", DIRECTORY = "11111111
 export const SETTINGS: M365Settings = { tenant: DIRECTORY, clientId: APP, proof: { secret: "a-made-up-client-secret" } };
 const LOGIN = `https://login.microsoftonline.com/${DIRECTORY}`, V1 = "https://graph.microsoft.com/v1.0";
 
-export interface Mail { id: string; folder: string; receivedDateTime: string; hasAttachments: boolean; raw: Uint8Array | null; /** What stands in it, by name. */ inside?: string[] }
+export interface Mail { id: string; folder: string; receivedDateTime: string; hasAttachments: boolean; raw: Uint8Array | null; /** What stands in it, by name. */ inside?: string[]; /** Its categories, as people and Purser put them there, and its version. */ categories?: string[]; etag?: number }
 export interface FileThere { id: string; parent: string; name: string; folder: boolean; bytes: Uint8Array; cTag: string; eTag: string; by: string; made_by: string }
 /** One person at Microsoft: a mailbox, and a drive. */
 export class Account {
@@ -73,7 +73,7 @@ export class FakeMicrosoft {
     if (at === `${LOGIN}/oauth2/v2.0/token`) {
       if (form.client_id !== APP || (form.client_secret !== "a-made-up-client-secret" && form.client_assertion !== "identity-token")) return json(401, { error: "invalid_client" });
       const pair = (account: Account, scope: string) => { const n = ++this.n; this.access.set(`access-${n}`, { account, scope }); this.refresh.set(`refresh-${n}`, { account, scope }); return { token_type: "Bearer", access_token: `access-${n}`, refresh_token: `refresh-${n}`, expires_in: 3600, scope: scope.replace("offline_access", "").trim() }; };
-      if (form.grant_type === "refresh_token") { const r = this.refresh.get(form.refresh_token!); return r ? json(200, pair(r.account, r.scope)) : json(400, { error: "invalid_grant" }); }
+      if (form.grant_type === "refresh_token") { const r = this.refresh.get(form.refresh_token!); return r ? json(200, pair(r.account, form.scope ? form.scope.split(" ").filter((x) => r.scope.split(" ").includes(x)).join(" ") : r.scope)) : json(400, { error: "invalid_grant" }); }
       const c = this.codes.get(form.code!);
       this.codes.delete(form.code!);
       if (!c || (await challengeOf(form.code_verifier ?? "")) !== c.challenge || form.redirect_uri !== `${ORIGIN}/v1/m365/callback`) return json(400, { error: "invalid_grant" });
@@ -106,6 +106,21 @@ export class FakeMicrosoft {
       if (inside) return json(200, { value: (a.mails.find((x) => x.id === inside[1])?.inside ?? []).map((name) => ({ "@odata.type": "#microsoft.graph.fileAttachment", name, contentType: "application/octet-stream" })) });
       const raw = /^\/me\/messages\/([^/]+)\/\$value$/.exec(p);
       if (raw) { const m = a.mails.find((x) => x.id === raw[1]); return m?.raw ? new Response(m.raw as BodyInit, { status: 200, headers: { "content-type": "text/plain" } }) : no(404, "ErrorItemNotFound"); }
+      const msg = /^\/me\/messages\/([^/]+)$/.exec(p);
+      if (msg) {
+        const m = a.mails.find((x) => x.id === msg[1]), view = () => ({ "@odata.etag": `W/"${m!.etag ?? 0}"`, id: m!.id, categories: m!.categories ?? [] });
+        if (!/IdType="ImmutableId"/.test(headers.get("prefer") ?? "")) return no(400, "TheTestWantsIdsThatStay");
+        if (!m) return no(404, "ErrorItemNotFound");
+        if (method === "GET") return json(200, view());
+        if (method !== "PATCH" || !may("Mail.ReadWrite")) return no(403, "ErrorAccessDenied");
+        const b = JSON.parse(init.body as string) as Record<string, unknown>;
+        if (Object.keys(b).join() !== "categories") return no(400, "the test wants nothing else of a mail to change");
+        if (headers.get("if-match") !== `W/"${m.etag ?? 0}"`) return no(412, "ErrorIrresolvableConflict");
+        m.categories = b.categories as string[]; m.etag = (m.etag ?? 0) + 1;
+        // As in Outlook: the mail comes by again in the list of changes.
+        a.touch(m.id);
+        return json(200, view());
+      }
       const one = /^\/me\/mailFolders\/([^/]+)$/.exec(p);
       if (one) { const f = a.folders.find((x) => x.id === (known[one[1]!] ?? one[1])); return f ? json(200, view(f)) : no(404, "ErrorItemNotFound"); }
     }

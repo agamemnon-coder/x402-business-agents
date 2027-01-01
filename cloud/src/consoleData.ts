@@ -10,6 +10,7 @@
 
 import { agentName, AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { PAPER_ROSTER } from "./agentRoster.js";
+import { TEAM_DAYS, teamOf } from "./agentTeam.js";
 import { agentOf, feedLine } from "./dashboard.js";
 import { casesFromAudit, factsFrom, learningOf, precedentOf } from "./learning.js";
 import type { TenantDb } from "./tenant.js";
@@ -100,7 +101,7 @@ export function outcomeOf(r: Pick<Audit, "event" | "payload_json">): "paid" | "d
 }
 
 /** Each agent the company's records name, newest decisions first. */
-export async function agentsOf(db: TenantDb): Promise<Json> {
+export async function agentsOf(db: TenantDb, now?: Date): Promise<Json> {
   const audit = await db.select<Audit>("audit_rows", {}, { order: ["seq"] });
   const txs = (await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })).map((r) => JSON.parse(r.body_json) as Tx);
   // The month the records stand at: the newest movement's (the demo company's simulated month ends in November).
@@ -164,7 +165,7 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
       learning: learnMonth ? learningOf(cases, id, learnMonth, issued && perPurchase ? [{ key: `card.${id}.per_tx`, label: `${agentName(id)}'s card: most per purchase`, value: (raised && typeof payload(raised).per_purchase === "string" ? String(payload(raised).per_purchase) : perPurchase) }] : [], agentName) : null,
     };
   });
-  return { agents, month: newestAudit ? monthOf(audit, invoices, newestAudit) : null, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
+  return { agents, team: teamOf(audit, invoices, new Date((now?.getTime() ?? Date.parse(audit.at(-1)?.ts ?? "2000-01-01T00:00:00Z")) - TEAM_DAYS * 86_400_000).toISOString()), team_days: TEAM_DAYS, month: newestAudit ? monthOf(audit, invoices, newestAudit) : null, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
 }
 
 /** Records and their labels, word for word as each record carries them. */

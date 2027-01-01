@@ -1,5 +1,6 @@
 // The page of ./about.ts: for somebody who has never seen Purser and has a minute. English, and Dutch at ?lang=nl. No script, but
-// where a visitor can send an invoice (./livePage.ts): then one, under the page's own nonce, that asks this address and no other. No
+// where a visitor can send an invoice (./livePage.ts) or the open company stands at its head (./openCompanyPage.ts): then one for each,
+// under the page's own nonce, that asks this address and no other. No
 // file of anybody else's; Purser's flat colours by day and by night, from a phone's width up. Every figure has its time beside it,
 // and what is not known is said in words. "Built on Microsoft Azure" and no more than that: no logo, and no word of a tie with Microsoft.
 import { COMMIT_URL } from "../../../src/ui/buildStamp.js";
@@ -10,6 +11,9 @@ import { MAP_CSS, mapOf } from "./aboutMap.js";
 import type { LiveOnPage } from "./live.js";
 import { LIVE_CSS, liveStage, liveUnder, LOOK_CSS, NIGHT } from "./livePage.js";
 import { liveScript } from "./liveScript.js";
+import type { OpenOnPage } from "./openCompany.js";
+import { openCss, openTop } from "./openCompanyPage.js";
+import { openScript } from "./openCompanyScript.js";
 import type { AboutState, Life, PartName, PartState, Tally } from "./about.js";
 import { AZURE_SCAN_EVALUATED } from "../../../src/azure/evaluated.js";
 
@@ -194,24 +198,23 @@ p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2
 .list>li{grid-template-columns:minmax(0,1fr);padding:18px 0;gap:8px}.list>li>div{grid-row:auto}.list .life{grid-column:1}.off{grid-template-columns:minmax(0,1fr)}.links a{line-height:1.35;padding:6px 0}}
 @media(forced-colors:active){.dot svg{stroke:CanvasText}}${MAP_CSS}`;
 
-export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string; live?: LiveOnPage | null }): string {
-  const { live } = o, about = (n: PartName): { name: string; uses: readonly string[]; bad: boolean } => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; };
+export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string; live?: LiveOnPage | null; /** The open company, which then is the head of the page (./openCompany.ts). */ open?: OpenOnPage | null }): string {
+  const { live, open } = o, full = !!live || !!open, night = full, about = (n: PartName): { name: string; uses: readonly string[]; bad: boolean } => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; };
   const { state: s, lang: l, nonce } = o, w = W[l], other: Lang = l === "en" ? "nl" : "en", on = s.parts.filter((p) => p.on), off = s.parts.filter((p) => !p.on), short = s.commit?.slice(0, 7);
   const lab = s.parts.find((p) => p.name === "fraudlab")!, links = [[`${REPO}blob/main/JUDGES.md`, w.links.judges], [`${REPO}blob/main/docs/azure.md`, w.links.guide], ...(lab.started ? [["/v1/fraud-lab", w.links.lab]] : []), ["/v1/azure/state", w.links.state]] as [string, string][];
   return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><meta name="robots" content="noindex">
-<meta name="theme-color" media="(prefers-color-scheme:light)" content="${live ? NIGHT : FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${live ? NIGHT : FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${live ? LOOK_CSS : ""}${CSS}${live ? LIVE_CSS : ""}</style></head>
-<body><main${live ? ` class="full"><div class="of-band band" data-theme="dark"><div class="col"` : ""}><div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>
-${live ? `</div>
-${liveStage(l, s, live, about)}</div>
-<div class="col">${liveUnder(l, s, live, about)}
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="${night ? NIGHT : FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${night ? NIGHT : FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${full ? LOOK_CSS : ""}${CSS}${full ? LIVE_CSS : ""}${open ? openCss(open.view.cols) : ""}</style></head>
+<body><main${full ? ` class="full${open ? " open" : ""}"` : ""}>${open ? openTop(l, open.view, open.at) : ""}${live ? `<div class="of-band band" data-theme="dark">` : ""}${open ? "" : `${live ? `<div class="col">` : ""}<div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>${live ? "</div>" : ""}`}
+${live ? `${liveStage(l, s, live, about, !!open)}</div>
+` : ""}${full ? `<div class="col">${live ? liveUnder(l, s, live, about) : ""}
 <h2 class="big">${w.h1}</h2>` : `<h1>${w.h1}</h1>`}<p class="lead">${w.lead}</p>
 <dl class="facts"><div><dt>${w.runs}</dt><dd>${moment(l, s.running_since)}<span>${forHowLong(l, s.running_since, s.looked_at)}</span></dd></div><div><dt>${w.looked}</dt><dd>${moment(l, s.looked_at)}</dd></div><div><dt>${w.version}</dt><dd>${s.commit ? `<a href="${COMMIT_URL}${esc(s.commit)}">${esc(short!)}</a><span>${w.behind}</span>` : w.no_version}</dd></div><div><dt>${w.parts}</dt><dd>${on.length} ${w.are_on}<span>${off.length} ${w.are_off}</span></dd></div></dl>
 <p class="utc">${w.utc}</p>
-${live ? "" : mapOf(l, s, about)}
+${live || open ? "" : mapOf(l, s, about)}
 <h2>${w.way}</h2><p class="under">${w.way_p}</p>${way(l, s)}
 <h2>${w.on}</h2>${on.length ? `<p class="under">${w.on_p}</p><ul class="list">${on.map((p) => { const t = PARTS[p.name], life = said(l, p); return `<li><div><h3>${t[l].name}</h3><p class="svc">${usesOf(p).join(", ")}</p></div><p>${t[l].what}</p>${life ? `<p class="life${life.bad ? " bad" : ""}">${life.text}</p>` : ""}</li>`; }).join("")}</ul>` : `<p class="empty">${w.none_on}</p>`}
 <h2>${w.off}</h2>${off.length ? `<p class="under">${w.off_p}</p><ul class="off">${off.map((p) => `<li><h3>${PARTS[p.name][l].name}</h3><p>${PARTS[p.name][l].what}</p></li>`).join("")}</ul>` : `<p class="empty">${w.none_off}</p>`}
 <h2>${w.limits}</h2><ul class="not">${w.not.map((x) => `<li>${x}</li>`).join("")}</ul>
 <h2>${w.more}</h2><ul class="links">${links.map(([to, text]) => `<li><a href="${esc(to)}">${text}</a></li>`).join("")}</ul>
-${live ? "</div>" : ""}</main>${live ? `<script nonce="${esc(nonce)}">${liveScript(l)}</script>` : ""}</body></html>`;
+${full ? "</div>" : ""}</main>${open ? `<script nonce="${esc(nonce)}">${openScript(l, open.view)}</script>` : ""}${live ? `<script nonce="${esc(nonce)}">${liveScript(l)}</script>` : ""}</body></html>`;
 }

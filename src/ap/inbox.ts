@@ -70,6 +70,7 @@ import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
+import { replacesMeta, saysItReplaces } from "../lib/replacesWords.js";
 import { KEPT_LINE, mailAuthOptions, mailAuthRecord, senderAddressOf, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
 import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, wasCorrected, withCorrection } from "./correct.js";
@@ -88,7 +89,7 @@ import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRef
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
-import { fewMarks } from "../lib/marks.js";
+import { fewMarks, writtenOut } from "../lib/marks.js";
 import { aiName, readByModel, readerName, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
@@ -170,11 +171,12 @@ function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome
 /** The most read of a mail's From line and of its Subject: anyone can write megabytes in either. */
 const MAX_MAIL_LINE = 2_000;
 /** What a mail says: its words, the line in them that says the supplier collects its bill, the numbers and addresses it prints, and what in it a person must look at (./mailWords.ts). */
-export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null }
+export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null; /** It says that another bill is replaced, corrected or over (../lib/replacesWords.ts). */ replaces: boolean }
 /** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
 export function mailSays(from: string, subject: string, text: string): MailSays {
-  const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
-  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words) };
+  // As long as it is written out, for every reader of it: past twice what the checks read the mail holds its bill all the same (mailWarning `long`).
+  const words = writtenOut(`${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`, 400_000).text;
+  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words), replaces: saysItReplaces([subject, text]) };
 }
 
 export interface IncomingDocument {
@@ -195,7 +197,7 @@ export interface IncomingDocument {
 export type IngestResult =
   | { kind: "invoice"; invoice: ApInvoiceRow }
   | { kind: "duplicate_document"; sha256: string; invoice_id: string | null }
-  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[] };
+  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[]; /** How many other files were attached that are no invoice here: a Word file, a zip, an XML that is none. */ beside?: number };
 
 /** Why a file of an e-mail was not filed, as a code: never the file's name or its words. */
 export type LeftWhy = "too_large" | "not_pdf" | "not_invoice" | "photo" | "email" | "unsafe" | "too_many" | "other";
@@ -417,8 +419,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
     if (depth > 0) throw new Error(`${doc.filename} is an e-mail inside an e-mail; it is not opened (forward its PDF instead); nothing was filed`);
     const left: LeftOut[] = [];
-    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, { left });
-    return { kind: "email", results, ...(left.length ? { left } : {}) };
+    const seen: { left: LeftOut[]; beside?: number } = { left };
+    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, seen);
+    return { kind: "email", results, ...(left.length ? { left } : {}), ...(seen.beside ? { beside: seen.beside } : {}) };
   }
   // P11-026: an Office file, an archive, a program or a web page is named by its content and never opened.
   const never = closedFormat(doc.bytes);
@@ -594,7 +597,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...replacesMeta([text, doc.filename.replace(/[_.-]+/g, " ")], doc.mail?.replaces || peppol?.invoice.typeCode === "384"), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
@@ -971,8 +974,10 @@ async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: Struc
  * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
  * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
  */
-export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[] } = {}): Promise<IngestResult[]> {
+export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[]; /** Filled with how many other files were attached. */ beside?: number } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
+  // Files it brought that are no invoice here: what is never opened, and below each e-invoice that is not read as one.
+  opts.beside = mail.beside;
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
@@ -1014,10 +1019,11 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   // stays among the files that are not looked at; an e-invoice that can't be read is on record, and told where nothing was filed.
   const bills = results.map((r) => (r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null)).filter((x): x is ApInvoiceRow => !!x);
   for (const [i, a] of mail.xml.entries()) {
-    if (!looksLikeXml(a.bytes)) continue;
+    if (!looksLikeXml(a.bytes)) { opts.beside++; continue; }
     const n = mail.attachments.length + i + 1, name = a.filename;
     const refused = (e: Error, why = whyLeft(e.message, name)) => {
       if (!results.length) opts.left?.push({ n, why });
+      opts.beside = (opts.beside ?? 0) + 1;
       audit(db, "system", "ap.attachment_refused", null, { filename: name.slice(0, 200), reason: e.message.slice(0, 300), from: sender });
     };
     let read: StructuredResult;
@@ -1026,6 +1032,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       read = receiveStructured(a.bytes, { filed: true });
     } catch (e) {
       if (!(e instanceof PeppolRefused && e.code === "not_structured")) refused(e as Error, e instanceof PeppolRefused ? "not_invoice" : undefined);
+      else opts.beside++;
       continue;
     }
     const same = bills.find((x) => sameBill(x, read));

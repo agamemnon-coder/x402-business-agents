@@ -17,7 +17,7 @@ describe("which pages the menu shows", () => {
   it("a pilot company: hidden by default; an ordinary company: shown; both say so in GET /v1/me", async () => {
     const p = await c.tenant("pilot-co", { pilot: true });
     const o = await c.tenant("ordinary-co");
-    expect((await c.req("GET", "/v1/me", { key: p.session })).json).toMatchObject({ sandbox: { on: true, pilot: true }, pages: { non_ap: false, chosen: false, pages: ["receivables", "agents", "tokenisation"] } });
+    expect((await c.req("GET", "/v1/me", { key: p.session })).json).toMatchObject({ sandbox: { on: true, pilot: true }, pages: { non_ap: false, chosen: false, pages: ["receivables", "tokenisation"] } });
     expect((await c.req("GET", "/v1/me", { key: o.session })).json.pages).toMatchObject({ non_ap: true, chosen: false });
   });
 
@@ -74,7 +74,7 @@ describe("the console's menu", () => {
     const html = consolePage("n", { origin: ORIGIN, rpId: RP, mailDomain: "", engine: true });
     for (const k of ["pilot", "sandbox", "onboarding", "exit"]) expect(html).toContain(`<a href="#/${k}" data-tab="${k}" data-t="cs.nav.${k}" hidden>`);
     expect(html).toContain("show('pilot',!!sb&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('airwallex',!sb||ME.demo);show('onboarding',pilot);show('exit',pilot);");
-    expect(html).toContain("const NON_AP_TABS=['receivables','agents','tokenisation'];");
+    expect(html).toContain("const NON_AP_TABS=['receivables','tokenisation'];");
     expect(html).toContain("nonAp=!(ME.pages&&ME.pages.non_ap===false)");
     expect(html).toContain("'/onboarding':onboardingView");
     expect(html).toContain("const [P,U]=await Promise.all([api('/v1/pilot/progress'),ppUsage()]);");

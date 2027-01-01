@@ -5,6 +5,7 @@ import { AirwallexError } from "../airwallex/client.js";
 import { ActCapReached, ActOff, HeldBeforeCreate, refusedOutright } from "../airwallex/routedRail.js";
 import type { Conversion } from "../airwallex/port.js";
 import type { DB } from "../db/open.js";
+import { recordExceptions } from "../finance/exceptions.js";
 import { conversionNotSent, conversionOver, conversionSent, conversionUnanswered, recordNothingConverted } from "../policy/conversions.js";
 
 /** The stand-in bank's refusals, which carry a code and no HTTP status. */
@@ -56,4 +57,12 @@ export async function convertOnce(db: DB, c: Convert): Promise<{ conversionId: s
   try { await c.before(c.retry, kept); } catch (e) { nothing(e); throw e; }
   conversionSent(db, c.proposalId, c.requestId, c.now());
   try { return out(await c.create(), false); } catch (e) { if (nothingMade(e)) nothing(e); throw e; }
+}
+
+/** A payout was taken over whose own exchange is in no book here: it was made in a life that this ledger forgot. Open for a person, like every other difference with the bank (src/finance/exceptions.ts). */
+export function noteExchangeMissing(db: DB, t: { proposal_id: string; conversion?: { sell_currency: string; buy_currency: string; buy_amount: string } | null }, transferId: string, now: Date): void {
+  recordExceptions(db, [{
+    area: "airwallex ledger", ref: transferId, ledger: `${t.proposal_id}: its payout was taken over, and no exchange for it is in the books`,
+    outside: `the payout went out, so an exchange from ${t.conversion?.sell_currency ?? "another currency"} to ${t.conversion?.buy_currency ?? "its own"} may have been made for it: look it up at Airwallex and add it to the books`,
+  }], now);
 }

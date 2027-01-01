@@ -84,11 +84,20 @@ export const AFTER_WORDS = {
   },
 } as const;
 
-/** The reasons of the engine that ask a person to do something at the bank (src/payouts/openBatches.ts listedWords, notedWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds them together. */
+/** The reasons of the engine that ask a person to do something at the bank (src/payouts/openBatches.ts listedWords, notedWords, goneWords, batchUnreadWords), in Dutch here and in the portal (./consoleNl.ts). test/approve-after-sign.test.ts holds them together. */
 const THEN = "Look up that batch there\\. Did it pay this bill\\? Close the bill as paid another way\\. Was it cancelled\\? Pay the bill again\\. Both once this payment is cancelled or over\\.", THEN_NL = "Zoek die batch daar op. Is deze factuur daar betaald? Sluit hem als anders betaald. Is de batch geannuleerd? Betaal de factuur opnieuw. Beide pas als deze betaling geannuleerd of voorbij is.";
 export const IN_BATCH_NL: readonly (readonly [string, string])[] = [
   [`this bill is in batch (\\S+) at Airwallex, which is not in these records, and may be paid there\\. ${THEN}`, `deze factuur zit in batch $1 bij Airwallex, die hier niet bekend is, en kan daar betaald worden. ${THEN_NL}`],
   [`this bill may have been paid in batch (\\S+) at Airwallex, which is not in these records\\. ${THEN}`, `deze factuur is misschien betaald in batch $1 bij Airwallex, die hier niet bekend is. ${THEN_NL}`],
+  ["this bill may have been paid in batch (\\S+), which Airwallex does not find any more\\. Nothing is sent of what was signed with it\\. Look in your bank first\\. Was it paid\\? Close the bill as paid another way\\. Was it not\\? Cancel this payment, pay the bill from your own bank, and close it in the same way\\.",
+    "deze factuur is misschien betaald in batch $1, die Airwallex niet meer vindt. Niets van wat ermee getekend is, wordt verstuurd. Kijk eerst bij je bank. Is hij betaald? Sluit de factuur als anders betaald. Is hij niet betaald? Annuleer deze betaling, betaal de factuur vanaf je eigen bank en sluit hem op dezelfde manier."],
+  // No whole answer about the batches (batchUnreadWords, LIST_UNREAD): one line for each reason.
+  ["Airwallex's batches could not be read in full, so Purser cannot tell whether this bill is already in one\\. Nothing is sent\\. Try again in a few minutes\\. Does it stay like this\\? Ask whoever manages your Airwallex account to look\\.",
+    "de batches bij Airwallex konden niet volledig gelezen worden, dus Purser weet niet of deze factuur al in een batch zit. Er wordt niets verstuurd. Probeer het over een paar minuten opnieuw. Blijft het zo? Vraag wie je Airwallex-rekening beheert om te kijken."],
+  ...([["it does not say how many lines it has", "hij zegt niet hoeveel regels hij heeft"], ["it shows (\\d+) of its (\\d+) lines", "hij toont $2 van de $3 regels"], ["it shows no lines", "hij toont geen regels"], ["one of its lines does not say which payment it is", "een van de regels zegt niet bij welke betaling hij hoort"], ["Airwallex does not let Purser see it, (\\d+)", "Purser mag hem bij Airwallex niet zien, $2"],
+    ["Airwallex answered with error (\\d+)", "Airwallex gaf fout $2"], ["Airwallex did not answer", "Airwallex gaf geen antwoord"], ["Airwallex answered with another batch", "Airwallex gaf een andere batch"]] as const).map(([why, waarom]): [string, string] => [
+    `batch (\\S+) at Airwallex could not be read in full \\(${why}\\), so Purser cannot tell whether this bill is in it\\. Nothing is sent\\. Try again in a few minutes\\. Does it stay like this\\? Open that batch there\\. Is this bill in it\\? Do not pay it again\\. Is it not\\? Cancel this payment, and pay the bill from your own bank\\.`,
+    `batch $1 bij Airwallex kon niet volledig gelezen worden (${waarom}), dus Purser weet niet of deze factuur erin zit. Er wordt niets verstuurd. Probeer het over een paar minuten opnieuw. Blijft het zo? Open die batch daar. Zit deze factuur erin? Betaal hem niet nog een keer. Zit hij er niet in? Annuleer deze betaling en betaal de factuur vanaf je eigen bank.`]),
 ];
 
 const json = (v: unknown) => JSON.stringify(v).replace(/</g, "\\u003c");
@@ -104,7 +113,7 @@ const AF_OTHER=['already_paid','payout_underway','filed_at_own_bank','paid_befor
 ${/* A reason from the engine or the bank: text only, hidden characters shown, never longer than a screen can hold. */""}
 const AF_BATCH=` + json(IN_BATCH_NL) + String.raw`.map(([re,nl])=>[new RegExp(re,'g'),nl]);
 const afterWhy=(s)=>{const y=typeof s==='string'?s.trim():'',x=LANG==='nl'?AF_BATCH.reduce((v,[re,nl])=>v.replace(re,nl),y):y;${/* One that asks a person to do something is said whole. */""}
-  const most=AF_BATCH.some(([re])=>y.search(re)>=0)?400:280;return x?avVisible(x.length>most?x.slice(0,most)+'…':x):''};
+  const most=AF_BATCH.some(([re])=>y.search(re)>=0)?520:280;return x?avVisible(x.length>most?x.slice(0,most)+'…':x):''};
 ${/* Where it stands: { key (the words), tone, why, later (a fault from after it) }. q: the proposal, read again (null when it */""}
 ${/* could not be read); s: the engine's settled (null when no answer came); kind: the signed terms' kind. Pure. */""}
 function afterState(q,s,kind){
