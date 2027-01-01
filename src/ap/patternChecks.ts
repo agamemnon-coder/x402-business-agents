@@ -18,10 +18,11 @@ export const settled = (x: HistoryInvoice): boolean => x.state === "paid" || x.s
 
 /** One thing on a bill: its words, how many, and what they come to, in cents. */
 interface Item { words: string; n: number | null; cents: number; /** The price of one, of each printed line of it. */ each: number[] }
-const LINE = /^(?:(\d{1,6})\s*(?:x|st\.?|stuks?|pcs?)?\s+)?(.*?\p{L}.*?)\s+((?:[€$£]?\s*-?\d[\d.,']*\s*(?:eur|usd|gbp|[€$£%])?\s*)+)$/u, FIGURE = /\d[\d.,']*/g, TWO = /^\d[\d.,']*[.,]\d{2}$/;
+/** The words, then figures to the end: each figure takes the blanks before it and no others, and a sign between two figures is the second's, so a line of figures splits in one way only. */
+const LINE = /^(?:(\d{1,6})\s?(?:x|st\.?|stuks?|pcs?)?\s+)?(.*?\p{L}.*?)((?:\s+(?:[€$£]\s?)?-?\d[\d.,']*(?:\s?(?:eur|usd|gbp|%|[€$£](?!\s?-?\d)))?)+)$/u, FIGURE = /\d[\d.,']*/g, TWO = /^\d[\d.,']*[.,]\d{2}$/;
 /** What a printed line bills (./period.ts itemLines, folded), or null where it is no line of words and figures. */
 export function itemOf(line: string): Item | null {
-  const m = line.length <= 200 ? LINE.exec(line) : null, figures = m?.[3]!.match(FIGURE) ?? [], last = figures.at(-1) ?? "";
+  const m = line.length <= 200 ? LINE.exec(line.replace(/\s+/g, " ").trim()) : null, figures = m?.[3]!.match(FIGURE) ?? [], last = figures.at(-1) ?? "";
   if (!m || !TWO.test(last)) return null;
   const n = m[1] ?? figures.slice(0, -1).find((x) => /^\d{1,6}$/.test(x)), digits = last.replace(/\D/g, "");
   const many = n ? Number(n) : null, cents = Number(digits);
@@ -39,24 +40,34 @@ function itemsOf(lines: readonly string[]): Map<string, Item> {
 // ── An amount far above ──
 
 /**
+ * What earlier sums this one is measured against: the paid ones alone, where there are enough of them. One that only came in may be forged, and a few of those would raise
+ * what is usual. Before that all that were taken, without one that is itself `times` the middle and not paid.
+ */
+function measure<T extends { paid: boolean; cents: number }>(xs: readonly T[], times: number): { usual: number; known: readonly T[] } {
+  const paid = xs.filter((x) => x.paid), usual = median((paid.length >= FAR_ABOVE_EARLIER ? paid : xs).map((x) => x.cents));
+  return { usual, known: paid.length >= FAR_ABOVE_EARLIER ? paid : xs.filter((x) => x.paid || x.cents <= usual * times) };
+}
+
+/**
  * A total, or one line of it, far above all this supplier asked before. With enough of a history only (FAR_ABOVE_EARLIER), so a young supplier that grows is not
  * asked about; above the largest and not only above the usual one, so a December that is every year three times a November is not either.
  */
 export function farAboveUsual(c: InvoiceCase, same: readonly HistoryInvoice[]): Finding | null {
   const r = c.invoice.reading, taken = same.filter((x) => counts(x) && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) > 0);
   if (!MONEY.test(r.total) || taken.length < FAR_ABOVE_EARLIER) return null;
-  const all = taken.map((x) => toCents(x.total)), usual = median(all), most = Math.max(...taken.flatMap((x, i) => (settled(x) || all[i]! <= usual * FAR_ABOVE_USUAL ? [all[i]!] : []))), asked = toCents(r.total), who = cleanText(r.vendor, 80) || "this supplier";
-  if (asked > usual * FAR_ABOVE_USUAL && asked > most * FAR_ABOVE_LARGEST) return { code: "far_above_usual", level: "review", detail: `${r.currency} ${r.total} is far above what ${who} asked before: its ${taken.length} earlier bills were mostly about ${r.currency} ${fromCents(usual)}, and never more than ${r.currency} ${fromCents(most)}. Check the amount with whoever ordered it.` };
+  const { usual, known } = measure(taken.map((x) => ({ paid: settled(x), cents: toCents(x.total) })), FAR_ABOVE_USUAL), most = Math.max(...known.map((x) => x.cents)), asked = toCents(r.total), who = cleanText(r.vendor, 80) || "this supplier";
+  if (asked > usual * FAR_ABOVE_USUAL && asked > most * FAR_ABOVE_LARGEST) return { code: "far_above_usual", level: "review", detail: `${r.currency} ${r.total} is far above what ${who} asked before: its ${known.length} earlier bills were mostly about ${r.currency} ${fromCents(usual)}, and never more than ${r.currency} ${fromCents(most)}. Check the amount with whoever ordered it.` };
   if (c.invoice.scan || c.invoice.notInFull) return null;
   const earlier = taken.map((x) => ({ paid: settled(x), items: itemsOf(x.lines ?? []) }));
   for (const i of itemsOf(itemLines(c.invoice.text)).values()) {
     const found = earlier.flatMap(({ paid, items }) => { const x = items.get(i.words); return x ? [{ ...x, paid }] : []; });
     if (found.length < FAR_ABOVE_EARLIER) continue;
-    // One far above the others that nobody paid yet is not what this one is measured against.
-    const mid = median(found.map((x) => x.cents)), were = found.filter((x) => x.paid || x.cents <= mid * LINE_ABOVE_LARGEST);
+    const were = measure(found, LINE_ABOVE_LARGEST).known;
     const top = Math.max(...were.map((x) => x.cents)), often = i.n !== null && were.every((x) => x.n !== null) ? Math.max(...were.map((x) => x.n!)) : null;
     const times = were.length >= LINE_MANY_EARLIER ? LINE_ABOVE_LARGEST_MANY : LINE_ABOVE_LARGEST;
-    if (i.cents > top * times && (often === null || i.n! > often * times)) return { code: "far_above_usual", level: "review", detail: `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)}${often === null ? "" : ` for ${i.n}`}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)}${often === null ? "" : ` for ${often}`}. Check how many were ordered.` };
+    if (i.cents > top * times && (often === null || i.n! > often * times)) return { code: "far_above_usual", level: "review", detail: often === null
+      ? `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)}. Check how many were ordered.`
+      : `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)} for ${i.n}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)} for ${often}. Check how many were ordered.` };
   }
   return null;
 }

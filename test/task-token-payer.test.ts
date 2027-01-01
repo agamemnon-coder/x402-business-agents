@@ -20,7 +20,7 @@ import type { TaskMandate } from "../src/policy/taskMandateCore.js";
 import { grantChange, mandateInForce } from "../src/policy/taskMandates.js";
 import { issueTaskToken } from "../src/policy/taskTokens.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { world } from "./support/rt4World.js";
 
 const NOW = new Date("2026-11-10T09:00:00Z");

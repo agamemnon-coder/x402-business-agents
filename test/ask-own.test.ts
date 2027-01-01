@@ -92,7 +92,8 @@ describe("in a company, only that company", () => {
   });
   it("and B does see its own: its owner and its VAT", async () => {
     expect((await own("Who can see my invoices?", B.session)).text).toContain("Berend Zeeman");
-    expect((await own("How much VAT can I claim back?", B.session)).text).toContain("861.67");
+    // Without the 84.00 of a bill whose supplier nobody accepted yet: that one is not in the books (1 Jan 2027, docs/month-end.md).
+    expect((await own("How much VAT can I claim back?", B.session)).text).toContain("777.67");
   });
   it("this invoice is the one open now, also when the question before was about another", async () => {
     const history = [{ role: "user", text: "Why is AP-BRAVO-1 held?" }, { role: "assistant", text: "There is no invoice AP-BRAVO-1." }];

@@ -332,7 +332,7 @@ export async function openHost(ctx: HostCtx, env: HostEnv, tenantId: string): Pr
     others: (person: string | null) => otherDeciders(sql, tenantId, person, new Date()),
     decidesLong: (person: string) => askedBefore(sql, tenantId, person, new Date()),
     db, over, reader: parserOnly, rails: awx.rails, afterMoney: keepBank, payeeVerifier: awx.verifier,
-    rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl" }, tenantId,
+    rp: { rpId: env.RP_ID, origin: env.ORIGIN }, company: { name: company.name, lang: company.language === "en" ? "en" : "nl", ...(company.country ? { country: company.country } : {}) }, tenantId,
     vault: blobVault(blobs, tenantId, accepted), feed: books.feed,
     ...withClaude(env, sql, tenantId),
     // The hands-on demo: the sample invoices, and a visitor's test company holds at most 8 documents.

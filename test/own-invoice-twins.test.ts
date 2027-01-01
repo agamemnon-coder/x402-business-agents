@@ -374,7 +374,8 @@ describe("the check of an own bill stands only for the bills it was made against
     closePurchaseOrder(db, { po_no: "PO-900", by: "clerk" }, now);
     expect(stands(a)).toBe(false);
     await recheckOwnBills(db, deps, new Map());
-    expect([stands(a), codesOf(a)]).toEqual([true, ["new_supplier", "sandbox_real_iban"]]);
+    // It waited for that order: closing it lets nothing go (1 Jan 2027, src/ap/purchaseOrders.ts closedWhileHeld).
+    expect([stands(a), codesOf(a).sort()]).toEqual([true, ["new_supplier", "order_closed", "sandbox_real_iban"]]);
   });
 
   it("the case tells an own bill from any other, and the hash changes with the pair a person cleared", async () => {

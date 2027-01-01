@@ -23,7 +23,7 @@ const parsed = (raw: string): Record<string, unknown> => { try { const v = JSON.
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** A sentence of a document's: no markup, no link, no account but its last four, and cut. */
 const sentence = (t: string): string => plain(t.slice(0, 2_000).replace(/<\/?[a-z][^<>]{0,200}>/gi, ""), 180);
-const TAG: Record<State, string> = { waits: "feather", ready: "check", stopped: "x", unsure: "triangle-alert", signed: "check", paid: "check", ended: "x" };
+const TAG: Record<State, string> = { waits: "feather", ready: "check", stopped: "x", unsure: "triangle-alert", sent_back: "triangle-alert", signed: "check", paid: "check", ended: "x" };
 const TAGS = { account: "t_account", names: "t_names", sum: "t_sum", copy: "t_copy", words: "t_words", plain: "stopped" } as const satisfies Record<Reason["kind"], RowWord>;
 const STATES: Partial<Record<string, "r_paid" | "r_no" | "r_waits">> = { paid: "r_paid", paid_elsewhere: "r_paid", rejected: "r_no", waiting_cfo: "r_waits", ready: "r_waits" };
 

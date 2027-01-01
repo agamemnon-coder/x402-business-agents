@@ -67,6 +67,8 @@ export interface Finding {
   of?: string;
   /** rejected_before only: the invoice a person took in the place of the one they refused, out of their own recorded reason alone: never read back out of `detail`, which holds a supplier's words. */
   replaced_by?: string;
+  /** order_closed only: the purchase order that was closed while this bill waited for it (src/ap/purchaseOrders.ts). */
+  po_no?: string;
   /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
   payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
@@ -932,7 +934,7 @@ function examine(c: InvoiceCase): Examined {
   // say it is paid, or must not be paid (src/policy/paidClaim.ts). Data, never an instruction: it neither stops nor
   // releases the payment by itself, but paying it is how a company pays twice, so a person checks the ledger and the
   // bank first; once released, the CFO signs it (wordsFinding).
-  const paid = paidClaim(read);
+  const paid = paidClaim(read, r.total);
   if (paid) f.push(wordsFinding(c, { code: "paid_claim", detail: `the invoice says it is already paid: "${paid}"` }));
 
   // 22 Dec 2026: the supplier collects it itself by direct debit, by the bill's own words, the mail it came with or its

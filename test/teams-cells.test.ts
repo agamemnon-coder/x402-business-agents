@@ -59,7 +59,7 @@ describe("where each figure comes from", () => {
   it("what the company's own bank paid is paid, and not due; what nobody is sure of is neither, and is named", async () => {
     await own("AP-1", "booked", "100.00"); await own("AP-2", "confirmed", "20.00"); await own("AP-3", "filed", "3.00"); await own("AP-4", "pending", "0.40"); await own("AP-5", "check", "5000.00"); await own("AP-6", "unpaid", "6000.00"); await own("AP-7", "returned", "7000.00");
     await invoice(c, A.id, "AP-8", { status: "ready", total: "8000.00", more: { unmatched_lines: [{ key: "x" }] } }); await invoice(c, A.id, "AP-9", { total: "9000.00", more: { unmatched_lines: [{ key: "x" }] } });
-    const r = (await ask("paid=2026-11&invoices=AP-1")).json; expect(r.open.map((x) => [x.id, x.state, x.counts]).sort()).toEqual([["AP-3", "signed", true], ["AP-4", "signed", true], ["AP-5", "unsure", false], ["AP-6", "unsure", false], ["AP-7", "stopped", false], ["AP-8", "unsure", false], ["AP-9", "unsure", false]]);
+    const r = (await ask("paid=2026-11&invoices=AP-1")).json; expect(r.open.map((x) => [x.id, x.state, x.counts]).sort()).toEqual([["AP-3", "signed", true], ["AP-4", "signed", true], ["AP-5", "unsure", false], ["AP-6", "unsure", false], ["AP-7", "sent_back", false], ["AP-8", "unsure", false], ["AP-9", "unsure", false]]);
     expect(r.paid["2026-11"]).toEqual({ sums: { EUR: { cents: 12_000, n: 2, practice: 0, own_bank: 2 } }, whole: true }); expect(r.others["AP-1"]).toMatchObject({ state: "paid", says: "Je eigen bank betaalde hem." });
   });
   it("more invoices than the report reads: the same sums, from the database, and a figure for each", async () => {

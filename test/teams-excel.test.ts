@@ -42,7 +42,9 @@ describe("a statement that is open in Excel", () => {
   });
   it("what never came in, what differs and what is right, each on its own row; and nothing anywhere is changed or kept", async () => {
     await upload(billOf("TL-2001", "3 October", 100)); await upload(billOf("TL-2002", "4 October", 101));
-    const was = await all(), r = (await lay(sheet())).json as unknown as SheetAnswer;
+    // What is worked out beside an upload (src/engine/casework.ts) is written a moment after it: the look is taken once that is done.
+    let was = ""; for (let now = await all(); now !== was; now = await all()) { was = now; await new Promise((ok) => { setTimeout(ok, 400); }); }
+    const r = (await lay(sheet())).json as unknown as SheetAnswer;
     expect(r).toMatchObject({ stop: false, head: "2 things to look at." });
     expect(r.marks.map((m) => [m.row, m.no, m.tone])).toEqual([[5, "TL-2001", "well"], [6, "TL-2002", "stop"], [7, "TL-2009", "stop"]]);
     expect(r.lists.map((l) => [l.title, l.rows.map((x) => x.no)])).toEqual([["Never came in", ["TL-2009"]], ["Different from your books", ["TL-2002"]]]);

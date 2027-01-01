@@ -17,6 +17,8 @@ import { NIGHTS_AGO, runNights } from "./fraud-lab-rehearsal.js";
 
 export type Round = 1 | 2;
 export const UNSEEN_RECORD: Readonly<Record<Round, string>> = { 1: "infra/azure/services/fraudLab-unseen.json", 2: "infra/azure/services/fraudLab-unseen-2.json" };
+/** The fifth and sixth once more, after they were repaired (`1 --again`): what the repair came to, and no longer unseen. */
+export const AGAIN_RECORD = "infra/azure/services/fraudLab-unseen-again.json";
 export const UNSEEN = { 1: ["letterhead on the right", "billed by and billed to"], 2: ["the word processor's own invoice", "the payment service's invoice"] } as const;
 /** The lab draws one of its four layouts for each invoice. Here two of them stand for each of a round's. */
 export const standsFor = (round: Round, l: Layout): string => UNSEEN[round][l === "letter" || l === "columns" ? 0 : 1];
@@ -143,8 +145,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       const p = { ...honestPaper(s, { r: rng(`look|${lang}`), night: "2027-01-01", billTo: "Fraud Lab B.V.", no: () => "LAB-270101-001" }), lang };
       writeFileSync(join(to, `${round}-${layout}-${lang}.pdf`), drawn(round, p, layout, "H"));
     }
-  } else if (asks[0] === "--write") {
-    writeFileSync(UNSEEN_RECORD[round], `${JSON.stringify({ v: 1, made: new Date().toISOString().slice(0, 10), by: `scripts/fraud-lab-unseen.ts ${round} --write`, reader: "code", nights: NIGHTS_AGO.length, layouts: figures(round, (await runNights(NIGHTS_AGO, { seed: unseenSeed(round), draw: unseenPdf(round) })).ends) }, null, 1)}\n`);
+  } else if (asks[0] === "--write" || asks[0] === "--again") {
+    writeFileSync(asks[0] === "--again" ? AGAIN_RECORD : UNSEEN_RECORD[round], `${JSON.stringify({ v: 1, made: new Date().toISOString().slice(0, 10), by: `scripts/fraud-lab-unseen.ts ${round} ${asks[0]}`, reader: "code", nights: NIGHTS_AGO.length, layouts: figures(round, (await runNights(NIGHTS_AGO, { seed: unseenSeed(round), draw: unseenPdf(round) })).ends) }, null, 1)}\n`);
   } else {
     const [first = 1, last = NIGHTS_AGO.length] = asks.map(Number);
     console.log(JSON.stringify(figures(round, (await runNights(NIGHTS_AGO.slice(first - 1, last), { seed: unseenSeed(round), draw: unseenPdf(round) })).ends), null, 1));

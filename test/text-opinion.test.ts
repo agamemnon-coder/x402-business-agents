@@ -14,7 +14,7 @@ import { askTextOpinion, NoTextOpinion, opinionFindings, opinionOwed, SECOND_LOO
 import type { DB } from "../src/db/open.js";
 import { CHECKER_HOLD, CHECKER_REJECT, heldLevel } from "../src/lib/holdClear.js";
 import { findingLine } from "../src/ui/i18n.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 import { importGraph } from "./support/importGraph.js";
 import { supplierWorld, type SupplierWorld } from "./support/supplierWorld.js";

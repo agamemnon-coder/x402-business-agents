@@ -3,7 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { codeFindings, statusOf, type Finding, type HistoryInvoice, type InvoiceCase } from "../src/ap/checkerCore.js";
 import { itemOf } from "../src/ap/patternChecks.js";
-import { vatOf } from "../src/ap/vatExpected.js";
+import { askedOtherwise } from "../src/ap/askedOtherwise.js";
+import { headingRows } from "../src/ap/headingRows.js";
+import { vatNotExpected, vatOf } from "../src/ap/vatExpected.js";
+import { paidClaim } from "../src/policy/paidClaim.js";
 import { itemLines, servicePeriods } from "../src/ap/period.js";
 import { parseApFallback } from "../src/ap/reading.js";
 import { CLEARABLE_HOLDS } from "../src/lib/holdClear.js";
@@ -17,8 +20,8 @@ const textOf = (b: Bill): string => {
   return [WHO, "Textilweg 4, 72760 Reutlingen", ...(b.vatId === "" ? [] : [`VAT ID: ${b.vatId ?? "DE123456789"}`]), `INVOICE ${b.no}`, `Invoice date: ${b.date}`, `Due date: ${on(b.date, 30)}`, ...(b.total ? [] : lines.map(([w, q, e]) => `${w} ${q} ${m2(q * e)}`)), `Subtotal EUR ${m2(net)}`, `VAT ${b.rate ?? 0}% EUR ${m2(vat)}`, `Total due EUR ${m2(net + vat)}`, ...(b.extra ?? []), `IBAN: ${IBAN}`, "BIC: COBADEFFXXX"].join("\n");
 };
 const earlier = (b: Bill, state: HistoryInvoice["state"] = "paid"): HistoryInvoice => { const text = textOf(b), r = parseApFallback(text); return { id: `AP-${b.no}`, vendor: r.vendor, invoiceNo: r.invoice_no, total: r.total, currency: r.currency, issueDate: r.issue_date, ownIssueDate: r.issue_date, receivedAt: `${b.came ?? b.date}T09:00:00.000Z`, state, accountKey: IBAN, blockedAsDuplicate: false, rejectedWhy: null, period: servicePeriods(text), lines: itemLines(text), vat: vatOf(r) }; };
-function check(b: Bill, history: HistoryInvoice[] = [], country: string | undefined = "NL"): Finding[] {
-  const text = textOf(b), c: InvoiceCase = { invoice: { id: null, reading: parseApFallback(text), text, receivedAt: `${b.came ?? b.date}T09:00:00.000Z`, accountSha256: null }, company: { name: "Northwind Outdoor (test)", ...(country ? { country } : {}) }, policy: { aloneLimit: { currency: "EUR", amount: "1000000.00" }, cashFloors: { EUR: "25000.00" }, payees: { allowed: [WHO], blocked: [] }, currencies: ["EUR"] },
+function check(b: Bill, history: HistoryInvoice[] = [], country: string | undefined = "NL", text = textOf(b)): Finding[] {
+  const c: InvoiceCase = { invoice: { id: null, reading: parseApFallback(text), text, receivedAt: `${b.came ?? b.date}T09:00:00.000Z`, accountSha256: null }, company: { name: "Northwind Outdoor (test)", ...(country ? { country } : {}) }, policy: { aloneLimit: { currency: "EUR", amount: "1000000.00" }, cashFloors: { EUR: "25000.00" }, payees: { allowed: [WHO], blocked: [] }, currencies: ["EUR"] },
     suppliers: [{ id: "ben", name: WHO, last4: "3000", bic: "COBADEFFXXX", currency: "EUR", bank: { country: "DE", currency: "EUR", accountName: WHO, iban: IBAN, swiftCode: "COBADEFFXXX" } }], history, alreadyInLedger: null, supplierRequest: null, clearedTwins: [], released: null, releasedDebit: null, expected: null, today: b.came ?? b.date };
   return codeFindings(c);
 }
@@ -28,6 +31,11 @@ describe("VAT that was never charged, or cannot be right", () => {
   const none = [1, 2, 3].map((n) => earlier({ no: `B-${n}`, date: on("2026-06-01", n * 31), lines: [["Linen fabric", n, 10_000]] })), DUTCH = { vatId: "NL001234567B01" };
   it("waits for a person: a supplier that never charged it, at home and abroad", () => {
     for (const vatId of ["DE123456789", "NL001234567B01", ""]) { const f = check({ no: "B-9", date: "2026-10-01", rate: 19, vatId }, none); expect([vatId, f.filter((x) => x.level !== "warn").map((x) => x.code)]).toEqual([vatId, ["vat_not_expected"]]); expect(statusOf(f)).toBe("needs_review"); const says = f.find((x) => x.code === "vat_not_expected")!.detail; expect(says).toContain("charges EUR 190.00 VAT"); expect(says).toContain("none on its 3 earlier bills"); }
+  });
+  it("says nothing of a first bill where the company is not known to be Dutch: a German company with ordinary German bills, and one whose country nobody recorded", () => {
+    const german = [1, 2, 3].map((n) => earlier({ no: `B-${n}`, date: on("2026-06-01", n * 31), rate: 19, lines: [["Linen fabric", n, 10_000]] }));
+    for (const country of ["DE", "BE", "US", ""]) for (const before of [[], german, german.map((x) => ({ ...x, state: "ready" as const }))]) expect([country, before.length, check({ no: "B-9", date: "2026-10-01", rate: 19, lines: [["Linen fabric", 2, 10_000]] }, before, country).map((f) => f.code).filter((x) => x === "vat_not_expected")]).toEqual([country, before.length, []]);
+    for (const country of ["DE", "BE"]) expect(check({ no: "B-9", date: "2026-10-01", rate: 21, vatId: "NL001234567B01" }, [], country)).toEqual([]);
   });
   it("is said of a first bill with VAT from a supplier of another member state, which may have delivered there: a warning, and never paid by itself", () => { for (const rate of [19, 21]) expect(check({ no: "B-9", date: "2026-10-01", rate }).map((f) => [f.code, f.level])).toEqual([["vat_not_expected", "warn"]]); });
   it("does not wait: a Dutch supplier, one outside the EU, one that charged it before, and where it is not known what was charged or where the company is", () => {
@@ -42,6 +50,15 @@ describe("VAT that was never charged, or cannot be right", () => {
     const first = (state: HistoryInvoice["state"]): HistoryInvoice => earlier({ no: "B-4", date: "2026-09-12", rate: 19, lines: [["Linen fabric", 5, 10_000]] }, state), next: Bill = { no: "B-9", date: "2026-10-01", rate: 19, lines: [["Linen fabric", 3, 10_500]] };
     for (const state of ["ready", "waiting_cfo"] as const) { expect([state, held(next, [...none, first(state)])]).toEqual([state, ["vat_not_expected"]]); expect(check(next, [first(state)]).map((f) => [f.code, f.level])).toEqual([["vat_not_expected", "warn"]]); }
     expect(held(next, [...none, first("paid")])).toEqual([]);
+  });
+  it("a word of a fair or a course that is not what is billed frees nothing", () => {
+    for (const extra of ["Of course we are glad to help.", "Our stand in hall 4 is open.", "Visit us at the fair in Frankfurt", "Hotel Adler is our neighbour", "Train your team with us"]) expect([extra, check({ no: "B-9", date: "2026-10-01", rate: 19, extra: [extra] }).map((f) => f.code)]).toEqual([extra, expect.arrayContaining(["vat_not_expected"])]);
+    for (const words of ["Stand-up desk", "Course fabric", "Salon table", "Fair trade cotton"]) expect([words, check({ no: "B-9", date: "2026-10-01", rate: 19, lines: [[words, 2, 10_000]] }).map((f) => f.code)]).toEqual([words, expect.arrayContaining(["vat_not_expected"])]);
+  });
+  it("VAT under a name its label list does not know is VAT all the same, where there was none before", () => {
+    for (const label of ["Steuer 19%", "Belasting 19 %", "Steuersatz 19%", "Imposta 19%", "Impuesto 19%", "Taxe 19 %"]) {
+      const b: Bill = { no: "B-9", date: "2026-10-01", rate: 19, lines: [["Linen fabric", 2, 10_000]] }, text = textOf(b).replace("VAT 19%", label), c = check(b, none, "NL", text); expect([label, c.filter((f) => f.level !== "warn").map((f) => f.code)]).toEqual([label, ["vat_not_expected"]]);
+    }
   });
   it("does not wait for what is taxed where it happens: a hotel, a meal, a fair, a taxi, a hired car", () => { for (const words of ["Hotel room, 2 nights", "Übernachtung mit Frühstück", "Restaurant, dinner for four", "Messe Frankfurt, stand", "Taxi to the airport", "Mietwagen 3 Tage", "Seminar fee", "Diesel"]) expect([words, check({ no: "H-1", date: "2026-10-01", rate: 19, lines: [[words, 2, 10_000]] })]).toEqual([words, []]); });
 });
@@ -60,6 +77,16 @@ describe("an amount, or one line of it, far above all before", () => {
   it("one that is far above and not paid yet does not become the largest the next is measured against; a paid one does", () => {
     const big = (state: HistoryInvoice["state"]): HistoryInvoice => earlier({ no: "B-98", date: "2026-12-01", lines: [["Linen fabric", 90, 10_000]] }, state), next: Bill = { no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] };
     expect(held(next, [...few(12), big("ready")])).toEqual(["far_above_usual"]); expect(held(next, [...few(12), big("paid")])).toEqual([]);
+  });
+  it("with fewer than five paid, one that is far above the others and not paid is no measure either, for a line and for the total", () => {
+    const ready = few(12).map((x) => ({ ...x, state: "ready" as const })), big = (words: string): HistoryInvoice => earlier({ no: "B-98", date: "2026-12-01", lines: [[words, 90, 10_000]] }, "ready");
+    expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] }, [...ready, big("Linen fabric")])).toEqual(["far_above_usual"]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Silk", 100, 10_000]] }, [...ready, big("Velvet")])).toEqual(["far_above_usual"]);
+    // And a line of a total that is ordinary: the same thing, 30 of it, where one unpaid bill had 40 and all others 2.
+    const two = few(12, () => 2).map((x) => ({ ...x, state: "ready" as const })); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Wool thread", 60, 1_500]] }, [...two, earlier({ no: "B-98", date: "2026-12-01", lines: [["Wool thread", 50, 1_500]] }, "ready")])).toEqual(["far_above_usual"]);
+  });
+  it("where five bills were paid, the usual is the middle of those alone: bills that only came in do not raise it", () => {
+    const paid = few(6), raised = Array.from({ length: 12 }, (_, i) => earlier({ no: `C-${i + 1}`, date: on("2026-06-05", i * 9), lines: [["Linen fabric", 45, 10_000]] }, "ready"));
+    expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 60, 10_000]] }, [...paid, ...raised])).toEqual(["far_above_usual"]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Silk", 60, 10_000]] }, [...paid, ...raised])).toEqual(["far_above_usual"]);
   });
   it("the warning stays what it was: twice the usual is said, and holds nothing by itself", () => { const f = check({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 25, 10_000]] }, few(6)); expect(f.map((x) => [x.code, x.level])).toEqual([["unusual_amount", "warn"]]); });
 });
@@ -109,6 +136,20 @@ describe("honest suppliers over two years, made up", () => {
 });
 
 describe("a printed line", () => { it("is its words, how many and what it comes to", () => { for (const [l, words, n, cents] of [["leinenstoff natur, 50 m rolle 10 4.320,10", "leinenstoff natur, 50 m rolle", 10, 432_010], ["leinenstoff 10 432,01 4.320,10", "leinenstoff", 10, 432_010], ["3 x gift box 73.50", "gift box", 3, 7_350], ["storage november 2026 eur 250.00", "storage november", 2026, 25_000], ["consultancy 250.00", "consultancy", null, 25_000]] as const) expect([l, itemOf(l)]).toEqual([l, expect.objectContaining({ words, n, cents })]); expect(itemOf("bergtex textil gmbh")).toBeNull(); expect(itemOf("10 20 30,00")).toBeNull(); }); });
+
+describe("time on a hostile paper", () => {
+  const ms = (f: () => unknown): number => { const from = process.cpuUsage(); f(); const u = process.cpuUsage(from); return (u.user + u.system) / 1000; };
+  it("a line of the same figures over and over costs no time, whatever it ends with", () => {
+    for (const unit of ["1 ", "1", "1 1", "€ ", "€ 1 ", "1 € ", "1,1 ", "1.1 eur ", "- 1 ", "eur ", "% ", "a 1 ", "stuks ", "3 x ", "  ", "a ", "1'"]) for (const end of [";", "", "a", " 1,00", " 1,00;"]) for (const start of ["Code ", "3 x code ", ""]) {
+      const l = (start + unit.repeat(200)).slice(0, 190) + end; expect([l.slice(0, 30), end, ms(() => itemOf(l)) < 100]).toEqual([l.slice(0, 30), end, true]);
+    }
+  });
+  it("nor do the other patterns of 1 January 2027: what was paid, what is asked, VAT by another name, fields beside each other", () => {
+    const TOKENS = ["1 ", "€ ", "1,00 ", "1 000,00 ", "a ", "betaald ", "reeds ", "rest due ", "bedrag ", "zu zahlen ", "à payer ", "Steuer ", "19% ", "tot ", "Rechnungs-Nr. ", "3. Dezember 2026 ", ". ", "- "];
+    const c = (text: string): InvoiceCase => ({ invoice: { id: null, reading: { ...parseApFallback(""), total: "100.00", currency: "EUR" }, text, receivedAt: null, accountSha256: null }, company: { name: "x", country: "NL" } }) as unknown as InvoiceCase;
+    for (const a of TOKENS) for (const b of TOKENS) for (const end of [";", "€ 1,00;"]) { const l = (a + b).repeat(300).slice(0, 395) + end; expect([a, b, ms(() => { paidClaim(l, "100.00"); askedOtherwise(l, "100.00", "EUR"); headingRows(l); vatNotExpected(c(l), []); }) < 250]).toEqual([a, b, true]); }
+  }, 30_000);
+});
 
 describe("the new reasons", () => {
   it("can be answered by an owner's look, and are said in both languages, with every figure and name", () => {

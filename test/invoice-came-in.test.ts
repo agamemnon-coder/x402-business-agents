@@ -18,7 +18,7 @@ import { holdWays } from "../src/lib/holdClear.js";
 import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { paidClaim } from "../src/policy/paidClaim.js";
 import { clientI18n } from "../src/ui/i18n.js";
-import { EN_HOME as EN } from "./fakes/apInvoices.js";
+import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
 
