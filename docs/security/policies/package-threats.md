@@ -10,4 +10,6 @@
   workflow, a script or an image says `--ignore-scripts` itself. Nothing we use needs one
   ([dependencies.md](../../dependencies.md), "No script runs at install"). Something that ever does is run as a step of
   its own, by name, after the install.
+- **What is inside.** Each new package in a lockfile is unpacked and compared with the version before it, and nothing in
+  it is run ([dependencies.md](../../dependencies.md), "What is inside an update").
 - **Publishing** uses OIDC trusted publishing with provenance (`publish.yml`); no npm token is stored.

@@ -1,0 +1,74 @@
+# What is inside an update (1 January 2027): for every pull request that changes an npm lockfile, Dependabot's included,
+# each new package and the one it comes after are fetched from npm, held to the SHA-512 in the lockfile, unpacked in
+# memory and compared, and what is new inside stands in one table in this run's summary (scripts/package-contents.ts;
+# docs/dependencies.md, "What is inside an update"). Nothing in a package is ever run.
+#
+# It reads what strangers wrote, so it can do nothing else: its token reads the code, there is no secret, and it reaches
+# GitHub and npm alone. That is also all a pull request of Dependabot gets, so it works there unchanged. The table is in
+# the run's summary and not in a comment: a comment needs a token that may write, and for Dependabot's pull requests
+# that means a second workflow with more rights reading this one's output. A summary needs neither.
+#
+# The script comes from the base commit, so a change cannot rewrite what reads it. Red when something must be read by a
+# person first; not a required check, so that person decides.
+name: package-contents
+on:
+  pull_request:
+    paths:
+      - "**/*package-lock.json"
+      - "scripts/package-contents.ts"
+      - ".github/workflows/package-contents.yml"
+permissions: {}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contents:
+    name: What is inside the update
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # the two lockfiles
+    steps:
+      - name: Harden the runner (block all but the listed hosts)
+        uses: step-security/harden-runner@aebdcf6156ab6691adf63218240e476564a1ed4c # v2.23.0
+        with:
+          egress-policy: block
+          # GitHub (checkout, setup-node's download), Node's download, npm's archives.
+          allowed-endpoints: >
+            github.com:443
+            api.github.com:443
+            objects.githubusercontent.com:443
+            release-assets.githubusercontent.com:443
+            nodejs.org:443
+            registry.npmjs.org:443
+      # GitHub's merge of the pull request into its base; HEAD^1 is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: The script as the base commit has it, and the lockfiles before and after
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/read/before" "$RUNNER_TEMP/read/after"
+          if git cat-file -e HEAD^1:scripts/package-contents.ts; then
+            git show HEAD^1:scripts/package-contents.ts > "$RUNNER_TEMP/read/package-contents.ts"
+          else
+            # Only on the pull request that brings this check: its base does not have the script yet.
+            echo "::notice title=The first run::the base commit has no such check yet, so this one goes by the change's own."
+            cp scripts/package-contents.ts "$RUNNER_TEMP/read/package-contents.ts"
+          fi
+          for side in before after; do
+            commit="$([ "$side" = before ] && echo HEAD^1 || echo HEAD)"
+            git ls-tree -r -z --name-only "$commit" | while IFS= read -r -d '' f; do
+              case "$f" in
+                *package-lock.json)
+                  mkdir -p "$RUNNER_TEMP/read/$side/$(dirname -- "$f")"
+                  git show "$commit:$f" > "$RUNNER_TEMP/read/$side/$f" ;;
+              esac
+            done
+          done
+      - name: What is new inside
+        run: node "$RUNNER_TEMP/read/package-contents.ts" "$RUNNER_TEMP/read/before" "$RUNNER_TEMP/read/after"
