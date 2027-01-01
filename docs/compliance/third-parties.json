@@ -355,10 +355,10 @@
     {
       "id": "microsoft-azure",
       "name": "Microsoft (Azure)",
-      "service": "Runs Purser's second sandbox and keeps its data (Container Apps, storage), and Azure OpenAI reads the text of made-up companies' invoices there. Test money only",
+      "service": "Runs Purser's second sandbox and keeps its data (Container Apps, storage), and Azure OpenAI reads the text of what comes in as an invoice at made-up companies there. Test money only",
       "functions": [
         "Runs that sandbox and keeps everything in it",
-        "Azure OpenAI reads the text of an invoice of a company that the sandbox's owner named as made up into typed data; code checks it",
+        "Azure OpenAI reads the text of what comes in as an invoice at a company that the sandbox's owner named as made up into typed data, and says what kind of paper it is; code checks it",
         "Off, each until it has passed a measurement of its own: reading a scan or a photo (with Document Intelligence as a second reader), proposing as the Checker, the Coder and the Payer, and answering in Ask Purser",
         "Off until the owner says yes to it apart: Azure AI Speech, a voice as text and an answer read out loud",
         "Never approves, pays or holds a payment key"
@@ -375,7 +375,7 @@
         },
         {
           "level": "Restricted",
-          "what": "To Azure OpenAI: the text of made-up companies' invoices, the (test) account numbers on them included"
+          "what": "To Azure OpenAI: the text of what comes in as an invoice at a made-up company, the (test) account numbers on it included. A paper that turns out to be none was sent too, to ask what it is"
         }
       ],
       "location": "Sweden Central for what is kept. Azure OpenAI is deployed as DataZoneStandard, so a question can be processed anywhere in the EU, unless the owner chose Standard, which is Sweden Central alone. Not used yet: Document Intelligence, which would keep a document and its result for 24 hours in the region of its resource unless they are deleted, as Purser asks at once; and Speech, in the region of its resource",

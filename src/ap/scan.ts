@@ -185,14 +185,14 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   const close = own && indep?.agreed && reader.closeUp ? await closeUp(db, reader.closeUp, pdf, docSha, a, indep.places ?? {}, now) : null;
   const values = [...(indep?.values ?? []), ...(close?.values ?? [])];
   // For whoever looks at it when it is held, also where the two of them gave another name than Document Intelligence (./scanName.ts).
-  const at = indep?.places?.supplier, name = close?.name ?? (at ? (await pdfCrops(pdf, [withRoom(at)]))[0]?.png ?? null : null);
+  const at = indep?.places?.supplier, name = close?.name ?? (at ? (await pdfCrops(pdf, [withRoom(at)], { ledger: db }))[0]?.png ?? null : null);
   return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed && !close?.differ.length, differ: [...differ, ...(indep?.differ ?? []), ...(close?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(values.length ? { values } : {}), ...(name ? { name } : {}), transcription };
 }
 
 /** The third look (./closeUp.ts): each line that decides who is paid, cut out and read by itself. What cannot be done holds the scan. */
 async function closeUp(db: DB, look: NonNullable<Asker["closeUp"]>, pdf: Uint8Array, docSha: string, first: ScanReading, places: Places, now: Date): Promise<ReturnType<typeof compareClose> & { name: string | null }> {
   const fields = Object.keys(CLOSE_FIELDS) as CloseField[], cuts = fields.flatMap((f) => (places[f] ? [withRoom(places[f])] : []));
-  const crops = cuts.length === fields.length ? await pdfCrops(pdf, cuts) : [], pictures = crops.flatMap((c, i) => (c ? [{ field: fields[i]!, png: c.png }] : []));
+  const crops = cuts.length === fields.length ? await pdfCrops(pdf, cuts, { ledger: db }) : [], pictures = crops.flatMap((c, i) => (c ? [{ field: fields[i]!, png: c.png }] : []));
   const read = pictures.length === fields.length ? await look({ task: `ap.scan:close:${docSha.slice(0, 16)}`, pictures }) : null;
   const out = read ? compareClose(first, fields, read.source === "fallback" ? null : read.value) : { differ: [`${CLOSE_PREFIX}picture`], values: [] };
   audit(db, "treasury", "ap.scan_close_up", docSha, { model: read?.model ?? null, pictures: pictures.length, differ: out.differ }, now);

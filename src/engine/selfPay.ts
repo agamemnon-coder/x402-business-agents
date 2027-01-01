@@ -11,6 +11,7 @@
 // Nothing here is reached by a key, an agent, a tool or a model: the only caller is cloud/src/selfPayRun.ts, after the mail
 // was filed (test/self-pay-rule.test.ts reads the source).
 import { workedOn } from "../ap/caseLedger.js";
+import { readByCodeToo } from "../ap/ownReading.js";
 import { apInvoice, type ApInvoiceRow } from "../ap/store.js";
 import { limitRule, payableAccount } from "../ap/checkerCore.js";
 import { sameAccount } from "../db/accountMark.js";
@@ -28,7 +29,7 @@ import { payoutUnderWay } from "../policy/signedApproval.js";
 import { plainCents } from "../policy/withinLimit.js";
 
 /** Why an invoice waits, in one word; the sentence for a person is the page's (cloud/src/selfPayView.ts). */
-export type SelfPayWhy = "off" | "not_signed" | "source" | "sender" | "sender_new" | "supplier" | "finding" | "over_limit" | "day_cap" | "same_bill" | "stopped" | "several_in_mail" | "not_payable" | "not_known" | "own_domain";
+export type SelfPayWhy = "off" | "not_signed" | "source" | "sender" | "sender_new" | "supplier" | "finding" | "over_limit" | "day_cap" | "same_bill" | "stopped" | "several_in_mail" | "not_payable" | "not_known" | "own_domain" | "own_reading";
 export type SelfPayAnswer = { outcome: "paid" | "sent"; proposal_id: string } | { outcome: "waits"; why: SelfPayWhy; proposal_id?: string; /** Code approved this payment and it may still be made, so nobody tries again and its place in the day is not free. */ may_still_pay?: true };
 /** Where the rule stands: on and since when it is signed, and how much of today is used. */
 export interface SelfPayState { on: boolean; signed: string | null; today: number; most_a_day: number; today_cents: number; each_cents: number; day_cents: number; /** The ledger says a rule and no signature stands behind it. */ unsigned: boolean; /** The business day `today` counts. */ day: string; /** Of one invoice that was asked about: why it would wait, or null. */ refused?: SelfPayWhy | null; /** The company's own mail domain, where the signed rule names one. */ own?: string }
@@ -100,6 +101,8 @@ function refusal(a: SelfPayAsk, f: SelfPayInForce, id: string, started: boolean)
   if (inv.findings.length || db.prepare("SELECT 1 FROM ap_scan_readings WHERE invoice_id = ? LIMIT 1").get(id)) return "finding";
   // The Caseworker looked at it, or a person said which order it is for (../ap/caseLedger.ts): whatever became of that, a person presses Pay.
   if (workedOn(db, id)) return "finding";
+  // What only a model says of it is not enough to pay it with nobody looking: Purser's own rules have to read the same (../ap/ownReading.ts).
+  if (!readByCodeToo(db, inv.doc_sha256, inv)) return "own_reading";
   if (a.maybeTwice(inv)) return "same_bill";
   // It says that it corrects or takes the place of another bill (../lib/replacesWords.ts): that one may be paid, and then this whole amount is not owed.
   if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ? AND json_extract(meta_json, '$.says_it_replaces') IS NOT NULL").get(inv.doc_sha256)) return "same_bill";

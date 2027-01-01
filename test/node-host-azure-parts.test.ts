@@ -200,7 +200,7 @@ describe("as the server runs them", () => {
     expect([typeof a.elsewhere().reader, a.elsewhere().reader?.agents, a.elsewhere().ask, a.elsewhere().speaks]).toEqual(["function", undefined, undefined, undefined]);
     expect(events("azure_readers_off")).toEqual([]);
     expect([events("azure_scans_off").length, events("azure_ask_off").length, events("azure_speech_off").map((l) => l.why)]).toEqual([1, 1, [expect.stringContaining("the owner has not said yes") as string]]);
-    expect(a.elsewhere().named('"sv_cloudflare":"Runs Purser and keeps your data"')).toContain("and its AI reads the text of invoices of made-up companies");
+    expect(a.elsewhere().named('"sv_cloudflare":"Runs Purser and keeps your data"')).toContain("and its AI reads the text of what comes in as an invoice at made-up companies");
   });
 
   it("a model for Ask and a voice that may not be asked yet: code answers, nobody's voice goes anywhere, the log says why, and the screen to ask on is there", async () => {

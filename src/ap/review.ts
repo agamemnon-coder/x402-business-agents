@@ -104,6 +104,7 @@ const theInvoice = (db: DB, id: string): ApInvoiceRow => {
 };
 
 export async function writeReviewNote(db: DB, reader: Asker | undefined, id: string, now = new Date()): Promise<ApInvoiceRow> {
+  if (reader?.onlyReads) reader = undefined;
   const inv = theInvoice(db, id);
   keepNote(db, inv, (reader && withheldNote(db, inv, now)) ?? (reader ? await askedNote(db, reader, inv, () => now) : { note: codeNote(inv), by: "code" }), now);
   return apInvoice(db, id)!;
@@ -124,6 +125,7 @@ function about(i: ApInvoiceRow): string {
  * late, changes nothing. `then`: with the note as it was stored (src/ap/pay.ts, the words beside a proposal).
  */
 export function reviewNoteBehind(db: DB, reader: Asker, id: string, behind: NoteBehind, now: Date, then?: (row: ApInvoiceRow) => void): ApInvoiceRow {
+  if (reader.onlyReads) { const inv = theInvoice(db, id); keepNote(db, inv, { note: codeNote(inv), by: "code" }, now); return apInvoice(db, id)!; }
   const inv = theInvoice(db, id), held = withheldNote(db, inv, now), first = held ?? { note: codeNote(inv), by: "code" };
   keepNote(db, inv, first, now);
   if (!held) behind.run((async () => {

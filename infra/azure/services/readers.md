@@ -1,7 +1,7 @@
 # Two AI readers of Azure in Claude's place
 
 For the second, separate sandbox of Purser Cloud on Azure. **Test money and made-up invoices only.** Its two models
-were measured on made-up invoices on 1 January 2027, and **switched on they read the text of made-up companies' invoices, and nothing else yet**: see [What is on, and what stands in the way](#what-is-on-and-what-stands-in-the-way).
+were measured on made-up invoices on 1 January 2027, and **switched on they read the text of what comes in as an invoice at a made-up company, and nothing else yet**: see [What is on, and what stands in the way](#what-is-on-and-what-stands-in-the-way).
 
 Azure OpenAI reads an invoice: its fields, and once more with another model when Purser's code found something in the reading that is not on the
 page. A scan or a photo goes [another way](#a-scan-or-a-photo).
@@ -40,8 +40,8 @@ The server asks only what was measured on Purser's own made-up invoices, and onl
 Microsoft's row in the [register](../../../docs/compliance/third-parties.md) has been whole since 1 January 2027: software read Microsoft's pages on the owner's instruction, he accepted the points that stay open, and his yes was to
 this one thing. So from the first version after that:
 
-- **The text of an invoice goes to Azure OpenAI, for a made-up company alone**: one that the owner of the sandbox named (`companies` in `AZURE_PARTS_VALUES`) and that was made as a sandbox company. For every other company there the AI is as switched off. A company can turn it off itself too.
-- **No scan, no photo, no decision of an agent goes there.** A scan waits for a person, and the log says `azure_scans_off`. Each waits for its own measurement.
+- **The text of what comes in as an invoice goes to Azure OpenAI, for a made-up company alone**; a paper that turns out to be none was sent too, to ask what it is. The company is one that the owner of the sandbox named (`companies` in `AZURE_PARTS_VALUES`) and that was made as a sandbox company. For every other company there the AI is as switched off. A company can turn it off itself too.
+- **Nothing else goes there**: no scan, no photo, no decision of an agent, and nothing that Purser found or knows of another bill. The note about an invoice that waits is written by code (`test/azure-only-reads.test.ts` catches all that is sent). A scan waits for a person, and the log says `azure_scans_off`. Each waits for its own measurement.
 - **Nothing of it is on the live product.** The Worker on Cloudflare has no reader of Azure's, whatever is set (`test/azure-row-opens.test.ts`).
 
 Where a model in the values is not on the list, none of the two is asked: the log says `azure_readers_off` with the reason, and the parser reads.
