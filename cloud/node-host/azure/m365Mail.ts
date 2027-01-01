@@ -22,10 +22,13 @@ import type { OwnerNoticeEnv } from "../../src/ownerNotice.js";
 import { ownInvoicesRefusal } from "../../src/pilotAgreement.js";
 import type { Blobs, Sql } from "../../src/store.js";
 import { sha256Hex } from "../../src/crypto.js";
+import { exchangeSays } from "../../../src/lib/exchangeSays.js";
 import { clean } from "../../../src/workplace/http.js";
 import { followed } from "./mail.js";
 import { GraphRefused, idIn, ours, type Graph } from "./m365Graph.js";
 import { HOURLY_TRIES, tellMissed, TO_TELL, type ToTell } from "./m365Told.js";
+import type { Labels } from "./m365Labels.js";
+import type { MailMore } from "./m365More.js";
 import { say } from "./m365Words.js";
 
 export const MAIL_TABLES = [
@@ -86,6 +89,8 @@ export interface MailDeps {
   sql: Sql; blobs: Blobs; engine: (tenantId: string) => EngineApi; now: () => Date;
   /** How the owners hear that there is no room for a mail (../../src/mail.ts). */
   tell: OwnerNoticeEnv;
+  /** What is kept of each mail beside its way in, and the label on it. Neither decides or holds up anything here. */
+  more: MailMore; labels: Labels;
 }
 
 /** The folders an owner may choose from, as they stand in Outlook, three deep. */
@@ -157,7 +162,7 @@ export class MailIn {
     await this.d.sql.batch([{ sql: "DELETE FROM m365_folders WHERE tenant_id = ?", params: [tenantId] }, { sql: "DELETE FROM m365_mail WHERE tenant_id = ? AND state = 'before'", params: [tenantId] }]);
   }
   /** Another mailbox: its mails are others. */
-  async forget(tenantId: string): Promise<void> { await this.stop(tenantId); await this.d.sql.run("DELETE FROM m365_mail WHERE tenant_id = ?", [tenantId]); }
+  async forget(tenantId: string): Promise<void> { await this.stop(tenantId); await this.d.labels.stop(tenantId); await this.d.more.forget(tenantId); await this.d.sql.run("DELETE FROM m365_mail WHERE tenant_id = ?", [tenantId]); }
 
   /** One page of the list of changes, and where the next one is; `done`: it was the last, and `next` is the place to ask from later. */
   private async page(g: Graph, url: string): Promise<{ items: Change[]; next: string; done: boolean }> {
@@ -205,22 +210,23 @@ export class MailIn {
   }
 
   /** The mails that wait, one after the other. `stands`: asked before each, and again before each is kept and before it is filed: fetching one can take a while. */
-  async take(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
+  async take(tenantId: string, g: Graph, stands: () => Promise<boolean>, mayLabel: () => Promise<boolean> = async () => false): Promise<number> {
     const mails = (n: number): string => (n === 1 ? "a mail" : `${n} mails`), them = (n: number): string => (n === 1 ? "it" : "them");
-    try { await this.each(tenantId, g, stands); } finally {
+    try { return await this.each(tenantId, g, stands, mayLabel); } finally {
       const why = say("mail_not_given"), reads = (await this.folder(tenantId))?.folder_id ?? "";
       await tellMissed(this.d, tenantId, "m365.mail_waits", { table: "m365_mail", where: "to_tell = 'waits' AND state IN ('found', 'inside') AND why = ? AND folder_id = ?", params: [why, reads] }, ({ waits: w }) => ({ say: `Microsoft lists ${mails(w)} in the Outlook folder that Purser reads, and has not given ${them(w)} for some seven hours. Purser goes on asking every hour, for two weeks.\n\nIs there an invoice in it that cannot wait? Open that folder in Outlook, save the PDF and upload it in Purser: the same file never comes in twice.`, detail: { mails: String(w) } }), this.d.now());
       await tellMissed(this.d, tenantId, "m365.mail_given_up", { table: "m365_mail", where: "to_tell = 'given_up' AND state = 'refused'", params: [] }, ({ given_up: u }) => ({ say: `Microsoft did not give ${mails(u)} in the Outlook folder that Purser reads, for two weeks. Purser asks for ${them(u)} no more.\n\nOpen that folder in Outlook, save the PDF of what is not in Purser and upload it there. Or choose the folder again in Purser (Connections, Microsoft 365), and it asks once more.`, detail: { mails: String(u) } }), this.d.now());
     }
   }
-  private async each(tenantId: string, g: Graph, stands: () => Promise<boolean>): Promise<void> {
+  private async each(tenantId: string, g: Graph, stands: () => Promise<boolean>, mayLabel: () => Promise<boolean>): Promise<number> {
+    let n = 0;
     const tenant = await this.d.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ? AND closed_at IS NULL", [tenantId]);
-    if (!tenant) return;
+    if (!tenant) return n;
     // Fetched is only what was found in the folder that is read now; what Purser holds already is filed also after a stop.
     const reads = "EXISTS (SELECT 1 FROM m365_folders f WHERE f.tenant_id = m365_mail.tenant_id AND f.folder_id = m365_mail.folder_id)";
     const rows = await this.d.sql.all<{ message_id: string; state: "found" | "inside" | "taken"; mail_id: string | null; tries: number }>(`SELECT message_id, state, mail_id, tries FROM m365_mail WHERE tenant_id = ? AND (state = 'taken' OR (state IN ('found', 'inside') AND ${reads})) AND next_at <= ? ORDER BY found_at, message_id LIMIT ?`, [tenantId, this.d.now().getTime(), MAILS_A_RUN]);
     for (const r of rows) {
-      if (!(await stands())) return;
+      if (!(await stands())) return n;
       if (r.state !== "taken" && !(await this.d.sql.first(`SELECT 1 AS x FROM m365_mail WHERE tenant_id = ? AND message_id = ? AND ${reads}`, [tenantId, r.message_id]))) continue;
       const mark = (state: string, more: { next_at?: number; why?: string | null; to_tell?: ToTell } = {}) => this.d.sql.run("UPDATE m365_mail SET state = ?, next_at = ?, why = ?, to_tell = COALESCE(?, to_tell), tries = tries + 1 WHERE tenant_id = ? AND message_id = ?", [state, more.next_at ?? 0, more.why?.slice(0, 300) ?? null, more.to_tell ?? null, tenantId, r.message_id]);
       const later = (why: string) => r.tries + 1 >= MOST_TRIES ? mark("refused", { why }) : mark(r.state, { next_at: this.d.now().getTime() + Math.min(2 ** r.tries, 60) * MINUTE, why });
@@ -232,6 +238,8 @@ export class MailIn {
       };
       /** Not now, for a reason that passes and is not this mail's: asked again for as long as it takes. */
       const wait = (why: string) => this.d.sql.run("UPDATE m365_mail SET next_at = ?, why = ? WHERE tenant_id = ? AND message_id = ?", [this.d.now().getTime() + 60 * MINUTE, why.slice(0, 300), tenantId, r.message_id]);
+      // Taken in before a stop: what it brought may be filed already, and is its own all the same.
+      const resumed = r.state === "taken";
       let mailId = r.state === "taken" ? r.mail_id : null;
       if (!mailId) {
         // Handed over in the moment this process was stopped: it is there, under the id its row was given before.
@@ -240,8 +248,11 @@ export class MailIn {
           let raw: Uint8Array;
           try {
             if (r.state === "inside" && !(await g.json(`/me/messages/${idIn(r.message_id)}/attachments?$select=name,contentType`, Inside)).value.some((x) => /\.(?:pdf|xml)$/i.test(x.name ?? "") || /^application\/pdf\b/i.test(x.contentType ?? ""))) { await mark("no_file"); continue; }
-            if (r.state === "inside" && !(await stands())) return;
-            raw = received(await g.bytes(`/me/messages/${idIn(r.message_id)}/$value`, MAX_MAIL_BYTES - OWN_RESULT.length));
+            if (r.state === "inside" && !(await stands())) return n;
+            const theirs = await g.bytes(`/me/messages/${idIn(r.message_id)}/$value`, MAX_MAIL_BYTES - OWN_RESULT.length);
+            // What Microsoft wrote of the sender, for the page: nothing goes by it, and the line on top says that nothing was checked.
+            await this.d.more.fetched(tenantId, r.message_id, exchangeSays(theirs));
+            raw = received(theirs);
           } catch (e) {
             if (!(e instanceof GraphRefused)) throw e;
             if (e.kind === "not_found") { await mark("gone", { why: say("mail_deleted") }); continue; }
@@ -250,10 +261,10 @@ export class MailIn {
             // or a 403, for the list of this very folder was given a moment ago. Where the account may not any more, the next look at that list says so.
             if (e.status === 429) throw e;
             await notGiven();
-            if (e.status === 0) return;
+            if (e.status === 0) return n;
             continue;
           }
-          if (!(await stands())) return;
+          if (!(await stands())) return n;
           const id = `m_${(await sha256Hex(raw)).slice(0, 24)}`;
           await this.d.sql.run("UPDATE m365_mail SET mail_id = ? WHERE tenant_id = ? AND message_id = ?", [id, tenantId, r.message_id]);
           let refused = "";
@@ -261,7 +272,7 @@ export class MailIn {
           if (!got.id) {
             // A virus, or something else that is so tomorrow too. The day's quota and a full store pass.
             if (/malware|too large/i.test(refused)) await mark("refused", { why: refused });
-            else { await wait(refused || "it was not taken in"); return; }
+            else { await wait(refused || "it was not taken in"); return n; }
             continue;
           }
           mailId = got.id;
@@ -270,20 +281,25 @@ export class MailIn {
         await this.d.sql.run("UPDATE m365_mail SET state = 'taken', mail_id = ?, tries = 0 WHERE tenant_id = ? AND message_id = ?", [mailId, tenantId, r.message_id]);
         r.state = "taken";
         r.tries = 0;
+        await this.d.labels.say(tenantId, g, r.message_id, "reading", mayLabel);
       }
-      if (!(await stands())) return;
+      if (!(await stands())) return n;
       const out = await fileMail({ sql: this.d.sql, blobs: this.d.blobs, engine: this.d.engine }, { tenant_id: tenantId, mail_id: mailId }, r.tries + 1);
-      if (out.outcome === "filed") { await mark("filed"); await followed(this.d, tenantId); }
-      else if (out.outcome === "refused") await mark("refused", { why: out.note });
+      n++;
+      if (out.outcome === "filed") { await this.d.more.filed(tenantId, r.message_id, { invoices: out.invoices ?? [], here: !!out.here && !resumed }); await mark("filed"); await followed(this.d, tenantId); }
+      else if (out.outcome === "refused") { await mark("refused", { why: out.note }); await this.d.labels.say(tenantId, g, r.message_id, "stopped", mayLabel); }
       // Waits by Purser's own rules: a place for a new sender, a pilot that stands still.
-      else if (out.outcome === "waiting") await wait(out.note);
+      else if (out.outcome === "waiting") { await wait(out.note); await this.d.labels.say(tenantId, g, r.message_id, "waits", mayLabel); }
       else if (out.outcome === "retry") await later(out.note);
       else {
         // Not queued any more: it was filed, or refused, by another way or in the moment before a stop.
         const m = await this.d.sql.first<{ status: string; note: string | null }>("SELECT status, note FROM inbound_mail WHERE tenant_id = ? AND id = ?", [tenantId, mailId]);
-        if (m?.status === "queued") await wait(out.note); else await mark(m?.status === "done" ? "filed" : "refused", { why: m?.note ?? out.note });
+        if (m?.status === "queued") { await wait(out.note); continue; }
+        await this.d.more.filed(tenantId, r.message_id, { invoices: [], here: false });
+        await mark(m?.status === "done" ? "filed" : "refused", { why: m?.note ?? out.note });
       }
     }
+    return n;
   }
 
   /** Why the company's own mail is not taken in at all (its agreement is not recorded), or null. Then nothing of the mailbox is read either. */

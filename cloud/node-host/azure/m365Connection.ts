@@ -30,6 +30,8 @@ export const PARTS = {
   mail: "https://graph.microsoft.com/Mail.Read",
   onedrive: "https://graph.microsoft.com/Files.ReadWrite.AppFolder",
   sharepoint: "https://graph.microsoft.com/Sites.Selected",
+  // For the label on the mail and nothing else (./m365Labels.ts). Asked for apart; the right to send mail never is.
+  labels: "https://graph.microsoft.com/Mail.ReadWrite",
 } as const;
 export type Part = keyof typeof PARTS;
 export const isPart = (s: string): s is Part => Object.hasOwn(PARTS, s);

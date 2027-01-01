@@ -100,7 +100,7 @@ export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, 
 }
 
 /** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts), the day's places for new senders are used (./newSenders.ts), or the pilot stands still and its sender was told it waits (../pilotWindow.ts). */
-export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string } | { outcome: "retry"; note: string };
+export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string; /** Of a filed one: its new invoices, or the one its document has already (`here`). */ invoices?: string[]; here?: boolean } | { outcome: "retry"; note: string };
 
 /** One queued e-mail into the company's engine; the answer says whether the queue should try it again. */
 /** The most attachments one e-mail files (src/ap/inbox.ts MAX_EMAIL_ATTACHMENTS; test/pilot-sandbox.test.ts keeps them equal). */
@@ -148,7 +148,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", `${QUOTA_MAIL_NOTE}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
-    let out: { kind: string; invoice: unknown; filed_ids?: string[]; mail?: { brought: number; left: { n: number; why: string }[]; beside?: number } };
+    let out: { kind: string; invoice: unknown; filed_ids?: string[]; mail?: { brought: number; left: { n: number; why: string }[]; beside?: number; had?: string[] } };
     try {
       if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
@@ -183,7 +183,8 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     // 1 Jan 2027: and where the CFO's own signed rule allows it, its invoice is paid now, with nobody pressing anything
     // (../selfPayRun.ts). After the row is done, so a mail handed over again never comes here twice; and it never throws: the mail is filed either way.
     if (out.filed_ids?.length) await afterFiled(env, job.tenant_id, out.filed_ids, "mail", { more: !out.mail || out.mail.brought !== 1 || out.mail.left.length > 0 || !!out.mail.beside, sender: senderAddressOf(bytes) });
-    return { outcome: "filed", note };
+    const had = [...new Set(out.mail?.had ?? [])];
+    return { outcome: "filed", note, ...(out.filed_ids?.length ? { invoices: out.filed_ids } : had.length ? { invoices: had, here: true } : {}) };
   } catch (e) {
     const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);
     // Kept encrypted and it does not open now, or its engine has no key to keep it with (../sealedFiles.ts): the e-mail is
