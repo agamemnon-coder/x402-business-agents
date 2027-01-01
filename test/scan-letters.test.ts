@@ -65,6 +65,27 @@ describe("a name that was repaired in the answer", () => {
   });
 });
 
+describe("looking for another spelling takes no more than an ordinary page does", () => {
+  /** Processor time of this process in ms: what another process does beside it is not in it. */
+  const took = (f: () => unknown): number => { const a = process.cpuUsage(); f(); const b = process.cpuUsage(a); return (b.user + b.system) / 1000; };
+  const ordinary = Array.from({ length: 60 }, (_, i) => `Levering ${i} van kartonnen dozen en vulmateriaal, per stuk 12,40 excl. btw`).join("\n");
+  it("a name of a hundred words, or of twelve of one letter, over a page of nothing else: held, and in no time", () => {
+    took(() => spelledOtherwise(ON_FILE.name, ordinary));
+    const calm = Math.max(5, took(() => { for (let n = 0; n < 20; n++) spelledOtherwise(ON_FILE.name, ordinary); }));
+    const pages = (w: string, size: number) => w.repeat(Math.ceil(size / w.length)).slice(0, size);
+    for (const [name, word] of [["q ".repeat(110), "g "], ["q ".repeat(12), "g "], ["q ".repeat(12), "q q q q q q q q q q q g "], ["ab ".repeat(12), "ab ac "], ["q".repeat(190), "q".repeat(190).slice(2) + "gg "], ["Verpakkingen ".repeat(12), "Verpakkinqen "]] as const) for (const size of [8_000, 20_000]) {
+      let found: string | null = null;
+      const ms = took(() => { found = spelledOtherwise(name, pages(word, size)); });
+      expect([name.slice(0, 12), size, ms < 20 * calm + 100, ms]).toEqual([name.slice(0, 12), size, true, ms]);
+      if (name.startsWith("q q") && name.length > 24) expect(found).not.toBeNull();
+    }
+  });
+  it("too many stretches that are nearly it: held, for nobody can say that it was not repaired", () => {
+    expect(spelledOtherwise("aabbccdd eeffgghh", "aabbccdd eegghhxyz ".repeat(1_100))).not.toBeNull();
+    expect(spelledOtherwise(ON_FILE.name, ordinary)).toBeNull();
+  });
+});
+
 describe("close up", () => {
   const first = { vendor: "Zeeland Verpakkingen B.V.", invoice_no: "ZV-4502", iban: "NL03KNAB0733920184", account_number: "" }, all = ["supplier", "invoice_no", "account"] as const;
   const say = (...letters: string[]) => ({ pictures: letters.map((l, i) => ({ number: i + 1, letters: l, unsure: false })) });

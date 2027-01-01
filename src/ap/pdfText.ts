@@ -435,7 +435,7 @@ export class PdfNotRead extends Error {
 
 let cropper: PdfCropper | null = null, kept = false;
 let reader: PdfReader | null = null;
-let readerMs = PDF_MAX_MS;
+let readerMs = PDF_MAX_MS, atOnce = PDF_READS_AT_ONCE;
 /**
  * A runtime without worker threads (the engine in a Durable Object) sets its own reader once at start
  * (src/ap/pdfTextInline.ts); null puts the worker thread back. The decode budget is checked first either way. A read
@@ -445,9 +445,9 @@ let readerMs = PDF_MAX_MS;
  * and each of those sets the reader of a Worker when it opens, which would bring every stranger's file back beside the keys
  * (cloud/node-host/main.ts). `crop`: what cuts a line out of a scan there. Only null, which no host gives, ends it: for a test.
  */
-export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS, o: { keep?: true; crop?: PdfCropper } = {}): void {
+export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS, o: { keep?: true; crop?: PdfCropper; /** Fewer at once than PDF_READS_AT_ONCE, where each takes more of the machine. */ atOnce?: number } = {}): void {
   if (kept && r && !o.keep) return;
-  kept = o.keep === true; cropper = o.crop ?? null; reader = r; readerMs = maxMs; places.clear();
+  kept = o.keep === true; cropper = o.crop ?? null; reader = r; readerMs = maxMs; atOnce = o.atOnce ?? PDF_READS_AT_ONCE; places.clear();
 }
 /** Parts of a scan's pages, each as a picture of its own; null for each that could not be cut, and for all where nothing here can. */
 export async function pdfCrops(bytes: Uint8Array, cuts: readonly Cut[], opts: PdfTextOptions = {}): Promise<(Crop | null)[]> {
@@ -496,7 +496,7 @@ async function place(bytes: number): Promise<{ until: number; bytes: number }> {
     const now = Date.now();
     let held = 0;
     for (const p of places) { if (p.until <= now) places.delete(p); else held += p.bytes; }
-    if (!places.size || (places.size < PDF_READS_AT_ONCE && held + bytes <= PDF_MAX_DECODED_BYTES)) {
+    if (!places.size || (places.size < atOnce && held + bytes <= PDF_MAX_DECODED_BYTES)) {
       const mine = { until: now + readerMs, bytes };
       places.add(mine);
       return mine;

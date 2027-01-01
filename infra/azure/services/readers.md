@@ -39,6 +39,9 @@ The server asks only what was measured on Purser's own made-up invoices, and onl
 
 Microsoft's row is not complete, so nothing is asked. The server says `azure_readers_off` with the reason in its log, and its parser reads.
 
+**The day that row is complete, the reading of texts goes on.** Both models are on the list for it, so nothing else holds it back: with the next version, wherever `readers` is in `AZURE_PARTS`, the text of every invoice goes to
+Azure OpenAI, until a company turns its AI off. So the owner's yes to the row is a yes to that. Scans and the agents stay off, each until its own measurement; the server then says `azure_scans_off`. Whoever wants the row and not the reading takes `readers` out of `AZURE_PARTS` first.
+
 1. `bash owner.sh values` in the portal's Cloud Shell chooses two models that this subscription may have inside the EU, with the dearest price of Microsoft's own list, or lets you choose by number. Two that the server already has can be kept, turned round or chosen again. Put what it prints in `AZURE_PARTS_VALUES`, `readers` in `AZURE_PARTS`, and run `new version`.
 2. `bash owner.sh measure scans` has eighty made-up bills read, as a scanner and a phone make them. Half of them are made when it starts, so that nobody could tune for them. `bash owner.sh measure agents` has the models decide on the cases that Claude was measured on. `bash owner.sh measure readers` is for texts, once more, for other models. Each says first what it would cost, asks for the most it may spend and a typed yes, lets that one shell in, and shuts the accounts again, also when it is stopped half-way. Each leaves a record to download. A run that stops at the most calls nothing fit.
 3. What a record calls fit goes into `src/azure/evaluated.ts`, and a person completes Microsoft's row (`docs/compliance/prepared/microsoft-azure.json` is prepared). Both by pull request.

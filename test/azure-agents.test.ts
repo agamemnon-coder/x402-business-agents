@@ -78,6 +78,18 @@ describe("what a model of Azure's cannot do as an agent", () => {
     expect([out.source, w.sent.length, out.run.down, out.run.note]).toEqual(["fallback", 0, undefined, expect.stringContaining("action_budget")]);
   });
 
+  it("an answer that says it read nothing gives nothing back; the model's name without its version is not the one that was asked", async () => {
+    const none = world([answer([decide("pay")], { usage: { input_tokens: 0, output_tokens: 0 } })]); await none.check();
+    expect(1e6 - none.budget.left()).toBeGreaterThan(4_000 * 4);
+    const bare = await world([answer([decide("pay")], { model: "stand-in-small" })]).check(); expect([bare.source, bare.run.down]).toEqual(["fallback", undefined]);
+  });
+
+  it("what the run has left is all the time a turn gets", async () => {
+    const f = azureFetch(["never", "never"]), c = budgetedClient(azureAgents(S.openai.endpoint, S.openai.read, { tokens: tokens(), evaluated: [SMALL], fetcher: f.fetcher, sleep: async () => undefined }), actionBudget(1e6)), from = Date.now();
+    await expect(c.withOptions({ timeout: 40 }).beta.messages.create({ model: SMALL, max_tokens: 10, messages: [{ role: "user", content: "x" }] })).rejects.toThrow(/timed out/);
+    expect(Date.now() - from).toBeLessThan(5_000);
+  });
+
   it("the company reads without AI meanwhile: nothing goes out", async () => {
     const f = azureFetch([]), db = openDb(":memory:"), c = azureAgents(S.openai.endpoint, S.openai.read, { tokens: tokens(), evaluated: [SMALL], fetcher: f.fetcher, stop: async () => "company_off" });
     expect([(await runChecker(db, good.case, codeFindings(good.case), { task: "ap.check.x", claude: c })).source, f.sent.length]).toEqual(["fallback", 0]);

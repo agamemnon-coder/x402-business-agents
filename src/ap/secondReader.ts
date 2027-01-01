@@ -161,11 +161,12 @@ export function compareSecond(first: FirstReading, firstModel: string | null, se
   const places = second.places ? { places: second.places } : {};
   if (!off.length) {
     // The same, but by its own word it is not sure of a letter where one decides who is paid.
-    const unsure = (["supplier", "account"] as const).filter((k) => (second.sure?.[k] ?? 1) < MIN_SURE);
+    // One that says so of a field as a rule, and not of this one, is not sure of it either.
+    const unsure = second.sure ? (["supplier", "account"] as const).filter((k) => !(second.sure![k]! >= MIN_SURE)) : [];
     if (unsure.length) return { agreed: false, differ: unsure.map((k) => `${UNSURE_PREFIX}${k}`), model, why: `the second reader (${model}) is not sure of the letters of the ${unsure.join(" and the ")}`, ...places };
     return { agreed: true, differ: [], model, why: null, ...places };
   }
-  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s, second.unclear) };
+  return { agreed: false, differ: off.map((k) => `${SECOND_PREFIX}${k}`), model, why: `the second reader (${model}) does not agree on ${off.map((k) => k.replace(/_/g, " ")).join(", ")}`, values: valuesOf(off, first, s, second.unclear), ...places };
 }
 
 /** The reading (null when the call threw), or that it took longer than `ms` (the call itself is left to its own timeout). */

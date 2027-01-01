@@ -286,20 +286,24 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(f.detail).toContain("supplier: read “Zeeland Verpakkingen B.V.”, the second time “Zeeland Verpakkinqen B.V.”");
   });
 
-  const unsure: [string, Answer[], string][] = [
+  const unsure: [string, Answer[], string | string[]][] = [
     ["is not sure of one letter of the name", [analysed(), gone(), spelt(["Zeeland Verpakkingen B.V.", true], "ZV-4471", "NL91ABNA0417164300")], "close_up_supplier"],
     ["reads another number", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-447I", "NL91ABNA0417164300")], "close_up_invoice_no"],
     ["reads another account", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-4471", "NL91ABNA0417164800")], "close_up_account"],
     ["says nothing of one picture", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-4471")], "close_up_account"],
     ["does not answer", [analysed(), gone(), json({}, 500)], "close_up_answer"],
     ["cannot be asked, for nobody said where the number stands", [analysed({ ...FIELDS, InvoiceId: undefined }), gone()], "close_up_picture"],
-    ["cannot be asked, for the name stands on two pages", [analysed({ ...FIELDS, VendorName: { ...FIELDS.VendorName, boundingRegions: [1, 2].map((pageNumber) => ({ pageNumber, polygon: [1, 1, 4, 1, 4, 1.2, 1, 1.2] })) } }), gone()], "close_up_picture"],
+    ["is not needed: the name stands on two pages, so nobody knows which words of it to go by", [analysed({ ...FIELDS, VendorName: { ...FIELDS.VendorName, boundingRegions: [1, 2].map((pageNumber) => ({ pageNumber, polygon: [1, 1, 4, 1, 4, 1.2, 1, 1.2] })) } }), gone()], "second_unsure_supplier"],
+    // It gives a figure for every word as a rule: none, or one in a wrong form, is no word that it is sure.
+    ["is not needed: no word stands where the name does", [analysed(FIELDS, { pages: [{ ...pageOf(), words: [] }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
+    ["is not needed: a word without a figure", [analysed(FIELDS, { pages: [{ ...pageOf(), words: pageOf().words.map(({ confidence: _c, ...w }, i) => (i === 1 ? w : { ...w, confidence: 0.99 })) }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
+    ["is not needed: a figure that is no number", [analysed(FIELDS, { pages: [{ ...pageOf(), words: pageOf().words.map((w, i) => (i === 0 ? { ...w, confidence: "NaN" } : w)) }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
     ["is not needed: the second reader is not sure of a word of the name", [analysed(FIELDS, { pages: [pageOf(0.5)] }), gone()], "second_unsure_supplier"],
   ];
   for (const [what, answers, differ] of unsure) it(`close up, the other model ${what}: held for a person`, async () => {
     const { w, inv } = await fileScan([accepted(), ...answers]);
     expect([inv.status, asked(w).length]).toEqual(["needs_review", 3 + answers.length]);
-    expect(JSON.parse((db.prepare("SELECT differ_json AS d FROM ap_scan_readings").get() as { d: string }).d)).toEqual([differ]);
+    expect(JSON.parse((db.prepare("SELECT differ_json AS d FROM ap_scan_readings").get() as { d: string }).d)).toEqual([differ].flat());
   });
 
   it("where the page cannot be cut, nobody is asked and it is held", async () => {

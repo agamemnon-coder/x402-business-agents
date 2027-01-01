@@ -86,6 +86,7 @@ import { pdfInside } from "./pdfInside.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
+import { boxesJson } from "./scanName.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
@@ -777,7 +778,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
+      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), boxesJson(db, sha, scan.boxes, scan.name), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
   if (said) recordEnded(db, id, said, now);

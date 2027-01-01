@@ -132,15 +132,16 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = own
     const models = req.fallbacks ? [req.model, ...Object.keys(PRICES)] : [req.model];
     return { req, worst: own ? own.worst(req.max_tokens, chars) : Math.max(...models.map((m) => worstCaseMicros(m, req.max_tokens, chars))) };
   };
-  const create = async (params: Params, options?: unknown): Promise<unknown> => {
+  /** `timeout`: what the run has left, which a model in Claude's place is held to; the live client keeps its own 30 seconds. */
+  const create = (timeout?: number) => async (params: Params, options?: unknown): Promise<unknown> => {
     const { req, worst } = made(params);
     if (!(worst <= budget.left())) throw new ActionBudgetSpent(`action_budget: the next call could cost up to ${worst} micro-USD and the action has ${Math.max(0, budget.left())} left`);
     budget.spend(worst);
     const c = typeof inner.withOptions === "function" ? inner.withOptions({ maxRetries: 0 }) : inner;
     try {
-      const res = await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<{ usage: { input_tokens: number; output_tokens: number } }>)(req, about ? { ...(options as object | undefined), fetchOptions: { about } } : options);
-      // Such a model is dear beside Claude's small one: what a turn did not take is there for the next.
-      if (own) budget.spend(own.cost({ input: res.usage.input_tokens, output: res.usage.output_tokens }) - worst);
+      const res = await (c.beta.messages.create as unknown as (r: Params, o?: unknown) => Promise<{ usage: { input_tokens: number; output_tokens: number } }>)(req, about ? { ...(options as object | undefined), fetchOptions: { about } } : own && timeout !== undefined ? { ...(options as object | undefined), timeout } : options);
+      // Such a model is dear beside Claude's small one: what a turn did not take is there for the next. One that says it read nothing does not say what it cost.
+      if (own && res.usage.input_tokens > 0) budget.spend(own.cost({ input: res.usage.input_tokens, output: res.usage.output_tokens }) - worst);
       return res;
     } catch (e) {
       // Refused because of the key or the bill: no model read it, so nothing was billed.
@@ -150,9 +151,12 @@ export function budgetedClient(inner: Anthropic, budget: Budget, maxTokens = own
       throw new CompanyOff("company_off: the company reads without AI, so nothing was sent");
     }
   };
-  const wrapped = { beta: { messages: { create } }, withOptions: (): Anthropic => wrapped as unknown as Anthropic };
-  if (own) markOwnModel(wrapped, own);
-  if (!isStandIn(inner)) fits.set(wrapped, (params) => made(params).worst <= budget.left());
-  // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
-  return (isStandIn(inner) ? markStandIn(wrapped) : wrapped) as unknown as Anthropic;
+  const wrapped = (timeout?: number): Anthropic => {
+    const it = { beta: { messages: { create: create(timeout) } }, withOptions: (o?: { timeout?: number }): Anthropic => (own && o?.timeout !== undefined ? wrapped(o.timeout) : it as unknown as Anthropic) };
+    if (own) markOwnModel(it, own);
+    if (!isStandIn(inner)) fits.set(it, (params) => made(params).worst <= budget.left());
+    // A stand-in script stays a stand-in through the budget (src/claude/models.ts markStandIn); a live client is never marked.
+    return (isStandIn(inner) ? markStandIn(it) : it) as unknown as Anthropic;
+  };
+  return wrapped();
 }

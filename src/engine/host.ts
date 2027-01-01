@@ -68,6 +68,7 @@ import { finderRun, type FinderResult } from "../finder/ledger.js";
 import { endedMonth, monthEndLook, monthEndNow, monthEndPackage, monthEndPress, type MonthEndDesk } from "./monthEnd.js";
 import { MonthEndRefused, type MonthEndView } from "../accounting/monthEnd.js";
 import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
+import { scanName, type ScanName } from "../ap/scanName.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
@@ -1480,6 +1481,9 @@ export class EngineHost {
     let named: CreditNamed[] | undefined;
     return () => (named ??= creditNamed(this.deps.db));
   }
+
+  /** The supplier's name as it stands on a held scan, beside the one on file (../ap/scanName.ts). It reads. */
+  scanName(invoiceId: string): ScanName | null { return scanName(this.deps.db, invoiceId); }
 
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
   finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {

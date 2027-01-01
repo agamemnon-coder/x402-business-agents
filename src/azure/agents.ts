@@ -54,7 +54,7 @@ export function azureAgents(endpoint: string, m: AzureModel, d: AgentsDeps): Ant
     if (thought) return thought;
     throw answered(new AzureFailed("malformed", "the conversation holds something this model was never given", false));
   })));
-  const create = async (asked: Asked): Promise<unknown> => {
+  const create = async (asked: Asked, o: { timeout?: number } = {}): Promise<unknown> => {
     // Looked at here as well as in the loop: nobody else can ask a model that is not on the list.
     if (!d.evaluated.includes(id) || asked.model !== id) throw answered(new AzureFailed("refused", `${asked.model.slice(0, 80)} is not an evaluated model for the agents (src/azure/evaluated.ts)`, false));
     const body = {
@@ -64,7 +64,7 @@ export function azureAgents(endpoint: string, m: AzureModel, d: AgentsDeps): Ant
       ...(asked.tools?.length ? { tools: asked.tools.map((t) => ({ type: "function", name: t.name, description: t.description, parameters: t.input_schema, strict: false })), tool_choice: "auto" } : {}),
     };
     let res: Awaited<ReturnType<typeof callAzure>>;
-    try { res = await callAzure({ fetcher: d.fetcher ?? ((u, i) => fetch(u, i)), tokens: d.tokens, until: now() + TURN_MS, now, sleep, ...(d.stop ? { stop: d.stop } : {}) }, "POST", `${endpoint}/openai/v1/responses`, body); } catch (e) { throw e instanceof AzureFailed ? answered(e) : e; }
+    try { res = await callAzure({ fetcher: d.fetcher ?? ((u, i) => fetch(u, i)), tokens: d.tokens, until: now() + Math.min(TURN_MS, o.timeout ?? TURN_MS), now, sleep, ...(d.stop ? { stop: d.stop } : {}) }, "POST", `${endpoint}/openai/v1/responses`, body); } catch (e) { throw e instanceof AzureFailed ? answered(e) : e; }
     const p = Answer.safeParse(res.body);
     if (!p.success) throw answered(new AzureFailed("malformed", `its answer does not fit (${p.error.issues[0]?.path.join(".") || "root"})`, true));
     const a = p.data, content: Block[] = [], why = a.incomplete_details?.reason ?? "";
@@ -83,8 +83,8 @@ export function azureAgents(endpoint: string, m: AzureModel, d: AgentsDeps): Ant
     }
     const stop = declined ? "refusal" : a.status === "completed" ? (content.some((b) => b.type === "tool_use") ? "tool_use" : "end_turn") : why === "max_output_tokens" ? "max_tokens" : null;
     if (!stop) throw answered(new AzureFailed("malformed", "no whole answer", true));
-    // The deployment is named after the model and its version; an answer names one or the other. Another name goes on as it is, and the loop refuses it.
-    return { id: a.id ?? "", type: "message", role: "assistant", model: a.model === m.model ? id : a.model.slice(0, 120), content, stop_reason: stop, stop_details: declined ? { category: "content filter" } : null,
+    // The deployment is named after the model and its version, and so does an answer (docs/evals/azure-readers.json, `served`). Another name, one without its version too, goes on as it is, and the loop refuses it.
+    return { id: a.id ?? "", type: "message", role: "assistant", model: a.model.slice(0, 120), content, stop_reason: stop, stop_details: declined ? { category: "content filter" } : null,
       usage: { input_tokens: a.usage.input_tokens, output_tokens: a.usage.output_tokens }, _request_id: res.headers.get("apim-request-id") ?? res.headers.get("x-request-id") };
   };
   const client = { beta: { messages: { create } } };

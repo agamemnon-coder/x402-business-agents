@@ -132,6 +132,8 @@ export interface ScanResult {
   readings: number;
   /** What the first and the second model read where they differ (src/ap/secondReader.ts); absent: nothing to show. */
   values?: ReadTwice[];
+  /** The line with the supplier's name, cut out of the page (PNG, base64), where the second reader said where it stands. */
+  name?: string;
   /** The first reading's transcription of the pages, and what only the second one saw of the lines that matter (droppedLines): the text the code's text checks run on. */
   transcription: string;
 }
@@ -182,27 +184,45 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, { pages, ...(opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) }) : null;
   const close = own && indep?.agreed && reader.closeUp ? await closeUp(db, reader.closeUp, pdf, docSha, a, indep.places ?? {}, now) : null;
   const values = [...(indep?.values ?? []), ...(close?.values ?? [])];
-  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed && !close?.differ.length, differ: [...differ, ...(indep?.differ ?? []), ...(close?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(values.length ? { values } : {}), transcription };
+  // For whoever looks at it when it is held, also where the two of them gave another name than Document Intelligence (./scanName.ts).
+  const at = indep?.places?.supplier, name = close?.name ?? (at ? (await pdfCrops(pdf, [withRoom(at)]))[0]?.png ?? null : null);
+  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed && !close?.differ.length, differ: [...differ, ...(indep?.differ ?? []), ...(close?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(values.length ? { values } : {}), ...(name ? { name } : {}), transcription };
 }
 
 /** The third look (./closeUp.ts): each line that decides who is paid, cut out and read by itself. What cannot be done holds the scan. */
-async function closeUp(db: DB, look: NonNullable<Asker["closeUp"]>, pdf: Uint8Array, docSha: string, first: ScanReading, places: Places, now: Date): Promise<ReturnType<typeof compareClose>> {
+async function closeUp(db: DB, look: NonNullable<Asker["closeUp"]>, pdf: Uint8Array, docSha: string, first: ScanReading, places: Places, now: Date): Promise<ReturnType<typeof compareClose> & { name: string | null }> {
   const fields = Object.keys(CLOSE_FIELDS) as CloseField[], cuts = fields.flatMap((f) => (places[f] ? [withRoom(places[f])] : []));
   const crops = cuts.length === fields.length ? await pdfCrops(pdf, cuts) : [], pictures = crops.flatMap((c, i) => (c ? [{ field: fields[i]!, png: c.png }] : []));
   const read = pictures.length === fields.length ? await look({ task: `ap.scan:close:${docSha.slice(0, 16)}`, pictures }) : null;
   const out = read ? compareClose(first, fields, read.source === "fallback" ? null : read.value) : { differ: [`${CLOSE_PREFIX}picture`], values: [] };
   audit(db, "treasury", "ap.scan_close_up", docSha, { model: read?.model ?? null, pictures: pictures.length, differ: out.differ }, now);
-  return out;
+  return { ...out, name: pictures.find((p) => p.field === "supplier")?.png ?? null };
 }
 
 const plainLetters = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
-/** Whether two words are one or two letters apart (a letter more, fewer or another), and not the same. */
+/** Whether two words are at most `most` letters apart (a letter more, fewer or another), and not the same. Only what lies that near the diagonal is worked out, and it ends where nothing can match any more. */
 function nearly(a: string, b: string, most: number): boolean {
   if (a === b || Math.abs(a.length - b.length) > most) return false;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+  const far = most + 1;
+  let row = Array.from({ length: b.length + 1 }, (_, j) => Math.min(j, far));
+  for (let i = 1; i <= a.length; i++) {
+    const next = new Array<number>(b.length + 1).fill(far), from = Math.max(0, i - most), to = Math.min(b.length, i + most);
+    let least = far;
+    for (let j = from; j <= to; j++) {
+      next[j] = j === 0 ? Math.min(i, far) : Math.min(far, row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      least = Math.min(least, next[j]!);
+    }
+    if (least > most) return false;
+    row = next;
+  }
   return row[b.length]! <= most;
 }
+/**
+ * What looking for another spelling may take (1 January 2027): this runs in the process that also pays, on words that somebody
+ * sent. A name of more words is no name to look for, more stretches of a page that are nearly it are no page, and letters that a
+ * legal form can add to a name are no more than these. Past the first two the scan is held.
+ */
+const NAME_WORDS = 12, NEAR_PARTS = 1_000, FORM_LETTERS = 45;
 /**
  * The way a page spells a supplier's name where that is nearly the name that was read and not it, or null: also null where the
  * name stands there as it was read. A model that repairs a name in its answer can still copy it right in the transcription.
@@ -213,7 +233,27 @@ export function spelledOtherwise(name: string, transcription: string): string | 
   const lines = transcription.split("\n").map((l) => l.split(/\s+/).filter((w) => plainLetters(w)));
   if (lines.some((l) => plainLetters(l.join("")).includes(want)) || plainLetters(transcription).includes(want)) return null;
   const words = name.split(/\s+/).filter((w) => plainLetters(w)).length, most = want.length >= 8 ? 2 : 1;
-  for (const l of lines) for (let n = Math.max(1, words - 2); n <= words + 1; n++) for (let i = 0; i + n <= l.length; i++) { const part = l.slice(i, i + n).join(" "); if (nearly(plainLetters(nameForm(part)), want, most)) return part.slice(0, 120); }
+  if (words > NAME_WORDS) return name.slice(0, 120);
+  const has = new Map<string, number>();
+  for (const c of want) has.set(c, (has.get(c) ?? 0) + 1);
+  let parts = 0;
+  for (const l of lines) {
+    const bare = l.map(plainLetters);
+    for (let n = Math.max(1, words - 2); n <= words + 1; n++) for (let i = 0; i + n <= l.length; i++) {
+      // First by its letters alone, which costs next to nothing: most of a page has too many, too few or others.
+      let size = 0;
+      for (let k = i; k < i + n; k++) size += bare[k]!.length;
+      if (size < want.length - most || size > want.length + FORM_LETTERS) continue;
+      const left = new Map(has);
+      let missing = want.length;
+      for (let k = i; k < i + n; k++) for (const c of bare[k]!) { const x = left.get(c); if (x) { left.set(c, x - 1); missing--; } }
+      // A few more than may differ: how a name is compared can write a letter another way.
+      if (missing > most + 3) continue;
+      if (++parts > NEAR_PARTS) return name.slice(0, 120);
+      const part = l.slice(i, i + n).join(" ");
+      if (nearly(plainLetters(nameForm(part)), want, most)) return part.slice(0, 120);
+    }
+  }
   return null;
 }
 

@@ -5,12 +5,16 @@
 //   - runs under Node's permission model (--permission): it may read only the PDF library's own files, may write
 //     nothing, start no process or worker thread, load no native addon and use no inspector;
 //   - has a heap limit (--max-old-space-size) and is killed (SIGKILL) when it takes longer than the time allowed;
+//   - is killed as well when all of it together is larger than PDF_PROCESS_MB, looked at every few milliseconds where the
+//     system says so (Linux): an opened picture lies outside the heap, and the heap's limit knows nothing of it. And where
+//     the machine itself runs out before that is seen, it is the one that goes, and not the process that started it;
 //   - takes the PDF on stdin and answers one line of JSON on stdout, nothing else; its answer is parsed with zod.
 // What it does not do: Node 22's permission model does not restrict the network, so the sandbox is the empty
 // environment and the file and process limits, not a network namespace (Purser OS reads PDFs in a DisposableVM
 // instead, which has none: ./pdfTextPurserOs.ts). The default of every command of the runner that takes documents in
 // (./pdfReaderChoice.ts), through usePdfReader; the decode budget (./pdfText.ts checkDecodedSize) is still checked first.
 import { spawn } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -18,6 +22,20 @@ import { z } from "zod";
 import { HIDDEN_MAX_CHARS, HIDDEN_MAX_RUNS, HIDDEN_SCAN_SOURCE, HIDDEN_WHYS } from "./pdfHidden.js";
 import { CROP_MAX_SIDE, CROP_SOURCE, CUTS_MAX } from "./pdfCrop.js";
 import { PDF_MAX_PICTURE, PDF_MAX_MS, PDF_WORKER_HEAP_MB, type PdfCropper, type PdfReader } from "./pdfText.js";
+
+/** The most memory one reading process may hold, its pictures with it, and how often that is looked at. A line cut out of a page of 16 million points took 220 MB (1 January 2027). */
+export const PDF_PROCESS_MB = 420;
+const LOOK_MS = 15, PAGE_BYTES = 4_096;
+/** Ends it when it is larger than `most` MB; answers how to stop looking. Nothing where the system does not say how large a process is. */
+function heldTo(pid: number | undefined, most: number, tooLarge: () => void): () => void {
+  if (pid === undefined || process.platform !== "linux") return () => undefined;
+  // A process may always make itself and its children the first to go.
+  try { writeFileSync(`/proc/${pid}/oom_score_adj`, "1000"); } catch { /* not allowed here: the look below stays */ }
+  const t = setInterval(() => {
+    try { if (Number(readFileSync(`/proc/${pid}/statm`, "latin1").split(" ")[1]) * PAGE_BYTES > most * 1024 * 1024) tooLarge(); } catch { /* it has ended */ }
+  }, LOOK_MS);
+  return () => clearInterval(t);
+}
 
 /** The most bytes of answer taken from the reading process (a text layer longer than this is refused, not cut). */
 const MAX_ANSWER = 8 * 1024 * 1024;
@@ -57,15 +75,16 @@ export function readerArgs(unpdf = UNPDF(), heapMb = PDF_WORKER_HEAP_MB): string
 
 const Crops = z.union([z.strictObject({ ok: z.literal(true), crops: z.array(z.strictObject({ png: z.string().max(MAX_ANSWER).regex(/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/), width: z.number().int().min(1).max(CROP_MAX_SIDE), height: z.number().int().min(1).max(CROP_MAX_SIDE) }).nullable()).max(CUTS_MAX) }), z.strictObject({ ok: z.literal(false), error: z.string().max(400) })]);
 
-export interface ProcessOptions { timeoutMs?: number; heapMb?: number; node?: string; /** unpdf's index.mjs, where it does not lie beside this code (the Node server's one folder). */ unpdf?: string }
+export interface ProcessOptions { timeoutMs?: number; heapMb?: number; /** All of it together (PDF_PROCESS_MB). */ processMb?: number; node?: string; /** unpdf's index.mjs, where it does not lie beside this code (the Node server's one folder). */ unpdf?: string }
 /** One PDF in its own locked-down process, and its one line of answer. */
 function inProcess<T>(o: ProcessOptions, answer: z.ZodType<T>, bytes: Uint8Array, maxPages: number, more: readonly string[]): Promise<T> {
   const timeoutMs = o.timeoutMs ?? PDF_MAX_MS;
   return new Promise((resolve, reject) => {
     const child = spawn(o.node ?? process.execPath, [...readerArgs(o.unpdf ?? UNPDF(), o.heapMb), String(maxPages), ...more], { env: {}, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     let out = "", done = false, size = 0;
-    const finish = (f: () => void) => { if (!done) { done = true; clearTimeout(timer); f(); } };
+    const finish = (f: () => void) => { if (!done) { done = true; clearTimeout(timer); look(); f(); } };
     const timer = setTimeout(() => finish(() => { child.kill("SIGKILL"); reject(new Error(`reading the PDF took longer than ${timeoutMs / 1000} s; it was stopped`)); }), timeoutMs);
+    const mostMb = o.processMb ?? PDF_PROCESS_MB, look = heldTo(child.pid, mostMb, () => finish(() => { child.kill("SIGKILL"); reject(new Error(`reading the PDF needed more than ${mostMb} MB of memory; it was stopped`)); }));
     child.stdout.setEncoding("utf8").on("data", (c: string) => {
       size += c.length;
       if (size > MAX_ANSWER) finish(() => { child.kill("SIGKILL"); reject(new Error("the PDF's text is longer than the reader takes")); });

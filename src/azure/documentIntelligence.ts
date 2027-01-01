@@ -44,7 +44,7 @@ const Fields = z.object({
   VendorName: Field.optional(), InvoiceId: Field.optional(), AmountDue: Field.optional(), InvoiceTotal: Field.optional(), DueDate: Field.optional(),
   PaymentDetails: z.object({ valueArray: z.array(z.object({ valueObject: Way.optional() })).optional() }).optional(),
 });
-/** A page's size and its words, each with how sure it is of it. What does not fit says nothing, and nothing else of the answer is lost for it. */
+/** A page's size and its words, each with how sure it is of it. Words that do not fit say nothing: then it is sure of nothing on that page, and no other part of the answer is lost for it. */
 const Page = z.object({ pageNumber: z.number(), width: z.number().positive(), height: z.number().positive(), words: z.array(z.object({ content: z.string(), confidence: z.number().min(0).max(1), polygon: z.array(z.number()).min(8).max(40) })).max(20_000).catch([]) });
 type Page = z.infer<typeof Page>;
 const Result = z.object({
@@ -108,11 +108,11 @@ export function secondOf(fields: z.infer<typeof Fields>): { value: SecondReading
 
 const box = (polygon: readonly number[]) => { const xs = polygon.filter((_, i) => i % 2 === 0), ys = polygon.filter((_, i) => i % 2 === 1), x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
 /**
- * Where the name, the number and the account stand, and how sure it is of the words there: the least sure one counts. One that
- * stands in two places, or on no page that is described, gives no place. Pure.
+ * Where the name, the number and the account stand, and how sure it is of the words there: the least sure one counts, and 0 where
+ * it gave no figure. One that stands in two places, or on no page that is described, gives no place. Pure.
  */
-export function placesOf(fields: z.infer<typeof Fields>, pages: readonly unknown[]): Pick<Read<SecondReading>, "places" | "sure"> {
-  const known = pages.flatMap((p) => { const q = Page.safeParse(p); return q.success ? [q.data] : []; }), places: Places = {}, sure: Partial<Record<CloseField, number>> = {};
+export function placesOf(fields: z.infer<typeof Fields>, pages: readonly unknown[]): Pick<Read<SecondReading>, "places" | "sure"> & { sure: Record<CloseField, number> } {
+  const known = pages.flatMap((p) => { const q = Page.safeParse(p); return q.success ? [q.data] : []; }), places: Places = {}, sure: Record<CloseField, number> = { supplier: 0, invoice_no: 0, account: 0 };
   const ibans = (fields.PaymentDetails?.valueArray ?? []).flatMap(({ valueObject: w }) => (w?.IBAN ? [w.IBAN] : w?.BankAccountNumber ? [w.BankAccountNumber] : []));
   const of: Record<CloseField, Field | undefined> = { supplier: fields.VendorName, invoice_no: fields.InvoiceId, account: ibans.length === 1 ? ibans[0] : undefined };
   for (const k of Object.keys(of) as CloseField[]) {
@@ -125,7 +125,7 @@ export function placesOf(fields: z.infer<typeof Fields>, pages: readonly unknown
     const inside = page.words.filter((w) => { const c = box(w.polygon), x = c.x + c.w / 2, y = c.y + c.h / 2; return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h; });
     if (inside.length) sure[k] = Math.min(...inside.map((w) => w.confidence));
   }
-  return { ...(Object.keys(places).length ? { places } : {}), ...(Object.keys(sure).length ? { sure } : {}) };
+  return { ...(Object.keys(places).length ? { places } : {}), sure };
 }
 
 const wait = async (c: CallOptions, ms: number): Promise<void> => {
