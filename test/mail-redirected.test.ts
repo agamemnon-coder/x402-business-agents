@@ -46,6 +46,8 @@ describe("a mailbox at the sender's own mail service hands it on: the envelope a
     for (const o of [{ signature: "none" }, { resigned: true }, { signature: "kept" }] as const) await not({ by: "microsoft365", owner: "invoices@northwind.example", from: "ceo@northwind.example", ...o });
     await not({ by: "microsoft365", owner: "invoices@mail.northwind.example", from: "ceo@northwind.example", resigned: true });
     await not({ by: "icloud", owner: "invoices@northwind.example", from: "ceo@northwind.example", signature: "none" });
+    // In the name of the very mailbox that hands it on: only the mark on the envelope tells.
+    for (const by of ["microsoft365", "gmail"] as const) await not({ by, owner: "invoices@northwind.example", from: "invoices@northwind.example", resigned: true });
     // The envelope is at northwind.nl; who resent it stands in the mail.
     const m = await raw({ by: "microsoft365", owner: "invoices@northwind.nl", from: "ceo@northwind.example", resigned: true });
     expect(senderAuthOf(edit(m, "Resent-From: <invoices@northwind.nl>", "Resent-From: <invoices@northwind.example>")).verdict).toBe("fail");
