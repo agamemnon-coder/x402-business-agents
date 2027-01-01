@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ibanSha } from "../src/agents/invoice.js";
 import { parseEml } from "../src/lib/eml.js";
+import { senderAddressOf } from "../src/lib/mailAuth.js";
 import { ingestDocument, ingestEmail } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { setStatus } from "../src/ap/store.js";
@@ -460,6 +461,22 @@ describe("how many invoices an e-mail can file, before it is read", () => {
   });
 });
 
+describe("the sender a mail is kept under", () => {
+  const of = (from: string) => senderAddressOf(Buffer.from(`${from}\r\nTo: x@y.example\r\n\r\nhello`, "utf8"));
+  it("is the one address of the whole From line, also behind a long, folded or encoded name", () => {
+    for (const from of ["billing@bergtex.example", "<Billing@Bergtex.example>", "Bergtex <billing@bergtex.example>", '"Bergtex, Invoices" <billing@bergtex.example>', '"billing@bergtex.example" <billing@bergtex.example>', "=?utf-8?q?Caf=C3=A9_Bergtex?= <billing@bergtex.example>", "=?UTF-8?B?Q2Fmw6k=?= <billing@bergtex.example>",
+      "Café Bergtex <billing@bergtex.example>", "Bergtex Textil GmbH,\r\n".replace(",", "") + "  Invoices <billing@bergtex.example>", `${"Bergtex ".repeat(40)}<billing@bergtex.example>`]) expect(of(`From: ${from}`), from).toBe("billing@bergtex.example");
+  });
+  it("is nobody where the line is not plainly one address", () => {
+    const known = "billing@bergtex.example", other = "<a@other.example>";
+    for (const from of ["", "Bergtex", `"${known}"`, `"${known}" ${other}`, `"Bergtex (${known})" ${other}`, `${known} ${other}`, `<${known}> ${other}`, `${known}, a@other.example`, `"A" ${other}, <${known}>`, `Bergtex: ${other};`, `Bergtex: ${other}`, `(${known}) a@other.example`, `a@other.example (${known})`, `Bergtex (invoices) ${other}`,
+      `=?utf-8?q?billing=40bergtex=2Eexample?= ${other}`, `=?utf-8?b?${Buffer.from(known).toString("base64")}?= ${other}`, `=?utf-8?q?Bergtex_=3C?= ${other}`, `=?no-such-set?q?Bergtex?= ${other}`, `billing\uFF20bergtex.example ${other}`, `=?utf-8?q?billing=EF=BC=A0bergtex.example?= ${other}`, "<billing@berg\r\n tex.example>", "<billing\r\n @bergtex.example>", `"Bergtex ${other}`, `"billing"@bergtex.example`, `"${known}"@other.example`,
+      `${"x".repeat(2_001)} ${other}`, `${" ".repeat(170)}${known}${" ".repeat(40)}${other}`, `"${"x".repeat(150)}" <${known}>${" ".repeat(60)}${other}`]) expect(of(`From: ${from}`), from.slice(0, 120)).toBe("");
+    expect(of(`From: ${known}\r\nFrom: ${known}`), "two From lines").toBe("");
+    expect(of("Subject: none"), "no From line").toBe("");
+  });
+});
+
 describe("which sender the engine knows", () => {
   it("is one whose checked e-mail brought an invoice the company has paid; a name in the From line is not enough", async () => {
     const db = openDb(":memory:"), dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "known-sender-"));
@@ -481,6 +498,16 @@ describe("which sender the engine knows", () => {
     // Paid, but the sender was never shown (the invoice held, then cleared by a person): still not known by that address.
     setStatus(db, await file("BTX-2026-77", "ceo@bergtex.example", "fail"), "paid", "system");
     expect(knows("ceo@bergtex.example")).toBeNull();
+    // The name beside the address is the sender's to choose, and so is its length: what is kept is the address of the whole line.
+    const far = ["BTX-2026-80", `billing2@bergtex.example${"\u2003".repeat(190)}<stranger@bergtex.example>`, "BTX-2026-82", `<billing2@bergtex.example>${" x".repeat(95)} <stranger@bergtex.example>`, "BTX-2026-83", `billing2@bergtex.example${" ".repeat(190)}<stranger@bergtex.example>`];
+    for (let i = 0; i < far.length; i += 2) setStatus(db, await file(far[i]!, far[i + 1]!, "pass"), "paid", "system");
+    for (const a of ["billing2@bergtex.example", "stranger@bergtex.example"]) expect(knows(a), a).toBeNull();
+    const behind = await file("BTX-2026-81", `${"Bergtex ".repeat(30)}<behind@bergtex.example>`, "pass"); setStatus(db, behind, "paid", "system");
+    expect(knows("behind@bergtex.example")).toBe("paid");
+    // A mail kept before the address was: read from the line as it was kept, unless that may have been cut off.
+    const kept = (from: string) => db.prepare("UPDATE ap_documents SET meta_json = json_set(json_remove(meta_json, '$.from_address'), '$.from', ?) WHERE sha256 = (SELECT doc_sha256 FROM ap_invoices WHERE id = ?)").run(from, behind);
+    kept("Bergtex <older@bergtex.example>"); expect(knows("older@bergtex.example")).toBe("paid");
+    kept(`${"x".repeat(200 - " <older@bergtex.example>".length)} <older@bergtex.example>`); expect(knows("older@bergtex.example")).toBeNull();
     // One that a person turned away, and one whose account is not the supplier's on file: unknown.
     setStatus(db, await file("BTX-2026-78", "old@bergtex.example", "pass"), "rejected", "system");
     expect(knows("old@bergtex.example")).toBeNull();
