@@ -29,7 +29,10 @@ const last4 = (s: string) => `…${ungrouped(s).slice(-4)}`;
 /** A text with every account number, key, token and e-mail address taken out. */
 export function redact(s: string): string {
   const cut = withoutSecretForms(s.replace(TOKEN, "[redacted]"));
-  return hideAccounts(cut, (w) => { const mail = [...w.matchAll(EMAIL)].at(-1); return mail && w.endsWith(mail[0]) ? `…@${mail[1]!}` : last4(w); }, [IBAN, ACCOUNTS, EMAIL], "capitals", PHONE).replace(EMAIL, (_m, domain: string) => `…@${domain}`).replace(PHONE, "[phone]");
+  // Only where there may be an address: looked for in a long run of letters without one, that pattern takes the square of its length.
+  const mails = /@|[([]\s*at\s*[)\]]/i.test(cut), shown = (w: string): string => { const mail = mails ? [...w.matchAll(EMAIL)].at(-1) : undefined; return mail && w.endsWith(mail[0]) ? `…@${mail[1]!}` : last4(w); };
+  const out = hideAccounts(cut, shown, [IBAN, ACCOUNTS, ...(mails ? [EMAIL] : [])], "capitals", PHONE);
+  return (mails ? out.replace(EMAIL, (_m, domain: string) => `…@${domain}`) : out).replace(PHONE, "[phone]");
 }
 
 function clean(v: unknown, name: string, depth: number): unknown {
