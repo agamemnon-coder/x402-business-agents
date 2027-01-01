@@ -2,13 +2,15 @@
 // is, its number, its days, its total, its currency and its account each have to stand in the reading of Purser's own rules too, or
 // it waits for a person, who is told that. For each maker's model alike. A model's reading stays what is filed and shown.
 // The models are played; no network.
+import { createHash } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { afterEach, describe, expect, it } from "vitest";
 import { SELF_PAID_WORDS } from "../cloud/src/selfPayView.js";
 import { ClaudeReader } from "../src/claude/reader.js";
-import { notByCode } from "../src/ap/ownReading.js";
+import { notByCode, readByCodeToo } from "../src/ap/ownReading.js";
 import type { Asker } from "../src/ap/read.js";
 import { parseApFallback, type ApReading } from "../src/ap/reading.js";
+import { apInvoice } from "../src/ap/store.js";
 import { azureAsker } from "../src/azure/readers.js";
 import type { DB } from "../src/db/open.js";
 import { actionBudget } from "../src/engine/budget.js";
@@ -76,6 +78,15 @@ describe("field by field", () => {
     // What the page does not say in so many words, a model may file, and a person looks.
     const terms = text.replace(/Due date: .*/, "Payable within 14 days");
     if (!parseApFallback(terms).due_date) expect(notByCode({ ...parseApFallback(terms), due_date: day(14) }, "invoice", terms)).toEqual(["due_date"]);
+  });
+  it("what was kept speaks for that reading alone: one field of it changed since, its account or its net amount too, or one kept by an older version, is a no", async () => {
+    c = selfPayCloud();
+    const w = await selfPayWorld(c, "kept-words"), i = await w.invoice("BTX-1"), row = apInvoice(w.db(), i.id)!, yes = (r: typeof row) => readByCodeToo(w.db(), row.doc_sha256, r);
+    expect(yes(row)).toBe(true);
+    for (const k of Object.keys(row.reading) as (keyof ApReading)[]) expect([k, yes({ ...row, reading: { ...row.reading, [k]: `${row.reading[k]}1` } })]).toEqual([k, k === "gl_account"]);
+    for (const k of ["doc_kind", "vendor", "invoice_no", "issue_date", "due_date", "currency", "total", "read_by"] as const) expect([k, yes({ ...row, [k]: `${row[k]}1` })]).toEqual([k, false]);
+    const { doc_kind, vendor, invoice_no, issue_date, due_date, currency, total, read_by } = row, older = createHash("sha256").update(JSON.stringify(["purser/own-reading/v1", doc_kind, vendor, invoice_no, issue_date, due_date, currency, total, read_by])).digest("hex");
+    for (const v of [older, "no", null]) { w.db().prepare("UPDATE ap_documents SET meta_json = json_set(meta_json, '$.own_reading', ?) WHERE sha256 = ?").run(v, row.doc_sha256); expect([v, yes(row)]).toEqual([v, false]); }
   });
   it("its reason stands in both languages", () => {
     c = selfPayCloud();
