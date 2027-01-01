@@ -105,4 +105,12 @@ describe("the owner's steps for Azure's parts: what goes in AZURE_PARTS_VALUES",
     expect(owner({ costs: [] }, ["count"])).toMatchObject({ status: 0, said: expect.stringContaining("knows of no cost here yet") as string });
     const none = owner({}, ["count"]); expect([none.status, none.said]).toEqual([1, expect.stringContaining("did not say what the services cost") as string]); expect(none.said).not.toContain("99999999");
   });
+
+  it("values: a copy of the backups that was ended stays ended, also while its empty vault is still there; one that goes on is left alone", () => {
+    const on = { AZURE_DEFENCE_RECORDS: "x", AZURE_BACKUP_SETS: "y" }, typed = "owner@made-up.example\n\n\n";
+    const said = (more: Partial<Azure>): unknown => { const r = owner(more, ["values"], typed); expect(r.status, r.said).toBe(0); return (JSON.parse(r.out.slice(r.out.indexOf("{"))) as { defence?: unknown }).defence; };
+    for (const copies of [[], null]) expect(said({ env: on, copies })).toEqual({ outside: false });
+    expect(said({ env: on, copies: [{ name: "the-backups" }] })).toBeUndefined();
+    expect(said({ env: { AZURE_BACKUP_SETS: "y" }, copies: null })).toBeUndefined();
+  });
 });
