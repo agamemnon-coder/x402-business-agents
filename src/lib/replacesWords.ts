@@ -97,8 +97,10 @@ function numberIn(w: string): "number" | "count" | null {
 }
 
 /** Lower case, without accents, split at blanks: a line break is one too, for a sentence runs over lines in a PDF. Piled accents and signs that stand for many letters are bounded here, whoever calls (./marks.ts). */
-function read(text: string): Word[] {
-  const plain = writtenOut(fewMarks(text), MOST_READ).text.normalize("NFKD").replace(/[\p{M}\u00AD\u200B-\u200D\u2060\uFEFF]/gu, "").toLowerCase().replace(/ł/g, "l").replace(/ß/g, "ss").replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, "-");
+function read(text: string): Word[] | null {
+  const bounded = writtenOut(fewMarks(text), MOST_READ);
+  if (bounded.cut) return null;
+  const plain = bounded.text.normalize("NFKD").replace(/[\p{M}\u00AD\u200B-\u200D\u2060\uFEFF]/gu, "").toLowerCase().replace(/ł/g, "l").replace(/ß/g, "ss").replace(/[\u2018\u2019]/g, "'").replace(/[\u2010-\u2015]/g, "-");
   const out: Word[] = [];
   for (const raw of plain.split(/\s+/)) {
     // A word longer than this is no word; it stands between two others all the same.
@@ -116,6 +118,8 @@ const FAR = 8;
 
 function says(text: string): boolean {
   const t = read(text);
+  // Longer than anybody writes: what it says at its end is not known, so it waits.
+  if (!t) return true;
   /** How many words of a phrase stand at i, 0 for none; never over the end of a sentence. */
   const at = (i: number, of: ReadonlyMap<string, readonly (readonly string[])[]>): number => {
     let most = 0;
