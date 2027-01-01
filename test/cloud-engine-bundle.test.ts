@@ -22,7 +22,7 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * The policy's vocabulary, pure rules without a store (about 40 KB of source): Sentinel reads there whether a change of a
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
-const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
+const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "selfPayRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
 /** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. 31 Dec: and the
  * one list of what an audit row may show (pure; it imports two small modules of src/lib), so "who said what" lets nothing else out (cloud/src/whoSaid.ts); and the question to a supplier (cloud/src/questions.ts), which imports from src/lib/ alone. */
 const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/ap/supplierQuestion.ts", "src/claude/pricing.ts", "src/engine/events.ts"];
@@ -184,9 +184,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // The same day: 14.42 MB and 4.72 MiB. The question to a supplier, who said what of an invoice, the payment day, and that two invoices may be one
   // bill, each with its page and its words in two languages: 15,096,761 bytes, 4,934,591 gzipped.
   // And with the payment repairs of that day joined (a batch at the bank is over only by its own word, a bill it may have paid has a way out): 15,123,179 bytes, 3 KB over 14.42. 14.5 MB; the gzipped limit stays.
-  it("stays under 14.5 MB, and under 4.72 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // The same day: 4.73 MiB. An invoice that comes by mail is paid by a rule the CFO signed, with its refusals, its row and its sentences in two
+  // languages (src/engine/selfPay.ts, cloud/src/selfPayRun.ts, selfPayView.ts): 4,956,265 bytes gzipped, 7 KB over 4.72. The limit in MB stays.
+  it("stays under 14.5 MB, and under 4.73 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(14.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.72 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.73 * 1024 * 1024);
   });
 });

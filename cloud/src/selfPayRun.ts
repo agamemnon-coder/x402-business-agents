@@ -13,12 +13,11 @@
 // the engine, so an engine put back from a backup does not start the day again; and the page can say why it waits. A stop
 // between the row and the engine's answer leaves the row as it is: nothing tries it again, a person looks.
 import type { SelfPayAnswer, SelfPayState, SelfPayWhy } from "../../src/engine/selfPay.js";
-import { plainCents } from "../../src/policy/withinLimit.js";
 import { correctionHold } from "./a2aCorrections.js";
 import type { EngineApi, InvoiceView } from "./engine/api.js";
 import { guardGate } from "./guard.js";
 import { logEvent, redact } from "./log.js";
-import { companyMode, PilotRefused, pilotPrecheck } from "./pilot.js";
+import { centsOf, companyMode, PilotRefused, pilotPrecheck } from "./pilot.js";
 import { freezeState } from "./platformFreeze.js";
 import { doublesOf } from "./sameBill.js";
 import type { Sql } from "./store.js";
@@ -77,7 +76,7 @@ async function one(env: SelfPayEnv, tenantId: string, engine: EngineApi, state: 
   };
   const why = no ?? await asked(env, tenantId, engine, inv, now);
   if (why) return tell(waits(why));
-  const cents = plainCents(inv.total);
+  const cents = centsOf(inv.total);
   if (cents === null) return tell(waits("not_payable"));
   // Its place in the day, in one statement: of two at once the second sees the first.
   const today = "FROM self_pay_runs WHERE tenant_id = ? AND day = ? AND outcome <> 'waits'";
