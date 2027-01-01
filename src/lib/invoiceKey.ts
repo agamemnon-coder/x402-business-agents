@@ -2,7 +2,7 @@ import { sameForm } from "./accountForm.js";
 import { CONFUSABLES, skeleton } from "../policy/fraudCore.js";
 
 /** Any dash, with the spaces around it: one "-" in an invoice number as compared. */
-const DASH = /\s*[‐-―−﹘﹣－-]\s*/g;
+const DASH = /(?:(?<!\s)\s*)?[‐-―−﹘﹣－-]\s*/g;
 
 /**
  * An invoice number as a duplicate check compares it: Unicode-normalised, invisible format characters (zero-width

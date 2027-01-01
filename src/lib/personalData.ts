@@ -102,10 +102,10 @@ export function hideAccounts(s: string, to: (written: string, read: boolean) => 
 /** Whether the one reader finds an account in the text. */
 export const holdsAccounts = (s: string, which: Taken = "capitals"): boolean => hidden(asRead(s), which).length > 0;
 
-/** An e-mail address: its @ also written with spaces round it, or as (at) or [at]. */
+/** An e-mail address: its @ also written with spaces round it, or as (at) or [at]. It is begun only where a word begins, so a long word is read once. */
 const AT = String.raw`(?:\s*@\s*|\s*\(\s*at\s*\)\s*|\s*\[\s*at\s*\]\s*)`;
 const ADDRESS_PART = String.raw`[^\s@()\[\]<>,;]`;
-const EMAIL = new RegExp(String.raw`${ADDRESS_PART}+${AT}${ADDRESS_PART}+\.${ADDRESS_PART}+`, "giu");
+export const EMAIL = new RegExp(String.raw`(?<!${ADDRESS_PART})${ADDRESS_PART}+${AT}${ADDRESS_PART}+\.${ADDRESS_PART}+`, "giu");
 
 /** The text with every IBAN and every e-mail address replaced by a placeholder. */
 export const withoutAccountsOrAddresses = (s: string): string => hideAccounts(s, (written, read) => (read ? "[account]" : "[e-mail]"), [EMAIL], "any");

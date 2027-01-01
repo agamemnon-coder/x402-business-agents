@@ -244,7 +244,7 @@ export function openEnds(s: CaseState): string[] {
 
 /** What looks like a person's data in a note: an e-mail address, an account number, a phone number, or a key. Null: nothing found. A name cannot be found by code, so the form says so. */
 export function personalIn(text: string): "email" | "iban" | "phone" | "key" | null {
-  if (/[^\s@]+@[^\s@]+\.[^\s@]{2,}/.test(text)) return "email";
+  if (/[^\s@]@[^\s@]+\.[^\s@]{2,}/.test(text)) return "email";
   if (/\b(?:pck|pcs|pak|pas|pau|whsec|sk)[_.-][A-Za-z0-9_-]{6,}/.test(text)) return "key";
   if (/\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,30}\b/.test(text) || holdsAccounts(text)) return "iban";
   if (/(?<![\d-])(?:\+|00?)[1-9](?:[ ()-]?\d){7,12}(?!\d)/.test(text)) return "phone";

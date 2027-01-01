@@ -2,6 +2,8 @@
 import { dlpText } from "../../src/lib/dlp.js";
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** For a pattern that takes a word whole, so a long one is read once: a link where it found one, else the word as it is. */
+const LINK = (all: string, found?: string): string => (found === undefined ? all : "(link removed)");
 /**
  * No link of anyone else's reaches a message (final review S3): a payee's name and the reason come from an invoice, which
  * anyone can send, and a link in them would sit beside Purser's own. Web addresses, e-mail addresses and anything shaped
@@ -9,9 +11,9 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
  */
 export function noLinks(s: string): string {
   return s.replace(/\b(?:https?|ftp):\/\/\S+/gi, "(link removed)").replace(/\bwww\.\S+/gi, "(link removed)")
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "(link removed)")
+    .replace(/\b[\w.+-]+(@[\w-]+(?:\.[\w-]+)+)?/g, LINK)
     // A name of any script: a chat app links an internationalised domain too.
-    .replace(/(?<![\p{L}\p{M}\p{N}])(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+\p{L}[\p{L}\p{M}]{1,23}(?![\p{L}\p{M}\p{N}])(?:\/\S*)?/gu, "(link removed)");
+    .replace(/(?<![\p{L}\p{M}\p{N}])(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+(\p{L}[\p{L}\p{M}]{1,23}(?![\p{L}\p{M}\p{N}]))(?:\/\S*)?|(?<![\p{L}\p{M}\p{N}])(?:[\p{L}\p{N}](?:[\p{L}\p{M}\p{N}-]{0,61}[\p{L}\p{M}\p{N}])?\.)+/gu, LINK);
 }
 /** The names HTML has for the signs a link or markup is written with, and for what nobody sees. */
 const SIGNS: Readonly<Record<string, string>> = {
