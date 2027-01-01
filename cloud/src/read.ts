@@ -145,6 +145,8 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
   const accepted = (r: (typeof rows)[number]) => !!(JSON.parse(r.body_json) as { credit_accepted_at?: unknown }).credit_accepted_at;
   // Only bills are owed: a receipt or a reminder that waits for a look is under waiting (src/lib/isBill.ts).
   const open = rows.filter((r) => isBill(JSON.parse(r.body_json) as Parameters<typeof isBill>[0]) && !["paid", "paid_elsewhere", "rejected", "blocked"].includes(r.status) && !lost.has(r.id));
+  // Open, and in no book: the ledger's payables are less by these (src/ap/books.ts waitsForSupplier).
+  const unaccepted = open.filter((r) => r.status === "needs_vendor" && !(JSON.parse(r.body_json) as { booked_before?: unknown }).booked_before);
   const sum = (rs: typeof rows) => rs.reduce<Record<string, number>>((m, r) => ({ ...m, [r.currency]: (m[r.currency] ?? 0) + cents(r.total) }), {});
   const owed = new Map<string, number>();
   for (const r of open) owed.set(`${r.vendor.toLowerCase()}|${r.currency}`, (owed.get(`${r.vendor.toLowerCase()}|${r.currency}`) ?? 0) + cents(r.total));
@@ -173,6 +175,7 @@ export async function insights(db: TenantDb, now: Date): Promise<unknown> {
     due_30_days_cents: sum(open.filter((r) => r.due_date >= today && r.due_date <= plus(30))),
     overdue_cents: sum(open.filter((r) => r.due_date && r.due_date < today)),
     waiting: { for_cfo: rows.filter((r) => r.status === "waiting_cfo" && !lost.has(r.id)).length, for_supplier_check: rows.filter((r) => r.status === "needs_vendor" && !lost.has(r.id)).length, for_a_person: rows.filter((r) => r.status === "needs_review" && !lost.has(r.id) && !(isCredit(r) && accepted(r))).length },
+    ...(unaccepted.length ? { not_in_books: { count: unaccepted.length, cents: sum(unaccepted), say: "Nobody accepted the supplier of these yet, so they are not in the books: not in what is owed, the costs or the VAT." } } : {}),
     ...(unsure.length ? { may_be_paid: { count: unsure.length, cents: sum(unsure), say: "A payment of these may already be out: look at the bank first, and do not pay them again." } } : {}),
     ...(twice.length ? { maybe_paid_twice: { count: twice.length, cents: sum(twice), say: "A person closed these as paid another way, and a payment by Purser may be out as well: look at the bank whether they were paid twice." } } : {}),
     blocked_by_reason: blocked,

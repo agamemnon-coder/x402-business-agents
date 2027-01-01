@@ -11,7 +11,8 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { insights } from "../src/ap/insights.js";
 import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
-import { apInvoice, apInvoices } from "../src/ap/store.js";
+import { waitingBills } from "../src/accounting/waitingBills.js";
+import { apInvoice, apInvoices, setStatus } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -77,12 +78,15 @@ describe("the books", () => {
     expect(sum(apJournal(db), "debit")).toBe(sum(apJournal(db), "credit"));
   });
 
-  it("leaves blocked invoices out of the books; one waiting for its new supplier is owed already, so it is accrued", async () => {
+  it("leaves blocked invoices out of the books, and one waiting for its new supplier until somebody accepts it", async () => {
     const waiting = await add(NL, "nl.pdf");
     const bad = await add(EN.replace("VAT 19% EUR 295.38", "VAT 19% EUR 295.00"), "bad.pdf");
     expect(apInvoice(db, waiting)!.status).toBe("needs_vendor");
     expect(apJournal(db).some((e) => e.invoice_id === bad)).toBe(false);
-    // The CFO review, 14 Nov: owed from the day it came in (on the payables list), so on the balance sheet too.
+    expect(apJournal(db).some((e) => e.invoice_id === waiting)).toBe(false);
+    // Said apart beside what is owed until then (src/accounting/waitingBills.ts), so the payables list and the balance sheet add up (the CFO review, 14 Nov).
+    expect(waitingBills(apInvoices(db), "2026-12-31").map((w) => w.id)).toEqual([waiting]);
+    setStatus(db, waiting, "ready", "human", { findings: [] });
     expect(apJournal(db).filter((e) => e.invoice_id === waiting).map((e) => e.event)).toEqual(["accrual", "accrual", "accrual"]);
   });
 

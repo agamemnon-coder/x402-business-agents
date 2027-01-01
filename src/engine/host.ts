@@ -65,6 +65,8 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { statementTextView, statementView, type SheetView, type StatementView } from "../statement/ledger.js";
 import { finderRun, type FinderResult } from "../finder/ledger.js";
+import { endedMonth, monthEndLook, monthEndNow, monthEndPackage, monthEndPress, type MonthEndDesk } from "./monthEnd.js";
+import { MonthEndRefused, type MonthEndView } from "../accounting/monthEnd.js";
 import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
@@ -1457,6 +1459,30 @@ export class EngineHost {
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
   finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {
     return finderRun(this.deps.db, this.now(), { paid, refused, own: this.deps.company.name, mayPay: (i) => this.mayPay(i) });
+  }
+
+  private monthDesk(): MonthEndDesk { return { db: this.deps.db, now: () => this.now(), company: this.deps.company.name, finder: () => this.finder([]) }; }
+  private looking: Promise<void> | null = null;
+  /** The month-end clerk (./monthEnd.ts): what is missing, odd or open in a month that is over. It reads. Null: the month is not over. */
+  async monthEnd(month: string): Promise<MonthEndView | null> { return endedMonth(month, this.now()) ? monthEndNow(this.monthDesk(), month) : null; }
+  /** A person's press on one line; then the books follow. */
+  async monthEndPress(p: { month: string; id: string; about: string; answer: "book" | "leave" | "open"; invoices?: string[]; person: string }): Promise<{ ok: true; view: MonthEndView } | { ok: false; code: string; reason: string }> {
+    if (!endedMonth(p.month, this.now())) return { ok: false, code: "not_over", reason: "this month is not over yet" };
+    const { person, ...rest } = p;
+    try { return { ok: true, view: await monthEndPress(this.monthDesk(), { ...rest, by: person }, (press) => this.act(async () => { press(); await this.settle(null); })) }; }
+    catch (e) { if (e instanceof MonthEndRefused) return { ok: false, code: e.code, reason: e.message }; throw e; }
+  }
+  /** The Controller agent looks at the month, beside everything else and on the company's own budget; code's list stands without it. One look at a time. */
+  async monthEndLook(month: string): Promise<MonthEndView | null> {
+    if (!endedMonth(month, this.now())) return null;
+    await (this.looking ??= this.withClaude(`engine.month_end:${month}`, async (_reader, agents) => monthEndLook(this.monthDesk(), month, agents.client), true).finally(() => { this.looking = null; }));
+    // What it said stands in the audit log: the read model follows.
+    if (this.deps.feed) await this.act(() => this.tell());
+    return monthEndNow(this.monthDesk(), month);
+  }
+  /** The month for the accountant, as one ZIP. */
+  async monthEndPackage(month: string, names: Record<string, string> = {}, lang?: "en" | "nl"): Promise<{ name: string; bytes: Uint8Array } | null> {
+    return endedMonth(month, this.now()) ? monthEndPackage(this.monthDesk(), month, lang ?? this.deps.company.lang, names) : null;
   }
 
   /** A supplier's statement of account beside its invoices here (src/statement/): it reads, and writes nothing. Null: no such document. */
