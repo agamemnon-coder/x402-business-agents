@@ -72,6 +72,11 @@ describe("where each figure comes from", () => {
     const paid = async (x: TestTenant, id: string) => invoice(c, x.id, id, { status: "paid", total: "1.00", paid: "PAID", more: { paid_at: "2026-11-03T09:00:00.000Z" } }), n = async (tk?: string) => (await ask("paid=2026-11", tk)).json.paid["2026-11"]!.sums["EUR"]?.n ?? 0;
     await paid(A, "AP-1"); expect(await n()).toBe(1); await paid(A, "AP-2"); expect(await n()).toBe(1); await tie(c, ms, B, BORIS); expect(await n(await token(BORIS))).toBe(0); c.clock.now = new Date(c.clock.now.getTime() + 60_000); expect(await n()).toBe(2);
   });
+  it("one reading for every month that is asked in that minute, not one for each", async () => {
+    await invoice(c, A.id, "AP-1", { status: "paid", total: "1.00", paid: "PAID", more: { paid_at: "2026-10-03T09:00:00.000Z" } }); const all = c.env.sql.all.bind(c.env.sql); let n = 0; const { sql } = c.env;
+    sql.all = ((q: string, p: never) => { if (/FROM invoices/.test(q) && /received_at/.test(q)) n++; return all(q, p); }) as typeof sql.all;
+    try { await ask("paid=2026-11"); const once = n; expect(once).toBeGreaterThan(0); expect((await ask("paid=2026-10,2026-09")).json.paid["2026-10"]!.sums["EUR"]!.n).toBe(1); expect(n).toBe(once); } finally { sql.all = all; }
+  });
   it("many that were paid lately do not hide what is open: only what is open and cut makes no sum", async () => {
     for (let i = 0; i < 205; i++) await invoice(c, A.id, `OLD-${i}`, { status: "paid", total: "1.00", paid: "PAID" }); await invoice(c, A.id, "AP-1"); const r = (await ask()).json; expect([r.whole, r.open.length]).toEqual([true, 1]);
   });

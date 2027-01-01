@@ -150,11 +150,23 @@ export interface PaidMonths { months: Record<string, { own: Sum[]; practice: Sum
  * company's own bank. A company with more invoices than the report reads gets the same from the database itself, which then looks for what was paid in those
  * months and reads nothing else. `partial`: also that was too much, so a sum would be too low.
  */
-export async function paidByMonth(sql: Sql, tenantId: string, months: readonly string[], most: number = DIGEST_LIMITS.invoices): Promise<PaidMonths> {
+export const paidByMonth = async (sql: Sql, tenantId: string, months: readonly string[], most: number = DIGEST_LIMITS.invoices): Promise<PaidMonths> => (await paidReading(sql, tenantId, most))(months);
+/** The company's records read once, for any month that is asked of them afterwards (cloud/node-host/azure/officeCells.ts keeps one for a minute). It holds what was paid and when, and nothing else of an invoice. */
+export async function paidReading(sql: Sql, tenantId: string, most: number = DIGEST_LIMITS.invoices): Promise<(months: readonly string[]) => Promise<PaidMonths>> {
   const db = new TenantDb(sql, tenantId);
-  if ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM invoices WHERE tenant_id = ? LIMIT ?)", [tenantId, most + 1]))!.n > most) return paidFromRows(sql, db, months);
-  const { two, rowsOf, over, partial } = await opened(sql, db, most), own = await rowsOf(two.own), practice = await rowsOf(two.practice);
-  return { partial, months: Object.fromEntries(months.map((m) => { const here = (at: string) => localMonth(at) === m, a = over(own, here), b = over(practice, here); return [m, { own: a.paid, practice: b.paid, bank: [...a.bank, ...b.bank] }]; })) };
+  if ((await sql.first<{ n: number }>("SELECT COUNT(*) AS n FROM (SELECT 1 FROM invoices WHERE tenant_id = ? LIMIT ?)", [tenantId, most + 1]))!.n > most) {
+    const had = new Map<string, Promise<PaidMonths>>();
+    return async (months) => {
+      const miss = months.filter((m) => !had.has(m));
+      if (miss.length) { const read = paidFromRows(sql, db, miss); for (const m of miss) had.set(m, read); read.catch(() => { for (const m of miss) had.delete(m); }); }
+      const all = await Promise.all(months.map(async (m) => [m, await had.get(m)!] as const));
+      return { partial: all.some(([, r]) => r.partial), months: Object.fromEntries(all.map(([m, r]) => [m, r.months[m]!])) };
+    };
+  }
+  type At = Sum & { at: string };
+  const { two, rowsOf, over, partial } = await opened(sql, db, most), ever = () => true, own = over(await rowsOf(two.own), ever), practice = over(await rowsOf(two.practice), ever);
+  const light = (l: readonly At[]): At[] => l.map(({ invoice, amount, currency, at }) => ({ invoice, amount, currency, at })), all = { own: light(own.paid), practice: light(practice.paid), bank: [...light(own.bank), ...light(practice.bank)] };
+  return async (months) => ({ partial, months: Object.fromEntries(months.map((m) => { const of = (l: readonly At[]) => l.filter((p) => localMonth(p.at) === m); return [m, { own: of(all.own), practice: of(all.practice), bank: of(all.bank) }]; })) });
 }
 /** As many as one answer adds up. */
 const ROWS_MOST = 50_000;

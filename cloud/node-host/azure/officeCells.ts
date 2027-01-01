@@ -10,7 +10,7 @@
 // the cell shows that instead of a figure. For whoever tied this account, an owner or the CFO; it only reads, and no account number is in it.
 import { z } from "zod";
 import type { ROUTES } from "../../src/app.js";
-import { paidByMonth, type PaidMonths } from "../../src/monthlyDigest.js";
+import { paidReading, type PaidMonths } from "../../src/monthlyDigest.js";
 import { report } from "../../src/read.js";
 import { TenantDb } from "../../src/tenant.js";
 import type { Sql } from "../../src/store.js";
@@ -57,17 +57,16 @@ function sums(m: PaidMonths["months"][string]): CellsAnswer["paid"][string] {
   return { sums: out, whole };
 }
 
-/** What was paid is a long read, and a workbook asks once a minute, so a company's answer is kept for most of one: by month, and by company alone. */
-const KEEP_MS = 55_000, KEPT_MOST = 2_000;
+/** What was paid is a long read, and a workbook asks once a minute, so what was read of a company is kept for most of one, for every month that is asked of it. */
+const KEEP_MS = 55_000;
 function paidKept(sql: Sql) {
-  const kept = new Map<string, { at: number; of: Promise<{ month: PaidMonths["months"][string]; partial: boolean }> }>();
+  const kept = new Map<string, { at: number; of: ReturnType<typeof paidReading> }>();
   return async (tenantId: string, months: readonly string[], now: Date): Promise<PaidMonths> => {
-    const t = now.getTime(), name = (m: string) => `${tenantId}|${m}`;
-    for (const [k, v] of kept) if (t - v.at >= KEEP_MS || v.at > t || kept.size > KEPT_MOST) kept.delete(k);
-    const miss = months.filter((m) => !kept.has(name(m)));
-    if (miss.length) { const read = paidByMonth(sql, tenantId, miss); for (const m of miss) { const of = read.then((r) => ({ month: r.months[m]!, partial: r.partial })); of.catch(() => { kept.delete(name(m)); }); kept.set(name(m), { at: t, of }); } }
-    const all = await Promise.all(months.map(async (m) => [m, await kept.get(name(m))!.of] as const));
-    return { months: Object.fromEntries(all.map(([m, x]) => [m, x.month])), partial: all.some(([, x]) => x.partial) };
+    const t = now.getTime();
+    for (const [k, v] of kept) if (t - v.at >= KEEP_MS || v.at > t) kept.delete(k);
+    let one = kept.get(tenantId);
+    if (!one) { const mine = one = { at: t, of: paidReading(sql, tenantId) }; kept.set(tenantId, mine); mine.of.catch(() => { if (kept.get(tenantId) === mine) kept.delete(tenantId); }); }
+    return (await one.of)(months);
   };
 }
 

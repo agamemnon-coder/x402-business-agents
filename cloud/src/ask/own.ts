@@ -8,6 +8,7 @@ import { aloneLimit } from "../claude/insight.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../consoleToday.js";
 import { pilotMoney } from "../pilot.js";
 import { withAccess } from "../people.js";
+import { bankSaid } from "../billState.js";
 import { ON_ITS_WAY, paidTwice, standsOf, type Stand } from "../portalHome.js";
 import { listInvoices, oneInvoice, report } from "../read.js";
 import type { Sql } from "../store.js";
@@ -26,13 +27,13 @@ const LABELS_NL: Record<string, string> = { "Read one invoice": "Eén factuur ge
 
 export interface OwnAnswer { text: string; source: { title: string; url: string }; tool: string; label: string }
 
-interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: string; total?: string; due_date?: string; status?: string; proposal_id?: string | null; paid_at?: string | null; findings?: { code?: string; level?: string; signals?: { code: string }[] }[] }
+interface Inv { id: string; vendor?: string; invoice_no?: string; currency?: string; total?: string; due_date?: string; status?: string; proposal_id?: string | null; own_bank?: { state?: string; on?: string | null } | null; unmatched_lines?: unknown; paid_at?: string | null; findings?: { code?: string; level?: string; signals?: { code: string }[] }[] }
 
 const HELD = new Set(["needs_review", "needs_vendor", "blocked"]);
 const TO_SIGN = "waiting_cfo";
 const DONE = new Set(["paid", "paid_elsewhere", "rejected", "cancelled", "void", "duplicate"]);
 /** Still to be paid. The status alone says it: a payment that came back leaves its old paid_at behind. */
-const unpaid = (i: Inv) => !DONE.has(i.status ?? "");
+const unpaid = (i: Inv) => !DONE.has(i.status ?? "") && bankSaid(i) !== "paid";
 
 /** Where a payment somebody decided on is: as Home says it (../portalHome.ts), and for one on its way, in a file for the company's own bank or sent. */
 type Way = Stand | "filed" | "sent" | "alone_filed" | "alone_sent" | "running_filed" | "running_sent";
@@ -109,7 +110,7 @@ const name = (s: unknown) => String(s ?? "").replace(/[[\]*`<>|]/g, " ").replace
  */
 async function waitsIn(db: TenantDb, lang: AskLang, items: readonly Inv[]): Promise<{ sign: Inv[]; again: Inv[]; unsure: Inv[]; held: Inv[]; way: Map<string, At> }> {
   const way = await onTheWay(db, lang, items);
-  return { way, sign: items.filter((i) => i.status === TO_SIGN && !way.has(i.id)), again: items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), unsure: items.filter((i) => way.get(i.id)?.way === "unfinished"), held: items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id)) };
+  return { way, sign: items.filter((i) => i.status === TO_SIGN && !way.has(i.id) && unpaid(i)), again: items.filter((i) => STUCK.has(way.get(i.id)?.way as Way)), unsure: items.filter((i) => way.get(i.id)?.way === "unfinished"), held: items.filter((i) => HELD.has(i.status ?? "") && !way.has(i.id)) };
 }
 export interface Waiting { id: string; vendor: string; invoice_no: string; currency: string; cents: number; due: string | null; /** What is said of one that is held or not certain. */ why: string | null }
 /** The same with what a person needs to know of each. `unsure`: it may be paid already, so nobody may call it held or not paid. `more`: there are more invoices than the INVOICES_MOST that were looked at. */
@@ -183,7 +184,7 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
     const way = (await onTheWay(db, lang, [i])).get(i.id);
     // A payment that was made and came back: the old date stays on the invoice, so it is said, and never read as paid.
     const back = i.paid_at && i.status !== "paid" ? (nl ? "Een eerdere betaling kwam terug. " : "An earlier payment came back. ") : "";
-    const said = back + (i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
+    const said = back + (bankSaid(i) === "paid" ? (nl ? "Hij is betaald: je eigen bank betaalde hem." : "It is paid: your own bank paid it.") : i.status === "paid" ? (nl ? "Hij is betaald, met testgeld." : "It is paid, with test money.")
       : way ? `${nl ? "Hij is" : "It is"} ${WAY[way.way][lang].replace("{why}", way.stopped)}.`
       : i.status === TO_SIGN ? (nl ? "Hij wacht op een handtekening. Open hem, controleer hem en teken hem daar." : "It waits for a signature. Open it, check it and sign it there.")
         : HELD.has(i.status ?? "") ? (nl ? `Hij wordt vastgehouden: ${why(i, lang)}. Er wordt niets betaald.` : `It is held: ${why(i, lang)}. Nothing is paid.`)
@@ -246,15 +247,19 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
       const when = period ? ` ${period[lang]}` : "", total = when || (nl ? " sinds je begon" : " since you started");
       const sum = (l: readonly Out[], k: "paid" | "sent") => { const by = new Map<string, number>(); for (const o of l) if (o[k]) by.set(o.currency, (by.get(o.currency) ?? 0) + o[k]); return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
       // Nothing was paid is said only where nothing of it is on its way, and nothing may be out: also not of a bill that a person closed as paid another way.
-      const going = await onTheWay(db, lang, items), twice = await paidTwice(db, items), mayBe = (i: (typeof items)[number]) => i.status === "bank_file" || twice.has(i.id) || going.has(i.id) && !STUCK.has(going.get(i.id)!.way);
+      const going = await onTheWay(db, lang, items), twice = await paidTwice(db, items), mayBe = (i: (typeof items)[number]) => unpaid(i) && i.status === "bank_file" || twice.has(i.id) || going.has(i.id) && !STUCK.has(going.get(i.id)!.way);
+      // What the company's own bank paid went through no account of Purser's, so it is in none of these movements: counted apart, by the day that bank gave.
+      const inTime = (i: Inv) => { const d = i.own_bank?.on ?? ""; return bankSaid(i) === "paid" && (!period || (d >= period.since.slice(0, 10) && d < period.until.slice(0, 10))); };
+      const ownBank = (l: readonly Inv[]): string => { const by = new Map<string, number>(); for (const i of l) if (inTime(i)) { const c = i.currency ?? "EUR"; by.set(c, (by.get(c) ?? 0) + Math.round(Number(i.total ?? 0) * 100)); } return [...by].map(([c, v]) => amount(c, v, lang)).join(" + "); };
+      const bankToo = (sum: string, more: boolean) => (sum ? (nl ? `${more ? " Nog eens " : ""}${sum} betaalde je eigen bank${more ? "" : `${when} [1]`}.` : `${more ? " Another " : ""}${sum} was paid by your own bank${more ? "" : `${when} [1]`}.`) : "");
       if (!who.length) {
         if (asked && ctx.visitor) return from("spend_breakdown", "Read spend by supplier", at, nl ? "Er is geen leverancier met die naam [1]." : "There is no supplier with that name [1].");
         if (asked) return from("spend_breakdown", "Read spend by supplier", at, nl ? `Je hebt geen leverancier met de naam ${name(asked)} [1].` : `You have no supplier called ${name(asked)} [1].`);
         const done = sum(all, "paid"), sent = sum(all, "sent");
-        const text = done ? (nl ? `Er is${total} ${done} betaald, met testgeld [1].` : `${done} was paid${total}, with test money [1].`) : items.some(mayBe) ? (nl ? `Van geen betaling staat${when} vast dat hij betaald is [1].` : `No payment is confirmed as paid${when} yet [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
+        const byBank = ownBank(items), text = !done && byBank ? bankToo(byBank, false) : done ? (nl ? `Er is${total} ${done} betaald, met testgeld [1].` : `${done} was paid${total}, with test money [1].`) : items.some(mayBe) ? (nl ? `Van geen betaling staat${when} vast dat hij betaald is [1].` : `No payment is confirmed as paid${when} yet [1].`) : nl ? `Er is${when} niets betaald [1].` : `Nothing was paid${when} [1].`;
         const waiting = sent ? (nl ? ` Nog eens ${sent} is verstuurd en wacht op de bank.` : ` Another ${sent} is sent, waiting for the bank.`) : "";
         const list = all.filter((o) => o.paid);
-        return from("spend_breakdown", "Read spend by supplier", at, `${text}${waiting}${list.length ? "\n" : ""}${list.slice(0, 5).map((o) => `- ${name(o.vendor)}: ${amount(o.currency, o.paid, lang)}`).join("\n")}${rest(list, nl)}`);
+        return from("spend_breakdown", "Read spend by supplier", at, `${text}${done ? bankToo(byBank, true) : ""}${waiting}${list.length ? "\n" : ""}${list.slice(0, 5).map((o) => `- ${name(o.vendor)}: ${amount(o.currency, o.paid, lang)}`).join("\n")}${rest(list, nl)}`);
       }
       const parts = who.slice(0, 3).map((v) => {
         const got = all.filter((o) => o.vendor.toLowerCase() === v.toLowerCase()), done = sum(got, "paid"), sent = sum(got, "sent");
@@ -265,8 +270,10 @@ export async function ownAnswer(ctx: OwnCtx, question: string, lang: AskLang, co
         const look = maybe.length ? (nl ? ` Onzeker: ${un} kan al betaald zijn, kijk eerst bij de bank.` : ` Not certain: ${un} may have been paid already, look at the bank first.`) : "";
         const both = items.filter((i) => i.vendor === v && twice.has(i.id)).map((i) => name(i.invoice_no)), too = both.length ? (nl ? ` Kijk bij de bank of ${both.slice(0, 3).join(", ")} twee keer betaald is: iemand zei dat het al op een andere manier is betaald, en er kan ook een betaling van Purser weg zijn.` : ` Look at the bank whether ${both.slice(0, 3).join(", ")} was paid twice: someone said it was already paid another way, and a payment by Purser may be out as well.`) : "";
         const w = sent ? (nl ? ` ${done ? "Nog eens " : ""}${sent} is verstuurd en wacht op de bank.` : ` ${done ? "Another " : ""}${sent} is sent, waiting for the bank.`) : "";
+        const byBank = ownBank(items.filter((i) => i.vendor === v)), and = done ? bankToo(byBank, true) : "";
+        if (!done && byBank) return (nl ? `Je eigen bank betaalde ${byBank} aan ${name(v)}${when} [1].` : `Your own bank paid ${byBank} to ${name(v)}${when} [1].`) + w + look + too + o;
         if (!done && items.some((i) => i.vendor === v && mayBe(i))) return (nl ? `Van een betaling aan ${name(v)} staat${when} nog niet vast dat hij betaald is [1].` : `No payment to ${name(v)} is confirmed as paid${when} yet [1].`) + w + look + too + o;
-        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${total}, met testgeld [1].` : `${done} was paid to ${name(v)}${total}, with test money [1].`) + w + look + too + o;
+        if (done) return (nl ? `Je hebt ${done} betaald aan ${name(v)}${total}, met testgeld [1].` : `${done} was paid to ${name(v)}${total}, with test money [1].`) + and + w + look + too + o;
         return (spend ? (nl ? `Er is${when} niets betaald aan ${name(v)} [1].` : `Nothing was paid to ${name(v)}${when} [1].`) : nl ? `Nog niet: er is${when} niets betaald aan ${name(v)} [1].` : `Not yet: nothing was paid to ${name(v)}${when} [1].`) + w + look + too + o;
       });
       return from("spend_breakdown", "Read spend by supplier", at, parts.join("\n"));

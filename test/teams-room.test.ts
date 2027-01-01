@@ -123,7 +123,7 @@ describe("how it ends", () => {
   it("Purser taken out of the chat, the tie of that owner ended, or an owner no more: silence", async () => {
     await on(); await event("remove"); expect(await view()).toEqual({ offer: null, room: null });
     later(61_000); await on(); await c.req("DELETE", `/v1/teams/tie/${(await c.env.sql.first<{ user_id: string }>("SELECT user_id FROM teams_ties"))!.user_id}`, { key: A.session }); expect(await c.env.sql.all("SELECT 1 FROM teams_rooms")).toEqual([]);
-    later(61_000); await tie(c, ms, A); await on(); await invoice(c, A.id, "AP-1", { status: "ready" }); await c.env.sql.run("UPDATE users SET role = 'cfo' WHERE tenant_id = ?", [A.id]); await t.round(); expect(shown()).toEqual([]);
+    later(61_000); await tie(c, ms, A); await on(); await invoice(c, A.id, "AP-1", { status: "ready" }); await t.round(); expect(shown()).toHaveLength(1); await c.env.sql.run("UPDATE users SET role = 'cfo' WHERE tenant_id = ?", [A.id]); await t.round(); expect(shown()).toEqual([]); expect(await c.env.sql.all("SELECT 1 FROM teams_rooms")).toEqual([]);
   });
   it("the last card goes with the tie: untied, tied to another account, or its ninety days over; the same account again keeps it", async () => {
     await invoice(c, A.id, "AP-1", { status: "ready" }); await on(); await t.round(); expect(shown()).toHaveLength(1); later(61_000);

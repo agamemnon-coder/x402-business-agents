@@ -108,8 +108,8 @@ export class Rooms {
 
   private async run(r: Row): Promise<void> {
     const { sql, bot, ties, origin } = this.d, now = this.d.now(), t = r.tenant_id, tie = await ties.ofUser(t, r.user_id);
-    // Whoever said yes is an owner no more, or not tied: nothing is told there until an owner says yes again.
-    if (!tie || tie.role !== "owner") return;
+    // Whoever said yes is an owner no more, or not tied: as with a tie that ended, the last card goes, and nothing is told there until an owner says yes again.
+    if (!tie || tie.role !== "owner") { await this.away(r); await sql.run("DELETE FROM teams_rooms WHERE tenant_id = ? AND id = ?", [t, r.id]); return; }
     const chat: Chat = { id: r.chat, service: r.service }, set = (sqlSet: string, v: (string | number | null)[]) => sql.run(`UPDATE teams_rooms SET ${sqlSet} WHERE tenant_id = ? AND id = ? AND tied_at IS NOT NULL`, [...v, t, r.id]), clear = () => set("trouble = NULL, not_before = 0", []);
     const facts = async (ids: readonly string[]): Promise<RoomFacts> => { const { items, cut } = await paymentsOf(sql, { tenantId: t, role: "owner" }, now, ids), by = new Map(items.map((p) => [p.id, p])); return { bills: ids.flatMap((i) => by.get(i) ?? []), stopped: items.filter((p) => p.state === "stopped").length, unsure: items.filter((p) => p.state === "unsure").length, cut }; };
     const lang = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [t]))?.language === "nl" ? "nl" : "en", o = { now, lang, origin } as const;
