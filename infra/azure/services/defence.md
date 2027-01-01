@@ -117,11 +117,11 @@ and a company is told how long what it erased can still be somewhere. That answe
 
 Then:
 
-4. `bash owner.sh defence off`. It takes away the five rules and the three plans of Defender.
-5. Take `defence` out of `AZURE_PARTS` and run `new version`. `sentinel` goes off with it unless it is named there itself: [its page](sentinel.md#switching-it-off) says what then still costs.
-6. After 14 days the vault `purser-outside` can be deleted. Empty it costs nothing.
-
-To keep the part and end only the copy: steps 1 to 3, and then `"defence": { "outside": false }` in the values.
+4. Put `"defence": { "outside": false }` in the values. From here on no new copy is made, and a `new version` runs as always. To end only the copy and keep the part, stop here.
+5. **Wait 14 days**, until what was deleted cannot be brought back any more. Until then a run without `defence`, or without `backup`, is refused.
+6. `bash owner.sh defence off`. It takes away the five rules and the three plans of Defender.
+7. Take `defence` out of `AZURE_PARTS` and run `new version`. `sentinel` goes off with it unless it is named there itself: [its page](sentinel.md#switching-it-off) says what then still costs.
+8. Delete the vault `purser-outside`. Empty it costs nothing.
 
 ### The copy out of reach
 
@@ -169,6 +169,8 @@ Prices as above, or from the page that is named; all read on 1 January 2027.
 - That Azure Resource Graph shows Defender's and Policy's findings to an identity with only the small role *Purser reads findings*. If not, the line says *not known*.
 - That an alert of Defender comes into the workspace and becomes an incident. Microsoft has a button for it: Defender for Cloud, *Security alerts*, *Sample alerts*.
 - That Azure Backup copies out of a container whose files cannot be changed, through the fence that names its vault. Its pages do not say that it cannot. *Backup instances* shows it the next morning.
+- That Azure Policy knows the workspace's switch for keys by the name that `noKeys` has for it (`Microsoft.OperationalInsights/workspaces/features.disableLocalAuth`). One of Microsoft's own policies uses it; if Azure does not take it, `bash owner.sh defence` stops and says so.
+- That Azure's management lists what was deleted from a Backup vault, and for 14 days, as the run that looks for it counts on.
 - That the names in the activity log are the ones the rule looks for, above all for asking for the server's keys.
 - That the foundation can be applied again after Azure Backup put its own rule on the storage account.
 - What it costs. The first bill is the check on that.

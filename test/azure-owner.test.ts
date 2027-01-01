@@ -17,7 +17,7 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { noName?: boolean; noKinds?: boolean; rules?: string; stuck?: boolean; broken?: number; looked?: number; contacts?: object[]; plans?: Record<string, string>; whatIf?: boolean; given?: Record<string, string>; mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
+interface Azure { copies?: object[] | null; noName?: boolean; noKinds?: boolean; rules?: string; stuck?: boolean; broken?: number; looked?: number; contacts?: object[]; plans?: Record<string, string>; whatIf?: boolean; given?: Record<string, string>; mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
   env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number } }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
@@ -96,6 +96,7 @@ if (is("rest") && w.restDown && of("--url").includes(w.restDown)) no('ERROR: Too
 if (is("rest") && of("--url").includes("containerApps/purser") && !a.includes("--query")) w.env ? out(job(w.env)) : gone();
 if (is("rest") && of("--url").includes("jobs/purser-fraud-lab")) w.labEnv ? out(job(w.labEnv)) : gone();
 if (is("rest") && of("--url").includes("/vaults/purser-kek-tail/keys")) out(JSON.stringify(w.wraps ?? ["settings-1"]));
+if (is("rest") && of("--url").includes("/backupVaults/purser-outside/backupInstances")) w.copies ? out(JSON.stringify({ value: w.copies })) : gone();
 if (is("rest") && of("--url").includes("/budgets/")) w.budget ? out(JSON.stringify({ properties: { amount: w.amount ?? 300, timePeriod: { startDate: w.budget } } })) : gone();
 if (is("rest") && of("--url").includes("containerApps/purser")) out(w.host ?? "purser.made-up.swedencentral.azurecontainerapps.io");
 if (is("rest") && of("--url").startsWith("https://graph.microsoft.com/v1.0/")) {
@@ -413,6 +414,14 @@ describe("the owner's steps for Azure's parts", { timeout: 60_000 }, () => {
   });
 
   const KEY = `pck_${"a1".repeat(20)}`;
+  it("values: a copy of the backups that was ended stays ended, also while its empty vault is still there; one that goes on is left alone", () => {
+    const on = { AZURE_DEFENCE_RECORDS: "x", AZURE_BACKUP_SETS: "y" }, typed = "owner@made-up.example\n\n\n";
+    const said = (more: Partial<Azure>): unknown => { const r = owner(more, ["values"], typed); expect(r.status, r.said).toBe(0); return (JSON.parse(r.out.slice(r.out.indexOf("{"))) as { defence?: unknown }).defence; };
+    for (const copies of [[], null]) expect(said({ env: on, copies })).toEqual({ outside: false });
+    expect(said({ env: on, copies: [{ name: "the-backups" }] })).toBeUndefined();
+    expect(said({ env: { AZURE_BACKUP_SETS: "y" }, copies: null })).toBeUndefined();
+  });
+
   it("stage: a key that is none, of another company, of a pilot or too small is not kept, and the vault is not opened for it", () => {
     for (const [typed, more, why] of [["", {}, "Nothing was changed"], [`pak_${"a1".repeat(20)}`, {}, "that is your admin key"], ["hello", {}, "that is no key"], [KEY, { keyIs: "another" }, "did not take that key"], [KEY, { keyIs: KEY, lab: { tenant: { slug: "bakery" } } }, "of the company bakery"],
       [KEY, { keyIs: KEY, box: { pilot: true } }, "is a pilot company"], [KEY, { keyIs: KEY, box: { sandbox: false } }, "or no sandbox"], [KEY, { keyIs: KEY, lab: { scopes: ["read"] } }, "may not hand in"], [KEY, { keyIs: KEY, lab: { kind: "session" } }, "may not hand in"]] as const) {
