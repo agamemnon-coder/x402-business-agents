@@ -2,7 +2,8 @@
 // (ASVS 4.0.3 V14.1.5, Level 3; 5 December 2026). A manifest, docs/security/config-integrity.json, holds the SHA-256 of
 // each file that sets who may do what, what is trusted, what is deployed and how: the Workers' wrangler configs, the
 // CI and release workflows, CODEOWNERS, the policy and the crypto-agility switch, the threat-model and change-ticket
-// gates, the dependency pins and the code-scan baseline. An administrator verifies them three ways:
+// gates, the dependency pins, the code-scan baseline, and since 1 January 2027 every file that starts or steers an
+// editor, an AI tool or npm (scripts/workshop-doors.ts, STEERS) with the AI review's rules. An administrator verifies them three ways:
 //   - in a checkout:           npm run config-integrity          (every file against the manifest; exit 1 on a change)
 //   - against a deployed build: npm run config-integrity -- --at <commit>
 //                               (the manifest as it was at the commit the live /health and /v1/health report, the
@@ -14,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+import { STEERS } from "./workshop-doors.js";
 
 export const MANIFEST = "docs/security/config-integrity.json";
 
@@ -23,6 +25,8 @@ export const CONFIG_PATHS = [
   ".github/workflows/", ".github/CODEOWNERS", ".github/dependabot.yml", ".semgrep/purser.yml",
   "src/config/policy.ts", "src/config/cryptoAgility.ts", "src/config/agents.ts",
   "scripts/pr-threat-model.ts", "scripts/pr-change-ticket.ts", "scripts/deploy.ts", "docs/security/code-scan.json",
+  // File by file, not by folder: a person's own .claude/settings.local.json is not a change of ours.
+  ...Object.keys(STEERS), ".github/claude-security/", "scripts/workshop-doors.ts", "scripts/ai-review-comment.ts", "scripts/ai-refused.ts",
 ];
 // Not here: package.json and the lockfiles, which Dependabot changes on its own; npm holds them by their integrity
 // hashes and OSV-Scanner, npm audit and the SBOM check them. In a workflow, an action pinned by commit is hashed without

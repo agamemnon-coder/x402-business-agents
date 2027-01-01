@@ -41,7 +41,7 @@ export function confirmChallenge(approvalChallengeB64u: string): Buffer {
 }
 
 // eslint-disable-next-line no-control-regex -- refusing control characters is the point
-const Line = z.string().max(160).refine((s) => !/[\u0000-\u001f\u007f‪-‮⁦-⁩]/.test(s), "control or direction characters");
+const Line = z.string().max(160).refine((s) => !/[\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/.test(s), "control or direction characters");
 export const PromptRequest = z.strictObject({
   request: RequestId,
   kind: z.string().regex(/^[a-z][a-z0-9_]{1,40}$/),
@@ -116,7 +116,7 @@ export function verifyTouch(answer: { fido2: { client_data_hash: string; authent
 export function printable(v: unknown): string {
   const s = typeof v === "string" ? v : v === null ? "null" : typeof v === "boolean" ? String(v) : JSON.stringify(v);
   // eslint-disable-next-line no-control-regex -- refusing control characters is the point
-  return s.replace(/[\u0000-\u001f\u007f‪-‮⁦-⁩]/g, " ").slice(0, 120);
+  return s.replace(/[\u0000-\u001f\u007f\u202A-\u202E\u2066-\u2069]/g, " ").slice(0, 120);
 }
 
 /**

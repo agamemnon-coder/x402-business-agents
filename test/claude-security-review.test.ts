@@ -250,7 +250,7 @@ describe("scripts/ai-review-comment.ts", () => {
     const r = reviewComment(review([finding({ title: `${MARKER} @maintainer and @org/team`, fix: "ask @someone" })], { summary: "<!-- x --> cc @owner" }), ctx, repo);
     expect(r.body.split(MARKER).length - 1).toBe(1);
     expect(r.body).not.toMatch(/@[A-Za-z0-9_]/);
-    expect(r.body).toContain("@​maintainer");
+    expect(r.body).toContain("@\u200Bmaintainer");
     const big = reviewComment(review(Array.from({ length: 100 }, (_, i) => finding({ title: `t${i}`, impact: "x".repeat(5000), fix: "y".repeat(5000), trigger: "z".repeat(5000) }))), ctx, repo);
     expect(big.body.length).toBeLessThan(MAX_COMMENT + 200);
     expect(big.body).toContain("…(cut at 60,000 characters");

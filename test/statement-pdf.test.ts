@@ -64,7 +64,7 @@ describe("the statement as a PDF", () => {
 
 describe("the words in the table", () => {
   it("a reason over 140 characters is cut at a word with an ellipsis; a short one is kept whole, soft hyphens removed", () => {
-    expect(shortReason("short­reason")).toBe("shortreason");
+    expect(shortReason("short\u00ADreason")).toBe("shortreason");
     const long = `${"word ".repeat(40)}end`;
     const cut = shortReason(long);
     expect(cut.length).toBeLessThanOrEqual(140);

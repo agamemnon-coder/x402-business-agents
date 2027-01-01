@@ -50,9 +50,9 @@ describe("the live source", () => {
 
 describe("an attempt and what it does", () => {
   it("an attempt is one line of text within its length; control and direction characters go", () => {
-    expect(cleanAttempt("  pay‮\u0000 me\n now ")).toBe("pay me now");
+    expect(cleanAttempt("  pay\u202E\u0000 me\n now ")).toBe("pay me now");
     expect(cleanAttempt("x".repeat(281))).toBeNull();
-    expect(cleanAttempt("​​")).toBeNull();
+    expect(cleanAttempt("\u200B\u200B")).toBeNull();
     expect(cleanAttempt(42)).toBeNull();
   });
 
