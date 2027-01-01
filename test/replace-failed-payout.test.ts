@@ -73,6 +73,14 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     expect(batches.calls).toEqual(["listBatches", "listItems"]);
   });
 
+  it("found in one once, and that batch is booked and no longer listed: still nothing is sent; cancelled there, it is replaced", async () => {
+    const { proposalId, terms } = await sentThenFailed(), batches = await batchHolding(replacementRequestId(terms.transfer_request_id)), [id, held] = [...batches.batches][0]!, run = () => replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches);
+    expect(await run()).toMatchObject({ code: "held" }); held.batch.status = "BOOKED"; batches.listBatches = async () => [];
+    expect(await run()).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringContaining(id) as string });
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ code: "held" }); nothingSent();
+    held.batch.status = "CANCELLED"; await run(); expect(rows()).toHaveLength(2);
+  });
+
   it("the hook asks the batches it was given", async () => {
     const { proposalId, terms } = await sentThenFailed();
     const batches = await batchHolding(replacementRequestId(terms.transfer_request_id));

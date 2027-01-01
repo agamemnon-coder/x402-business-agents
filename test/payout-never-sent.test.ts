@@ -225,7 +225,10 @@ describe("a payment to an added supplier whose bank never answered", () => {
       expect([await says(up), told.items.map((i) => i.state)]).toEqual([["conflict", "unfinished"], ["unsure"]]);
       // It is no payment under way here, so a sandbox may begin anew; it is read each hour all the same. No answer, or the same one, writes nothing.
       expect([c.acts.reconcilable(), c.acts.toRead()]).toEqual([0, 1]);
-      const get = c.bank.getTransfer.bind(c.bank); c.bank.getTransfer = async () => { throw new Error("503"); }; later(HOUR); await c.acts.reconcile(); c.bank.getTransfer = get; later(HOUR); await c.acts.reconcile();
+      const get = c.bank.getTransfer.bind(c.bank); c.bank.getTransfer = async () => { throw new Error("503"); }; later(HOUR); await c.acts.reconcile();
+      // An answer about another payment, though under this transfer's id, says nothing of this one.
+      c.bank.getTransfer = async (id) => ({ ...await get(id), status: "FAILED", requestId: "another-payment" }); later(HOUR); await c.acts.reconcile(); expect(c.events("transfer.status")).toBe(0);
+      c.bank.getTransfer = get; later(HOUR); await c.acts.reconcile();
       expect(await says(await up.again(c.db))).toEqual(["conflict", "unfinished"]);
       const tr = c.bank.transfers[0]!; for (const [status, stands] of [["SENT", ["conflict", "unfinished"]], ["PAID", ["conflict", "unfinished"]], ["FAILED", ["cancelled", null]]] as const) {
         tr.status = status; later(HOUR); await c.acts.reconcile();

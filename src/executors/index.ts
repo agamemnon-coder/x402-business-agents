@@ -10,7 +10,7 @@ import { executeRefundBatch } from "./refundBatch.js";
 import { executeInvoicePayment } from "./invoicePayment.js";
 import { airwallexFromEnv } from "../airwallex/adapter.js";
 import { audit } from "../audit/log.js";
-import { refuseIfInUnknownBatch } from "../payouts/openBatches.js";
+import { refuseFileIfInUnknownBatch, refuseIfInUnknownBatch } from "../payouts/openBatches.js";
 import { filedLineRefusal, outsideOf, refuseIfFiled, type OutsidePayouts } from "../payouts/outside.js";
 import { executeDevTest } from "./devTest.js";
 import { executePolicyChange, touchesPause, type PolicyChangeTerms } from "./policyChange.js";
@@ -223,6 +223,7 @@ async function executeApproved(db: DB, proposalId: string, rails: Rails | undefi
     // (pain.001.001.09), through the same execution guard; no money call. Asked again, the same file. `outside`: a bill
     // Airwallex already paid, or a file made before, that a restored ledger forgot, gets no file.
     const { executeBankFile } = await import("../payouts/bankFile.js");
+    await refuseFileIfInUnknownBatch(db, () => batchesFor(rails), proposalId);
     await executeBankFile(db, proposalId, new Date(), outside);
     return;
   }

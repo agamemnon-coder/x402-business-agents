@@ -31,6 +31,8 @@ const sha = (pid: string) => sha256Hex(`terms ${pid}`), NEXT = (rid: string) => 
 export class MadeLife {
   r: Record_ = { log: [], payouts: [], requests: {}, batches: [], lines: [], status: "ready", pid: null, paidAt: false, word: {} };
   readonly bank = new Map<string, AtBank>();
+  /** Held by a batch there that is in no list any more. */
+  private readonly gone = new Set<string>();
   readonly did: string[] = [];
   private readonly copies: string[] = [];
   private seq = 0;
@@ -115,12 +117,15 @@ export class MadeLife {
       this.log("awx_batch.left_at_airwallex", `awx-${q!.batch}`, { batch_id: q!.batch, status: "DRAFTING" }, "awx-executor"); this.log("transfer.in_unknown_batch", q!.rid, { proposal_id: pid, request_id: id, awx_batch_id: "awx-other", status: "IN_APPROVAL" }, "awx-executor"); this.log("execution.blocked", q!.batch!, { check: "paid_before_restore", reason: "in a batch" }); q!.blocked.push("paid_before_restore");
     }, 2);
     can("that draft was submitted there, and is adopted", q?.status === "APPROVED" && q.batch && !mine && r.log.some((l) => l.event === "awx_batch.left_at_airwallex" && l.payload.batch_id === q.batch) && !r.batches.some((b) => b.pid === pid), () => {
+      this.at(q!.rid).asked = true; // the draft was Purser's own, so the host's register has its lines
       r.batches.push({ id: q!.batch!, pid, status: "IN_APPROVAL", awxId: `awx-${q!.batch}` }); this.log("proposal.executing", q!.batch!); this.log("proposal.executing", pid); q!.status = "EXECUTING"; q!.blocked = [];
       r.payouts.push({ rid: q!.rid, pid, status: "IN_APPROVAL", transfer_id: null, closed: null, replaces: null }); this.log("awx_batch.adopted", `awx-${q!.batch}`, { batch_id: q!.batch }, "awx-executor"); this.end("executed", { status: "IN_APPROVAL" });
     }, 6);
     // Asked again before anything of the bill is sent, whichever request it is for.
     const elsewhere = r.log.filter((l) => l.event === "transfer.in_unknown_batch").map((l) => l.payload.request_id as string).find((id) => this.at(id).money && r.word[id] === "live" && (!this.row(id) || !this.row(id)!.transfer_id && this.row(id)!.status === "CANCELLED"));
-    can("that batch ends, and is looked up", q?.status === "APPROVED" && !mine && q.kind === "invoice_payment" && elsewhere, () => { Object.assign(this.at(elsewhere!), { money: false, asked: false }); this.said(elsewhere!, false); this.log("transfer.unknown_batch_over", elsewhere!, { request_id: elsewhere }, "awx-executor"); if (q!.blocked.includes("paid_before_restore")) this.log("execution.lookup_clear", pid, { ends: ["paid_before_restore"] }); q!.blocked = q!.blocked.filter((c) => c !== "paid_before_restore" || r.log.some((l) => l.event === "execution.blocked" && l.subject === q!.batch)); }, 2);
+    // Booked there, and listed no more: asked for by its own id it does not say that it ended unpaid, so the bill stays as it is (heldInUnknownBatches).
+    can("that batch is booked, and then no longer listed", elsewhere && !this.gone.has(elsewhere), () => { this.gone.add(elsewhere!); if (q?.status === "APPROVED" && !mine && q.kind === "invoice_payment") { this.log("execution.blocked", pid, { check: "paid_before_restore", reason: "in a batch that is not seen to have ended" }); q.blocked.push("paid_before_restore"); } });
+    can("that batch ends, and is looked up", elsewhere && !this.gone.has(elsewhere) && q?.status === "APPROVED" && !mine && q.kind === "invoice_payment" && elsewhere, () => { Object.assign(this.at(elsewhere!), { money: false, asked: false }); this.said(elsewhere!, false); this.log("transfer.unknown_batch_over", elsewhere!, { request_id: elsewhere, awx_batch_id: "awx-other" }, "awx-executor"); if (q!.blocked.includes("paid_before_restore")) this.log("execution.lookup_clear", pid, { ends: ["paid_before_restore"] }); q!.blocked = q!.blocked.filter((c) => c !== "paid_before_restore" || r.log.some((l) => l.event === "execution.blocked" && l.subject === q!.batch)); }, 2);
     const begin = () => { if (q!.batch) this.log("proposal.executing", q!.batch); this.log("proposal.executing", pid); q!.status = "EXECUTING"; q!.blocked = q!.batch ? q!.blocked : []; };
     const made = (how: string | null = null): Payout => { const p: Payout = { rid: q!.rid, pid, status: "SUBMITTING", transfer_id: null, closed: how, replaces: null }; r.payouts.push(p); return p; };
     can("a stop before it began", q?.batch && q.status === "APPROVED" && !mine, () => { this.log("proposal.executing", q!.batch!); this.log("proposal.failed", q!.batch!); this.log("batch.partly_paid", q!.batch!, { paid: 0, of: 2 }); });
