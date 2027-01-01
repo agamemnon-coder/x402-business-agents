@@ -241,8 +241,8 @@ describe("what it says", () => {
   it("each part of the list, on or off and never left out, in both languages; what is on with its service", async () => {
     const list = (JSON.parse(readFileSync("infra/azure/parts.json", "utf8")) as { parts: { name: string }[] }).parts.map((p) => p.name);
     expect(PART_NAMES.filter((x) => !list.includes(x))).toEqual([]);
-    // Not this page itself, nor the invoices a visitor sends from it: they are the first thing on it (test/azure-live.test.ts).
-    expect(list.filter((x) => x !== "about" && x !== "live")).toEqual([...PART_NAMES]);
+    // Not this page itself, nor the invoices a visitor sends from it: they are the first thing on it (test/azure-live.test.ts), nor the company that is watched there (test/azure-open-company.test.ts).
+    expect(list.filter((x) => !["about", "live", "openCompany"].includes(x))).toEqual([...PART_NAMES]);
     const k = cloud(), on: PartName[] = ["monitor", "backup", "teams"];
     start(k.env.sql, { settings: settings(...on) });
     expect((await state()).parts.map((p) => [p.name, p.on])).toEqual(PART_NAMES.map((x) => [x, on.includes(x)]));

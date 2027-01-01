@@ -36,7 +36,7 @@ const WHOLE = {
   auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
   evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
   about: { AZURE_ABOUT_PAGE: "on" },
-  live: { AZURE_LIVE_COMPANY: "bakery-test" },
+  live: { AZURE_LIVE_COMPANY: "bakery-test" }, openCompany: { AZURE_OPEN_COMPANY: "garage-test" },
 };
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
 const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE), SHIELD);
@@ -44,7 +44,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, openCompany: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     // One may not be on yet: its row in the register is not whole (test/azure-translate.test.ts has its settings).
     expect(Object.entries(parts!).filter(([, v]) => !v).map(([k]) => k)).toEqual(fallbackRecorded("azure-translator") ? [] : ["translate"]);
@@ -126,10 +126,10 @@ describe("as the server runs them", () => {
   }, 30_000);
 
   it("the monitor hears the name of each part that is on, of those beside the server too, and of none that is named and may not be asked", async () => {
-    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, [MADE_UP]: "bakery-test", AZURE_BESIDE: "sentinel load" })).start(world());
+    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, ...WHOLE.openCompany, [MADE_UP]: "bakery-test,garage-test", AZURE_BESIDE: "sentinel load" })).start(world());
     await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
     // No evaluation measured a model yet, and Microsoft's row is not whole: readers, ask and speech do nothing.
-    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live sentinel load");
+    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live openCompany sentinel load");
     await run.stop();
   }, 30_000);
 
