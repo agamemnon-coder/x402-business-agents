@@ -3,6 +3,7 @@
 // create (signerStopped, src/policy/signedApproval.ts): a transfer, a conversion, an Airwallex batch, its items and its
 // submit. Three approvals that do not stand: a typed hash prefix from before 22 December, a passkey revoked since, and a
 // row that says `passkey` with no signature behind it. In-memory stand-ins, no network, test money only.
+import "./support/fixedDay.js";
 import Database from "better-sqlite3";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

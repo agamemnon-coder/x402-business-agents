@@ -1,14 +1,14 @@
 # The repository's folders, and the structure review (X-591-089)
 
 One line per top-level folder: what it holds and why it is a folder of its own. Reviewed 10 December 2026 by Claude (an
-AI model) for the maintainer. `test/repo-structure.test.ts` fails when a
+AI model) for the maintainer; brought up to date on 1 January 2027. `test/repo-structure.test.ts` fails when a
 top-level folder is added or removed without this page, so the structure stays a decision.
 
 | Folder | What it is |
 |---|---|
 | `docs` | Every page, record and evidence file the site and the README cite |
 | `test` | Vitest suites, browser checks (`test/browser`), fakes of every partner (`test/fakes`) |
-| `src` | The runner: agents, policy, executors, rails, passkeys, ledger, site pages |
+| `src` | The product: agents (`ap`), limits and approvals (`policy`, `passkey`), payments (`executors`, `payouts`, the rails), the books (`ledger`), and the site (`redesign`). Beside it, not in it: commands (`cli`), measurements (`evals`, `redteam`, `e2e`), one partner's runs (`airi`) and the film (`film`) |
 | `appliance` | Purser OS: the image (mkosi), hardening, shell, workstation |
 | `cloud` | Purser Cloud: the Worker, its engine, D1 migrations |
 | `scripts` | Generators and checks run by npm scripts and CI |

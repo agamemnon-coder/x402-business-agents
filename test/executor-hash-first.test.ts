@@ -4,6 +4,7 @@
 // changed proposal still reached Airwallex. Here every outside door is a stand-in that records each call (the real
 // Airwallex REST client on a recording fetch, the global fetch, the batch rail), a signed proposal is changed by one
 // cent, and the executor must refuse with the signed hash while every recorder stays empty.
+import "./support/fixedDay.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
