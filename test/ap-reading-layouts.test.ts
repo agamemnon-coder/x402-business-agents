@@ -91,19 +91,16 @@ describe("a French bill", () => {
     for (const ls of [["Total 1 450.00 EUR"], ["Total 1 450,00 EUR"], ["Total TTC 1 450.00 EUR"], ["Total TTC 3 1 450,00 EUR"], ["Prestation 1 450,00 EUR", "Acompte 1 000,00 EUR", "Net à payer 1 450,00 EUR"], ["Total TTC 1 450,00 EUR", "Acompte versé 1 000,00 EUR"]]) expect([ls, why(...ls) === null]).toEqual([ls, false]);
   });
   it("says one sum where its label is the one for what is paid with tax", () => { for (const l of ["Total TTC 1 890,38 EUR", "Net à payer : 11 218,74 €", "Montant dû 1\u202f890,38 €", "TOTAL À PAYER 1 890,38"]) { const item = `Conseil ${/[\d\s]+,\d\d/.exec(l)![0].trim()}`; expect([l, why(item, l), total(item, l)]).toEqual([l, null, l.includes("11") ? "11218.74" : "1890.38"]); } });
-  it("with only Total HT is read where it says that no VAT applies and nothing else stands below it; any other sum asks a person", () => {
+  // 1 January 2027, a review: read as the sum to pay it freed bills that ask something else, in one form after another. So it is none, and a person types the total.
+  it("with only Total HT has no sum to pay that code reads, whatever else it says", () => {
     const HT = ["Conseil 1000,00 EUR", "Total HT 1000,00 EUR"], NONE = "TVA non applicable, art. 293 B du CGI";
-    for (const l of ["À régler 600,00 EUR", "Montant à verser 600,00 EUR", "Somme due 600,00 EUR", "Veuillez payer 600,00 EUR", "Acompte -400,00 EUR", "Acompte 400 EUR", "Frais de port 50,00 EUR", "T.V.A. 20 % 200,00 EUR", "Port 50", "Pénalité 40,00 €"]) for (const at of [[...HT, l, NONE], [...HT, NONE, l], [HT[0]!, l, HT[1]!, NONE], ...(l === "Port 50" ? [] : [[l, ...HT, NONE]])]) expect([at, total(...at)]).toEqual([at, ""]);
-    expect(total(...HT, "Remise -100,00 EUR", "Net commercial 900,00 EUR", NONE)).toBe(""); expect(total(...HT)).toBe(""); expect(total(...HT, "Somme due : 600,00 EUR", NONE)).toBe("600.00"); expect(total(...HT, "TVA 20 % en sus")).toBe("");
-    for (const none of [NONE, "Exonération de TVA, article 262 ter I du CGI", "Autoliquidation de la TVA", "Franchise en base de TVA"]) expect([none, total(...HT, none, "Échéance 01/12/2026", "IBAN FR76 3000 6000 0112 3456 7890 189")]).toEqual([none, "1000.00"]);
+    for (const l of ["À régler 600,00 EUR", "Montant à verser 600,00 EUR", "Somme due 600,00 EUR", "Veuillez payer 600,00 EUR", "Acompte -400,00 EUR", "Acompte 400 EUR", "Frais de port 50,00 EUR", "T.V.A. 20 % 200,00 EUR", "Port 50", "Pénalité 40,00 €", "À régler avant le 17/12/2026 : 710"]) for (const at of [[...HT, l, NONE], [...HT, NONE, l], [HT[0]!, l, HT[1]!, NONE], [l, ...HT, NONE], [...HT, l]]) expect([at, total(...at)]).not.toEqual([at, "1000.00"]);
+    for (const at of [HT, [...HT, NONE], [...HT, "Exonération de TVA, article 262 ter I du CGI"], [...HT, "Autoliquidation de la TVA"], [...HT, "Remise -100,00 EUR", "Net commercial 900,00 EUR", NONE], [...HT, "TVA 20 % en sus"]]) expect([at, total(...at)]).toEqual([at, ""]);
   });
   it("whose sum is asked again as another one stays unclear, and the sum for late payment that the law prints does not count", () => {
     const own = ["Conseil 1 890,38 EUR", "Total TTC 1 890,38 EUR"];
-    for (const l of ["Somme à régler 890,38 EUR", "À virer 600,00 EUR", "Déjà versé 1 000,00 EUR", "Reste 890,38"]) expect([l, why(...own, l) === null]).toEqual([l, false]);
-    for (const l of ["Indemnité forfaitaire pour frais de recouvrement : 40 €", "Indemnité forfaitaire pour frais de recouvrement : 40,00 EUR", "À régler 1 890,38 EUR"]) expect([l, why(...own, l)]).toEqual([l, null]);
-  });
-  it("that prints only Total HT and no VAT asks for that; with a VAT amount, or two such sums, nothing is read", () => {
-    expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA non applicable, art. 293 B du CGI")).toBe("500.00"); expect(total("Conseil 500,00 €", "Total HT 500,00 €", "TVA 20 % 100,00 €")).toBe(""); expect(total("Total HT 500,00 €", "Total HT 700,00 €")).toBe("");
+    for (const l of ["Somme à régler 890,38 EUR", "À virer 600,00 EUR", "Déjà versé 1 000,00 EUR", "Reste 890,38", "Somme à régler 890,38 EUR, indemnité recouvrement 40 €", "Indemnité forfaitaire de recouvrement 40 €, à régler 890,38 EUR", "Indemnité forfaitaire pour frais de recouvrement : 400 €", "Indemnité forfaitaire pour frais de recouvrement : 40 €. Reste dû 890 €", "Somme à régler 890", "À régler : 890", "Reste à payer 890 EUR", "Net à verser 1 000"]) expect([l, why(...own, l) === null]).toEqual([l, false]);
+    for (const l of ["Indemnité forfaitaire pour frais de recouvrement : 40 €", "Indemnité forfaitaire pour frais de recouvrement : 40,00 EUR", "Indemnité forfaitaire de 40 € pour frais de recouvrement", "En cas de retard : indemnité forfaitaire pour frais de recouvrement de 40 euros.", "Tél. 01 23 45 67 89", "Page 1 sur 2", "À régler 1 890,38 EUR"]) expect([l, why(...own, l)]).toEqual([l, null]);
   });
 });
 

@@ -147,7 +147,7 @@ describe("time on a hostile paper", () => {
   it("nor do the other patterns of 1 January 2027: what was paid, what is asked, VAT by another name, fields beside each other", () => {
     const TOKENS = ["1 ", "€ ", "1,00 ", "1 000,00 ", "a ", "betaald ", "reeds ", "rest due ", "bedrag ", "zu zahlen ", "à payer ", "Steuer ", "19% ", "tot ", "Rechnungs-Nr. ", "3. Dezember 2026 ", ". ", "- "];
     const c = (text: string): InvoiceCase => ({ invoice: { id: null, reading: { ...parseApFallback(""), total: "100.00", currency: "EUR" }, text, receivedAt: null, accountSha256: null }, company: { name: "x", country: "NL" } }) as unknown as InvoiceCase;
-    for (const a of TOKENS) for (const b of TOKENS) for (const end of [";", "€ 1,00;"]) { const l = (a + b).repeat(300).slice(0, 395) + end; expect([a, b, ms(() => { paidClaim(l, "100.00"); askedOtherwise(l, "100.00", "EUR"); headingRows(l); vatNotExpected(c(l), []); }) < 250]).toEqual([a, b, true]); }
+    for (const a of TOKENS) for (const b of TOKENS) for (const end of [";", "€ 1,00;"]) { const l = (a + b).repeat(300).slice(0, 395) + end; expect([a, b, ms(() => { paidClaim(l); askedOtherwise(l, "100.00", "EUR"); headingRows(l); vatNotExpected(c(l), []); }) < 250]).toEqual([a, b, true]); }
   }, 30_000);
 });
 
