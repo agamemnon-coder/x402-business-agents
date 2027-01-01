@@ -311,7 +311,13 @@ describe("an agreement with every subprocessor an invoice can reach", () => {
     for (const [id, h] of Object.entries(HOSTS)) expect(text.filter(([f, s]) => h.host.test(s) && f !== "src/compliance/dpaSubprocessors.ts").map(([f]) => f).sort(), id).toEqual(h.read);
     // What Apple's servers carry for Purser Cloud: a count and fixed words, whatever waits.
     expect(JSON.parse(pushPayload(3))).toStrictEqual({ title: "Purser", body: "3 waiting for your Face ID", tag: "purser-waiting" });
-    expect(readFileSync("cloud/src/headless/push.ts", "utf8").match(/encryptPush\((?!plain)[^;]*;/g)).toEqual(["encryptPush(pushPayload(waiting), d.p256dh, d.auth);"]);
+    expect(readFileSync("cloud/src/headless/push.ts", "utf8").match(/encryptPush\((?!plain)[^;]*;/g)).toEqual(["encryptPush(payload, d.p256dh, d.auth);"]);
+    // Two send one: what waits, as that count; and a colleague's question (cloud/src/askKey.ts), in fixed sentences with no name, payee, amount or invoice.
+    expect(readFileSync("cloud/src/headless/push.ts", "utf8").match(/await pushOne\([^;]*?, db, s, (.*?), (?:m\.ttl|3600), now\)/g)?.map((m) => /, db, s, (.*?), (?:m\.ttl|3600), now/.exec(m)![1])).toEqual(["JSON.stringify({ title: m.title, body: m.body, url: m.url })", "pushPayload(waiting)"]);
+    const callers = text.filter(([f, s]) => f !== "cloud/src/headless/push.ts" && /import \{[^}]*\bpushTo\b[^}]*\} from "[^"]*headless\/push\.js"/.test(s)), asked = callers.flatMap(([, s]) => [...s.matchAll(/\bpushTo\(.*?\{ title: "Purser", body: (.*?), url(?:,|: "\/key",) ttl:/g)].map((m) => m[1]!));
+    expect(callers.map(([f]) => f)).toEqual(["cloud/src/askKey.ts"]);
+    expect(asked).toHaveLength((callers[0]![1].match(/\bpushTo\(/g) ?? []).length);
+    for (const b of asked) expect(b.replace(/\$\{late \? "[^"$]*" : "[^"$]*"\}/g, ""), b).toMatch(/^nl \? (?:"[^"$]*"|`[^`$]*`) : (?:"[^"$]*"|`[^`$]*`)$/);
     const exporting = readdirSync(".github/workflows").filter((f) => /\bd1 export\b/.test(readFileSync(`.github/workflows/${f}`, "utf8")));
     if (exporting.length) expect(SUBPROCESSORS.github.reaches_invoices, exporting.join()).toBe(true);
   });
