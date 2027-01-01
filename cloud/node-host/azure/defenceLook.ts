@@ -41,7 +41,7 @@ const when = (s: unknown): string | null => { const t = typeof s === "string" ? 
 const RANK = { high: 0, medium: 1, unknown: 2, low: 3 } as const;
 const worstFirst = (all: Finding[]): Finding[] => all.sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.name.localeCompare(b.name));
 
-const Rows = z.object({ data: z.array(z.record(z.unknown())), totalRecords: z.number().int().min(0).optional(), $skipToken: z.string().min(1).max(4_000).optional() });
+const Rows = z.object({ data: z.array(z.record(z.string(), z.unknown())), totalRecords: z.number().int().min(0).optional(), $skipToken: z.string().min(1).max(4_000).optional() });
 const Seen = z.object({ data: z.array(z.object({ seen: z.number().int().min(0), open: z.number().int().min(0) })).length(1) });
 const Incidents = z.object({ value: z.array(z.object({ properties: z.object({ title: z.unknown(), severity: z.unknown(), status: z.unknown(), createdTimeUtc: z.unknown() }).partial() })), nextLink: z.string().nullish() });
 
@@ -78,7 +78,7 @@ export async function askThree(o: LookOptions): Promise<Record<Source, Told | nu
         // A refusal is an answer: asking again changes nothing.
         if (r.status < 500 && ![401, 408, 429].includes(r.status)) throw new Error(why, { cause: "answered" });
       } catch (e) {
-        if (e instanceof SyntaxError) throw new Error("its answer could not be read", { cause: e.name });
+        if (e instanceof SyntaxError) throw new Error("its answer could not be read", { cause: e });
         if (e instanceof Error && e.cause === "answered") throw e;
         why = `no answer (${e instanceof Error ? e.name : "unknown"})`;
       }

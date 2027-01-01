@@ -29,7 +29,7 @@ beforeEach(() => { said.length = 0; for (const k of ["log", "warn", "error"] as 
 afterEach(() => { vi.restoreAllMocks(); });
 
 /** What each of the three has: how much it looked at, what stands open, or the status it answers with instead. */
-interface World { defender: { seen: number; open: object[] } | number | string; policy: { seen: number; open: object[] } | number | string; sentinel: object[] | number; next?: string }
+interface World { defender: { seen: number; open: readonly object[] } | number | string; policy: { seen: number; open: readonly object[] } | number | string; sentinel: object[] | number; next?: string }
 const WELL: World = { defender: { seen: 31, open: [] }, policy: { seen: 12, open: [] }, sentinel: [] };
 const advice = (name: string, severity = "High") => ({ about: `${GROUP}/providers/Microsoft.Storage/storageAccounts/purserblobssecret/providers/Microsoft.Security/assessments/x`, name, severity, since: "2027-01-02T03:04:05Z" });
 const incident = (title: string, status = "New") => ({ properties: { title, severity: "High", status, createdTimeUtc: "2027-01-04T01:02:03Z" } });
