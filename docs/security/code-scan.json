@@ -1,7 +1,7 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 261,
+  "network": 262,
   "process": 160,
   "file-write": 545,
   "dynamic-code": 19,
@@ -1166,6 +1166,9 @@
   },
   "cloud/src/ask/page.ts": {
    "network": 2
+  },
+  "cloud/src/askKeyPage.ts": {
+   "network": 1
   },
   "cloud/src/auth.ts": {
    "credential": 1

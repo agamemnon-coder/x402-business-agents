@@ -13,7 +13,7 @@ export const LEDGER_ACCOUNTS: Readonly<Record<string, string>> = { ...CHART, ...
 export const ACCOUNT_NAMES_NL: Readonly<Record<string, string>> = {
   "1200": "Bank: Airwallex EUR (incl. bedrijfskaarten)", "1201": "Bank: Airwallex USD", "1202": "Bank: Airwallex GBP",
   "1203": "Bank: Airwallex, overige valuta", "1210": "Bank: Metal-rekening (*USDZ, testnet)", "1220": "Bank: Metal clearing (*USDZ, testnet)",
-  "1300": "Debiteuren", "1510": "Te vorderen btw (inkoopfacturen)", "1515": "Terug te vragen buitenlandse btw (EU-teruggaaf)", "1520": "Btw nog niet te vorderen (een jaar onbetaald, of leverancier niet geaccepteerd)", "1590": "Kruisposten (tussen eigen rekeningen)", "1700": "Voorraad",
+  "1300": "Debiteuren", "1510": "Te vorderen btw (inkoopfacturen)", "1515": "Terug te vragen buitenlandse btw (EU-teruggaaf)", "1520": "Later terug te vragen btw, ook buitenlandse (een jaar onbetaald, of leverancier niet geaccepteerd)", "1590": "Kruisposten (tussen eigen rekeningen)", "1700": "Voorraad",
   "2100": "Crediteuren (inkoopfacturen)", "2110": "Nog te ontvangen of te accepteren facturen", "2200": "Te betalen btw", "2210": "Af te dragen btw (verkoop en verlegd)", "2900": "Nog niet geïdentificeerde ontvangsten",
   "3000": "Eigen vermogen: beginsaldi en inbreng eigenaar", "3100": "Ingehouden winst",
   "4000": "Omzet: voorraaddata aan winkeliers", "4100": "Terugbetalingen aan klanten", "4200": "Omzet: groothandel aan winkeliers",

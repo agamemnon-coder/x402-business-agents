@@ -15,6 +15,7 @@ const WORDS = {
     t_not_there: "Add Purser's app in Teams, or unblock it there. Whoever manages your Microsoft 365 can add it for you.", t_busy: "Teams did not answer the last time. Purser tries again by itself.", t_purser: "The last message went wrong in Purser. It tries again by itself.", works: "Messages are on. Look in Teams: the first one is there.",
     r_h: "Show your payment day in that chat?", r_why: "On payment day one card stands there and changes along: how many are ready, signed and paid, and how much together. No suppliers. Everybody in that chat can read it.", r_go: "Show it there", r_n: "Payment day in a chat", r_say: "One card for everybody", r_added: "You put Purser in a chat ({n}).", r_named: "You put Purser in the chat \"{c}\" ({n}).", r_late: "Whoever comes into this chat later can read it.", r_chat: "Chat", r_by: "Shown since", r_who: "Decided by", r_last: "Last card", r_none: "On the next payment day", r_end: "Stop showing it", r_end_q: "Stop showing your payment day in that chat? The last card goes too.",
     r_how: "In Teams, open the group chat of whoever does the payments. Add Purser to it: the plus sign, Purser, Add. Only you then see a message there. Come back here, and decide with your passkey.", r_done: "On payment day, at the hour you chose, the card stands in that chat.", r_bad: "Purser cannot write in that chat any more. Was it taken out? Put it there again.",
+    k_h: "Ask for the key, in Teams.", k_hon: "You can ask in Teams.", k_p: "Is it really a colleague, in that call? In Teams you ask for their key beside the meeting. Tie your own Teams account once, with your passkey. There it shows the names and roles of your colleagues, and nothing else of the company.", k_on: "Open Purser in Teams, in a meeting or as a tab, and choose \"Ask for the key\".", k_done: "Tied. You can ask for a key in Teams now.",
     others: "Also tied in this company", refused: "You did not finish it at Microsoft, so nothing changed.", done: "Tied. Open Purser in Teams to see what waits for you.",
   },
   nl: {
@@ -25,6 +26,7 @@ const WORDS = {
     t_not_there: "Zet de app van Purser in Teams, of haal daar de blokkade weg. Wie jullie Microsoft 365 beheert, kan dat voor je doen.", t_busy: "Teams gaf de laatste keer geen antwoord. Purser probeert het vanzelf opnieuw.", t_purser: "Het laatste bericht ging mis in Purser. Het probeert het vanzelf opnieuw.", works: "Berichten staan aan. Kijk in Teams: het eerste staat er.",
     r_h: "Je betaaldag in die chat laten zien?", r_why: "Op je betaaldag staat daar één kaart die mee verandert: hoeveel er klaarstaan, getekend en betaald zijn, en hoeveel dat samen is. Geen leveranciers. Iedereen in die chat kan het lezen.", r_go: "Laat het daar zien", r_n: "Betaaldag in een chat", r_say: "Eén kaart voor iedereen", r_added: "Je zette Purser in een chat ({n}).", r_named: "Je zette Purser in de chat \"{c}\" ({n}).", r_late: "Wie later in deze chat komt, kan het ook lezen.", r_chat: "Chat", r_by: "Te zien sinds", r_who: "Besloten door", r_last: "Laatste kaart", r_none: "Op de volgende betaaldag", r_end: "Niet meer laten zien", r_end_q: "Je betaaldag niet meer in die chat laten zien? De laatste kaart gaat ook weg.",
     r_how: "Open in Teams de groepschat van wie de betalingen doet. Zet Purser erin: het plusteken, Purser, Toevoegen. Alleen jij ziet daar dan een bericht. Kom hier terug en beslis met je passkey.", r_done: "Op je betaaldag, op het uur dat je koos, staat de kaart in die chat.", r_bad: "Purser kan in die chat niet meer schrijven. Is het eruit gehaald? Zet het er opnieuw in.",
+    k_h: "Vraag om de sleutel, in Teams.", k_hon: "Je kunt in Teams vragen.", k_p: "Is het echt een collega, in dat gesprek? In Teams vraag je naast de vergadering om de sleutel. Koppel je eigen Teams-account één keer, met je passkey. Daar staan de namen en rollen van je collega's, en verder niets van het bedrijf.", k_on: "Open Purser in Teams, in een vergadering of als tabblad, en kies \"Vraag om de sleutel\".", k_done: "Gekoppeld. Je kunt nu in Teams om een sleutel vragen.",
     others: "Ook gekoppeld in dit bedrijf", refused: "Je maakte het bij Microsoft niet af, dus er is niets veranderd.", done: "Gekoppeld. Open Purser in Teams om te zien wat er op je wacht.",
   },
 } as const satisfies Record<"en" | "nl", Record<string, string>>;
@@ -36,7 +38,7 @@ const TEAMS_NL=${js(Object.fromEntries(Object.values(SAYS)))};
 const tms=(k,v)=>TEAMS_W[NL?'nl':'en'][k].replace('{n}',v===undefined?'':String(v));
 const tmsaid=(s)=>NL?(TEAMS_NL[s]||nx(s)):s;
 async function teamsOwnCard(m,q){
-  if(m.kind!=='session'||m.demo||!['owner','cfo'].includes(m.role))return el('span','');
+  if(m.kind!=='session'||m.demo||!m.role)return el('span','');const asksOnly=!['owner','cfo'].includes(m.role);
   const card=el('div','card panel oc');card.id='teams';$oc.style();const X=$oc.box();
   const said=el('div','oc-said');said.setAttribute('role','status');
   const tell=(text,tone)=>{said.replaceChildren(note(text,tone))};
@@ -52,7 +54,10 @@ async function teamsOwnCard(m,q){
     const x=X.panel('msg',tms('msg'),[el('p','',tms('msg_why')),el('div','form-row',[fld(tms('quiet_from'),from),fld(tms('quiet_to'),to),fld(tms('sum'),sum)]),el('p','sub',tms('hours')+' '+tms('lock')),
       el('div','row2',on?[press(tms('save'),'','check',save),press(tms('off_b'),'','x',async()=>{draw(await post('notices',{on:false}))})]:[press(tms('on_b'),'primary','check',save)])]);x.id='teams-msg';
     return {x,save}}
-  function draw(s){X.fresh();
+  ${/* Somebody who is no owner and no CFO: one thing, asking a colleague for their key. */""}
+  function drawAsks(s){const go=async()=>{said.replaceChildren();try{await tie()}catch(e){if(!(e instanceof Expired))tell(tmsaid(e.message),'bad')}};
+    card.replaceChildren($oc.band([$oc.head(tms(s.me?'k_hon':'k_h')),$oc.say(tms(s.me?'k_on':'k_p')),s.me?null:$oc.go(tms('tie'),go)]),el('div','oc-r',[said,s.me?el('div','',[dl([[tms('as'),s.me.account||tms('unnamed')],[tms('until'),stamp(s.me.until)]]),el('div','row2',[press(tms('untie'),'danger','x',async()=>{if(!confirm(tms('untie_q')))return;draw(await end(s.me.user))})])]):null].filter(Boolean)))}
+  function draw(s){if(s.asks_only)return drawAsks(s);X.fresh();
     const n=s.notices,me=s.me,on=!!(me&&n&&n.on),t=on&&TEAMS_W.en['t_'+n.trouble]?n.trouble:null,hard=!!t&&t!=='busy',kids=[said],m=me&&n?messages(s):null;
     const once=(run)=>async()=>{said.replaceChildren();try{await run()}catch(e){if(!(e instanceof Expired))tell(tmsaid(e.message),'bad')}};
     ${/* One thing to do: tie it, or where Teams cannot reach the person, add the app there and try. */""}
@@ -75,7 +80,7 @@ async function teamsOwnCard(m,q){
   const back=q&&q.get&&q.get('teams');
   if(back){const code=q.get('code'),state=q.get('state');history.replaceState(null,'','#/connections');
     if(back!=='back'||!code||!state)tell(tms('refused'),'bad');
-    else try{await post('finish',{code,state});tell(tms('done'),'ok')}catch(e){if(e instanceof Expired)throw e;tell(tmsaid(e.message),'bad')}}
+    else try{await post('finish',{code,state});tell(tms(asksOnly?'k_done':'done'),'ok')}catch(e){if(e instanceof Expired)throw e;tell(tmsaid(e.message),'bad')}}
   try{draw(await api('/v1/teams'))}catch(e){if(e instanceof Expired)throw e;tell(tmsaid(e.message),'bad')}
   if(back)setTimeout(()=>card.scrollIntoView({block:'start'}),0);
   return card;

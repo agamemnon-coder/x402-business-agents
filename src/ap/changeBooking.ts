@@ -17,6 +17,8 @@ import { OWN_CODE, postingDay } from "../ledger/core.js";
 import { VAT_CODES } from "../ledger/vat.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
+import { ACCRUAL } from "../ledger/billHistory.js";
+import { takenOut } from "../ledger/feed.js";
 import { accrualVatCode, bookable, bookingRefusal, codedAccrual, dutchVat, foreignVat, vatIdCountry } from "./books.js";
 import { EXPENSE_ACCOUNTS } from "./read.js";
 import { apInvoice, codersCoding, type ApInvoiceRow, type StoredCoding } from "./store.js";
@@ -183,7 +185,8 @@ export function changeBooking(db: DB, invoiceId: string, a: { by: string; actor:
       // The amounts are the bill's own, whatever was said: checked once more before anything is written.
       const net = sum(before, "net_cents"), vat = sum(before, "vat_cents");
       if (sum(after, "net_cents") !== net || sum(after, "vat_cents") !== vat || net + vat !== toCents(inv.total)) throw new BookingRefused("the amounts of this bill would change");
-      if (JSON.stringify(after) === JSON.stringify(before.map((l, i) => ({ ...l, line_no: i + 1 })))) throw new BookingRefused("it is already booked this way");
+      // One taken out as a copy is put back by booking it, also just as it was.
+      if (!takenOut(db).has(`${ACCRUAL}${invoiceId}`) && JSON.stringify(after) === JSON.stringify(before.map((l, i) => ({ ...l, line_no: i + 1 })))) throw new BookingRefused("it is already booked this way");
       const reason = a.reason.replace(/\p{Cc}+/gu, " ").trim().slice(0, 200);
       const open = after.some((l) => l.vat_code === null);
       const coding: StoredCoding = {

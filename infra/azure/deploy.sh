@@ -195,17 +195,31 @@ parts_read() {
 # The copy of the backups at Azure Backup (services/defence-outside.bicep) ends by hand, and before the word that asks for it goes. With one still there the foundation is refused
 # halfway: a store that copies elsewhere cannot be told that it may not. And a server without that word tells each company that its data is gone sooner than it is.
 copy_apart() {
-  local vault store left=0
+  local vault store left back=0
   jq -e '.parameters.outsideCopy.value == false' "$WORK/foundation.parameters.json" > /dev/null || return 0
-  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[].name" -o tsv 2> "$WORK/error") || unclear "the copy of the backups" "Nothing was changed"
-  [ -n "$vault" ] || return 0
-  ask_all Microsoft.DataProtection/backupVaults/purser-outside/backupInstances 2025-07-01 "$WORK/apart.json" || unclear "the copy of the backups" "Nothing was changed"
-  left=$(jq '.value | length' "$WORK/apart.json")
+  # Ours, by its name: another vault in the group is none of this.
+  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[?name=='purser-outside'].name" -o tsv 2> "$WORK/error") || unclear "the copy of the backups" "Nothing was changed"
+  echo 0 > "$WORK/apart"
+  if [ -n "$vault" ]; then
+    apart_of backupInstances
+    left=$(cat "$WORK/apart")
+    apart_of deletedBackupInstances
+    back=$(cat "$WORK/apart")
+  else left=0; fi
   store=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.Storage/storageAccounts --query "[?starts_with(name, 'purserblobs')].name" -o tsv 2> "$WORK/error") || unclear "the store of the backups" "Nothing was changed"
   hide "$store"
   if [ -n "$store" ]; then ask_all "Microsoft.Storage/storageAccounts/$store/objectReplicationPolicies" 2025-06-01 "$WORK/apart.json" || unclear "the store of the backups" "Nothing was changed"; left=$((left + $(jq '.value | length' "$WORK/apart.json"))); fi
-  [ "$left" != 0 ] || return 0
-  stop "there is still a copy of the backups at Azure Backup, and \`defence\` with its copy is not on in this run. Nothing was changed. Put it back in AZURE_PARTS, or end the copy first, in the portal and in this order: the vault purser-outside, Properties, Immutable vault, off; there, Backup instances, the-backups, Stop backup, with its data deleted; the storage account purserblobs..., Object replication, delete the rule that is left. Then run this again (infra/azure/services/defence.md, Switching it off)"
+  [ "$left" = 0 ] || stop "there is still a copy of the backups at Azure Backup, and \`defence\` with its copy is not on in this run. Nothing was changed. Put it back in AZURE_PARTS, or end the copy first, in the portal and in this order: the vault purser-outside, Properties, Immutable vault, off; there, Backup instances, the-backups, Stop backup, with its data deleted; the storage account purserblobs..., Object replication, delete the rule that is left. Then run this again (infra/azure/services/defence.md, Switching it off)"
+  # Of a server with both words each company hears the longer time, so that one may run without a new copy until then.
+  [ "$back" = 0 ] || { is_on defence && is_on backup; } || stop "the copy of the backups was deleted less than 14 days ago, and until then it can be brought back. A server without \`defence\` and \`backup\` would tell each company that its data is gone sooner than it is. Nothing was changed. Keep both words until then, with \"defence\": { \"outside\": false } in AZURE_PARTS_VALUES: so no new copy is made, and a new version can be run (infra/azure/services/defence.md, Switching it off)"
+}
+# How many of these the vault has, into $WORK/apart. A vault that is on the list and not there, as right after it was deleted, has none; any other answer is not known.
+apart_of() { # <which>
+  local code=0
+  ask_all "Microsoft.DataProtection/backupVaults/purser-outside/$1" 2025-07-01 "$WORK/apart.json" || code=$?
+  if [ "$code" = 0 ]; then jq '.value | length' "$WORK/apart.json" > "$WORK/apart"
+  elif [ "$code" = 4 ] || grep -qE '"code" *: *"((Parent)?Resource|[A-Za-z]*Vault)NotFound"' "$WORK/error"; then echo 0 > "$WORK/apart"
+  else unclear "the copy of the backups" "Nothing was changed"; fi
 }
 # What parts.bicep is given, for the parts that are on.
 parts_parameters() {

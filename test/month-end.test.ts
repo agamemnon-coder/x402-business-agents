@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
-import { monthEnd, pressMonthEnd, readyFrom, yearLater, type MonthEndView } from "../src/accounting/monthEnd.js";
+import { monthEnd, pressMonthEnd, readyFrom, type MonthEndView } from "../src/accounting/monthEnd.js";
+import { yearLater } from "../src/accounting/monthEndPosts.js";
 import { bookable } from "../src/ap/books.js";
 import { apInvoice, setStatus } from "../src/ap/store.js";
 import { LEDGER_BOOKS, LEDGER_SCHEMA } from "../src/db/ledgerSchema.js";

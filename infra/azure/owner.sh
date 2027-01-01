@@ -552,9 +552,12 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  # The copy of the backups at Azure Backup, where it was left out: seen by a server that has both parts, without that vault beside it.
+  # The copy of the backups at Azure Backup, where it was left out or ended: a server that has both parts, and no copy of it there. The vault says nothing: empty it stays two weeks.
   n=""
-  if [ -n "$(had AZURE_DEFENCE_RECORDS)" ] && [ -n "$(had AZURE_BACKUP_SETS)" ]; then n=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[].name" -o tsv); [ -n "$n" ] && n="" || n=inside; fi
+  if [ -n "$(had AZURE_DEFENCE_RECORDS)" ] && [ -n "$(had AZURE_BACKUP_SETS)" ]; then
+    there apart.json "$id/providers/Microsoft.DataProtection/backupVaults/purser-outside/backupInstances?api-version=2025-07-01"
+    [ "$(jq '.value // [] | length' "$WORK/apart.json")" != 0 ] || n=inside
+  fi
   jq -n --arg inside "$n" --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
     --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg open "$(had AZURE_OPEN_COMPANY)" --arg openday "$(had AZURE_OPEN_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];

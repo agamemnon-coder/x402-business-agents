@@ -10,5 +10,6 @@
   "bots[0].commandLists[0].commands[2].description": "Hoe het met één factuur staat: why en het nummer, zoals why NK-88120",
   "bots[0].commandLists[1].commands[0].description": "Wat je nog moet betalen. Alleen jij ziet het antwoord",
   "bots[0].commandLists[1].commands[1].description": "Wat is tegengehouden, en waarom. Alleen jij ziet het antwoord",
-  "bots[0].commandLists[1].commands[2].description": "Hoe het met één factuur staat: why en het nummer, zoals why NK-88120. Alleen jij ziet het antwoord"
+  "bots[0].commandLists[1].commands[2].description": "Hoe het met één factuur staat: why en het nummer, zoals why NK-88120. Alleen jij ziet het antwoord",
+  "staticTabs[1].name": "Vraag om de sleutel"
 }

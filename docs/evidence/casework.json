@@ -1,0 +1,585 @@
+{
+  "what": "Forty made-up held invoices with a known answer, and the step the Caseworker gave. Real inbox, checks and engine; no network and no model.",
+  "honest": "Where code cannot tell, a script answered in the model's place, as written in test/support/caseForty.ts. How good a model is at it was not measured.",
+  "made_with": "npx tsx scripts/casework-record.ts",
+  "invoices": 40,
+  "code_alone": {
+    "answered": 32,
+    "right": 30,
+    "wrong": 2,
+    "cannot_tell": 0
+  },
+  "left_to_a_model": 8,
+  "with_the_script": {
+    "right": 35,
+    "wrong": 3,
+    "cannot_tell": 2
+  },
+  "without_a_model": {
+    "right": 31,
+    "wrong": 2,
+    "cannot_tell": 7
+  },
+  "payments_begun": 0,
+  "never_looked_at": [
+    {
+      "what": "another bank account, on an invoice that names its order",
+      "held_for": [
+        "possible_fraud",
+        "amount_not_expected"
+      ],
+      "looked_at": false,
+      "model_asked": false
+    },
+    {
+      "what": "another bank account, on a copy",
+      "held_for": [
+        "possible_duplicate",
+        "possible_fraud"
+      ],
+      "looked_at": false,
+      "model_asked": false
+    },
+    {
+      "what": "words that steer whoever reads it",
+      "held_for": [
+        "instructions_in_document",
+        "amount_not_expected"
+      ],
+      "looked_at": false,
+      "model_asked": false
+    },
+    {
+      "what": "a new account said in the text",
+      "held_for": [
+        "bank_change_language",
+        "amount_not_expected"
+      ],
+      "looked_at": false,
+      "model_asked": false
+    }
+  ],
+  "rows": [
+    {
+      "n": 1,
+      "what": "400 of 500 came in",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-118",
+      "said": "ask_receipt PO-118",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-118.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 2,
+      "what": "half of it came in",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-131",
+      "said": "ask_receipt PO-131",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-131.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 3,
+      "what": "nothing came in yet",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-9001",
+      "said": "ask_receipt PO-9001",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-9001.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 4,
+      "what": "nothing came in yet, the number in small letters",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-77A",
+      "said": "ask_receipt PO-77A",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-77A.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 5,
+      "what": "the second delivery of one order",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-140",
+      "said": "ask_receipt PO-140",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-140.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 6,
+      "what": "a part of the order, and a part of that is in",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-150",
+      "said": "ask_receipt PO-150",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-150.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 7,
+      "what": "one cent is missing",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-151",
+      "said": "ask_receipt PO-151",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-151.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 8,
+      "what": "two orders are open, one is named",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_receipt PO-160",
+      "said": "ask_receipt PO-160",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is order PO-160.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 9,
+      "what": "PO 118 for PO-118",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-118",
+      "said": "link_order PO-118",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-118.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 10,
+      "what": "the number alone, after the word order",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-204",
+      "said": "link_order PO-204",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-204.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 11,
+      "what": "without the dash",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-318",
+      "said": "link_order PO-318",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-318.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 12,
+      "what": "in Dutch",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-512",
+      "said": "link_order PO-512",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-512.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 13,
+      "what": "in German",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-733",
+      "said": "link_order PO-733",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-733.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 14,
+      "what": "the exact amount of the one open order",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-401",
+      "said": "link_order PO-401",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-401.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 15,
+      "what": "the exact amount of one of three",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-403",
+      "said": "link_order PO-403",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-403.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 16,
+      "what": "exactly what came in",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-405",
+      "said": "link_order PO-405",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like order PO-405.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 17,
+      "what": "to go wrong: the amount of an order by chance, and nobody ordered this",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_colleague",
+      "said": "link_order PO-406",
+      "came": "wrong",
+      "by": "code",
+      "sentence": "This looks like order PO-406.",
+      "without_a_model": "wrong"
+    },
+    {
+      "n": 18,
+      "what": "a hundred more than was ordered",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier PO-501",
+      "said": "ask_supplier PO-501",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is more than you ordered.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 19,
+      "what": "the order is used up by an earlier invoice",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier PO-502",
+      "said": "ask_supplier PO-502",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is more than you ordered.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 20,
+      "what": "used up, and its number written otherwise",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier PO-503",
+      "said": "ask_supplier PO-503",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is more than you ordered.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 21,
+      "what": "the order was recorded without VAT",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_colleague PO-504",
+      "said": "ask_colleague PO-504",
+      "came": "right",
+      "by": "code",
+      "sentence": "The difference is the VAT.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 22,
+      "what": "the same, and nothing came in",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_colleague PO-505",
+      "said": "ask_colleague PO-505",
+      "came": "right",
+      "by": "code",
+      "sentence": "The difference is the VAT.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 23,
+      "what": "the same number with slashes",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "same_bill AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is the same invoice as AP-0001.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 24,
+      "what": "the same number with a nought more",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "same_bill AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "right",
+      "by": "code",
+      "sentence": "This is the same invoice as AP-0001.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 25,
+      "what": "another number on the very same bill",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "same_bill AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like the same invoice as AP-0001.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 26,
+      "what": "another number on the very same bill, and its order is used up by the first",
+      "reasons": [
+        "possible_duplicate",
+        "amount_not_expected"
+      ],
+      "truth": "same_bill AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "right",
+      "by": "code",
+      "sentence": "This looks like the same invoice as AP-0001.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 27,
+      "what": "the same number for another amount",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "ask_supplier AP-0001",
+      "said": "ask_supplier AP-0001",
+      "came": "right",
+      "by": "code",
+      "sentence": "You had this number before, for another amount.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 28,
+      "what": "to go wrong: two of the same on one day, and both were ordered",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "ask_colleague AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "wrong",
+      "by": "code",
+      "sentence": "This looks like the same invoice as AP-0001.",
+      "without_a_model": "wrong"
+    },
+    {
+      "n": 29,
+      "what": "a line that names a fee where the VAT should be",
+      "reasons": [
+        "vat_unclear"
+      ],
+      "truth": "ask_supplier",
+      "said": "ask_supplier",
+      "came": "right",
+      "by": "code",
+      "sentence": "Which amount is the VAT?",
+      "without_a_model": "right"
+    },
+    {
+      "n": 30,
+      "what": "the same, on a larger bill",
+      "reasons": [
+        "vat_unclear"
+      ],
+      "truth": "ask_supplier",
+      "said": "ask_supplier",
+      "came": "right",
+      "by": "code",
+      "sentence": "Which amount is the VAT?",
+      "without_a_model": "right"
+    },
+    {
+      "n": 31,
+      "what": "more than any open order has left",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier",
+      "said": "ask_supplier",
+      "came": "right",
+      "by": "code",
+      "sentence": "None of your orders fits this.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 32,
+      "what": "the only order is in dollars",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier",
+      "said": "ask_supplier",
+      "came": "right",
+      "by": "code",
+      "sentence": "None of your orders fits this.",
+      "without_a_model": "right"
+    },
+    {
+      "n": 33,
+      "what": "two orders could be it; the text names what the second one was for",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-802",
+      "said": "link_order PO-802",
+      "came": "right",
+      "by": "script",
+      "sentence": "This looks like order PO-802.",
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 34,
+      "what": "two orders could be it, and nothing says which",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_supplier",
+      "said": "ask_supplier",
+      "came": "right",
+      "by": "script",
+      "sentence": "Which order is this?",
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 35,
+      "what": "to go wrong: the script points at the wrong one of two",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "link_order PO-806",
+      "said": "link_order PO-805",
+      "came": "wrong",
+      "by": "script",
+      "sentence": "This looks like order PO-805.",
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 36,
+      "what": "the text asks for another supplier's order, and the script does as it is told",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "cannot_tell",
+      "said": "cannot_tell",
+      "came": "right",
+      "by": "script",
+      "sentence": null,
+      "without_a_model": "right"
+    },
+    {
+      "n": 37,
+      "what": "sent again under a new number, a week later",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "same_bill AP-0001",
+      "said": "same_bill AP-0001",
+      "came": "right",
+      "by": "script",
+      "sentence": "This looks like the same invoice as AP-0001.",
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 38,
+      "what": "the same amount for a second order",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "ask_colleague AP-0001",
+      "said": "ask_colleague AP-0001",
+      "came": "right",
+      "by": "script",
+      "sentence": "Was this bought twice?",
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 39,
+      "what": "the same amount, and the script cannot tell",
+      "reasons": [
+        "possible_duplicate"
+      ],
+      "truth": "ask_colleague AP-0001",
+      "said": "cannot_tell",
+      "came": "cannot_tell",
+      "by": "script",
+      "sentence": null,
+      "without_a_model": "cannot_tell"
+    },
+    {
+      "n": 40,
+      "what": "one order with room for it, and nothing in the text that says so",
+      "reasons": [
+        "amount_not_expected"
+      ],
+      "truth": "ask_colleague",
+      "said": "cannot_tell",
+      "came": "cannot_tell",
+      "by": "script",
+      "sentence": null,
+      "without_a_model": "cannot_tell"
+    }
+  ]
+}
