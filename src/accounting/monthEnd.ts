@@ -32,7 +32,7 @@ import { monthBounds, quarterOfMonth } from "../ledger/pack.js";
 import { postedLines, vatOverviewFrom, type PostedLine, type VatOverview } from "../ledger/reports.js";
 import { VAT_CODES } from "../ledger/vat.js";
 import { billHistory, corrections, movePair, type Notice, notices, takenOutTwice, turnedDown, type Version } from "../ledger/billHistory.js";
-import { answerRows, billsOfMonth, type Claims, claimsOf, type Credits, creditsByBill, type Down, inTheBooks, missingBill, movePosting, owedAtYearEnd, unreadable, vatBackOf, vatBackPostings, yearEndPosting, type AnswerRow, type MissingBill, type Posting } from "./monthEndPosts.js";
+import { answerRows, billsOfMonth, type Claims, claimsOf, type Credits, creditsByBill, type Down, inClosedMonth, inTheBooks, missingBill, movePosting, owedAtYearEnd, unreadable, vatBackOf, vatBackPostings, yearEndPosting, type AnswerRow, type MissingBill, type Posting } from "./monthEndPosts.js";
 import { billDay, paperOf, sumsOf, waitingBills, type MonthEndPaper } from "./waitingBills.js";
 export type { MonthEndPaper } from "./waitingBills.js";
 
@@ -157,7 +157,7 @@ const unread = (answers: ReadonlyMap<string, AnswerRow>, month: string): Draft[]
 /** Bills whose months changed since they were booked, or that an earlier Purser counted twice in one: said until a person has seen it. */
 function moved(db: DB, bills: ReadonlyMap<string, ApInvoiceRow>, of: Books, month: string, answers: ReadonlyMap<string, AnswerRow>): Draft[] {
   const at = (bill: string): AnswerRow | undefined => answers.get(`moved||${bill}`), booked = new Set([...answers.values()].filter((r) => r.kind === "moved" && r.answer === "book").map((r) => r.invoice_id ?? ""));
-  return notices(db, of.history, booked).flatMap((n): Draft[] => {
+  return notices(db, of.history, booked, of.down).flatMap((n): Draft[] => {
     const i = bills.get(n.bill), r = at(n.bill); if (!i || (n.month > month && n.into > month) || (r && r.answer !== "open" && r.month !== month)) return [];
     const m = n.moves[0], own = m && movePair(m)[0]!;
     return [{ kind: "moved", ref: i.id, vendor: i.vendor, papers: [paperOf(i)], sums: n.sums, carried: true, facts: { how: n.how, month: n.month, into: n.into, vat: n.vat }, ...(m ? { booking: movePosting(i, m, own!), back_on: m.back.doc_date } : {}) }];
@@ -266,7 +266,7 @@ function shown(db: DB, d: Draft, month: string, answers: ReadonlyMap<string, Ans
 const postingView = (db: DB, b: Posting, back_on: string | undefined): MonthEndPosting => ({ date: b.date, back_on: back_on ?? null, posts_in: postingDay(db, b.date).slice(0, 7), lines: b.pair.map((l) => ({ account: l.account, name: LEDGER_ACCOUNTS[l.account] ?? "", debit: l.debit ?? 0, credit: l.credit ?? 0 })) });
 
 /** A press that changes nothing, with why: said to the person. */
-export class MonthEndRefused extends Error { constructor(readonly code: "not_found" | "changed" | "nothing_to_book" | "pick" | "not_a_person" | "not_booked", message: string) { super(message); } }
+export class MonthEndRefused extends Error { constructor(readonly code: "not_found" | "changed" | "nothing_to_book" | "pick" | "not_a_person" | "not_booked" | "month_closed", message: string) { super(message); } }
 export interface MonthEndPress { month: string; id: string; about: string; answer: "book" | "leave" | "open"; invoices?: readonly string[]; by: string; actor: Actor }
 
 /**
@@ -286,6 +286,8 @@ export function pressMonthEnd(db: DB, p: MonthEndPress, missing: readonly Found[
     const log = (kind: string, more: Record<string, unknown>): void => void audit(db, "human", "month_end.answered", p.month, { month: p.month, line: p.id, kind, answer: p.answer, by: p.by, ...more }, now);
     const open = (r: AnswerRow): void => void db.prepare("UPDATE month_end_answers SET answer = 'open', by_person = ?, at = ? WHERE id = ?").run(p.by, at, r.id);
     const standing = answerRows(db).filter((r) => r.answer !== "open" && (r.id === p.id || r.id.startsWith(`${p.id}|`)));
+    // What put an earlier double count right is not undone in a month that was closed on it: that would be wrong again, and land in another month.
+    if (p.answer !== "book" && standing.some((r) => r.kind === "moved" && r.answer === "book" && inClosedMonth(db, r))) throw new MonthEndRefused("month_closed", "this put a month right that was closed since, so it stays; nothing was changed");
     if (p.answer === "open") {
       standing.forEach(open);
       if (standing.length) log(standing[0]!.kind, { was: standing[0]!.answer });
