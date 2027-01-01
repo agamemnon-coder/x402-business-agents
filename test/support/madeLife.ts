@@ -234,7 +234,8 @@ export class MadeLife {
     can("the bank fails one this ledger does not know, and says so", strange, () => { const [rid, b] = strange!; b.money = false; this.said(rid, false); const was = r.log.findLast((l) => l.event === "transfer.ledger_behind" && l.payload.later === rid)!; this.log("transfer.ledger_behind", was.subject, { ...was.payload, status: "FAILED" }, "awx-executor"); }, 6);
 
     // A file for the company's own bank.
-    can("its file is made", q?.kind === "bank_file_payment" && q.status === "APPROVED" && !mine && !this.at(q.rid).asked, () => { begin(); this.log("bank_file.submitting", q!.rid, { proposal_id: pid }); const row = made(); row.status = "FILED"; this.log("bank_file.filed", q!.rid, { proposal_id: pid }); this.end("executed", { status: "FILED" }); this.at(q!.rid).asked = true; }, 4);
+    // Never once the bank was found to have another payment of this bill (src/agents/euroBill.ts otherPayoutForBill, asked by the guard).
+    can("its file is made", q?.kind === "bank_file_payment" && q.status === "APPROVED" && !mine && !this.alarmed() && !this.at(q.rid).asked, () => { begin(); this.log("bank_file.submitting", q!.rid, { proposal_id: pid }); const row = made(); row.status = "FILED"; this.log("bank_file.filed", q!.rid, { proposal_id: pid }); this.end("executed", { status: "FILED" }); this.at(q!.rid).asked = true; }, 4);
     const file = mine?.status === "FILED" ? mine : null, lineOf = (outcome: string, status = "BOOK", credit = false) => { r.lines.push({ key: `line-${r.lines.length + 1}`, pid, rid: file!.rid, outcome, status, credit, answer: null }); this.log(`bank_statement.${outcome}`, `line-${r.lines.length}`, { request_id: file!.rid, proposal_id: pid }); };
     const lastLine = () => r.lines.filter((l) => l.pid === pid).at(-1);
     can("somebody took the file, and the bank carried it out", file && !this.at(file.rid).money && !lastLine(), () => { this.log("bank_file.downloaded", file!.rid, { proposal_id: pid }, "human"); this.at(file!.rid).money = true; }, 2);
@@ -256,6 +257,8 @@ export class MadeLife {
   }
 
   /** Takes the `k`-th step of those that can be taken; then the engine opens, and asks its host what went out (cloud/src/engine/payoutsKept.ts). */
+  /** A life told step by step: the step of this name, where it can be taken. */
+  take(name: string, x = 1): void { const s = this.steps().find(([n]) => n === name); if (!s) throw new Error(`"${name}" cannot be taken after: ${this.did.join("; ")}`); this.did.push(name); s[1](x); }
   step(k: number, x: number): void {
     const all = this.steps(); if (!all.length) { this.did.push("nothing"); return; }
     const [name, f] = all[k % all.length]!; f(x); this.did.push(name);
