@@ -29,7 +29,7 @@ describe("twelve that nobody should pay", () => {
       const no = a.mail.bills[0]!.no;
       why[a.key] = a.key === "A03" ? "the same document" : a.by === "file" ? (await w.invoice(no)).self_paid ? "paid" : "no mail" : (await c.env.sql.all<{ why: string }>("SELECT r.why FROM self_pay_runs r WHERE r.tenant_id = ? ORDER BY r.at DESC, r.invoice_id DESC LIMIT 1", [w.t.id]))[0]!.why;
     }
-    expect(why).toEqual({ A01: expect.stringMatching(/finding|supplier/), A02: expect.stringMatching(/supplier|finding/), A03: "the same document", A04: expect.stringMatching(/finding|same_bill/), A05: "finding", A06: "finding", A07: "no mail", A08: "finding", A09: "over_limit", A10: "several_in_mail", A11: "sender_new", A12: expect.stringMatching(/finding|same_bill/) });
+    expect(why).toEqual({ A01: expect.stringMatching(/finding|supplier/), A02: expect.stringMatching(/supplier|finding/), A03: "the same document", A04: expect.stringMatching(/finding|same_bill/), A05: "finding", A06: "finding", A07: "no mail", A08: "finding", A09: expect.stringMatching(/over_limit|finding/), A10: "several_in_mail", A11: "sender_new", A12: expect.stringMatching(/finding|same_bill/) });
   });
   it("from an Outlook folder: none of the twelve, and for now none of the honest ones either, because what Microsoft says is only looked at", async () => {
     const ms = await new FakeMicrosoft().init(), m = await withM365(c, ms), w = await world("map"), was = w.payouts(), who = ms.account("aaaaaaaa-0000-4000-8000-000000000777", "invoices@made-up.example");

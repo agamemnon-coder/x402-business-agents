@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { MAILBOX_ASKS, MAILBOX_WORDS } from "../cloud/src/mailboxCard.js";
 import { mailboxState } from "../cloud/src/mailboxState.js";
 import { receiveEmail } from "../cloud/src/mail.js";
+import { mailShape } from "../src/lib/mailShape.js";
 import { writeSelfPay } from "../src/policy/selfPayRule.js";
 import { exchangeLine, envelopeOf, redirected, type Redirected } from "./support/redirected.js";
 import { selfPayCloud, selfPayWorld, type SelfPayWorld } from "./support/selfPayWorld.js";
@@ -97,6 +98,15 @@ describe("what the card is told", () => {
       const k = await c.req("POST", "/v1/keys", { key: A.t.session, body: { label: role, scopes: role === "viewer" ? ["read"] : ["read", "ap"] } });
       if (k.status < 300) expect((await c.req("GET", "/v1/mail/mailbox", { key: k.json.api_key as string })).status, role).toBe(403);
     }
+  });
+  it("an owner can save the last mail as it came in, byte for byte; no key can, and nothing is there before one came", async () => {
+    const w = await selfPayWorld(c, "save", { first: false, alone: null, rule: null }), last = (key: string) => c.req("GET", "/v1/mail/mailbox/last", { key });
+    expect((await last(w.t.session)).status).toBe(404);
+    const id = await hand(w, "save", { bills: [{ no: "V-1" }], file: false }), r = await last(w.t.session);
+    expect(r.status).toBe(200);
+    const row = (await c.env.sql.first<{ blob_key: string }>("SELECT blob_key FROM inbound_mail WHERE id = ?", [id]))!;
+    expect(mailShape((await c.env.blobs.get(row.blob_key))!).asked.dmarc_names_from).toBe(true);
+    expect((await last(w.t.key)).status).toBe(403);
   });
   it("its words: the same in both languages, four steps for each mailbox, no long dash; it asks quickly at first and then seldom", () => {
     expect(Object.keys(MAILBOX_WORDS.nl)).toEqual(Object.keys(MAILBOX_WORDS.en));
