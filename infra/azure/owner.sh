@@ -3,6 +3,8 @@
 # word, in the Cloud Shell of the portal (the button >_ at the top; choose Bash):
 #   bash owner.sh look             changes nothing: which kind of subscription it is, and whether it may have what the parts ask for
 #   bash owner.sh ready            the kinds of service, the role that `auditCopy` needs, and the one small right that `mail` needs
+#   bash owner.sh defence          switches on Microsoft's own security for the part `defence`: shows what would change, asks, and makes it. `defence off` takes the
+#                                  rules away again, so that the sandbox can be removed, and the plans that cost money
 #   bash owner.sh values           asks a few things, and prints what goes in AZURE_PARTS_VALUES: what runs now stays as it is
 #   bash owner.sh stage            the two made-up companies for `fraudlab` and `live`: what to press, and the lab's key into the vault
 #   bash owner.sh measure          lets the two readers of `readers` read made-up invoices, for no more than you say, and gives a record to download
@@ -20,7 +22,7 @@
 #   bash owner.sh package events   puts the code of `events` on its function
 #   bash owner.sh word             makes the word for `events` in the vault, and says that it is there
 #   bash owner.sh secret <name>    puts a secret in the vault; you paste it, and it is not shown
-# Each may be given again: what is there already stays. It deploys nothing and takes nothing away but what it opened itself: the
+# Each may be given again: what is there already stays. But for `defence`, it deploys nothing and takes nothing away but what it opened itself: the
 # vault, and for `measure` the two readers, let this one shell in for as long as the command runs. No secret is printed, and none
 # is given as an argument. `measure` spends money and `load` takes the server away for a minute or two, each only after a typed yes.
 set -Eeuo pipefail
@@ -28,7 +30,7 @@ umask 077
 
 GROUP=purser-azure
 SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key load-test-key)
-KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights Security SecurityInsights ServiceBus Storage Web)
+KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL DataProtection EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights PolicyInsights ResourceGraph Security SecurityInsights ServiceBus Storage Web)
 # The role for the files of auditCopy, under the number that infra/azure/services/auditCopy-files.bicep has.
 ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 ADDS_NAME="Purser audit copy"
@@ -105,6 +107,7 @@ look() {
   if ! az role definition list --custom-role-only true --scope "$(group)" --query "[].name" -o tsv > "$WORK/roles" 2> "$WORK/error"; then say "Files for auditCopy: Azure did not say whether their role is there. $(head -c 300 "$WORK/error")"
   elif grep -qxF "$ADDS_ROLE" "$WORK/roles"; then say "Files for auditCopy: their role is there"
   else say "Files for auditCopy: their role is not there yet (bash owner.sh ready)"; fi
+  if grep -qxF 6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04 "$WORK/roles"; then say "Microsoft's own security for defence: you switched it on"; else say "Microsoft's own security for defence: not switched on yet (bash owner.sh defence)"; fi
   # And the one size of database that it asks for instead (infra/azure/services/auditCopy-database.bicep). On the list is not the same as to be had.
   if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "A database for auditCopy, only if you ask for one: Azure did not say. $(head -c 300 "$WORK/error")"
   elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "A database for auditCopy, only if you ask for one: Standard_B1ms is offered in $region. Azure may still have none left when it is to be made, as in Sweden Central on 30 December 2026 (RegionalAllocationFailed)"
@@ -148,6 +151,56 @@ ready() {
   done
   cat "$WORK/error" >&2
   stop "the role \"$role\" could not be given"
+}
+
+# What only the owner may switch on of `defence` (infra/azure/defence/owner.bicep, services/defence.md): the deployment may change none of it. First shown, then
+# asked, then made. The rules begin by saying what breaks them; given again once Azure found nothing, this asks whether they should refuse it from now on.
+DEFENCE=(Arm KeyVaults Containers)
+defence() { # [off]
+  local app region here at=${PURSER_TOOLS:-$HOME/purser-tools} refuses=Audit now broken mails=false yes k p
+  here=$(group)
+  case ${1:-} in "") ;; off) defence_off "$here"; return 0 ;; *) stop "defence, or: defence off" ;; esac
+  app=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+  [[ "$app" =~ ^[0-9a-f-]{36}$ ]] || stop "there is not exactly one app called purser-github"
+  region=$(az group show --name "$GROUP" --query location -o tsv)
+  az monitor action-group show --resource-group "$GROUP" --name purser-owner -o none 2> /dev/null || stop "the part \`monitor\` is not there yet: its list of who is told is used here. Switch that on first (docs/azure.md, The parts)"
+  for k in DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none; done
+  # The template is in the repository. It needs no package of it, so none is installed.
+  if [ -z "${PURSER_TOOLS:-}" ]; then if [ -d "$at/.git" ]; then git -C "$at" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$at"; fi; fi
+  # A mail of Defender's own that somebody set up already is not written over.
+  az security contact list -o json > "$WORK/contacts" 2> /dev/null && [ "$(jq length "$WORK/contacts")" = 0 ] && mails=true
+  now=$(az policy assignment show --name purser-defence --scope "$here" --query parameters.effect.value -o tsv 2> /dev/null || true)
+  if [ -n "$now" ]; then
+    refuses=$now
+    # Nought counts only when something was looked at.
+    az policy state summarize --resource-group "$GROUP" --policy-assignment purser-defence -o json > "$WORK/rules" 2> "$WORK/error" || stop "Azure did not say what breaks the rules now. $(head -c 300 "$WORK/error")"
+    broken=$(jq -r 'if ((.results.resourceDetails // []) | map(.count) | add // 0) > 0 then .results.nonCompliantResources else "unknown" end' "$WORK/rules")
+    if [ "$now" = Deny ]; then say "The rules refuse what breaks them. Breaking them now: $broken"
+    elif [ "$broken" = 0 ]; then
+      say "The rules say what breaks them, and nothing does. From now on Azure can refuse it: then no run, no person and no thief makes an open store, a key, or an administrator here."
+      say "If a rule ever stands in your way: bash owner.sh defence off takes them all away."
+      read -rp "Refuse from now on? Type yes, or Enter to leave it at saying so: " yes
+      [ "$yes" != yes ] || refuses=Deny
+    else say "The rules only say what breaks them. Breaking them now: $broken (portal, Policy, Compliance). They can refuse it once that is 0. Azure looks once a day, and within half an hour of a change."; fi
+  fi
+  p=(--location "$region" --template-file "$at/infra/azure/defence/owner.bicep" --parameters "deployment=$app" "refuses=$refuses" "mails=$mails")
+  say "What would change. Nothing is made yet:"
+  az deployment sub what-if "${p[@]}" --exclude-change-types Ignore NoChange >&2 || stop "Azure did not say what would change, so nothing was made"
+  say "What it costs: 4.75 euro a month for Azure's management, 0.22 for each vault, 0.27 for each image that is scanned; the first 30 days of each are free. The rest of this is free."
+  say "From then on nobody can delete a vault, a store, the logs or the environment, you neither, until: bash owner.sh defence off"
+  read -rp "Make it? Type yes: " yes
+  [ "$yes" = yes ] || stop "nothing was made"
+  az deployment sub create --name purser-defence "${p[@]}" -o none || stop "it was not made, or not whole. What is there stays; give this again. The whole answer: portal, your subscription, Deployments, purser-defence"
+  say "Done. Now add the word defence to AZURE_PARTS in GitHub, and run azure-deploy, new version. Two days later give this once more: then the rules can begin to refuse."
+}
+defence_off() { # <the group>
+  local yes p
+  say "This takes away the rules of Azure Policy on $GROUP, and puts three plans of Defender for Cloud back to free: Azure's management, the vaults and the images. Also where you had those on for something else."
+  read -rp "Take it away? Type yes: " yes
+  [ "$yes" = yes ] || stop "nothing was taken away"
+  az policy assignment delete --name purser-defence --scope "$1" -o none || stop "the rules are still there. Portal, Policy, Assignments, purser-defence: delete it there"
+  for p in "${DEFENCE[@]}"; do az security pricing create --name "$p" --tier free -o none || say "LOOK: the plan $p is still on and costs money. Portal, Microsoft Defender for Cloud, Environment settings: put it off."; done
+  say "The rules are gone within some minutes, and the plans are free. Who did what in Azure is still written down, which costs nothing. Take defence out of AZURE_PARTS and run a new version."
 }
 
 # The vault with the server's secrets. With the part `vault` there are two in the group: the other one holds the key that wraps them,
@@ -497,7 +550,10 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
+  # The copy of the backups at Azure Backup, where it was left out: seen by a server that has both parts, without that vault beside it.
+  n=""
+  if [ -n "$(had AZURE_DEFENCE_RECORDS)" ] && [ -n "$(had AZURE_BACKUP_SETS)" ]; then n=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[].name" -o tsv); [ -n "$n" ] && n="" || n=inside; fi
+  jq -n --arg inside "$n" --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
     --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg open "$(had AZURE_OPEN_COMPANY)" --arg openday "$(had AZURE_OPEN_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];
     ($stage | if . == "" then "live-stage" else . end) as $stage | (said("AZURE_FRAUDLAB_COMPANY") // "fraud-lab") as $company | ($readers[0] // null) as $readers
@@ -514,6 +570,7 @@ values() {
     + if $readers == null then {} else { readers: $readers } end
     + if $ask == [] then {} else { ask: $ask[0] } end + { speech: $speech[0] }
     + if $wraps[0] == [] or $wraps[0] == ["settings-1"] then {} else { vault: { keys: $wraps[0] } } end
+    + if $inside == "" then {} else { defence: { outside: false } } end
     + if $copy == "" then {} else { auditCopy: { store: "database" } } end
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end
     + if $outlook == "" then {} else { m365: { directory: $directory, clientId: $outlook, proof: "identity" } } end
@@ -814,6 +871,7 @@ command -v jq > /dev/null || stop "jq is not here; use the Cloud Shell of the po
 case ${1:-} in
   look | ready | values | word | stage | load | count) "$1" ;;
   measure) measure "${2:-}" ;;
+  defence) defence "${2:-}" ;;
   secret) secret "${2:-}" ;;
   register) if [ "${2:-}" = copilot ]; then for_copilot; else register "${2:-}"; fi ;;
   package) package "${2:-}" "${3:-}" ;;

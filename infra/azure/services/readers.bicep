@@ -53,6 +53,9 @@ resource openai 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   properties: {
     customSubDomainName: 'purser-openai-${tail}'
     disableLocalAuth: true
+    // It calls nobody: an address in what it is asked to read is not fetched.
+    restrictOutboundNetworkAccess: true
+    allowedFqdnList: []
     publicNetworkAccess: 'Enabled' // to what is named above only
     networkAcls: onlyThese
   }
@@ -79,6 +82,9 @@ resource documents 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
   properties: {
     customSubDomainName: 'purser-documents-${tail}'
     disableLocalAuth: true
+    // It calls nobody: an address in what it is asked to read is not fetched.
+    restrictOutboundNetworkAccess: true
+    allowedFqdnList: []
     publicNetworkAccess: 'Enabled' // to what is named above only
     networkAcls: onlyThese
   }

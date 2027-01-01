@@ -8,6 +8,7 @@ func namesOf(tail string) object => {
   blobs: 'purserblobs${tail}'
   registry: 'purser${tail}'
   vault: 'purser-${tail}'
+  outside: 'purser-outside'
   logs: 'purser-logs'
   server: 'purser-server'
   setup: 'purser-setup'

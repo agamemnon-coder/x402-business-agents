@@ -1,5 +1,5 @@
 {
-  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT, and for evidence worked out from dollars (docs/azure.md); and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
+  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT, and for evidence worked out from dollars (docs/azure.md); and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. role: one of our own that only the owner of the subscription can make, and that has to be there first. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
   "read_on": "2026-12-29",
   "source": "https://prices.azure.com/api/retail/prices",
   "server": { "euro": [53, 100], "providers": ["App", "ContainerRegistry", "ContainerService", "Insights", "KeyVault", "ManagedIdentity", "Network", "OperationalInsights", "Storage"] },
@@ -25,6 +25,12 @@
       "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/backup(s|-drills)$",
       "values": {}
+    },
+    {
+      "name": "defence", "told": "AZURE_DEFENCE_RECORDS", "what": "Microsoft's own security services watch the sandbox: Defender for Cloud, five rules of Azure Policy, a copy of the backups out of everybody's reach. What they find is in Purser every morning. It brings `sentinel` with it", "euro": [5, 24], "page": "services/defence.md",
+      "providers": ["App", "DataProtection", "Insights", "ManagedIdentity", "PolicyInsights", "ResourceGraph", "Security", "SecurityInsights", "Storage"], "needs": ["monitor", "sentinel"],
+      "right": "/containers/defence$", "role": "6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04",
+      "values": { "outside": { "is": "switch" } }
     },
     {
       "name": "mail", "told": "AZURE_MAIL_CONTAINER", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
@@ -149,7 +155,7 @@
       "values": { "store": { "is": "text", "like": "^(file|database)$" } }
     },
     {
-      "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
+      "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than four times any other part", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
       "values": { "administrator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true } }
     }
   ]

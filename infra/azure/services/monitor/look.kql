@@ -2,12 +2,13 @@
 // drop that could not be counted twice in a row, a message that was given up, or a part that did not start (said again once an hour). With
 // the part evidence on also a company with a payment of which the ledger of proofs holds another entry, and a ledger that was replaced, or is away for an hour.
 // With the part backup on: the nightly backup or the weekly drill is late, the backup is nearly as large as one may be, the last drill did not pass, or neither can be told (said again once an hour).
+// With the part defence on: nobody has looked at Microsoft's findings for a day, or the last look cannot be read. Not for a finding itself: that has a mail of its own, or waits for a person.
 // One row for each kind, so an infected file that nobody removed does not hide an invoice that was not taken.
 ContainerAppConsoleLogs
-| where ContainerAppName == 'purser' and (Log contains 'mail_drop_' or Log contains 'azure_message_dead' or Log contains 'azure_part_not_started' or Log contains 'evidence_' or Log contains 'backup_')
+| where ContainerAppName == 'purser' and (Log contains 'mail_drop_' or Log contains 'azure_message_dead' or Log contains 'azure_part_not_started' or Log contains 'evidence_' or Log contains 'backup_' or Log contains 'defence_')
 | extend line = parse_json(Log)
 | extend event = tostring(line.event), verdict = tostring(line.verdict), queue = tostring(line.queue), part = tostring(line.part), company = tostring(line.tenant)
-| where event in ('mail_drop_waits', 'mail_drop_not_listed', 'azure_message_dead', 'azure_part_not_started', 'evidence_differs', 'evidence_ledger_replaced', 'evidence_ledger_away', 'backup_late', 'backup_nearly_full', 'backup_drill_late', 'backup_drill_failed', 'backup_drill_unread', 'backup_clock_failed')
+| where event in ('mail_drop_waits', 'mail_drop_not_listed', 'azure_message_dead', 'azure_part_not_started', 'evidence_differs', 'evidence_ledger_replaced', 'evidence_ledger_away', 'backup_late', 'backup_nearly_full', 'backup_drill_late', 'backup_drill_failed', 'backup_drill_unread', 'backup_clock_failed', 'defence_late', 'defence_unread')
 | extend named = iff(event == 'mail_drop_waits', verdict, iff(event == 'azure_message_dead', queue, iff(event == 'evidence_differs', company, part)))
-| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated) by event, about = iff(named != '', named, iff(event contains 'evidence', 'the ledger of proofs', iff(event contains 'backup', 'the backup', 'the mail drop')))
-| where (event != 'mail_drop_not_listed' and event != 'evidence_ledger_away' and event != 'backup_drill_unread' and event != 'backup_clock_failed') or times >= 2
+| summarize times = count(), since = min(TimeGenerated), until = max(TimeGenerated) by event, about = iff(named != '', named, iff(event contains 'evidence', 'the ledger of proofs', iff(event contains 'backup', 'the backup', iff(event contains 'defence', 'the findings of Microsoft', 'the mail drop'))))
+| where (event != 'mail_drop_not_listed' and event != 'evidence_ledger_away' and event != 'backup_drill_unread' and event != 'backup_clock_failed' and event != 'defence_unread') or times >= 2

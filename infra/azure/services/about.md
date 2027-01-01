@@ -22,6 +22,7 @@ It shows:
 | `vault` | That the vault opened the keys at this start | The server would not have started otherwise |
 | `monitor` | The last round of the security log, and whether all of it had been sent. A round with nothing to send asks Azure nothing, so it is not called a good one | The monitor's own row, `azure_log_state` |
 | `backup` | The last copy, and the last time one was tried out | The backup's own row, `azure_backup_state`. What a drill wrote down is looked up by the backup once an hour |
+| `defence` | How many findings of Microsoft's security services were open at the last look, and when that was. Never which, and "not known" when none of them said | The memory of this server; it reads the record of the morning's look once an hour |
 | `mail` | The last look into the drop | The memory of this server; that look is made once an hour |
 | `fraudlab` | How many forged invoices got through in the last night, how many honest ones were held, how many had no answer | The nights as [the lab's own page](fraudLab.md) has them |
 | `readers` | Whether they are asked, or are on and not asked yet | The server's own answer to that at its start |

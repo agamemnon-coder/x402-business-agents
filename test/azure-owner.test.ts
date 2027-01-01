@@ -17,7 +17,7 @@ import { keys, rig, running, type World } from "./support/azureRig.js";
 const dir = mkdtempSync(join(tmpdir(), "purser-azure-owner-"));
 afterAll(() => { rmSync(dir, { recursive: true, force: true }); });
 const ME = "44444444-4444-4444-8444-444444444444", APP = "55555555-5555-4555-8555-555555555555", SCANNER = "66666666-6666-4666-8666-666666666666", FROM = "20.1.2.3";
-interface Azure { mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
+interface Azure { rules?: string; stuck?: boolean; broken?: number; looked?: number; contacts?: object[]; plans?: Record<string, string>; whatIf?: boolean; given?: Record<string, string>; mute?: boolean; secrets: Record<string, string>; open: string[]; rights: string[]; role?: boolean; scanner?: boolean; regions?: string[]; budget?: string; slow?: number; vaults?: number; shutFails?: boolean; group?: boolean; off?: string[]; sizes?: string; own?: Record<string, Record<string, unknown>>; rolesShut?: boolean; kind?: string; apps?: Record<string, { name: string; person?: boolean; proof?: unknown[]; [k: string]: unknown }>; grants?: { id: string; clientId: string; scope: string; consentType: string; resourceId: string }[]; noConsent?: boolean; answerLost?: boolean; stopped?: boolean; host?: string; lacks?: string; functions?: string[]; put?: string; usage?: unknown; models?: unknown; prices?: unknown[][]; cut?: boolean; bot?: string; readersOpen?: string[]; busy?: number; tell?: string; dropFrom?: string[]; restDown?: string;
   env?: Record<string, string>; labEnv?: Record<string, string>; wraps?: string[]; amount?: number; lab?: Record<string, unknown>; box?: Record<string, unknown>; keyIs?: string; evalStops?: boolean; evalFails?: boolean; deaf?: boolean; asked?: string; restarted?: number; stays?: boolean; load?: { test?: string[]; runs?: object[]; state?: string; lost?: boolean; twice?: boolean; pays?: boolean; stopAt?: number; looked?: number; plan?: number }; breakAt?: number; calls?: number; costs?: object; noUsd?: boolean }
 const AZ = String.raw`#!${process.execPath}
 const fs = require("node:fs"), a = process.argv.slice(2), file = process.env.WORLD, w = JSON.parse(fs.readFileSync(file, "utf8")), is = (...x) => x.every((y, i) => a[i] === y), of = (k) => a[a.indexOf(k) + 1];
@@ -58,6 +58,14 @@ if (is("functionapp", "deployment", "source", "config-zip")) { w.put = of("--nam
 if (is("account", "show")) out(of("--query") === "tenantId" ? "99999999-9999-4999-8999-999999999999" : "s");
 if (is("ad", "signed-in-user", "show")) out("${ME}");
 if (is("ad", "sp", "list") && a.includes("--filter")) { const k = /appId eq '(.*)'/.exec(of("--filter"))[1]; out(w.apps[k].person ? "person-" + k : ""); }
+// Microsoft's own security (owner.sh defence): the rules of Policy on the group, the plans of Defender, and the one template that only the owner applies.
+if (is("policy", "assignment", "show")) w.rules ? out(w.rules) : no("(PolicyAssignmentNotFound)");
+if (is("policy", "assignment", "delete")) { if (w.stuck) no("(AuthorizationFailed)"); w.rules = ""; keep(); out(); }
+if (is("policy", "state", "summarize")) w.broken === undefined ? no("(ServiceUnavailable)") : out(JSON.stringify({ results: { nonCompliantResources: w.broken, resourceDetails: w.looked === 0 ? [] : [{ complianceState: "compliant", count: 12 }] } }));
+if (is("security", "contact", "list")) out(JSON.stringify(w.contacts ?? []));
+if (is("security", "pricing", "create")) { (w.plans ??= {})[of("--name")] = of("--tier"); keep(); out(); }
+if (is("deployment", "sub", "what-if")) w.whatIf === false ? no("(AuthorizationFailed)") : out("Resource changes: 9 to create.");
+if (is("deployment", "sub", "create")) { if (!fs.existsSync(of("--template-file"))) no("no such template"); w.given = Object.fromEntries(a.slice(a.indexOf("--parameters") + 1, a.indexOf("-o")).map((x) => x.split("="))); w.rules = w.given.refuses; w.plans = { Arm: "standard", KeyVaults: "standard", Containers: "standard" }; keep(); out(); }
 if (is("policy", "assignment", "list")) out(JSON.stringify(w.regions ? [{ displayName: "Allowed resource deployment regions", id: "/subscriptions/s/x", parameters: { listOfAllowedLocations: { value: w.regions } } }, { displayName: "other", parameters: null }] : []));
 if (is("ad", "sp", "list")) out(of("--display-name") === "purser-github" ? "${APP}" : w.scanner ? "${SCANNER}" : "");
 if (is("provider", "register")) out();
@@ -180,12 +188,43 @@ describe("the owner's steps for Azure's parts", { timeout: 150_000 }, () => {
   it("look: only asks, and says what the subscription is refused", () => {
     const good = owner({ kind: "Sponsored_2016-01-01", sizes: "Standard_B1ms" }, ["look"]), bad = owner({ off: ["Microsoft.DBforPostgreSQL"], sizes: "Standard_B2s_v2" }, ["look"]), closed = owner({}, ["look"]);
     expect([good, bad, closed].map((r) => r.status)).toEqual([0, 0, 0]);
-    expect(good.said).toMatch(/Sponsored_2016-01-01\nKinds of service: all on\nRegions: .*\nFiles for auditCopy: their role is not there yet \(bash owner\.sh ready\)\n.*Standard_B1ms is offered in swedencentral\. Azure may still have none left/);
-    expect(bad.said).toMatch(/not on yet: DBforPostgreSQL .*\nRegions: .*\n.*\n.*is NOT offered[^\n]*Leave auditCopy in its files/); expect(closed.said).toContain("LocationIsOfferRestricted");
+    expect(good.said).toMatch(/Sponsored_2016-01-01\nKinds of service: all on\nRegions: .*\nFiles for auditCopy: their role is not there yet \(bash owner\.sh ready\)\nMicrosoft's own security for defence: not switched on yet \(bash owner\.sh defence\)\n.*Standard_B1ms is offered in swedencentral\. Azure may still have none left/);
+    expect(bad.said).toMatch(/not on yet: DBforPostgreSQL .*\nRegions: .*\n.*\n.*\n.*is NOT offered[^\n]*Leave auditCopy in its files/); expect(closed.said).toContain("LocationIsOfferRestricted");
     const ready = owner({}, ["ready"]);
     expect(ready.again(["look"]).said).toContain("Files for auditCopy: their role is there\n");
     expect(owner({ rolesShut: true }, ["look"])).toMatchObject({ status: 0, said: expect.stringContaining("Azure did not say whether their role is there. (ServiceUnavailable)") as string });
     expect(good.calls + bad.calls + closed.calls).not.toMatch(/create|register|add|set|delete/);
+  });
+
+  it("defence: shown first, and without a typed yes nothing is made; without the alarms' list, or a what-if, it is not even asked", () => {
+    for (const [more, typed, words] of [[{ tell: "x@y.example" }, "\n", /nothing was made/], [{ tell: "x@y.example" }, "y\n", /nothing was made/], [{}, "yes\n", /`monitor` is not there yet/], [{ tell: "x@y.example", whatIf: false }, "yes\n", /did not say what would change, so nothing was made/]] as const) {
+      const r = owner(more, ["defence"], typed);
+      expect([r.status, r.said]).toEqual([1, expect.stringMatching(words)]);
+      expect(r.calls).not.toMatch(/deployment sub create|security pricing/);
+    }
+    expect(owner({ tell: "x@y.example" }, ["defence", "please"]).status).toBe(1);
+  });
+
+  it("defence: after the yes it is made, with rules that only say; a second time they refuse only when Azure looked, found nothing, and somebody typed yes to that", () => {
+    const r = owner({ tell: "x@y.example" }, ["defence"], "yes\n");
+    expect([r.status, r.world.given], r.said).toEqual([0, { deployment: APP, refuses: "Audit", mails: "true" }]);
+    expect(r.calls.indexOf("deployment sub what-if")).toBeLessThan(r.calls.indexOf("deployment sub create"));
+    expect(r.said).toMatch(/add the word defence to AZURE_PARTS/);
+    for (const [more, typed, is] of [
+      [{ broken: 2 }, "yes\n", "Audit"], [{ broken: 0, looked: 0 }, "yes\n", "Audit"], [{ broken: 0 }, "\nyes\n", "Audit"], [{ broken: 0 }, "yes\nyes\n", "Deny"], [{ rules: "Deny", broken: 1 }, "yes\n", "Deny"],
+    ] as const) { const x = owner({ tell: "x@y.example", rules: "Audit", contacts: [{}], ...more }, ["defence"], typed); expect([more, x.status, x.world.given], x.said).toEqual([more, 0, { deployment: APP, refuses: is, mails: "false" }]); }
+    // Not known is no nought.
+    const dumb = owner({ tell: "x@y.example", rules: "Audit" }, ["defence"], "yes\nyes\n");
+    expect([dumb.status, dumb.world.given]).toEqual([1, undefined]);
+  });
+
+  it("defence off: the way back takes the rules away and puts the three plans to free, after a yes; when the rules stay it says where to do it by hand", () => {
+    const on = { tell: "x@y.example", rules: "Deny", plans: { Arm: "standard", KeyVaults: "standard", Containers: "standard" } };
+    expect(owner(on, ["defence", "off"], "\n").world.rules).toBe("Deny");
+    const r = owner(on, ["defence", "off"], "yes\n");
+    expect([r.status, r.world.rules, r.world.plans], r.said).toEqual([0, "", { Arm: "free", KeyVaults: "free", Containers: "free" }]);
+    const no = owner({ ...on, stuck: true }, ["defence", "off"], "yes\n");
+    expect([no.status, no.said, no.world.plans]).toEqual([1, expect.stringContaining("Portal, Policy, Assignments, purser-defence"), on.plans]);
   });
 
   it("a secret goes from the keyboard to the vault: never printed, never an argument, and the vault and the right are as they were", () => {

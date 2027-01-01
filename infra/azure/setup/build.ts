@@ -1,5 +1,5 @@
 // Builds the image's programs for the jobs beside the server of the Azure sandbox (infra/azure/setup/Dockerfile): the check of the
-// file share, the maker of the keys, the wrapping of them, the first start, the fraud lab's night, and the backup's drill. Run: npx tsx infra/azure/setup/build.ts [folder, default out/azure-setup]
+// file share, the maker of the keys, the wrapping of them, the first start, the fraud lab's night, the backup's drill, and the look at Microsoft's findings. Run: npx tsx infra/azure/setup/build.ts [folder, default out/azure-setup]
 // Bundled for Node, with what cloud/node-host/register.ts and cloud/wrangler.jsonc do for the engine: Cloudflare's own imports
 // answered here, and import.meta.url a name that is no file, so no script of the repository in the bundle takes itself for the
 // program. better-sqlite3 is a compiled module: it is the one that lies in the server's own image.
@@ -22,7 +22,7 @@ const cloudflares: Plugin = {
 const out = resolve(process.argv[2] ?? join(ROOT, "out/azure-setup"));
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"], ["wrap-secrets", "../../../cloud/node-host/azure/vaultSecrets.ts"], ["fraud-lab", "../../../cloud/node-host/azure/fraudLabJob.ts"], ["audit-copy", "../../../cloud/node-host/azure/auditCopySetup.ts"], ["backup-drill", "../../../cloud/node-host/azure/backupDrill.ts"]] as const) {
+for (const [name, from] of [["share-check", "shareCheck.ts"], ["make-secrets", "makeSecrets.ts"], ["first-start", "firstStart.ts"], ["wrap-secrets", "../../../cloud/node-host/azure/vaultSecrets.ts"], ["fraud-lab", "../../../cloud/node-host/azure/fraudLabJob.ts"], ["audit-copy", "../../../cloud/node-host/azure/auditCopySetup.ts"], ["backup-drill", "../../../cloud/node-host/azure/backupDrill.ts"], ["defence-look", "../../../cloud/node-host/azure/defenceLook.ts"]] as const) {
   await build({
     absWorkingDir: ROOT, entryPoints: [join(ROOT, "infra/azure/setup", from)], outfile: join(out, `${name}.mjs`), bundle: true, platform: "node", format: "esm", target: "node22",
     external: ["better-sqlite3"], loader: { ".sql": "text" }, plugins: [cloudflares], alias: { playwright: STUB, fontkit: STUB }, logLevel: "warning",
