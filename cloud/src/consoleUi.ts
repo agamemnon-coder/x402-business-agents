@@ -211,7 +211,7 @@ async function booksView(){const onPage=running();
         el('div','bsr tot',[el('span','',t('cs.books.le_total')),el('b','num',mc(c,sides.right))]),bsBars(v,sides)]))}
     bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')));
     ${/* What is open and in no book (./read.ts insights): beside what is owed, so that the two add up. */""}
-    api('/v1/insights').then((x)=>{const w=x.not_in_books;if(w)bal.append(el('p','bs-wait',[mew(w.count===1?'supplier1':'supplier',{n:w.count,amt:meSum(w.cents)})+'. ',(()=>{const a=el('a','',mew(w.count===1?'look':'looks'));a.href='#/invoices?f=held';return a})()]))}).catch(()=>{})},
+    api('/v1/insights').then((x)=>{const w=x.not_in_books;if(w)bal.append(el('p','bs-wait',[inLang(w.count===1?['1 bill waits for its supplier: ','1 factuur wacht op de leverancier: ']:[w.count+' bills wait for their supplier: ',w.count+' facturen wachten op hun leverancier: '])+Object.entries(w.cents).map(([c,n])=>mc(c,n)).join(' + ')+inLang([', not in the books. ',', niet in de boeken. ']),(()=>{const a=el('a','',inLang(['Open the bills','Open de facturen']));a.href='#/invoices?f=held';return a})()]))}).catch(()=>{})},
     (e)=>{if(!(e instanceof Expired))bal.replaceChildren(el('h2','',t('cs.books.balance')),note(e.message,'bad'))});
   async function drawVat(){
     const of=pick.value,v=await api('/v1/reports/vat?quarter='+encodeURIComponent(of));if(of!==pick.value)return;

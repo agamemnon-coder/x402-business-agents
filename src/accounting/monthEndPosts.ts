@@ -22,7 +22,7 @@ export interface AnswerRow { id: string; month: string; kind: string; invoice_id
 // A ledger opened read-only by an older build has no such table.
 const has = (db: DB): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'month_end_answers'").get();
 export const answerRows = (db: DB): AnswerRow[] => (has(db) ? db.prepare("SELECT * FROM month_end_answers ORDER BY at, id").all() as AnswerRow[] : []);
-export const bookingOf = (r: Pick<AnswerRow, "booking_json">): MonthEndBooking | null => (r.booking_json ? Booking.parse(JSON.parse(r.booking_json)) : null);
+const bookingOf = (r: Pick<AnswerRow, "booking_json">): MonthEndBooking | null => (r.booking_json ? Booking.parse(JSON.parse(r.booking_json)) : null);
 
 const SETTLED = new Set(["paid", "paid_elsewhere", "rejected"]);
 /** Whether the reason for a booking still stands. */
@@ -32,7 +32,7 @@ function stands(b: MonthEndBooking, r: AnswerRow, invoices: readonly ApInvoiceRo
   return !!inv && (b.why === "supplier" ? waitsForSupplier(inv) : bookable(inv) && !SETTLED.has(inv.status));
 }
 
-export const MONTH_END_KEY = "month-end|";
+const MONTH_END_KEY = "month-end|";
 /** An entry that belongs to one month goes back in that month while it is open (src/ledger/feed.ts); VAT that may be claimed again counts on the day it may. */
 export const backInItsMonth = (key: string): boolean => key.startsWith(`${MONTH_END_KEY}supplier|`) || key.startsWith(`${MONTH_END_KEY}no_bill|`);
 

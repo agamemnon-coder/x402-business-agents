@@ -21,8 +21,8 @@ const Answer = z.object({ month: Month, id: z.string().min(3).max(200), about: z
 const Look = z.object({ month: Month }).strict();
 export const MONTH_END_BODIES: Record<string, z.ZodType> = { "POST /v1/month-end/answers": Answer, "POST /v1/month-end/look": Look };
 
-export interface MonthEndCtx { db: TenantDb | null; now: Date; caller: Caller | null; url: URL; params: string[]; env: { engine?: (tenantId: string) => EngineApi; sql: Sql } }
-export interface MonthEndRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "books"; run: (c: C) => Promise<Response> }
+interface MonthEndCtx { db: TenantDb | null; now: Date; caller: Caller | null; url: URL; params: string[]; env: { engine?: (tenantId: string) => EngineApi; sql: Sql } }
+interface MonthEndRoute<C> { method: "GET" | "POST"; path: string; summary: string; need: "read" | "books"; run: (c: C) => Promise<Response> }
 
 /** The month before the one it is in Amsterdam. */
 export const lastMonth = (now: Date): string => { const d = localDay(now.toISOString()); return new Date(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 2, 1)).toISOString().slice(0, 7); };

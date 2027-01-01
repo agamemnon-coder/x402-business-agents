@@ -27,10 +27,6 @@ export const REGISTRY_WORDS = {
     jobs: { sourcing: "Buys stock data and asks suppliers for a discount.", treasury: "Watches your money and says when to pay.", support: "Sorts out customer disputes and refunds.",
       checker: "Checks every invoice before it can be paid.", payer: "Plans when and how an invoice is paid.", dispute_desk: "Answers when a customer questions a purchase.",
       x402_desk: "Sells stock checks to other companies' agents.", controller: "Looks over the books at the end of the month.", books: "Answers questions about your books." } as Record<string, string>,
-    did: { reader: ["read 1 document", "read {n} documents"], second_reader: ["read 1 scan again", "read {n} scans again"], checker: ["checked 1 invoice", "checked {n} invoices"], coder: ["booked 1 invoice", "booked {n} invoices"], payer: ["planned 1 payment", "planned {n} payments"], controller: ["looked over 1 month", "looked over {n} months"] } as Record<string, readonly [string, string]>,
-    never: { reader: "It may not decide, and not pay.", second_reader: "It may not say which reading is right: a person looks at the page.", checker: "It may be stricter than Purser's rules, never milder. It may not pay.", coder: "It may not book what does not add up to the cent. It may not pay.", payer: "It may not pay. That takes your signature, or the limit you signed.", controller: "It may not post anything. A person does." } as Record<string, string>,
-    t_did: "In the last 30 days it {did}.", t_0: "Nothing in the last 30 days.", t_you1: "A person decided otherwise once:", t_you: "A person decided otherwise {n} times:", t_you0: "Nobody decided otherwise.", t_code1: "Purser's own rules overruled it once.", t_code: "Purser's own rules overruled it {n} times.",
-    t_lede: "They read, check, book and plan. None of them can pay.", t_none_h: "No agent works here yet", t_none: "Until then Purser's own rules read and check your invoices.", t_last: "Last on {d}", rest_h: "Nothing to do here yet ({n})", demo_h: "From the demo ({n})", demo_p: "These agents belong to Purser's demo company. They do nothing in yours.",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Spend this month", c_pass: "Passport", c_last: "Newest decision",
     no_card: "No card", code_only: "Code only", p_none: "None", p_active: "In force", p_revoked: "Revoked", p_expired: "Expired", p_until: "until {d}",
     open: "Open {name}",
@@ -51,10 +47,6 @@ export const REGISTRY_WORDS = {
     jobs: { sourcing: "Koopt voorraadgegevens en vraagt leveranciers om korting.", treasury: "Let op je geld en zegt wanneer je het beste betaalt.", support: "Lost klachten en terugbetalingen van klanten op.",
       checker: "Controleert elke factuur voordat die betaald kan worden.", payer: "Plant wanneer en hoe een factuur wordt betaald.", dispute_desk: "Antwoordt als een klant een aankoop betwist.",
       x402_desk: "Verkoopt voorraadchecks aan agents van andere bedrijven.", controller: "Kijkt aan het eind van de maand de boeken na.", books: "Beantwoordt vragen over je boeken." } as Record<string, string>,
-    did: { reader: ["las hij 1 document", "las hij {n} documenten"], second_reader: ["las hij 1 scan opnieuw", "las hij {n} scans opnieuw"], checker: ["controleerde hij 1 factuur", "controleerde hij {n} facturen"], coder: ["boekte hij 1 factuur", "boekte hij {n} facturen"], payer: ["plande hij 1 betaling", "plande hij {n} betalingen"], controller: ["keek hij 1 maand na", "keek hij {n} maanden na"] } as Record<string, readonly [string, string]>,
-    never: { reader: "Hij mag niets beslissen en niets betalen.", second_reader: "Hij mag niet zeggen welke lezing klopt: een mens kijkt naar de pagina.", checker: "Hij mag strenger zijn dan de regels van Purser, nooit milder. Hij mag niet betalen.", coder: "Hij mag niets boeken wat niet op de cent klopt. Hij mag niet betalen.", payer: "Hij mag niet betalen. Daar is jouw handtekening voor nodig, of de limiet die je tekende.", controller: "Hij mag niets boeken. Dat doet een mens." } as Record<string, string>,
-    t_did: "In de laatste 30 dagen {did}.", t_0: "Niets in de laatste 30 dagen.", t_you1: "Een mens besliste één keer anders:", t_you: "Een mens besliste {n} keer anders:", t_you0: "Niemand besliste anders.", t_code1: "De regels van Purser gingen één keer voor.", t_code: "De regels van Purser gingen {n} keer voor.",
-    t_lede: "Ze lezen, controleren, boeken en plannen. Geen van allen kan betalen.", t_none_h: "Hier werkt nog geen agent", t_none: "Tot die tijd lezen en controleren de eigen regels van Purser je facturen.", t_last: "Laatst op {d}", rest_h: "Hier nog niets te doen ({n})", demo_h: "Uit de demo ({n})", demo_p: "Deze agents horen bij het demobedrijf van Purser. In het jouwe doen ze niets.",
     c_agent: "Agent", c_model: "Model", c_status: "Status", c_spend: "Uitgaven deze maand", c_pass: "Paspoort", c_last: "Nieuwste beslissing",
     no_card: "Geen kaart", code_only: "Alleen code", p_none: "Geen", p_active: "Geldig", p_revoked: "Ingetrokken", p_expired: "Verlopen", p_until: "tot {d}",
     open: "Open {name}",
@@ -65,6 +57,22 @@ export const REGISTRY_WORDS = {
     mo: "Deze maand: {s}.", mo_in: "In {m}: {s}.", once: "één keer", twice: "twee keer", times: "{n} keer", mo_ten: "De laatste tien.",
     again: "{n} opnieuw gelezen", differed: "{n} lazen twee lezers iets anders", stricter: "{n} was code strenger dan de Controleagent", own_plan: "{n} gebruikte Purser zijn eigen plan",
     again_h: "Opnieuw gelezen door een sterker model", differed_h: "Twee lezers lazen iets anders", stricter_h: "Code was strenger dan de Controleagent", own_plan_h: "Het plan van de Betaalagent is niet gebruikt",
+  },
+} as const;
+
+/** The team's words: apart, for other pages use a word or two of the ones above. */
+const TEAM_WORDS = {
+  en: {
+    did: { reader: ["read 1 document", "read {n} documents"], second_reader: ["read 1 scan again", "read {n} scans again"], checker: ["checked 1 invoice", "checked {n} invoices"], coder: ["booked 1 invoice", "booked {n} invoices"], payer: ["planned 1 payment", "planned {n} payments"], controller: ["looked over 1 month", "looked over {n} months"] } as Record<string, readonly [string, string]>,
+    never: { reader: "It may not decide, and not pay.", second_reader: "It may not say which reading is right: a person looks at the page.", checker: "It may be stricter than Purser's rules, never milder. It may not pay.", coder: "It may not book what does not add up to the cent. It may not pay.", payer: "It may not pay. That takes your signature, or the limit you signed.", controller: "It may not post anything. A person does." } as Record<string, string>,
+    t_did: "In the last 30 days it {did}.", t_0: "Nothing in the last 30 days.", t_you1: "A person decided otherwise once:", t_you: "A person decided otherwise {n} times:", t_you0: "Nobody decided otherwise.", t_code1: "Purser's own rules overruled it once.", t_code: "Purser's own rules overruled it {n} times.",
+    t_lede: "They read, check, book and plan. None of them can pay.", t_none_h: "No agent works here yet", t_none: "Until then Purser's own rules read and check your invoices.", t_last: "Last on {d}", rest_h: "Nothing to do here yet ({n})", demo_h: "From the demo ({n})", demo_p: "These agents belong to Purser's demo company. They do nothing in yours.",
+  },
+  nl: {
+    did: { reader: ["las hij 1 document", "las hij {n} documenten"], second_reader: ["las hij 1 scan opnieuw", "las hij {n} scans opnieuw"], checker: ["controleerde hij 1 factuur", "controleerde hij {n} facturen"], coder: ["boekte hij 1 factuur", "boekte hij {n} facturen"], payer: ["plande hij 1 betaling", "plande hij {n} betalingen"], controller: ["keek hij 1 maand na", "keek hij {n} maanden na"] } as Record<string, readonly [string, string]>,
+    never: { reader: "Hij mag niets beslissen en niets betalen.", second_reader: "Hij mag niet zeggen welke lezing klopt: een mens kijkt naar de pagina.", checker: "Hij mag strenger zijn dan de regels van Purser, nooit milder. Hij mag niet betalen.", coder: "Hij mag niets boeken wat niet op de cent klopt. Hij mag niet betalen.", payer: "Hij mag niet betalen. Daar is jouw handtekening voor nodig, of de limiet die je tekende.", controller: "Hij mag niets boeken. Dat doet een mens." } as Record<string, string>,
+    t_did: "In de laatste 30 dagen {did}.", t_0: "Niets in de laatste 30 dagen.", t_you1: "Een mens besliste één keer anders:", t_you: "Een mens besliste {n} keer anders:", t_you0: "Niemand besliste anders.", t_code1: "De regels van Purser gingen één keer voor.", t_code: "De regels van Purser gingen {n} keer voor.",
+    t_lede: "Ze lezen, controleren, boeken en plannen. Geen van allen kan betalen.", t_none_h: "Hier werkt nog geen agent", t_none: "Tot die tijd lezen en controleren de eigen regels van Purser je facturen.", t_last: "Laatst op {d}", rest_h: "Hier nog niets te doen ({n})", demo_h: "Uit de demo ({n})", demo_p: "Deze agents horen bij het demobedrijf van Purser. In het jouwe doen ze niets.",
   },
 } as const;
 
@@ -107,6 +115,8 @@ function rgMonth(M,now){if(!M)return null;const K=['again','differed','stricter'
   const s=K.map((k)=>agrw(k,{n:agrw(['','once','twice'][M[k].n]||'times',{n:rgNum(M[k].n).toLowerCase()})})).join(', '),here=new Date(now).toISOString().slice(0,7)===M.month;
   return el('details','rg-fold rg-mo',[el('summary','',[agrw(here?'mo':'mo_in',{s,m:MONTHS[Number(M.month.slice(5))-1]+' '+M.month.slice(0,4)}),ic('chevron-down')]),el('div','rg-fb',K.map((k)=>el('section','',[el('h3','',agrw(k+'_h')),
     el('ul','',M[k].invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)})),M[k].n>M[k].invoices.length&&M[k].invoices.length>9?el('p','sub',agrw('mo_ten')):null])))])}
+const RG_T=` + json(TEAM_WORDS) + String.raw`;
+const agtw=(k,v)=>{let s=RG_T[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 async function agentsView(q){const onPage=running();
   title(t('cs.nav.agents'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
@@ -119,7 +129,7 @@ async function agentsView(q){const onPage=running();
   ${/* Who works for this company, from its own log (./agentTeam.ts). In a company of its own the demo's agents are no team: they wait, said
      as such, behind the last closed line, whatever name the engine writes in a log. */""}
   const team=(r.team||[]).map((w)=>({w,x:items.find((i)=>i.r.id===w.id)})).filter((y)=>y.x),inTeam=(x)=>team.some((y)=>y.x===x),own=!m.demo;
-  const withCard=own?[]:items.filter((x)=>x.face.last4),plain=own?[]:items.filter((x)=>!x.face.last4&&x.at&&!inTeam(x)),crewIds=Object.keys(RG_W.en.never),rest=own?items.filter((x)=>!inTeam(x)&&crewIds.includes(x.r.id)):[],idle=items.filter((x)=>!inTeam(x)&&!rest.includes(x)&&(own||(!x.face.last4&&!x.at)));
+  const withCard=own?[]:items.filter((x)=>x.face.last4),plain=own?[]:items.filter((x)=>!x.face.last4&&x.at&&!inTeam(x)),crewIds=Object.keys(RG_T.en.never),rest=own?items.filter((x)=>!inTeam(x)&&crewIds.includes(x.r.id)):[],idle=items.filter((x)=>!inTeam(x)&&!rest.includes(x)&&(own||(!x.face.last4&&!x.at)));
   ${/* One way in, said once: the whole card, or the whole line, opens the agent; its button is what a keyboard reaches. */""}
   const opens=(b,x)=>{b.classList.add('wmore');b.setAttribute('aria-label',agrw('open',{name:x.face.name}));b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.onclick=()=>openDrawer(x,ctx);return b};
   const whole=(li,b)=>{li.onclick=(e)=>{if(!e.target.closest('button,a'))b.click()};return li};
@@ -136,11 +146,11 @@ async function agentsView(q){const onPage=running();
     const li=el('li','rg-card',[card,el('div','rg-say',[el('p','',rgJob(x)),sp?el('p','rg-sp',sp):null,state(x)])]);li.id='roster-'+x.r.id;return whole(li,b)}));list.hidden=!list.firstChild};drawCards();
   const line=(x)=>{const b=opener(x),li=el('li','',[el('div','',[el('b','',x.face.name),el('p','',rgJob(x)),x.at?state(x):null]),b]);li.id='roster-'+x.r.id;return whole(li,b)};
   ${/* One of the team: what it does, what it did, where a person decided otherwise, and what it may not do. */""}
-  const mate=({w,x})=>{const T=RG_W[NL?'nl':'en'],b=opener(x),no=w.overruled;
+  const mate=({w,x})=>{const T=RG_T[NL?'nl':'en'],b=opener(x),no=w.overruled;
     const li=el('li','rg-mate',[el('div','rg-mh',[el('h2','',x.face.name),b]),el('p','rg-mj',rgJob(x)),
-      el('p','rg-md',w.did?agrw('t_did',{did:T.did[w.id][w.did===1?0:1].replace('{n}',w.did)}):agrw('t_0')+' '+agrw('t_last',{d:dday(w.last_at)})+'.'),
-      el('div','rg-mo2',no.n?[el('p','',agrw(no.n===1?'t_you1':'t_you',{n:no.n})),el('ul','',no.invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)}))]:[el('p','rg-ms',agrw('t_you0'))]),
-      w.by_code?el('p','rg-ms',agrw(w.by_code===1?'t_code1':'t_code',{n:w.by_code})):null,el('p','rg-mn',[ic('ban'),T.never[w.id]])]);li.id='roster-'+w.id;return li};
+      el('p','rg-md',w.did?agtw('t_did',{did:T.did[w.id][w.did===1?0:1].replace('{n}',w.did)}):agtw('t_0')+' '+agtw('t_last',{d:dday(w.last_at)})+'.'),
+      el('div','rg-mo2',no.n?[el('p','',agtw(no.n===1?'t_you1':'t_you',{n:no.n})),el('ul','',no.invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)}))]:[el('p','rg-ms',agtw('t_you0'))]),
+      w.by_code?el('p','rg-ms',agtw(w.by_code===1?'t_code1':'t_code',{n:w.by_code})):null,el('p','rg-mn',[ic('ban'),T.never[w.id]])]);li.id='roster-'+w.id;return li};
   const crew=team.length?el('ul','rg-team',team.map(mate)):null;
   const lines=(xs)=>xs.length?el('ul','rg-lines',xs.map(line)):null;
   const fold=(h,kids)=>el('details','rg-fold',[el('summary','',[h,ic('chevron-down')]),el('div','rg-fb',kids)]);
@@ -161,10 +171,10 @@ async function agentsView(q){const onPage=running();
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   ${/* Only an agent that can work now is counted. */""}
   const working=own?team.length:items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
-  const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):agrw(own?'t_none_h':'h_0');
-  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',agrw(own?team.length?'t_lede':'t_none':'lede'))]),withCard.length?deck.designBtn:null]),
+  const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):own?agtw('t_none_h'):agrw('h_0');
+  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',own?agtw(team.length?'t_lede':'t_none'):agrw('lede'))]),withCard.length?deck.designBtn:null]),
     list,crew,lines(plain),rgMonth(r.month,now),items.length||own?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    own&&rest.length?fold(agrw('rest_h',{n:rest.length}),lines(rest)):null,idle.length?fold(own?agrw('demo_h',{n:idle.length}):idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),own?[el('p','rg-ms',agrw('demo_p')),lines(idle)]:lines(idle)):null,
+    own&&rest.length?fold(agtw('rest_h',{n:rest.length}),lines(rest)):null,idle.length?fold(own?agtw('demo_h',{n:idle.length}):idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),own?[el('p','rg-ms',agtw('demo_p')),lines(idle)]:lines(idle)):null,
     items.length&&!own?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));
   DECK_REDRAW=()=>{draw();drawCards()};
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});

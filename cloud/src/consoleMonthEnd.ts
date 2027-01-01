@@ -17,7 +17,7 @@ export const MONTH_END_WORDS = {
   en: {
     h: "Before you close {m}", ok_h: "{m} is ready", ok: "Nothing is open. The package is for your accountant.", n1: "One thing to look at.", nn: "{n} things to look at.", early: "You can look already. Bills of {m} may still come in until about {d}.", closed: "This month is closed. What you book now lands in the first month that is open.", reading: "Purser is still reading the papers. A bill that is missing may not be listed yet.",
     off: "This company has no books in Purser yet.", before: "The month before", after: "The month after", rest1: "One more", rest: "{n} more", done: "Answered ({n})", more: "and {n} more", and: " and ",
-    vat_back: "Pay back {amt} of VAT to the tax office", vat_back_p: "The bill of {vendor} is still unpaid a year after its last day, {due}. This VAT goes back in the return over {since}. Once you pay the bill you may claim it again.", b_vat_back: "Book it",
+    vat_back: "Pay back {amt} of VAT to the tax office", vat_back_p: "The bill of {vendor} is still unpaid a year after its last day, {due}. This VAT goes back in the return over {since}; if that one is sent already, correct it. Once you pay the bill you may claim it again.", b_vat_back: "Book it",
     no_bill: "No bill from {vendor} for {month}", no_bill_p: "It usually costs {amt} without VAT. Booked as still to come, it counts in {month} and goes back by itself on the first of the next month.", no_bill_q: "What it costs differs too much to book it. Ask them for it.", maybe: "Perhaps the contract ended.", b_no_bill: "Book {amt} as still to come",
     supplier1: "1 bill waits for its supplier: {amt}, not in the books", supplier: "{n} bills wait for their supplier: {amt}, not in the books", supplier_p: "Nobody accepted these suppliers yet. Accept one on its bill, and the bill is booked.", supplier_y: "Was it delivered before the new year? Tick it, and it is owed on 31 December, without its VAT. Once you accept the supplier, the bill takes its place.", b_supplier0: "Tick what was delivered", b_supplier1: "Book 1 as owed", b_supplier: "Book {n} as owed", booked: "Booked as owed",
     held1: "1 bill waits for a person: {amt}, not in the books", held: "{n} bills wait for a person: {amt}, not in the books", held_p: "Each says on its own page why.",
@@ -37,7 +37,7 @@ export const MONTH_END_WORDS = {
   nl: {
     h: "Voor je {m} afsluit", ok_h: "{m} is klaar", ok: "Er staat niets open. Het pakket is voor je accountant.", n1: "Eén ding om naar te kijken.", nn: "{n} dingen om naar te kijken.", early: "Je kunt al kijken. Facturen van {m} kunnen nog binnenkomen tot ongeveer {d}.", closed: "Deze maand is afgesloten. Wat je nu boekt, komt in de eerste maand die open is.", reading: "Purser leest de stukken nog. Een factuur die ontbreekt staat er misschien nog niet bij.",
     off: "Dit bedrijf heeft nog geen boeken in Purser.", before: "De maand ervoor", after: "De maand erna", rest1: "Nog één", rest: "Nog {n}", done: "Beantwoord ({n})", more: "en nog {n}", and: " en ",
-    vat_back: "Betaal {amt} btw terug aan de Belastingdienst", vat_back_p: "De factuur van {vendor} is een jaar na de laatste betaaldag, {due}, nog niet betaald. Deze btw gaat terug in de aangifte over {since}. Betaal je de factuur later, dan mag je hem weer aftrekken.", b_vat_back: "Boeken",
+    vat_back: "Betaal {amt} btw terug aan de Belastingdienst", vat_back_p: "De factuur van {vendor} is een jaar na de laatste betaaldag, {due}, nog niet betaald. Deze btw gaat terug in de aangifte over {since}; is die al verstuurd, verbeter hem dan. Betaal je de factuur later, dan mag je hem weer aftrekken.", b_vat_back: "Boeken",
     no_bill: "Geen factuur van {vendor} voor {month}", no_bill_p: "Die kost meestal {amt} zonder btw. Geboekt als nog te ontvangen telt hij mee in {month}, en op de eerste van de volgende maand gaat hij er vanzelf weer af.", no_bill_q: "Het bedrag verschilt te veel om het te boeken. Vraag hem op.", maybe: "Misschien is het contract gestopt.", b_no_bill: "Boek {amt} als nog te ontvangen",
     supplier1: "1 factuur wacht op de leverancier: {amt}, niet in de boeken", supplier: "{n} facturen wachten op hun leverancier: {amt}, niet in de boeken", supplier_p: "Niemand heeft deze leveranciers nog geaccepteerd. Doe dat bij de factuur, dan wordt hij geboekt.", supplier_y: "Is het geleverd vóór het nieuwe jaar? Vink het aan, dan staat het op 31 december als schuld, zonder de btw. Accepteer je de leverancier, dan komt de factuur ervoor in de plaats.", b_supplier0: "Vink aan wat is geleverd", b_supplier1: "Boek er 1 als schuld", b_supplier: "Boek er {n} als schuld", booked: "Geboekt als schuld",
     held1: "1 factuur wacht op een mens: {amt}, niet in de boeken", held: "{n} facturen wachten op een mens: {amt}, niet in de boeken", held_p: "Waarom staat bij elke factuur.",
@@ -69,7 +69,8 @@ const MEW=` + json(MONTH_END_WORDS) + String.raw`;
 const NGW=` + json(NIGHT_WORDS) + String.raw`;
 const meName=()=>NL?` + json(MONTH_END_NAME.nl) + String.raw`:` + json(MONTH_END_NAME.en) + String.raw`;
 const meFill=(s,v)=>{for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
-const mew=(k,v)=>meFill(MEW[NL?'nl':'en'][k],v),ngw=(k,v)=>meFill(NGW[NL?'nl':'en'][k],v);
+const mew=(k,v)=>meFill(MEW[NL?'nl':'en'][k],v);
+const ngw=(k,v)=>meFill(NGW[NL?'nl':'en'][k],v);
 const meMonth=(m,year)=>nb(new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{month:'long',...(year?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(m+'-15T12:00:00Z')));
 const meDay=(d)=>nb(new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d.slice(0,10)+'T12:00:00Z')));
 const meNext=(m,n)=>{const d=new Date(m+'-15T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,7)};
@@ -94,7 +95,7 @@ async function monthEndView(q){
   if(!D0){location.hash='#/month-end';return}
   const page=el('div','me');view().replaceChildren(page);
   if(!D0.on){page.append(el('h1','',meName()),el('p','me-l',mew('off')));return}
-  const may=bkMay(who),said=el('div','me-said');said.setAttribute('role','status');
+  const may=who.kind==='session'&&!who.demo&&['books','admin'].some((s)=>(who.scopes||[]).includes(s)),said=el('div','me-said');said.setAttribute('role','status');
   let D=D0,ticks=new Map(),openRest=false;
   const again=async(body,path)=>{const N=await api('/v1/month-end/'+path,{method:'POST',body});if(live()){D=N;draw()}return N};
   ${/* One press. What is booked is what the engine works out then; a line that changed in the meantime is refused, and read again. */""}
@@ -119,7 +120,7 @@ async function monthEndView(q){
   const was=(l)=>{const s=meSay(l,D.month)[0],b=may?btn(mew('take'),'me-take'):null;if(b){b.onclick=()=>send(l,'open',b);b.setAttribute('aria-label',mew('take')+': '+s)}
     return el('li','me-was',[ic('circle-check'),el('span','me-p',[s,el('span','m',mew(l.state==='done'?'st_done':'st_left')+(l.answered?'. '+mew('by',{who:l.answered.by,day:meDay(l.answered.at)}):''))]),b])};
   ${/* The VAT and the package, on paper: white by night too. */""}
-  function paper(open){const v=D.vat,y=Number(D.month.slice(0,4)),qn=Number(String(v.quarter).slice(5)),net=v.owed_5a_cents-v.input_5b_cents,back=D.lines.reduce((n,l)=>n+(l.kind==='vat_back'&&l.state==='open'?l.sums.EUR||0:0),0),eur=(n)=>nb(mc('EUR',n)),row=(k,n,c)=>el('div',c||'',[el('dt','',k),el('dd','num',eur(n))]);
+  function paper(open){const v=D.vat,y=Number(D.month.slice(0,4)),qn=Number(String(v.quarter).slice(5)),net=v.owed_5a_cents-v.input_5b_cents,back=D.lines.reduce((n,l)=>n+(l.kind==='vat_back'&&l.state==='open'&&(l.facts.since||'')>=v.from?l.sums.EUR||0:0),0),eur=(n)=>nb(mc('EUR',n)),row=(k,n,c)=>el('div',c||'',[el('dt','',k),el('dd','num',eur(n))]);
     const q1=meMonth(y+'-'+String(qn*3-2).padStart(2,'0')),q3=meMonth(y+'-'+String(qn*3).padStart(2,'0'));
     const get=btn(mew('p_b',{m:meMonth(D.month)}),'me-get','download');get.onclick=async()=>{get.disabled=true;try{await download('/v1/month-end/'+D.month+'/package?lang='+(NL?'nl':'en'),'purser-'+D.month+'.zip')}catch(e){if(!(e instanceof Expired))said.replaceChildren(note(e.message,'bad'))}get.disabled=false};
     const files=el('a','me-way',[mew('files'),ic('arrow-right')]);files.href='#/books/files';

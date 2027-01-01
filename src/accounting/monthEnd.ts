@@ -35,11 +35,11 @@ import { billDay, centsOf, paperOf, sumsOf, waitingBills, type MonthEndPaper } f
 export type { MonthEndPaper } from "./waitingBills.js";
 
 /** In the order a person should look: a term of the tax office first, then what is not in the books, then what is odd. */
-export const MONTH_END_KINDS = ["vat_back", "no_bill", "supplier", "held", "no_vat_code", "credit", "owed_back", "paid_open", "no_vat_id", "odd"] as const;
-export type MonthEndKind = (typeof MONTH_END_KINDS)[number];
+const MONTH_END_KINDS = ["vat_back", "no_bill", "supplier", "held", "no_vat_code", "credit", "owed_back", "paid_open", "no_vat_id", "odd"] as const;
+type MonthEndKind = (typeof MONTH_END_KINDS)[number];
 
 /** What a press would post: the lines as they stand in the ledger afterwards. */
-export interface MonthEndPosting { date: string; back_on: string | null; posts_in: string; lines: { account: string; name: string; debit: number; credit: number }[] }
+interface MonthEndPosting { date: string; back_on: string | null; posts_in: string; lines: { account: string; name: string; debit: number; credit: number }[] }
 export interface MonthEndLine {
   id: string;
   kind: MonthEndKind;
@@ -94,8 +94,6 @@ export function yearLater(day: string): string {
 }
 const nextDay = (day: string, n = 1): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
-/** The month before the one this day lies in. */
-export const monthBefore = (today: string): string => nextDay(`${today.slice(0, 7)}-01`, -1).slice(0, 7);
 /** The third bank day after a month. */
 export const readyFrom = (month: string): string => addBankDays(monthBounds(month).to, 3);
 

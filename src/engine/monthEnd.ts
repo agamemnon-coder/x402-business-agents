@@ -47,7 +47,7 @@ const W = {
 } as const;
 
 /** The list as a file of the package: every line, also those a person left, with who said so. */
-export function monthEndCsv(v: MonthEndView, lang: Lang, names: Readonly<Record<string, string>> = {}): string {
+function monthEndCsv(v: MonthEndView, lang: Lang, names: Readonly<Record<string, string>> = {}): string {
   const w = W[lang], sums = (l: MonthEndLine): string => Object.entries(l.sums).map(([c, n]) => `${c} ${fromCents(n)}`).join(" + ");
   const rows = v.lines.map((l) => [w.kind[l.kind], l.vendor || [...new Set(l.papers.map((p) => p.vendor))].join(", "), l.papers.map((p) => `${p.id}${p.no ? ` (${p.no})` : ""}`).join(", ") + (l.more ? ` +${l.more}` : ""), sums(l), w.state[l.state], l.answered ? names[l.answered.by] ?? l.answered.by : "", l.answered?.at.slice(0, 10) ?? ""]);
   return [w.head as readonly string[], ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";

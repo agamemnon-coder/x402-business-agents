@@ -4,8 +4,8 @@
 import { workerOf } from "./consoleData.js";
 
 export interface TeamRow { seq: number; ts: string; actor: string; event: string; subject: string | null; payload_json: string }
-export type TeamId = "reader" | "second_reader" | "checker" | "coder" | "payer" | "controller";
-export interface TeamMember {
+type TeamId = "reader" | "second_reader" | "checker" | "coder" | "payer" | "controller";
+interface TeamMember {
   id: TeamId;
   /** In those days: documents it read, invoices it decided on, booked or planned, months it looked over. */
   did: number;
