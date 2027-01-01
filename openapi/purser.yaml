@@ -10813,7 +10813,7 @@ paths:
       operationId: proposeBatch
       tags:
         - Engine (payments)
-      summary: "Pay all approved: { invoice_ids (1 to 20 ready invoices), expected (optional: [{ id, currency, total }] as the person saw them; when one of them is another amount now, 409 amount_changed and nothing is filed) }. Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already, also by a line on the bank's statement, is left out (not_planned): look at the bank first. One that may be the same bill as another invoice of its supplier says so among its line's warnings."
+      summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Optional: expected, [{ id, currency, total }] as the person saw them; when one of them is another amount now, 409 amount_changed and nothing is filed. Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned. One that may have been paid already, also by a line on the bank's statement, is left out (not_planned): look at the bank first. One that may be the same bill as another invoice of its supplier says so among its line's warnings."
       parameters:
         - name: Idempotency-Key
           in: header
