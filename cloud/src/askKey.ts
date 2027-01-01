@@ -30,6 +30,7 @@ import type { Outbound } from "./monitor.js";
 import { edgeKey } from "./netKey.js";
 import { noticeEvent, tellEveryOwner } from "./ownerNotice.js";
 import { isDeactivated } from "./people.js";
+import type { Audit } from "./securityAudit.js";
 import { ON_ITS_WAY, standsOf } from "./stands.js";
 import type { Sql } from "./store.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
@@ -72,7 +73,7 @@ export const KEY_CHECK_BODIES: Record<string, z.ZodType> = { "POST /v1/its-me": 
 export const keyStatement = (s: { company: string; check: string; asked_by: string; asked_of: string; asked_at: string; ends_at: string; answer: string; code: string }): string =>
   JSON.stringify({ purpose: "purser/its-me", says: "I am here. This approves and pays nothing.", company: s.company, check: s.check, asked_by: s.asked_by, asked_of: s.asked_of, asked_at: s.asked_at, ends_at: s.ends_at, answer: s.answer, code: s.code });
 
-export interface KeyCtx { db: TenantDb | null; now: Date; req: Request; params: string[]; caller: Caller | null; audit: { tenant?: string; actor?: string; detail?: Record<string, string> }; env: { sql: Sql; origin: string; rpId: string; sessionSecret: string; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined; headless?: { vapid?: PushEnv["vapid"] } | undefined } }
+export interface KeyCtx { db: TenantDb | null; now: Date; req: Request; params: string[]; caller: Caller | null; audit: Audit; env: { sql: Sql; origin: string; rpId: string; sessionSecret: string; alerts?: AlertProviders | undefined; outbound?: Outbound | undefined; headless?: { vapid?: PushEnv["vapid"] } | undefined } }
 /** The one answer for what is not there, and for what is another person's or another company's. */
 const GONE = { error: "there is no such question" };
 
