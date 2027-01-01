@@ -139,7 +139,7 @@ export const hasBankLine = (i: { unmatched_lines?: unknown }): boolean => Array.
 /**
  * What the company's own bank said of an invoice that is not done yet: of the file it got (src/payouts/ownBank.ts), or with a line on its statement that looks
  * like a payment of it. booked and confirmed: that bank paid it. A line that asks for a look, one that is still on the statement after an owner said no,
- * or one nobody matched: it may have been paid, and nobody knows. returned: the money came back. Null: nothing that changes where it stands.
+ * or one nobody matched: it may have been paid, and nobody knows. returned: that bank sent the money back, and may have taken that back again since (./stands.ts sent_back). Null: nothing that changes where it stands.
  * The one rule for the tab in Teams, Excel, an AI client and Ask Purser.
  */
 export type BankSaid = "paid" | "unsure" | "came_back";

@@ -50,6 +50,8 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = /* @__PURE__ */ (() => new S
   "rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice",
   // 1 Jan 2027: what the supplier's earlier invoices say of this one (src/ap/vatExpected.ts, src/ap/patternChecks.ts). The supplier, or whoever ordered, answers it.
   "vat_not_expected", "far_above_usual",
+  // 1 Jan 2027: its order was closed while it waited for the goods (src/ap/purchaseOrders.ts closedWhileHeld). A person says whether the bill is still right.
+  "order_closed",
   // 24 Dec 2026: the only VAT line names a fee and its rate fits ("Tax insurance 21%"): a person says whether it is VAT.
   "vat_unclear",
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words

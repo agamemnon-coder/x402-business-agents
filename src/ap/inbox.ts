@@ -4,7 +4,7 @@
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
 import { sealColumn } from "../db/sealedColumns.js";
-import { linkInvoiceToOrder } from "./purchaseOrders.js";
+import { closedWhileHeld, linkInvoiceToOrder, ORDER_CLOSED } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
 import { isEml } from "../lib/mailFile.js";
@@ -1162,7 +1162,10 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
       if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
-      if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
+      // 1 Jan 2027: closing an order lets no bill go that waited for it. It is held for that instead, until a person ends it.
+      const stopped = order?.level === "review", shut = inv.doc_kind === "invoice" && (stopped || before.some((x) => x.level === "review" && (x.code === "amount_not_expected" || x.code === ORDER_CLOSED))) ? closedWhileHeld(db, inv, on, stopped, before.find((x) => x.code === ORDER_CLOSED)?.po_no) : null;
+      if (shut) findings.push(shut);
+      if (order && !(shut && stopped) && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
       if (gone) for (const f of before) if (FROM_WORDS.has(f.code) && !findings.some((x) => x.code === f.code && (x.detail === f.detail || f.code === DIRECT_DEBIT))) findings.push(f);
       if (scanned) findings.push(scanFindingAgain({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }, before));

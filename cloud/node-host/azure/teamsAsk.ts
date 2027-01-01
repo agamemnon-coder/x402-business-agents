@@ -51,7 +51,7 @@ export async function answerOf(sql: Sql, tie: Tied, ask: Ask, o: { now: Date; or
     if (items.length === 1) return paymentMessage(items[0]!, { now, lang: l, origin, asked: true }).activity;
     return message(`${word(l, "a_which", { n: items.length })}.`, card(l, [large(`${word(l, "a_which", { n: items.length })}.`), ...items.slice(0, SHOWN).flatMap((p) => [line(`${nameOf(p, l)}, ${money(p.amount, p.currency, l)}`, { weight: "Bolder" }), line(`${p.id}. ${word(l, p.label)}. ${whyWords(p.why, l)}.`)]), source(l, now)], word(l, "sum_open"), `${origin}/#/invoices`));
   }
-  const { items, cut } = await paymentsOf(sql, who, now), of = (s: Payment["state"]) => items.filter((p) => p.state === s), stopped = of("stopped"), unsure = of("unsure"), rows = (ask.kind === "due" ? items.filter(stillToPay) : stopped).sort(byDue), n = rows.length;
+  const { items, cut } = await paymentsOf(sql, who, now), of = (s: Payment["state"]) => items.filter((p) => p.state === s), stopped = of("stopped"), unsure = of("unsure"), back = of("sent_back"), rows = (ask.kind === "due" ? items.filter(stillToPay) : stopped).sort(byDue), n = rows.length;
   // More than are read at once: a sum of them would be too low, so there is none.
   const sum = n && !cut ? together(rows, l) : null, top = [...(sum ? [run(sum, { size: "ExtraLarge", weight: "Bolder" })] : []), ...(cut ? [line(word(l, "cut"))] : [])];
   if (ask.kind === "stopped") {
@@ -60,7 +60,7 @@ export async function answerOf(sql: Sql, tie: Tied, ask: Ask, o: { now: Date; or
   }
   const head = n ? count(l, "a_due1", "a_due", n) : word(l, "a_due0"), due = rows.flatMap((p) => (p.due ? [p.due] : [])), late = due.filter((d) => d < today).length;
   const parts = [count(l, "a_w1", "a_w", of("waits").filter(stillToPay).length), count(l, "a_r1", "a_r", of("ready").filter(stillToPay).length), count(l, "a_g1", "a_g", of("signed").filter(stillToPay).length)].filter(Boolean);
-  const when = late ? word(l, "sum_late", { n: late }) : due[0] ? word(l, "sum_first", { day: dayWords(due[0], today, l) }) : "", not = [count(l, "sum_stop1", "sum_stop", stopped.length), count(l, "a_maybe1", "a_maybe", unsure.length)].filter(Boolean);
+  const when = late ? word(l, "sum_late", { n: late }) : due[0] ? word(l, "sum_first", { day: dayWords(due[0], today, l) }) : "", not = [count(l, "sum_stop1", "sum_stop", stopped.length), count(l, "a_maybe1", "a_maybe", unsure.length), count(l, "a_back1", "a_back", back.length)].filter(Boolean);
   return message(`${head}.`, card(l, [...top, large(`${head}.`), ...(n ? [line(`${n === 1 ? word(l, rows[0]!.label) : capital(parts.join(", "))}.`)] : []), ...(when ? [line(`${capital(when)}.`, late ? { color: "Warning", weight: "Bolder" } : {})] : []), ...(not.length ? [line(`${word(l, "a_not")}: ${not.join(", ")}.`)] : []), source(l, now)], word(l, "sum_open"), `${origin}/`));
 }
 

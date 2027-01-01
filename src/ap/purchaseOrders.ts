@@ -9,6 +9,7 @@ import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { legalName, skeleton } from "../policy/fraudCore.js";
+import { namesOrder } from "./caseCore.js";
 import type { ExpectedAmount } from "./checkerCore.js";
 
 export class PoRefused extends Error {}
@@ -18,8 +19,8 @@ const PO_NO = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9/._-]{1,38}[A-Za-z0-9]$/, 
 const AMOUNT = z.string().regex(/^\d{1,12}\.\d{2}$/, "an amount like 1850.00");
 const NewOrder = z.object({ po_no: PO_NO, vendor: z.string().trim().min(2).max(200), currency: z.string().regex(/^[A-Z]{3}$/), amount: AMOUNT, by: z.string().min(1).max(80) }).strict();
 const Link = z.object({ invoice_id: z.string().regex(/^AP-\d{1,9}$/, "is an invoice"), po_no: PO_NO, by: z.string().min(1).max(80) }).strict();
-/** `seen`: what was noted as received when the person looked; another sum since, and nothing is written. */
 const Unlink = Link.omit({ po_no: true });
+/** `seen`: what was noted as received when the person looked; another sum since, and nothing is written. */
 const Receipt = z.object({ po_no: PO_NO, amount: AMOUNT, seen: AMOUNT.optional(), by: z.string().min(1).max(80) }).strict();
 
 function parsed<T>(schema: z.ZodType<T>, v: unknown): T {
@@ -133,11 +134,12 @@ function drawn(db: DB, poNo: string, selfId: string | null): number {
   return r.n;
 }
 
-/** The order a person said this invoice is for (linkByPerson), while that link stands: a correction of the invoice takes it away. */
-export const PO_LINKED = "po.linked";
+/** The order a person said this invoice is for (linkByPerson), while that link stands: taking it back ends it, and so do a correction of the invoice and the closing of that order. */
+export const PO_LINKED = "po.linked", PO_UNLINKED = "po.unlinked";
 export function linkedOrder(db: DB, invoiceId: string): string | null {
-  const said = db.prepare("SELECT json_extract(payload_json, '$.po_no') AS po FROM audit_log WHERE event = ? AND actor = 'human' AND subject = ? ORDER BY seq DESC LIMIT 1").get(PO_LINKED, invoiceId) as { po: string } | undefined;
-  return said && db.prepare("SELECT 1 FROM purchase_order_invoices WHERE invoice_id = ? AND po_no = ?").get(invoiceId, said.po) ? said.po : null;
+  // The last word counts, not the last link: one that ended never comes back by itself.
+  const said = db.prepare("SELECT event, json_extract(payload_json, '$.po_no') AS po FROM audit_log WHERE event IN (?, ?, 'ap.corrected') AND subject = ? ORDER BY seq DESC LIMIT 1").get(PO_LINKED, PO_UNLINKED, invoiceId) as { event: string; po: string | null } | undefined;
+  return said?.event === PO_LINKED && said.po && db.prepare("SELECT 1 FROM purchase_order_invoices l JOIN purchase_orders o ON o.po_no = l.po_no WHERE l.invoice_id = ? AND l.po_no = ? AND o.status = 'OPEN'").get(invoiceId, said.po) ? said.po : null;
 }
 
 /** The same for its page: which order, who said so, and whether that can still be taken back (unlinkByPerson). */
@@ -184,14 +186,14 @@ export const drawnBy = (db: DB, poNo: string, selfId: string): string[] =>
 export function linkByPerson(db: DB, a: z.input<typeof Link>, text: string | null, now: Date): void {
   const l = parsed(Link, a), inv = db.prepare("SELECT vendor, currency, total, status, doc_kind, findings_json FROM ap_invoices WHERE id = ?").get(l.invoice_id) as { vendor: string; currency: string; total: string; status: string; doc_kind: string; findings_json: string } | undefined;
   if (!inv) throw new PoRefused(`no invoice ${l.invoice_id}`);
-  if (inv.status !== "needs_review" || inv.doc_kind !== "invoice" || !(JSON.parse(inv.findings_json) as { code: string; level: string }[]).some((f) => f.code === "amount_not_expected" && f.level === "review")) throw new PoRefused(`${l.invoice_id} does not wait for an order`);
+  if (inv.status !== "needs_review" || inv.doc_kind !== "invoice" || !(JSON.parse(inv.findings_json) as { code: string; level: string }[]).some((f) => (f.code === "amount_not_expected" || f.code === ORDER_CLOSED) && f.level === "review")) throw new PoRefused(`${l.invoice_id} does not wait for an order`);
   const had = linkedOrder(db, l.invoice_id);
   if (had) throw new PoRefused(`${l.invoice_id} is linked to order ${had} already`);
   if (text === null) throw new PoRefused(`the words of ${l.invoice_id} cannot be read, so nobody can tell which order it names`);
   const { open, named } = ordersFor(db, inv.vendor, text), o = open.find((x) => x.po_no.toUpperCase() === l.po_no.toUpperCase());
   if (!o) throw new PoRefused(`${l.po_no} is no open purchase order of this supplier`);
   if (named.length === 1) throw new PoRefused(`${l.invoice_id} names order ${named[0]!.po_no} itself`);
-  const old = named.length ? undefined : ((c) => c.named[0] ?? c.unsure.find((x) => words(text).has(x.po_no.toUpperCase())))(ordersFor(db, inv.vendor, text, "CLOSED"));
+  const old = named.length ? undefined : ((c) => [...c.open, ...c.unsure].find((x) => namesOrder(text, x.po_no)))(ordersFor(db, inv.vendor, text, "CLOSED"));
   if (old) throw new PoRefused(`${l.invoice_id} names order ${old.po_no}, which is closed`);
   if (o.currency !== inv.currency) throw new PoRefused(`${o.po_no} is in ${o.currency} and this invoice is not`);
   const left = Math.max(0, o.ordered_cents - drawn(db, o.po_no, l.invoice_id));
@@ -209,9 +211,35 @@ export function unlinkByPerson(db: DB, a: z.input<typeof Unlink>, now: Date): st
   if (!["needs_review", "ready"].includes(inv.status) || inv.proposal_id) throw new PoRefused(`${l.invoice_id} is filed for payment, paid or closed: its order is not changed any more`);
   db.transaction(() => {
     db.prepare("DELETE FROM purchase_order_invoices WHERE invoice_id = ?").run(l.invoice_id);
-    audit(db, "human", "po.unlinked", l.invoice_id, { po_no: had, by: l.by }, now);
+    audit(db, "human", PO_UNLINKED, l.invoice_id, { po_no: had, by: l.by }, now);
   })();
   return had;
+}
+
+/** A bill that waited for its order when that was closed (1 Jan 2027): closing an order never lets one go. A person ends this hold as any other that a look answers (src/lib/holdClear.ts). */
+export const ORDER_CLOSED = "order_closed";
+/**
+ * That finding, for a bill that the order check holds or held when it was last checked; null: no order it may have waited for was closed since it came in, or
+ * it is now about an open one that it names alone or that a person linked it to. So goods that come in on its own order, and a person's link, free it as before.
+ * An order closed before the bill came in holds nothing: by the order of the audit log, for a clock may step back. `holds`: the order check holds it now too: of an open order that it names, that says more.
+ * `was`: the order this finding named before; it stands also where the log does not reach back to its closing.
+ */
+export function closedWhileHeld(db: DB, inv: { id: string; vendor: string; currency: string; total: string }, text: string, holds: boolean, was?: string): { code: typeof ORDER_CLOSED; level: "review"; detail: string; po_no: string } | null {
+  if (!hasTables(db)) return null;
+  const f = ordersFor(db, inv.vendor, text), old = ordersFor(db, inv.vendor, text, "CLOSED"), all = [...old.open, ...old.unsure];
+  if (!all.length) return null;
+  const late = (db.prepare("SELECT upper(subject) AS po FROM audit_log WHERE event = 'po.closed' AND seq > COALESCE((SELECT MIN(seq) FROM audit_log WHERE event = 'ap.received' AND subject = ?), 0) ORDER BY seq DESC").all(inv.id) as { po: string }[]).map((r) => r.po);
+  if (was) late.push(was.toUpperCase());
+  const shut = [...new Set(late)].flatMap((po) => all.filter((o) => o.po_no.toUpperCase() === po));
+  const drew = (db.prepare("SELECT po_no FROM purchase_order_invoices WHERE invoice_id = ?").get(inv.id) as { po_no: string } | undefined)?.po_no, named = shut.filter((o) => namesOrder(text, o.po_no)), its = named.find((o) => o.po_no === drew) ?? named[0];
+  if (holds && f.named.length === 1) return null;
+  // Open orders are left: only what its own text says of a closed one counts beside them.
+  if ((f.open.length || f.unsure.length) && !its) return null;
+  if (f.named.length !== 1 && linkedOrder(db, inv.id)) return null;
+  const of = its ?? shut.find((o) => o.po_no === drew) ?? shut[0];
+  if (!of) return null;
+  const sure = !!its || of.po_no === drew, short = sure && of.currency === inv.currency && AMOUNT.safeParse(inv.total).success ? toCents(inv.total) - Math.max(0, of.received_cents - drawn(db, of.po_no, inv.id)) : 0;
+  return { code: ORDER_CLOSED, level: "review", po_no: of.po_no, detail: `order ${of.po_no} is closed${short > 0 ? `; ${of.currency} ${fromCents(short)} of this bill never came in` : sure ? "; a person looks whether this bill is still right" : ", and nobody said which order this bill is for"}` };
 }
 
 /** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */

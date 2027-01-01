@@ -16,16 +16,16 @@ import { NEVER_ASK } from "./supplierQuestion.js";
 export const CASE_STEPS = ["link_order", "ask_receipt", "same_bill", "ask_supplier", "ask_colleague", "cannot_tell"] as const;
 export type CaseStep = (typeof CASE_STEPS)[number];
 /** Why that step: one word of a closed list, from which the sentence is made. */
-export type CaseWhy = "number" | "amount" | "model" | "part_came" | "none_came" | "same_number" | "same_paper" | "more_than_ordered" | "without_vat" | "other_amount" | "no_order_fits" | "which_order" | "which_vat" | "closed_order" | "unknown_order" | "who_ordered" | "bought_twice" | "unsure";
+export type CaseWhy = "number" | "amount" | "model" | "part_came" | "none_came" | "same_number" | "same_paper" | "more_than_ordered" | "without_vat" | "other_amount" | "no_order_fits" | "which_order" | "which_vat" | "closed_order" | "order_shut" | "unknown_order" | "who_ordered" | "bought_twice" | "unsure";
 export interface CaseMade { step: CaseStep; why: CaseWhy; /** The order or the invoice it is about, by its id. */ about: string | null; /** Its text names more than one open order. */ several?: true }
 export const CANNOT_TELL: CaseMade = { step: "cannot_tell", why: "unsure", about: null };
 
 /** VAT on a bill where none is expected (./vatExpected.ts): said beside what is worked out, signed for by a person, and never explained away here. */
 export const VAT_NOTE = "vat_not_expected";
 /** What may hold an invoice that is looked at, and the notes that may stand beside it. Anything else: not looked at. */
-export const WORKABLE: ReadonlySet<string> = new Set(["amount_not_expected", "possible_duplicate", "vat_unclear"]);
+export const WORKABLE: ReadonlySet<string> = new Set(["amount_not_expected", "possible_duplicate", "vat_unclear", "order_closed"]);
 export const BESIDE: ReadonlySet<string> = new Set(["unusual_amount", "overdue", VAT_NOTE]);
-export interface CaseFinding { code: string; level: string; of?: string; twin_of?: string; other_supplier?: true; cleared?: string }
+export interface CaseFinding { code: string; level: string; of?: string; twin_of?: string; po_no?: string; other_supplier?: true; cleared?: string }
 /** The reasons to work out, or null: this one is not looked at. One reason of another kind beside an innocent one is enough for that. */
 export function workable(inv: { status: string; doc_kind: string; findings: readonly CaseFinding[] }): string[] | null {
   if (inv.status !== "needs_review" || inv.doc_kind !== "invoice") return null;
@@ -46,6 +46,8 @@ export interface CaseFile {
   named: readonly string[];
   /** The closed orders of this supplier, by number. */
   closed: readonly string[];
+  /** The order that was closed while this bill waited for it (./purchaseOrders.ts ORDER_CLOSED). */
+  shut?: string;
   /** There is an order of a name that may be another supplier's. */
   unsure: boolean;
   /** It carries the note VAT_NOTE: then VAT on top of an order is no explanation of a difference. */
@@ -53,24 +55,37 @@ export interface CaseFile {
   twins: readonly CaseTwin[];
 }
 
-/** An order's number as a supplier may write it otherwise: "PO 118", "po.118", "PO118", or "order 118" for PO-118. Never inside a longer number or word. */
+// What stands before an order's number, in the languages of ./labels.ts, without accents and in capitals (`plain`). YOURS: the buyer's own number, by the
+// supplier's words; THEIRS: what may be the supplier's own number for it, so it says that there is one and never which of ours it is.
+const YOURS = ["P\\.?O\\.?", "(?:CUSTOMER |YOUR )?(?:PURCHASE )?ORDERS?", "ORDER ?(?:NUMMERS?|NUMBERS?|NR|REF|REFERENCE|REFERENTIE|REFERENZ)", "INKOOP ?(?:ORDERS?|ORDER ?NUMMER|ORDER ?NR|NUMMER|NR)", "BESTELLING(?:EN)?", "BESTEL ?(?:NUMMER|NR|BON|KENMERK|REFERENTIE)", "OPDRACHT(?: ?(?:NUMMER|NR))?",
+  "UW (?:REFERENTIE|REF|KENMERK)", "(?:YOUR|CUSTOMER) REF(?:ERENCE)?", "BESTELLUNG", "BESTELL[ -]?(?:NUMMER|NR|REFERENZ)", "AUFTRAG", "AUFTRAGS[ -]?(?:NUMMER|NR)", "IHR(?:E)? (?:ZEICHEN|REFERENZ|REF)", "(?:BON DE )?COMMANDE", "VOTRE REF(?:ERENCE)?", "REF(?:ERENCE)?\\.? CLIENT",
+  "ORDINE(?: D'ACQUISTO)?", "(?:VOSTRO|VS\\.?) RIF(?:ERIMENTO)?", "PEDIDO", "ORDEN DE COMPRA", "(?:SU|SUA|VOSSA) (?:REFERENCIA|REF)", "(?:NOTA DE )?ENCOMENDA", "ZAMOWIENI[EA]", "ORDRE(?: ?(?:NUMMER|NR))?", "(?:INNKJOPS|INDKOBS)ORDRE", "BESTALLNING(?:S ?(?:NUMMER|NR))?", "(?:ER|DERES|JERES) REF(?:ERENS|ERANSE|ERENCE)?", "OBJEDNAVK[AY]", "TILAUS(?: ?NUMERO)?"].join("|"),
+  THEIRS = "ORDER CONFIRMATION|ORDERBEVESTIGING|OPDRACHTBEVESTIGING|AUFTRAGSBESTATIGUNG|CONFIRMATION DE COMMANDE|CONFERMA D'ORDINE|CONFIRMACION DE PEDIDO|ORDREBEKREFTELSE|ORDERBEKRAFTELSE",
+  // "No.", "nr", "n°", "number", "ref." between the word and the number; `SURE`: that, or a colon, without which a short number is only a number ("order 20 chairs").
+  NO = "(?:N\\.?[O0°]|N\\.|NR|NUM|NUMBER|NUMMER|NUMERO|NUMER|C|CISLO|REF|REFERENCE)(?![A-Z])\\.?", SURE = `(?:[\\s._/-]{0,3}${NO}[\\s:#]{0,3}|[\\s._/-]{0,3}[:#]\\s{0,3})`, LOOSE = `[\\s._/#:-]{0,3}(?:${NO}[\\s:#]{0,3})?`;
+/** Capitals without accents, and "nº" and "№" as "NO". Only to look for a number in: what is said of an order is its own number. */
+const plain = (text: string): string => text.slice(0, 200_000).normalize("NFKD").replace(/\p{M}/gu, "").replace(/[Łł]/g, "l").replace(/[Øø]/g, "o").replace(/[’‘]/g, "'").toUpperCase();
+
+/**
+ * An order's number as a supplier may write it otherwise: "PO 118", "po.118", "PO118", or "order 118" and "your reference: 118" for PO-118. Never inside a longer
+ * number or word. One of fewer than three digits only with its letters before it ("PO 20") or after a word and a colon or "no." ("Order no. 20").
+ */
 export function namedOtherwise(text: string, poNo: string): boolean {
-  const runs = poNo.toUpperCase().match(/[A-Z]+|\d+/g) ?? [], digits = runs.filter((r) => /\d/.test(r)), t = text.toUpperCase().slice(0, 200_000);
-  if (digits.join("").length < 3) return false;
+  const runs = poNo.toUpperCase().match(/[A-Z]+|\d+/g) ?? [], digits = runs.filter((r) => /\d/.test(r)), short = digits.join("").length < 3, t = plain(text);
+  if (!digits.length || (short && !/^[A-Z]{2,}$/.test(runs[0]!))) return false;
   if (new RegExp(`(?<![A-Z0-9])${runs.join("[\\s._/#:\\u2010-\\u2015-]{0,3}")}(?![A-Z0-9])`).test(t)) return true;
-  return digits.length === 1 && new RegExp(`(?<![A-Z])(?:PO|ORDER|PURCHASE ORDER|ORDERNUMMER|INKOOPORDER|BESTELLING|BESTELNUMMER|BESTELBON|BESTELLUNG|BESTELLNUMMER|COMMANDE)(?![A-Z])[\\s._/#:-]{0,3}(?:(?:NO|NR|NUMBER|NUMMER)\\.?[\\s:#]{0,3})?${digits[0]}(?![A-Z0-9])`).test(t);
+  return digits.length === 1 && new RegExp(`(?<![A-Z])(?:${YOURS})(?![A-Z])${short ? SURE : LOOSE}${digits[0]}(?![A-Z0-9]|[./-]\\d)`).test(t);
 }
 
-const ORDER_WORD = "PO|P\\.O\\.|PURCHASE ORDERS?|ORDERS?|ORDERNUMMERS?|ORDERNR|INKOOPORDERS?|INKOOPNUMMER|BESTELLING(?:EN)?|BESTELNUMMER|BESTELNR|BESTELBON|BESTELLUNG|BESTELLNUMMER|BESTELL-NR|COMMANDE|AUFTRAG";
 const DAY_OR_SUM = /^(?:\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.]\d{2,4}|(?:19|20)\d\d|\d{1,3}(?:\.\d{3})*\.\d{2})$/;
 /**
  * Whether it prints an order number that is none of these (`known`: this supplier's orders, open and closed, and the invoice's own
  * number). In doubt it does: then no order is offered by its amount alone. What it prints there is never said, for it is the supplier's text.
  */
 export function namesUnknownOrder(text: string, known: readonly string[]): boolean {
-  const t = text.toUpperCase().slice(0, 200_000), bare = (s: string): string => s.replace(/[^A-Z0-9]/g, ""), digits = (s: string): string => s.replace(/\D/g, ""), have = new Set(known.flatMap((k) => { const u = k.toUpperCase(); return [bare(u), (u.match(/\d+/g) ?? []).length === 1 && !/\d[A-Z]/.test(u) ? digits(u) : ""]; }).filter(Boolean));
+  const t = plain(text), bare = (s: string): string => s.replace(/[^A-Z0-9]/g, ""), digits = (s: string): string => s.replace(/\D/g, ""), have = new Set(known.flatMap((k) => { const u = k.toUpperCase(); return [bare(u), (u.match(/\d+/g) ?? []).length === 1 && !/\d[A-Z]/.test(u) ? digits(u) : ""]; }).filter(Boolean));
   const starts = [...new Set(known.flatMap((k) => /^[A-Z]{2,}/.exec(k.toUpperCase())?.[0] ?? []))].filter((x) => x !== "PO"), no = "([A-Z0-9][A-Z0-9/._-]{0,38})", found: [string, number][] = [];
-  for (const m of t.matchAll(new RegExp(`(?<![A-Z])(?:${ORDER_WORD})(?![A-Z])[\\s._/#:-]{0,3}(?:(?:NO|NR|NUMBER|NUMMER)\\b\\.?[\\s:#]{0,3})?${no}`, "g"))) found.push([m[1]!, /^P\.?O/.test(m[0]) ? 2 : 3]);
+  for (const m of t.matchAll(new RegExp(`(?<![A-Z])(?:${THEIRS}|${YOURS})(?![A-Z])${LOOSE}${no}`, "g"))) found.push([m[1]!, /^P\.?O/.test(m[0]) ? 2 : 3]);
   for (const s of starts) for (const m of t.matchAll(new RegExp(`(?<![A-Z0-9/._-])(${s}[-/._ ]?\\d[A-Z0-9/._-]{1,38})`, "g"))) found.push([m[1]!, 3]);
   return found.some(([w, least]) => { const x = w.replace(/[._/-]+$/, ""), b = bare(x); return digits(x).length >= 2 && b.length >= least && !DAY_OR_SUM.test(x) && !have.has(b); });
 }
@@ -79,6 +94,8 @@ const only = <T>(xs: readonly T[]): T | null => (xs.length === 1 ? xs[0]! : null
 
 /** The words of a text as an order number is looked for in it (./purchaseOrders.ts). */
 const words = (text: string): Set<string> => new Set(text.toUpperCase().split(/[^A-Z0-9/._-]+/).map((w) => w.replace(/[._/-]+$/, "")));
+/** Whether a text names this order, as it is written or otherwise. */
+export const namesOrder = (text: string, poNo: string): boolean => words(text).has(poNo.toUpperCase()) || namedOtherwise(text, poNo);
 
 /** The invoice may be another one again. */
 function aboutTwins(c: CaseFile): CaseMade | null {
@@ -101,7 +118,7 @@ function aboutOrder(c: CaseFile): CaseMade | null {
   }
   const several = c.named.length > 1 ? { several: true as const } : {};
   // It names one that is closed, or one that nobody recorded here: then the amount of another order says nothing.
-  const closed = c.closed.find((po) => words(c.invoice.text).has(po.toUpperCase()) || namedOtherwise(c.invoice.text, po));
+  const closed = c.closed.find((po) => namesOrder(c.invoice.text, po));
   if (!c.named.length && closed) return { step: "ask_colleague", why: "closed_order", about: closed };
   if (!c.named.length && namesUnknownOrder(c.invoice.text, [...c.orders.map((o) => o.po_no), ...c.closed, c.invoice.invoice_no])) return { step: "ask_colleague", why: "unknown_order", about: null };
   // Of several that it names, only those.
@@ -122,6 +139,7 @@ export const candidates = (c: CaseFile): CaseOrder[] =>
 export function stepByCode(c: CaseFile): CaseMade | null {
   if (c.reasons.includes("possible_duplicate")) return aboutTwins(c);
   if (c.reasons.includes("amount_not_expected")) return aboutOrder(c);
+  if (c.shut) return { step: "ask_colleague", why: namesOrder(c.invoice.text, c.shut) ? "closed_order" : "order_shut", about: c.shut };
   return c.reasons.includes("vat_unclear") ? { step: "ask_supplier", why: "which_vat", about: null } : CANNOT_TELL;
 }
 

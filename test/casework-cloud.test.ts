@@ -7,7 +7,7 @@ import type { InvoiceView } from "../cloud/src/engine/api.js";
 import { CASE_MADE } from "../src/ap/caseLedger.js";
 import { EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
-import { addPerson, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { addPerson, boundProof, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { selfPayCloud, selfPayWorld } from "./support/selfPayWorld.js";
 
 const BERGTEX = "Bergtex Textil GmbH";
@@ -42,6 +42,19 @@ describe("in the cloud", { timeout: 60_000 }, () => {
     for (const key of [A.key, viewer.session]) expect((await order(A, "/unlink", { invoice_id: id }, key)).status).toBe(403);
     expect((await order(B, "/unlink", { invoice_id: id })).status).toBe(409); expect((await order(A, "/unlink", { invoice_id: id, po_no: "PO-4471" })).status).toBe(400);
     expect((await order(A, "/unlink", { invoice_id: id }, clerk.session)).status).toBe(200); expect(SESSION_WRITE_ROUTES.has("POST /v1/engine/purchase-orders/unlink")).toBe(true);
+  });
+  it("the clerk may close an order, and that lets no held bill go: only an owner's passkey over that reason does, and its payment asks a signature", async () => {
+    c = testCloud({ engine: true }); const A = await c.tenant("northwind"), clerk = await addPerson(c, "northwind", A.session, "clerk", "Clara"), WHY = "the other half was delivered to the shop in Kade";
+    const post = (path: string, body: unknown, key = A.session) => c!.req("POST", path, { key, body }), one = async (id: string) => (await all(A)).find((i) => i.id === id)!;
+    await order(A, "", { po_no: "PO-4471", vendor: BERGTEX, currency: "EUR", amount: "1850.00" }, clerk.session); await order(A, "/receipt", { po_no: "PO-4471", amount: "1000.00" }, clerk.session);
+    const id = await upload(A, `${EN}\nYour order: PO-4471`); expect((await one(id)).status).toBe("needs_review");
+    expect((await order(A, "/close", { po_no: "PO-4471" }, clerk.session)).json.checked_again).toEqual([]);
+    const held = await one(id); expect(held.status).toBe("needs_review"); expect(held.findings.filter((f) => f.level === "review")).toMatchObject([{ code: "order_closed", message: expect.stringMatching(/^order PO-4471 is closed; EUR \d+\.\d\d of this bill never came in$/) }]);
+    expect((await post(`/v1/engine/invoices/${id}/pay`, {})).status).toBeGreaterThanOrEqual(400);
+    expect((await post("/v1/engine/hold-actions/challenge", { action: "clear_hold", target: id, text: WHY }, clerk.session)).status).toBe(403); expect((await post(`/v1/engine/invoices/${id}/hold-cleared`, { note: WHY })).status).toBe(400); expect((await one(id)).status).toBe("needs_review");
+    const proof = await boundProof(c, A.session, A.ownerPasskey, { action: "clear_hold", target: id, text: WHY }); expect((await post(`/v1/engine/invoices/${id}/hold-cleared`, { note: WHY, ...proof })).status).toBe(200);
+    expect((await one(id)).status).toBe("ready");
+    expect((await post(`/v1/engine/invoices/${id}/pay`, {})).json).toMatchObject({ proposal: { status: "PENDING_APPROVAL" } });
   });
 });
 
