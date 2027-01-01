@@ -9,6 +9,8 @@ import { namesOf, tags } from 'shared.bicep'
 param location string = resourceGroup().location
 @description('The keys in the HSM that wrap the server\'s own keys, oldest first (services/vault.bicep). Empty: none, and the six lie in plain in the vault. deploy.sh fills it in when the part "vault" is on (parts.json).')
 param wrappingKeys array = []
+@description('Whether the backups are copied once more into a Backup vault of Azure (services/defence-outside.bicep). deploy.sh says so when the parts "defence" and "backup" are both on.')
+param outsideCopy bool = false
 
 var names = namesOf(uniqueString(resourceGroup().id))
 // Built-in roles, the same in every Azure (learn.microsoft.com/azure/role-based-access-control/built-in-roles).
@@ -98,6 +100,27 @@ resource files 'Microsoft.Storage/storageAccounts@2025-06-01' = {
   }
 }
 
+// ---- A vault of Azure Backup for a copy of the backups, outside the reach of whoever manages this sandbox (services/defence.md). It is here and not with its part,
+// because the fence of the account below names it, and lets in what it names. Empty it costs nothing.
+
+resource outside 'Microsoft.DataProtection/backupVaults@2025-07-01' = if (outsideCopy) {
+  name: names.outside
+  location: location
+  tags: union(tags, { part: 'defence' })
+  identity: { type: 'SystemAssigned' } // the only kind that works for blobs
+  properties: {
+    // Two regions, both in Sweden.
+    storageSettings: [{ datastoreType: 'VaultStore', type: 'GeoRedundant' }]
+    securitySettings: {
+      // What is deleted stays 14 days, and this cannot be switched off again by anybody: that is what it is for.
+      softDeleteSettings: { state: 'AlwaysOn', retentionDurationInDays: 14 }
+      // A copy cannot be deleted before its day. Not locked: the owner can still take this one back (services/defence.md).
+      immutabilitySettings: { state: 'Unlocked' }
+    }
+    featureSettings: { crossRegionRestoreSettings: { state: 'Disabled' }, crossSubscriptionRestoreSettings: { state: 'Disabled' } }
+  }
+}
+
 // ---- The lease, and the place for backups (what writes them is services/backup.bicep).
 
 resource blobs 'Microsoft.Storage/storageAccounts@2025-06-01' = {
@@ -112,14 +135,21 @@ resource blobs 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     supportsHttpsTrafficOnly: true
     allowSharedKeyAccess: false
     allowBlobPublicAccess: false
-    allowCrossTenantReplication: false
-    publicNetworkAccess: 'Enabled' // to the subnet above only
-    networkAcls: onlyApps
+    // Azure Backup copies into storage of Microsoft's own directory, and refuses without this (UserErrorCrossTenantOrsPolicyDisabled; its page of 19 Aug 2026). Whoever may
+    // change this account could set it himself, so it gives nobody a right that he had not.
+    allowCrossTenantReplication: outsideCopy
+    publicNetworkAccess: 'Enabled' // to the subnet above, and to that one vault
+    networkAcls: union(
+      onlyApps,
+      outsideCopy ? { resourceAccessRules: [{ tenantId: tenant().tenantId, resourceId: outside.id }] } : {}
+    )
   }
   resource service 'blobServices' = {
     name: 'default'
     properties: {
       isVersioningEnabled: true
+      // Azure Backup follows the changes with it and switches it on itself; named, so that applying this again does not take it away.
+      ...(outsideCopy ? { changeFeed: { enabled: true } } : {})
       deleteRetentionPolicy: { enabled: true, days: 14 }
       containerDeleteRetentionPolicy: { enabled: true, days: 14 }
     }

@@ -11,7 +11,7 @@ type Lang = "en" | "nl";
 type Step = 0 | 1 | 2 | 3 | 4 | null;
 const SIDES: readonly (readonly [PartName | "person", string, Step])[][] = [
   [["person", "users", 0], ["mail", "receipt", 0], ["m365", "layout-dashboard", 0], ["events", "zap", 0], ["teams", "presentation", 2], ["copilot", "circle-help", null], ["ask", "info", null], ["speech", "smartphone", null]],
-  [["readers", "sparkles", 1], ["shield", "shield-check", 1], ["translate", "file-check", null], ["auditCopy", "file-lock-2", 3], ["evidence", "circle-check", 4], ["backup", "database", 4], ["vault", "lock", null], ["monitor", "triangle-alert", null], ["sentinel", "shield-alert", null], ["load", "arrow-left-right", null], ["fraudlab", "bot", null]],
+  [["readers", "sparkles", 1], ["shield", "shield-check", 1], ["translate", "file-check", null], ["auditCopy", "file-lock-2", 3], ["evidence", "circle-check", 4], ["backup", "database", 4], ["vault", "lock", null], ["monitor", "triangle-alert", null], ["sentinel", "shield-alert", null], ["defence", "circle-dot", null], ["load", "arrow-left-right", null], ["fraudlab", "bot", null]],
 ];
 const W = {
   en: {

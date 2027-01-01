@@ -289,7 +289,10 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    // Done is two lines: who and how much, then that it is paid and who says so. The one message of this payment was changed for it; there is no second.
+    const of238 = () => w.tm.there(ANNA).map(wordsOf).filter((t) => t.includes("238"));
+    await until("a message that it was paid", () => of238().some((t) => /^Paid\./m.test(t)));
+    expect(of238()).toEqual(["Bergtex Textil GmbH, EUR\u00a0238.00\nPaid. The bank confirms it."]);
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {
@@ -497,12 +500,12 @@ describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () =
     // Looked up once in half a minute: the first look into the drop may not have ended at the first.
     const { s, life } = await until("a look into the drop", async () => { const r = await read(); return (r.life.mail as { last_look_at: string | null }).last_look_at ? r : null; }, 70_000, 2_000);
     expect(s.parts.filter((p) => !p.on || !p.started)).toEqual([]);
-    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, ask: { asked: true }, speech: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
+    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, defence: { open: 2, part: false, late: false }, readers: { asked: true }, ask: { asked: true }, speech: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
     for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
       // Without its script: the example in it has one of the sandbox's own made-up suppliers on it, whoever has that one on file.
       const { status, text: whole } = await at.ask(p), text = outsideScripts(whole);
       expect([p, status]).toEqual([p, 200]);
-      for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
+      for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", "Somebody asked for a key", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
     }
   });
 });

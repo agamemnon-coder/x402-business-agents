@@ -27,6 +27,7 @@ const WHOLE = {
   speech: { AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${ID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: ID, AZURE_SPEECH_DAY_CENTS: "100" },
   monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
   backup: BACKUP,
+  defence: { AZURE_DEFENCE_RECORDS: "https://purserblobstest.blob.core.windows.net/defence", AZURE_DEFENCE_IDENTITY: ID },
   copilot: { [COPILOT_NAME]: "on" },
   m365: { [M365_NAMES.tenant]: ID, [M365_NAMES.client]: ID, [M365_NAMES.secret]: SECRET },
   teams: { [TEAMS_NAMES.tenant]: ID, [TEAMS_NAMES.client]: ID, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot" },
@@ -44,7 +45,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, openCompany: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, defence: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, openCompany: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     // One may not be on yet: its row in the register is not whole (test/azure-translate.test.ts has its settings).
     expect(Object.entries(parts!).filter(([, v]) => !v).map(([k]) => k)).toEqual(fallbackRecorded("azure-translator") ? [] : ["translate"]);
@@ -221,7 +222,7 @@ describe("as the server runs them", () => {
     keepOnly(env, s);
     expect([env.IDENTITY_ENDPOINT, env.IDENTITY_HEADER]).toEqual([undefined, undefined]);
     vi.stubEnv("IDENTITY_ENDPOINT", "");
-    for (const p of ["mail", "backup", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
+    for (const p of ["mail", "backup", "defence", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
     expect(() => only()).not.toThrow();
   });
 });
