@@ -65,6 +65,6 @@
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
   "scripts/pr-change-ticket.ts": "51e1beb8e5f7781fb72cdab9da48cdd38577b97aa96c2c7f5a0c96cb69a37cd2",
   "scripts/deploy.ts": "1cd2e2089940864983fcfc52acead0130fbd4333b084c83053f0b3031e26c1cb",
-  "docs/security/code-scan.json": "17333b32ad6c014631f6e8399e13207468f530445991d7abddd6783a4e9982bc"
+  "docs/security/code-scan.json": "e315459e72f8a39799be7cbd377fd13b4958720d1bd205537b41fa999aa4153b"
  }
 }

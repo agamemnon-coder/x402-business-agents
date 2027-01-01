@@ -68,6 +68,20 @@ function putBack(db: DB, p: UnknownPayment, now: Date): boolean {
   return true;
 }
 
+/**
+ * The same said of a payment that still waits for a signature and that the host's record has in a file for the company's own bank, or at Airwallex
+ * while it is to go from the own bank. Only a word for whoever shows it (cloud/src/billState.ts): the engine reads nothing of it, asks the host again
+ * before anything runs (./outside.ts), and refuses it there. It is no transfer to look up, so it is not SENT_BEFORE_RESTORE.
+ */
+export const OUT_BEFORE_RESTORE = "payment.sent_before_restore";
+/** Written once per payment. */
+export function noteOutBefore(db: DB, p: UnknownPayment, where: "own_bank_file" | "airwallex", now: Date): void {
+  db.transaction(() => {
+    if (db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ?").get(OUT_BEFORE_RESTORE, p.proposal_id)) return;
+    audit(db, "system", OUT_BEFORE_RESTORE, p.proposal_id, { request_id: p.request_id, terms_sha256: p.terms_sha256, where, note: "this ledger was restored to a point before this bill left it: whether it was paid is unknown; nothing is sent" }, now);
+  }).immediate();
+}
+
 const marked = (db: DB, proposalId: string): boolean => !!db.prepare("SELECT 1 FROM audit_log WHERE event = ? AND subject = ?").get(SENT_BEFORE_RESTORE, proposalId);
 
 /** Whether this payment, or a line of this batch, is marked and still has no payout row: nobody has asked the bank yet. */

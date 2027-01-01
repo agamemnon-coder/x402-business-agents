@@ -8,8 +8,8 @@ import type { TenantDb } from "./tenant.js";
 
 /** The engine's own words (src/policy/blocked.ts), written here again as the routes hold none of its code; test/bill-unsettled.test.ts holds the two together. */
 export const BLOCKED_EVENT = "execution.blocked", LOOKUP_CLEAR_EVENT = "execution.lookup_clear";
-/** A ledger put back to an earlier copy: its host's own record says this request went to the bank (src/payouts/sentBeforeRestore.ts). */
-export const SENT_BEFORE_RESTORE = "transfer.sent_before_restore";
+/** A ledger put back to an earlier copy: its host's own record says this request went to the bank, or, of one that waits for a signature, that its bill left in a file for the own bank (src/payouts/sentBeforeRestore.ts). */
+export const SENT_BEFORE_RESTORE = "transfer.sent_before_restore", OUT_BEFORE_RESTORE = "payment.sent_before_restore";
 export const ANOTHER_PAYMENT = ["already_paid", "payout_underway", "filed_at_own_bank", "paid_before_restore"] as const;
 
 /** out: its payout is at the bank, sent or paid, or in a file for the company's own bank that a person took. sent: nothing on record
@@ -56,6 +56,9 @@ async function some<T>(ids: string[], read: (some: { in: string[] }) => Promise<
   return out;
 }
 
+/** The signed batch a payment was approved in, by its own row of the log. */
+const batchOf = (r: { payload_json: string }): string | null => { const b = obj(r.payload_json).batch, id = b && typeof b === "object" ? (b as { id?: unknown }).id : null; return typeof id === "string" ? id : null; };
+
 /** Rows of the log in its own order. Sorted here: asked for in that order, the database walks the company's whole log by its key instead of the few rows by their subject. */
 export const bySeq = <T extends { seq: number }>(rows: T[]): T[] => rows.sort((a, b) => a.seq - b.seq);
 
@@ -79,26 +82,28 @@ export async function openRequests(db: TenantDb, bills: readonly Bill[]): Promis
   const read = (r: Row, qs: readonly Request[]): void => { const p = obj(r.payload_json); for (const q of qs) {
     if (r.event === "proposal.executing" || r.event === "proposal.executed") { q.began = Math.max(q.began, r.seq); if (r.event === "proposal.executing") q.found = []; else q.ended = r.seq; }
     else if (r.event === "proposal.failed" || r.event === "proposal.needs_reapproval") q.ended = r.seq;
-    else if (r.event === SENT_BEFORE_RESTORE) q.restored = true;
+    else if (r.event === SENT_BEFORE_RESTORE || r.event === OUT_BEFORE_RESTORE) q.restored = true;
     else if (r.event === "payment.rationale") q.failedAtBank = p.outcome === "failed" ? r.seq : 0;
     else if (r.event === BLOCKED_EVENT) { const check = String(p.check ?? ""); if (FOUND.has(check)) q.found.push({ check, reason: String(p.reason ?? "") }); }
     else if (r.event === LOOKUP_CLEAR_EVENT) { const ends = Array.isArray(p.ends) ? p.ends as unknown[] : [];
       q.found = q.found.filter((f) => !ends.some((e) => e === f.check || !!e && typeof e === "object" && (e as { check?: unknown }).check === f.check && String((e as { reason?: unknown }).reason).slice(0, 400) === f.reason)); }
-    else if (r.event === "proposal.approved") { const b = p.batch && typeof p.batch === "object" ? (p.batch as { id?: unknown }).id : null; if (typeof b === "string") q.batch = b; }
   } };
-  const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "payment.rationale", SENT_BEFORE_RESTORE, BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
+  const events = ["proposal.created", "proposal.approved", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "payment.rationale", SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE, BLOCKED_EVENT, LOOKUP_CLEAR_EVENT];
   const of = async (ids: string[], event: string[]) => bySeq(await some(ids, (subject) => db.select<Row>("audit_rows", { event: { in: event }, subject })));
-  for (const r of await of([...owners.keys()], events)) { const qs = owners.get(r.subject)!; for (const q of qs) q.read = true; read(r, qs); }
-  // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id.
+  const own = await of([...owners.keys()], events);
+  for (const r of own) for (const q of owners.get(r.subject)!) { q.read = true; if (r.event === "proposal.approved") q.batch = batchOf(r) ?? q.batch; }
+  // A line of a signed batch is stopped with its batch, whose rows carry the batch's own id. Both are read in the log's one order: a line that
+  // went on, or was looked up, after its batch was stopped is stopped no more.
   const lines = new Map<string, Request[]>(); for (const qs of owners.values()) for (const q of qs) if (q.batch) lines.set(q.batch, [...(lines.get(q.batch) ?? []), q]);
-  for (const r of await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])) read(r, lines.get(r.subject)!);
+  for (const r of bySeq([...own, ...await of([...lines.keys()], [BLOCKED_EVENT, LOOKUP_CLEAR_EVENT])])) read(r, owners.get(r.subject) ?? lines.get(r.subject)!);
 
   // Every payout of these invoices, and the request each belongs to (the register names it).
-  const pays = await some([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string }>("payments", { invoice_id }));
+  const pays = await some([...bill.keys()], (invoice_id) => db.select<{ id: string; invoice_id: string; status: string; body_json: string }>("payments", { invoice_id }));
   const named = new Map((await some(pays.map((p) => `transfer:${p.id}`), (id) => db.select<{ id: string; body_json: string }>("transactions", { id }))).map((t) => [t.id, (obj(t.body_json).approval as { proposal_id?: unknown } | undefined)?.proposal_id]));
   // A file's rows carry its request id; what a person said the bank did with it, the request's own.
   const filed = pays.filter((p) => p.status.toLowerCase() === "filed"), took = new Map<string, boolean>();
-  const reqOf = (p: { id: string; invoice_id: string }): string => { const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
+  /** One that this ledger has no row for (src/payouts/goesUpAs.ts) is of no request it has, and says nothing of any. */
+  const reqOf = (p: { id: string; invoice_id: string; body_json: string }): string => { if (obj(p.body_json).unknown_to_ledger === true) return p.id; const q = named.get(`transfer:${p.id}`); return typeof q === "string" ? q : bill.get(p.invoice_id)!.proposal_id ?? p.id; };
   if (filed.length) for (const r of (await of([...new Set(filed.flatMap((p) => [p.id, reqOf(p)]))], [...TAKEN, CLEARED, RETURNED]))) for (const p of filed) if (r.subject === p.id || r.subject === reqOf(p)) took.set(p.id, r.event === CLEARED ? obj(r.payload_json).answer === "paid" : r.event !== RETURNED);
   const out = new Map<string, (Unsettled & { rejected: boolean })[]>();
   for (const b of bills) {

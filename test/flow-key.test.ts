@@ -278,6 +278,17 @@ describe("nothing told twice, nothing lost", () => {
     expect((await ask(key, "held", hold.cursor)).items.map((i) => [i.id, i.state])).toEqual([["AP-1", "unsure"]]);
   });
 
+  it("closed with its batch at Airwallex: that hold is told too, and not of a line the bank has all the same", async () => {
+    for (const [id, paid] of [["AP-1", "CANCELLED"], ["AP-2", "conflict"]] as const) {
+      await comesIn(A, id, "ready", { proposal: `P-${id}` }); await moves(A, id, "ready", "waiting_cfo", { proposal: `P-${id}` }); await log(A, "proposal.approved", `P-${id}`); await log(A, "proposal.executing", `P-${id}`);
+      const start = (await ask(key, "held")).cursor;
+      await invoice(c, A.id, id, { proposal: `P-${id}`, paid: "SUBMITTING" }); await log(A, "proposal.failed", `P-${id}`); await moves(A, id, "waiting_cfo", "blocked", { proposal: `P-${id}` });
+      const told = await ask(key, "held", start); expect(told.items.map((i) => i.state)).toEqual(["unsure"]);
+      await invoice(c, A.id, id, { status: "blocked", proposal: `P-${id}`, paid }); await log(A, "transfer.closed_with_batch", `T-${id}`, { request_id: `T-${id}`, proposal_id: `P-${id}`, batch_id: "B-1" });
+      expect((await ask(key, "held", told.cursor)).items.map((i) => [i.id, i.state]), paid).toEqual(paid === "conflict" ? [] : [[id, "held"]]);
+    }
+  });
+
   it("what is over when it is asked is left out: signed, paid by code within the limit, rejected, or gone", async () => {
     const start = (await ask(key, "waiting")).cursor;
     for (const id of ["AP-1", "AP-2", "AP-3", "AP-4", "AP-5"]) { await comesIn(A, id, "ready"); await moves(A, id, "ready", "waiting_cfo"); await log(A, "proposal.created", `P-${id}`); }

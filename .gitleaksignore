@@ -759,3 +759,6 @@ d20dc49526aca05c482a50a0baf72ad903af22c3:infra/azure/services/m365.bicep:generic
 d6139d07c6f269141cea1636ddbe86b3fc86899b:test/fixtures/azure-ledger-receipt.json:generic-api-key:12
 # A made-up secret in the shape Entra gives one, in the first version of a test of the owner's script; checked by hand.
 2ac3f491fc5fb40cbbe0d9ae94f42f6fcbc302e9:test/azure-owner.test.ts:azure-ad-client-secret:55
+# Two more, checked by hand: Azure's public id of the role Key Vault Secrets User again, and a made-up key name that counts up, in a test.
+c7caae901bc9d31789bdeaa5ae22a0166fd15aec:infra/azure/services/load.bicep:generic-api-key:19
+9ddb8cfb2bed3fe8ce23b9e2c34443ded7290699:test/azure-sentinel.test.ts:generic-api-key:150

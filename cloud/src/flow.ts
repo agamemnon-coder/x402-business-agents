@@ -26,7 +26,7 @@ import { isEml } from "../../src/lib/mailFile.js";
 import { noFormula } from "../../src/lib/csv.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
-import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
+import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import { randomToken } from "./crypto.js";
 import { noteEngineCompany } from "./edge/autopilot.js";
@@ -143,13 +143,13 @@ const MOVED = ["ap.received", "ap.status"], MOVES = { in: MOVED };
 /** The bank held something else under a payout than its row says (src/payouts/rowConflict.ts), or a payout this ledger has no row for: the payout is in the row, by its request id. */
 const FOUND_THERE = ["transfer.row_conflict", "transfer.found_after_close", "bank_statement.after_thrown_away", "transfer.ledger_behind"];
 /** What makes a payment one that may have been paid: sending it stopped, a check found another payment of the invoice (./billState.ts), or it was sent before this ledger was put back. */
-const LOST = ["proposal.failed", BLOCKED_EVENT, SENT_BEFORE_RESTORE];
+const LOST = ["proposal.failed", BLOCKED_EVENT, SENT_BEFORE_RESTORE, OUT_BEFORE_RESTORE];
 /** What says that nothing of it is out after all: how the bank ended it, or that it never had it. */
-const KNOWN = ["transfer.status", "transfer.never_sent", "transfer.closed_unsent", "transfer.refused", "payment.rationale", "bank_file.given_back", "bank_statement.check_cleared", LOOKUP_CLEAR_EVENT];
+const KNOWN = ["transfer.status", "transfer.never_sent", "transfer.closed_unsent", "transfer.refused", "transfer.closed_with_batch", "payment.rationale", "bank_file.given_back", "bank_statement.check_cleared", LOOKUP_CLEAR_EVENT];
 /** Which of the two a row says, if any. */
 function says(r: LogRow): "lost" | "known" | null {
   const p = obj(r.payload_json);
-  if (FOUND_THERE.includes(r.event) || r.event === "proposal.failed" || r.event === SENT_BEFORE_RESTORE) return "lost";
+  if (FOUND_THERE.includes(r.event) || r.event === "proposal.failed" || r.event === SENT_BEFORE_RESTORE || r.event === OUT_BEFORE_RESTORE) return "lost";
   if (r.event === BLOCKED_EVENT) return (ANOTHER_PAYMENT as readonly unknown[]).includes(p.check) ? "lost" : null;
   if (r.event === "transfer.status") return p.status === "FAILED" || p.status === "CANCELLED" ? "known" : null;
   if (r.event === "payment.rationale") return p.outcome === "failed" ? "known" : null;

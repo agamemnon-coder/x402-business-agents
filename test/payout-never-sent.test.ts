@@ -13,6 +13,8 @@ import { ActVerifier, airwallexActions, memoryActStore, type ActStore } from "..
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { batchesFor } from "../src/cloudsync/client.js";
 import { NEVER_SENT_APART_MS } from "../src/payouts/neverSent.js";
+import { testCloud } from "./support/cloud.js";
+import { push } from "./support/pushed.js";
 import { reconcileOpenPayouts } from "../src/payouts/reconcileOpen.js";
 import { recordFoundAfterClose, replacementRequestId } from "../src/payouts/requestId.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
@@ -213,6 +215,16 @@ describe("a payment to an added supplier whose bank never answered", () => {
     expect([c.events("transfer.found_after_close"), c.sent.length, c.bank.transfers.length]).toEqual([1, 1, 1]);
   });
 
+  it("a transfer that appears after the close and had failed at the bank: a person looks, and nobody is told that the bill may have been paid", async () => {
+    const c = await unanswered({ made: true }), look = c.calls.findTransferByRequestIdStrict;
+    c.calls.findTransferByRequestIdStrict = async () => undefined;
+    await closed(c);
+    c.calls.findTransferByRequestIdStrict = look; c.bank.transfers[0]!.status = "FAILED";
+    later(HOUR);
+    expect((await c.acts.reconcile()).found_after_close).toEqual([c.rid]);
+    const cloud = testCloud(); try { const up = await push(cloud, c.db); expect([up.payouts.get(c.rid), await up.of(c.invoiceId)]).toEqual(["cancelled", { status: "needs_review", open: [], stand: null }]); } finally { cloud.close(); }
+  });
+
   it("it appears between the new plan and its signature: the new payment is refused before anything is sent; and one is not planned", async () => {
     const c = await unanswered({ made: true });
     const look = c.calls.findTransferByRequestIdStrict;
@@ -248,8 +260,15 @@ describe("a payment to an added supplier whose bank never answered", () => {
     const r = restored();
     for (let i = 0; i < 4; i++) { later(HOUR); await r.acts.reconcile(); }
     expect([r.row(c.rid).status, r.events("transfer.ledger_behind"), (await r.host.invoice(c.invoiceId))!.status]).toEqual(["SUBMITTING", 1, "waiting_cfo"]);
-    // And the payment the bank holds, which this ledger does not know, goes up with its bill.
-    expect(pushed(r.db, replacementRequestId(c.rid))).toMatchObject({ invoice_id: c.invoiceId, status: "conflict" });
+    // And the payment the bank holds, which this ledger does not know, goes up with its bill. The bank fails it later, and says so when it is asked
+    // again: that goes up too, for the cloud keeps what it was told. This bill's own payment is still not known to have ended.
+    const next = replacementRequestId(c.rid), cloud = testCloud();
+    try {
+      const up = await push(cloud, r.db); expect([up.payouts.get(next), (await up.of(c.invoiceId)).stand]).toEqual(["conflict", "unfinished"]);
+      const was = c.bank.transfers[0]!.status; c.bank.transfers[0]!.status = "FAILED"; later(HOUR); await r.acts.reconcile(); later(HOUR); await r.acts.reconcile(); c.bank.transfers[0]!.status = was;
+      expect(r.events("transfer.ledger_behind")).toBe(2);
+      const then = await up.again(r.db); expect([then.payouts.get(next), then.payouts.get(c.rid)]).toEqual(["failed", "submitting"]);
+    } finally { cloud.close(); }
     // The same ledger, its payment cut off while it ran: the resume would send it again.
     const x = restored();
     x.db.prepare("UPDATE proposals SET status = 'EXECUTING' WHERE proposal_id = ?").run(c.p.id);

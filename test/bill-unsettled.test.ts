@@ -11,6 +11,7 @@ import * as engine from "../src/policy/blocked.js";
 import { homeFigures } from "../cloud/src/portalHome.js";
 import { TenantDb, type Table } from "../cloud/src/tenant.js";
 import { testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
+import { saysOf } from "./support/saidOfPayment.js";
 
 let c: TestCloud, A: TestTenant, B: TestTenant, n = 0, seq = 0;
 beforeAll(async () => { c = testCloud({}); A = await c.tenant("northwind"); B = await c.tenant("other-co"); });
@@ -43,6 +44,8 @@ describe("every request of an invoice, an older one beside a new one that waits"
     ["began, then given back by the engine with nothing out", [["proposal.executing", "P"], ["proposal.failed", "P"], back], [], []],
     ["began, and nobody said how it ended", [["proposal.executing", "P"]], [], ["P sent"]],
     ["its answer was lost", [["proposal.executing", "P"], ["proposal.failed", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
+    ["its payout was closed, and it was begun again since: nobody said how that ended", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.executing", "P"]], [{ id: "r1", status: "cancelled", proposal: "P" }], ["P sent"]],
+    ["its payout was closed, it was begun again, and that run failed too", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], [{ id: "r1", status: "cancelled", proposal: "P" }], []],
     ["its answer was lost, and then its time was over", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [{ id: "r1", status: "submitting", proposal: "P" }], ["P sent"]],
     ["its answer was lost, and the register has no row", [["proposal.executing", "P"], ["proposal.failed", "P"], ["proposal.expired", "P"]], [], ["P sent"]],
     ["at the bank, whatever the invoice says since", [["proposal.executing", "P"], ["proposal.executed", "P"], back], [{ id: "r1", status: "sent", proposal: "P" }], ["P out"]],
@@ -144,6 +147,15 @@ describe("what Purser says in words, here and to another AI, over a payment that
     const f = await bill({ status: "bank_file", proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], ["proposal.executed", "P", { status: "FILED" }]], [{ id: "r1", status: "filed", proposal: "P" }]);
     expect((await route(f.id)).structuredContent.route).toBe("bank_file"); expect(await ask(`Is ${f.id} paid?`)).toMatch(/only your bank's statement/);
   });
+  it("a batch that was stopped over another payment, and its line: only what came after that answers it", async () => {
+    const at = async (...evs: Ev[]) => { const b = `B-${n + 1}`; return (await bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), ["proposal.approved", "P", { batch: { id: b } }], ...evs], [{ id: "r1", status: "failed", proposal: "P" }])).why; };
+    const stop: Ev = ["execution.blocked", "B", { check: "paid_before_restore", reason: "r" }], clear: Ev = ["execution.lookup_clear", "P", { ends: ["paid_before_restore"] }], went: Ev[] = [["proposal.executing", "P"], ["proposal.executed", "P"]];
+    expect(await at(stop)).toEqual(["P another"]);
+    // Looked up and not found, or sent after all and failed at the bank: nothing of it is out.
+    expect(await at(stop, clear)).toEqual([]); expect(await at(stop, ...went)).toEqual([]);
+    // Stopped after that: that is not answered yet.
+    expect(await at(clear, stop)).toEqual(["P another"]); expect(await at(...went, stop)).toEqual(["P another"]);
+  });
   it("what the record shows did not go out is not said to be uncertain: a line of a batch that never began, and a payout the bank marked failed", async () => {
     const batch: Ev[] = [["proposal.approved", "B"], ["proposal.executing", "B"], ["proposal.failed", "B"]], signed: Ev = ["proposal.approved", "P", { batch: { id: "B" } }], sent: Ev[] = [["proposal.executing", "P"], ["proposal.failed", "P"]];
     const line = async (...more: Ev[]) => { const at = `B-${n + 1}`; return bill({ status: "waiting_cfo", proposal: "P" }, [...filed("P"), [signed[0], signed[1], { batch: { id: at } }], ...batch, ...more]); };
@@ -168,6 +180,18 @@ describe("what Purser says in words, here and to another AI, over a payment that
       const before = await bill({ status, proposal: "P" }, [...filed("P"), ["proposal.approved", "P"], block("paid_before_restore"), ["proposal.cancelled", "P"]]);
       expect(before.why, status).toEqual(status === "rejected" ? ["P another"] : []);
     }
+  });
+  it("a bill that a person closed as paid another way counts as paid everywhere; that Purser may have paid it too is said beside it, while it may be so", async () => {
+    const evs: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"], back, ["ap.paid_elsewhere", "AP"]], TWICE = /paid twice|twee keer betaald/, NOT_CERTAIN = /not certain|onzeker|may have been paid|kan al betaald zijn/i;
+    const said = async (status: string) => { const r = await bill({ status: "paid_elsewhere", proposal: null }, evs, [{ id: "r1", status, proposal: "P" }]); return { r, says: await saysOf(c.env.sql, A.id, r.id, new Date(AT)) }; };
+    const may = await said("conflict"), of = (s: typeof may, who: RegExp) => s.says.filter((x) => who.test(x.who)).map((x) => x.what);
+    expect(may.r.why).toEqual(["P sent"]);
+    expect(may.r.home.stands[may.r.id], "the first screen counts it as no question about paying it").toBeUndefined();
+    const ASKED = /AI client's list|is it paid|route_money_out|head line|supplier's list|pane in Office/;
+    expect(of(may, ASKED).length).toBeGreaterThanOrEqual(8); for (const w of of(may, ASKED)) { expect(w).toMatch(TWICE); expect(w).not.toMatch(NOT_CERTAIN); }
+    expect(of(may, /monthly report/)).toEqual(["elsewhere"]);
+    const over = await said("failed"); expect(over.r.why).toEqual([]);
+    for (const x of over.says) { expect(x.what, x.who).not.toMatch(TWICE); expect(x.what, x.who).not.toMatch(NOT_CERTAIN); }
   });
   it("the bank holds something under a payout that the ledger closed: never that nothing is out, also not of an invoice that waits for a person", async () => {
     const closed: Ev[] = [...filed("P"), ["proposal.approved", "P"], ["proposal.executing", "P"], ["proposal.failed", "P"]], odd = [{ id: "r1", status: "conflict", proposal: "P" }];

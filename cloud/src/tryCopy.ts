@@ -1438,6 +1438,7 @@ export const LIVE = {
     "transfer.row_conflict": "Two records point at one payment. A person checks it.",
     "transfer.left_to_follow_up": "The bank has the payment, and a last step after that failed. Purser finishes that step. Nothing is sent again.",
     "transfer.not_at_bank": "The bank has no payment under this number yet. Purser asks again in an hour.",
+    "transfer.closed_with_batch": "Its batch at the bank was stopped or not carried out, and this payment was closed with it.",
     "transfer.never_sent": "The bank was asked twice and has nothing of this payment. Its invoice can be paid again, with a new signature.",
     "transfer.terms_changed_at_airwallex": "The transfer was changed at the bank and is not what was signed. It is not booked. A person checks it.",
     "transfer.refused_at_airwallex": "It was rejected at the bank and is not paid. Cancel the transfer there, or resubmit it.",

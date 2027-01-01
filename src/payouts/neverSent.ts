@@ -58,7 +58,9 @@ export async function closeIfNeverSent(db: DB, rail: ClosedLookup, requestId: st
   return db.transaction((): boolean => {
     if (!over(db, requestId, at)) return false;
     if (later) {
-      if (!db.prepare("SELECT 1 FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ?").get(requestId)) {
+      // Once for each word of the bank: that it ended there meanwhile is news to whoever is told that it may have been paid (./goesUpAs.ts).
+      const last = db.prepare("SELECT json_extract(payload_json, '$.later') AS later, json_extract(payload_json, '$.status') AS status FROM audit_log WHERE event = 'transfer.ledger_behind' AND subject = ? ORDER BY seq DESC LIMIT 1").get(requestId) as { later: string; status: string } | undefined;
+      if (last?.later !== later.requestId || last.status !== later.status) {
         audit(db, "awx-executor", "transfer.ledger_behind", requestId, { request_id: requestId, later: later.requestId, status: later.status, approval_sha256: row.approval_sha256 }, now);
       }
       return false;
@@ -72,9 +74,12 @@ export async function closeIfNeverSent(db: DB, rail: ClosedLookup, requestId: st
   }).immediate();
 }
 
-/** The payouts closed with nothing at the bank within CLOSED_LOOKUP_DAYS, and not found there since: still looked up. */
-export function closedLately(db: DB, now: Date): PayoutRow[] {
+/**
+ * The payouts closed with nothing at the bank within CLOSED_LOOKUP_DAYS, and not found there since: still looked up. `how`: as never sent, or
+ * with the Airwallex batch that Purser refused (READ_BACK_DIFFERS), whose lines the bank may have under another payment all the same.
+ */
+export function closedLately(db: DB, now: Date, how: "closed_unsent" | "READ_BACK_DIFFERS" = "closed_unsent"): PayoutRow[] {
   const since = new Date(now.getTime() - CLOSED_LOOKUP_DAYS * 24 * 3600_000).toISOString();
   return (db.prepare(`SELECT request_id, transfer_id, invoice_no, amount, currency, status, failure_type, updated_at FROM transfers
-    WHERE status = 'CANCELLED' AND transfer_id IS NULL AND failure_type = 'closed_unsent' AND updated_at >= ? ORDER BY rowid`).all(since) as PayoutRow[]).filter((r) => !rowConflict(db, r.request_id));
+    WHERE status = 'CANCELLED' AND transfer_id IS NULL AND failure_type = ? AND updated_at >= ? ORDER BY rowid`).all(how, since) as PayoutRow[]).filter((r) => !rowConflict(db, r.request_id));
 }

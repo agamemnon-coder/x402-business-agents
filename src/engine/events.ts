@@ -329,6 +329,7 @@ const EVENTS: Record<string, Pick> = {
   "transfer.left_to_follow_up": NONE,
   "transfer.not_at_bank": NONE,
   "transfer.never_sent": NONE,
+  "transfer.closed_with_batch": NONE,
   "transfer.found_after_close": NONE,
   "transfer.maybe_paid_twice": NONE,
   // A file for the company's own bank (src/payouts/bankFile.ts) and what its statement said of it (statementRecon.ts):

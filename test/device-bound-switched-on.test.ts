@@ -276,6 +276,20 @@ describe("vouching for a new key while device-bound approval keys are required",
     expect((await addKey(w, CARLA, { by: w.bound })).out).toMatchObject({ ok: true, how: "endorsed" });
   });
 
+  it("who looks around with the pilot key makes one passkey: where it signs payments too, this device is asked for no second one", async () => {
+    const js = consolePage("n", { rpId: RP, rpName: "Purser", origin: ORIGIN } as never), from = js.indexOf("async function approvalPasskey(add){");
+    const code = js.slice(from, js.indexOf("// What the person is told once their new approval key is in", from)), ask = async (signs: boolean, add?: boolean): Promise<string[]> => {
+      const did: string[] = [], S = { via: "starter" as string | null };
+      const run = new Function("S", "stepUp", "engineStatus", "engineCall", `${code}; return approvalPasskey;`)(S, async () => { did.push("the one passkey"); S.via = null; }, async () => ({ my_passkey: signs ? { credential_id: "k" } : null }),
+        async (path: string) => { did.push(path); throw new Error("as far as this test goes"); }) as (add?: boolean) => Promise<unknown>;
+      await run(add).catch(() => undefined); return did;
+    };
+    expect(await ask(true)).toEqual(["the one passkey"]);
+    // It only signs in (a real company's, ./firstKey.ts), or a second key is what was asked for: then that one is made.
+    expect(await ask(false)).toEqual(["the one passkey", "/v1/engine/passkey/start"]);
+    expect(await ask(true, true)).toEqual(["the one passkey", "/v1/engine/passkey/start"]);
+  });
+
   it("the console then says why and asks the second owner in the same step, with the same new key", async () => {
     const w = await world();
     await switchOn(w);
@@ -292,9 +306,9 @@ describe("vouching for a new key while device-bound approval keys are required",
       return out;
     };
     let challenge = "";
-    const run = new Function("engineCall", "spcCreate", "fromB64u", "pqExt", "registrationOf", "t", "CFG", "confirm", "navigator", "signedOf", "b64u", "assertionOf", "engineStale", "pqAfterCreate", `${code}; return approvalPasskey;`)(
+    const run = new Function("engineCall", "spcCreate", "fromB64u", "pqExt", "registrationOf", "t", "CFG", "confirm", "navigator", "signedOf", "b64u", "assertionOf", "engineStale", "pqAfterCreate", "S", `${code}; return approvalPasskey;`)(
       engineCall, async (o: { challenge: string }) => fresh.register({ challenge: o.challenge, origin: ORIGIN, rpId: RP }), (x: string) => (challenge = x), () => ({}), (x: unknown) => x, (k: string) => k, { rpId: RP },
-      (q: string) => { asked.push(q); return true; }, { credentials }, () => sign(w.synced, endorsementChallenge(fresh.credentialId, fresh.spkiSha256)), (x: unknown) => x, () => ({}), () => undefined, async () => ({ kind: "classical" })) as () => Promise<unknown>;
+      (q: string) => { asked.push(q); return true; }, { credentials }, () => sign(w.synced, endorsementChallenge(fresh.credentialId, fresh.spkiSha256)), (x: unknown) => x, () => ({}), () => undefined, async () => ({ kind: "classical" }), {}) as () => Promise<unknown>;
     expect(await run()).toMatchObject({ ok: true, how: "cosigned" });
     expect(challenge).not.toBe("");
     expect(sent).toEqual(["plain", "endorsement", "cosign"]);

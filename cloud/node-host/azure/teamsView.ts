@@ -7,7 +7,7 @@ import { plain } from "../../src/alertWords.js";
 import { approvalsWait, companyHasCfo, raisesTo } from "../../src/auth.js";
 import { heldReason, STOPPED_BY, TODAY_WORDS, type HeldInvoice } from "../../src/consoleToday.js";
 import { localDay } from "../../src/localDay.js";
-import { paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
+import { paidTwice, paymentStands, standsOf, type Standing } from "../../src/portalHome.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
 import { heldOf, reasonOf, type Reason } from "./teamsReason.js";
@@ -79,6 +79,8 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
   // `half`: those one of two people signed. Nobody decided on them yet, and they wait for the other.
   const half = new Set<string>(), waiting = all.filter(({ i }) => i.status === "waiting_cfo"), others = all.filter(({ i }) => i.status !== "waiting_cfo");
   const stands = new Map([...await paymentStands(db, waiting.map(({ i }) => i), half), ...await standsOf(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })))]);
+  // Closed as paid another way, while a payment by Purser may be out as well.
+  const twice = await paidTwice(db, others.map(({ i, b }) => ({ id: i.id, status: i.status, proposal_id: typeof b.proposal_id === "string" ? b.proposal_id : null })));
   // Which of the paid ones the bank itself says are paid.
   const bank = new Map<string, string[]>(), done = all.filter(({ i }) => i.status === "paid").map(({ i }) => i.id);
   for (let i = 0; i < done.length; i += 60) for (const r of await db.select<{ invoice_id: string; status: string }>("payments", { invoice_id: { in: done.slice(i, i + 60) } })) bank.set(r.invoice_id, [...(bank.get(r.invoice_id) ?? []), r.status.toLowerCase()]);
@@ -100,7 +102,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
       if (i.status === "bank_file") return { state: "signed", label: "signed", why: { own: "way_file" }, mine: false };
       if (HELD.has(i.status)) return { state: "stopped", label: "stopped", why: checks(i, b), mine: owner };
       if (i.status === "rejected") return { state: "ended", label: "ended", why: { own: "no" }, mine: false };
-      if (i.status === "paid_elsewhere") return { state: "ended", label: "ended", why: { own: "elsewhere" }, mine: false };
+      if (i.status === "paid_elsewhere") return { state: "ended", label: "ended", why: { own: twice.has(i.id) ? "elsewhere_too" : "elsewhere" }, mine: false };
       return { state: "stopped", label: "stopped", why: { own: "unknown" }, mine: owner };
     })();
     return { id: i.id, supplier: plain(i.vendor), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at, ...(at.state === "stopped" && at.why.today?.startsWith("w_") ? { reason: (l: Lang) => reasonOf(heldOf(i, b as Record<string, unknown>), l) } : {}) };
