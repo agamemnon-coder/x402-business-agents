@@ -174,6 +174,7 @@ async function start(env: NodeEngineEnv, tenantId: string): Promise<Engine> {
     samples: SAMPLES, ...(tenantId.startsWith("t_try_") ? { maxDocuments: TRY_MAX_DOCUMENTS, seedPaid: true, fxMarkupBps: TRY_FX_QUOTE_MAX_MARKUP_BPS, aloneLimit: TRY_ALONE_LIMIT } : {}),
     companyDefaults: companyDefaultsFor(tenantId, env.companyDefaults ?? CLOUD_COMPANY_DEFAULTS),
     demoCompany: isDemoCompany(tenantId),
+    casework: true,
     notaryGenesis: notaryGenesisFor(env.notaryGenesisByTenant, tenantId),
     // The pilot in 5 minutes (../try/pilotFiveCompany.ts), last so it wins: its document cap, no seeded history, the
     // visitor's own limit, and a real company's "require Face ID and a post-quantum key".

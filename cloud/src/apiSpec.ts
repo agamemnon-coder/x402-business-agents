@@ -239,7 +239,7 @@ export const OPERATION_IDS: Record<string, string> = {
   "POST /v1/engine/invoices/{id}/accept-credit": "acceptCreditNote",
   "GET /v1/engine/purchase-orders": "listPurchaseOrders", "POST /v1/engine/purchase-orders": "addPurchaseOrder", "POST /v1/engine/purchase-orders/receipt": "recordGoodsReceipt",
   "GET /v1/engine/reconciliation": "listBankDifferences", "POST /v1/engine/reconciliation/{id}/take": "takeBankDifference", "POST /v1/engine/reconciliation/{id}/sign-off": "closeBankDifference",
-  "POST /v1/engine/purchase-orders/close": "closePurchaseOrder", "POST /v1/engine/purchase-orders/import": "importPurchaseOrders",
+  "POST /v1/engine/purchase-orders/close": "closePurchaseOrder", "POST /v1/engine/purchase-orders/link": "linkInvoiceToOrder", "POST /v1/engine/purchase-orders/import": "importPurchaseOrders",
   "POST /v1/engine/invoices/{id}/hold-cleared": "carryOnHeldInvoice",
   "POST /v1/engine/invoices/{id}/release-debit": "releaseDirectDebitHold", "POST /v1/engine/invoices/{id}/correction-set-aside": "setCorrectionAside",
   "GET /v1/engine/payees": "listPayees",

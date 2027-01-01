@@ -10,6 +10,7 @@
 //
 // Nothing here is reached by a key, an agent, a tool or a model: the only caller is cloud/src/selfPayRun.ts, after the mail
 // was filed (test/self-pay-rule.test.ts reads the source).
+import { workedOn } from "../ap/caseLedger.js";
 import { apInvoice, type ApInvoiceRow } from "../ap/store.js";
 import { limitRule, payableAccount } from "../ap/checkerCore.js";
 import { sameAccount } from "../db/accountMark.js";
@@ -97,6 +98,8 @@ function refusal(a: SelfPayAsk, f: SelfPayInForce, id: string, started: boolean)
 
   // Any word of a check, also one that only warns: a person reads it first. So is a page that was read as a picture.
   if (inv.findings.length || db.prepare("SELECT 1 FROM ap_scan_readings WHERE invoice_id = ? LIMIT 1").get(id)) return "finding";
+  // The Caseworker looked at it, or a person said which order it is for (../ap/caseLedger.ts): whatever became of that, a person presses Pay.
+  if (workedOn(db, id)) return "finding";
   if (a.maybeTwice(inv)) return "same_bill";
   // It says that it corrects or takes the place of another bill (../lib/replacesWords.ts): that one may be paid, and then this whole amount is not owed.
   if (db.prepare("SELECT 1 FROM ap_documents WHERE sha256 = ? AND json_extract(meta_json, '$.says_it_replaces') IS NOT NULL").get(inv.doc_sha256)) return "same_bill";
