@@ -11,7 +11,8 @@ It proposes, and a person presses. It pays, approves, links, releases and refuse
 | Held because | What it can say |
 |---|---|
 | The invoice asks more than came in on its order | Ask who received the rest; or ask the supplier, when it asks more than was ordered |
-| It names no order, or several | Which open order of this supplier it is for; or whom to ask |
+| It names no open order, or several | Which open order of this supplier it is for; or whom to ask |
+| It names an order that is closed, or one that Purser does not know | That, and whom to ask. No other order is offered because its amount happens to fit |
 | It may be another invoice again | That it is the same bill, or that somebody has to say so |
 | It is not clear which amount is the VAT | Ask the supplier |
 
@@ -37,6 +38,9 @@ The sentence, the amounts and the mail are written by code from the ledger (`src
 | Rule | Where | Test |
 |---|---|---|
 | An order of another supplier, a closed one or one that is not there is refused, whoever names it | `checkAnswer`, `openOrdersOf` | `test/casework.test.ts` "what the model may not bring about" |
+| No receipt of goods carries two payments: what an invoice may ask and what it uses up are about the same order, and move together when that changes | `orderOf` in `src/ap/purchaseOrders.ts`, `recheck` in `src/ap/inbox.ts` | "one receipt of goods carries one payment" |
+| Words that cannot be read say nothing: no guess, no link. A scan's words are its transcription | `checkedWords` | the same |
+| No sentence says that an invoice names no order: it says that it names no *open* one | `caseSays` | "what it says of an order's number is true" |
 | Words in the invoice that say what to answer change nothing | `casePrompt`, `checkAnswer` | the same |
 | An answer about an invoice, an order or a copy that changed meanwhile is not used, and not shown | `caseSha256` | "an answer that comes after..." |
 | An invoice it looked at is never paid by [the self-pay rule](security/payment-controls.md), whatever becomes of it | `workedOn` in `src/engine/selfPay.ts` | `test/casework-cloud.test.ts` |
@@ -59,7 +63,15 @@ Each is a route with the rights it had. Every check runs again after it, and the
 `/link` is the one that is new: until 1 January 2027 a person could not say which order an invoice was for. It stands with the other presses on
 an order, for the same people (a signed-in owner or AP clerk; a key is refused). It is refused for an invoice that names its order itself, one
 that does not wait for an order, and an order of another supplier or currency. The invoice may then ask what came in on that order, less what
-others asked, and no more. A correction of the invoice takes the link away.
+others asked, and no more. It is refused too when the invoice asks more than is left of the order, names a closed one, is linked already (of two
+people at once, one wins), or when its words cannot be read. A correction takes the link away, and so does `POST /v1/engine/purchase-orders/unlink`,
+"That is wrong", while nothing of the invoice is filed for payment. When the order that the invoice names itself is recorded later, that one counts.
+
+"It came in" notes what has to be in for this invoice and for the others that wait for the same goods, and says so first. It is refused when somebody
+noted something in between, so the same goods are not noted twice.
+
+A mail to a supplier says nothing of what you ordered for or of what others asked, and promises no payment. Beside the button stands: use the address
+you already had, not the one on this invoice.
 
 ## What was measured
 

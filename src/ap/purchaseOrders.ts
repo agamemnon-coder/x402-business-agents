@@ -18,7 +18,9 @@ const PO_NO = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9/._-]{1,38}[A-Za-z0-9]$/, 
 const AMOUNT = z.string().regex(/^\d{1,12}\.\d{2}$/, "an amount like 1850.00");
 const NewOrder = z.object({ po_no: PO_NO, vendor: z.string().trim().min(2).max(200), currency: z.string().regex(/^[A-Z]{3}$/), amount: AMOUNT, by: z.string().min(1).max(80) }).strict();
 const Link = z.object({ invoice_id: z.string().regex(/^AP-\d{1,9}$/, "is an invoice"), po_no: PO_NO, by: z.string().min(1).max(80) }).strict();
-const Receipt = z.object({ po_no: PO_NO, amount: AMOUNT, by: z.string().min(1).max(80) }).strict();
+/** `seen`: what was noted as received when the person looked; another sum since, and nothing is written. */
+const Unlink = Link.omit({ po_no: true });
+const Receipt = z.object({ po_no: PO_NO, amount: AMOUNT, seen: AMOUNT.optional(), by: z.string().min(1).max(80) }).strict();
 
 function parsed<T>(schema: z.ZodType<T>, v: unknown): T {
   const r = schema.safeParse(v);
@@ -47,6 +49,7 @@ export function recordReceipt(db: DB, a: z.input<typeof Receipt>, now: Date): vo
   if (cents <= 0) throw new PoRefused("a receipt is for more than nothing");
   const o = db.prepare("SELECT * FROM purchase_orders WHERE upper(po_no) = upper(?) AND status = 'OPEN'").get(r.po_no) as OrderRow | undefined;
   if (!o) throw new PoRefused(`no open purchase order ${r.po_no}`);
+  if (r.seen !== undefined && toCents(r.seen) !== o.received_cents) throw new PoRefused(`what came in on ${o.po_no} was noted by somebody else in the meantime: look at it again`);
   if (o.received_cents + cents > o.ordered_cents) throw new PoRefused(`${o.currency} ${fromCents(o.received_cents + cents)} received would be more than was ordered (${o.currency} ${fromCents(o.ordered_cents)})`);
   db.transaction(() => {
     db.prepare("UPDATE purchase_orders SET received_cents = received_cents + ?, updated_at = ? WHERE po_no = ?").run(cents, now.toISOString(), o.po_no);
@@ -103,8 +106,8 @@ function namesOnRecord(db: DB): string[] {
  * that differ in the form ("B.V." and "GmbH") are two suppliers when both are on record; when they are not, or when the
  * short name could be either of two, nobody can tell from the name: `unsure`, those orders, matched to nothing.
  */
-function ordersFor(db: DB, vendor: string, text: string): { open: OrderRow[]; named: OrderRow[]; unsure: OrderRow[] } {
-  const all = db.prepare("SELECT * FROM purchase_orders WHERE status = 'OPEN' ORDER BY po_no").all() as OrderRow[];
+function ordersFor(db: DB, vendor: string, text: string, status: OrderRow["status"] = "OPEN"): { open: OrderRow[]; named: OrderRow[]; unsure: OrderRow[] } {
+  const all = db.prepare("SELECT * FROM purchase_orders WHERE status = ? ORDER BY po_no").all(status) as OrderRow[];
   const me = skeleton(vendor), short = legalName(vendor);
   const open: OrderRow[] = [], unsure: OrderRow[] = [];
   let record: Set<string> | null = null;
@@ -137,17 +140,35 @@ export function linkedOrder(db: DB, invoiceId: string): string | null {
   return said && db.prepare("SELECT 1 FROM purchase_order_invoices WHERE invoice_id = ? AND po_no = ?").get(invoiceId, said.po) ? said.po : null;
 }
 
+/** The same for its page: which order, who said so, and whether that can still be taken back (unlinkByPerson). */
+export function linkedView(db: DB, inv: { id: string; status: string; proposal_id: string | null }): { po_no: string; by: string; can: boolean } | null {
+  const po = hasTables(db) ? linkedOrder(db, inv.id) : null; if (!po) return null;
+  const r = db.prepare("SELECT json_extract(payload_json, '$.by') AS by FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(PO_LINKED, inv.id) as { by: string | null };
+  return { po_no: po, by: r.by ?? "", can: ["needs_review", "ready"].includes(inv.status) && !inv.proposal_id };
+}
+
+/**
+ * The one open order an invoice is about, or null: the one its text names, else the one a person said it is for. The one answer
+ * for what it may ask (orderExpected) and for what it uses up (linkInvoiceToOrder), so that no receipt carries two payments.
+ */
+function orderOf(db: DB, f: { open: OrderRow[]; named: OrderRow[] }, selfId: string | null): OrderRow | null {
+  if (f.named.length === 1) return f.named[0]!;
+  const said = selfId ? linkedOrder(db, selfId) : null;
+  return (said && f.open.find((o) => o.po_no === said)) || null;
+}
+
 /** An open order of this very supplier and what is left of it, in cents. `left`: what came in and no other invoice asked; `room`: the same of what was ordered. */
+export interface ClosedOrder { po_no: string; currency: string; ordered: number; received: number }
 export interface OpenOrder { po_no: string; currency: string; ordered: number; received: number; drawn: number; left: number; room: number; at: string }
 /**
  * The open orders that are surely this supplier's, and the one the invoice is for: named in its text, or said by a person.
  * `unsure`: there are orders of a name that may be another supplier's. Never one that is closed, or anybody else's.
  */
-export function openOrdersOf(db: DB, vendor: string, text: string, selfId: string): { orders: OpenOrder[]; named: string[]; unsure: boolean } {
-  if (!hasTables(db)) return { orders: [], named: [], unsure: false };
-  const { open, named, unsure } = ordersFor(db, vendor, text), said = linkedOrder(db, selfId);
+export function openOrdersOf(db: DB, vendor: string, text: string, selfId: string): { orders: OpenOrder[]; named: string[]; unsure: boolean; /** This supplier's closed orders, also one of a name that may be its own. */ closed: ClosedOrder[] } {
+  if (!hasTables(db)) return { orders: [], named: [], unsure: false, closed: [] };
+  const f = ordersFor(db, vendor, text), { open, named, unsure } = f, mine = orderOf(db, f, selfId), old = ordersFor(db, vendor, "", "CLOSED");
   const orders = open.map((o): OpenOrder => { const d = drawn(db, o.po_no, selfId); return { po_no: o.po_no, currency: o.currency, ordered: o.ordered_cents, received: o.received_cents, drawn: d, left: Math.max(0, o.received_cents - d), room: Math.max(0, o.ordered_cents - d), at: o.created_at }; });
-  return { orders, named: named.length !== 1 && said && open.some((o) => o.po_no === said) ? [said] : named.map((o) => o.po_no), unsure: unsure.length > 0 };
+  return { orders, named: mine ? [mine.po_no] : named.map((o) => o.po_no), unsure: unsure.length > 0, closed: [...old.open, ...old.unsure].map((o) => ({ po_no: o.po_no, currency: o.currency, ordered: o.ordered_cents, received: o.received_cents })) };
 }
 /** The other invoices that draw on an order, the newest first. */
 export const drawnBy = (db: DB, poNo: string, selfId: string): string[] =>
@@ -155,22 +176,42 @@ export const drawnBy = (db: DB, poNo: string, selfId: string): string[] =>
 
 /**
  * A person says which order an invoice is for, where its text names none of them, or several (1 Jan 2027, docs/casework.md).
- * Only an invoice that waits for exactly that, and only an open order of this very supplier, in the same currency. It changes no
- * amount: what the invoice may ask is still what came in on that order, less what other invoices asked, and every check runs again.
+ * Only an invoice that waits for exactly that, and only an open order of this very supplier, in the same currency,
+ * with that much left. It changes no amount: what the invoice may ask is still what came in on that order, less what other invoices
+ * asked, and every check runs again. `text`: its words as the checks read them (./checkedWords.ts); null, and nobody can say that it names
+ * none. The caller asks one at a time, so of two people the second finds what the first did.
  */
-export function linkByPerson(db: DB, a: z.input<typeof Link>, text: string, now: Date): void {
+export function linkByPerson(db: DB, a: z.input<typeof Link>, text: string | null, now: Date): void {
   const l = parsed(Link, a), inv = db.prepare("SELECT vendor, currency, total, status, doc_kind, findings_json FROM ap_invoices WHERE id = ?").get(l.invoice_id) as { vendor: string; currency: string; total: string; status: string; doc_kind: string; findings_json: string } | undefined;
   if (!inv) throw new PoRefused(`no invoice ${l.invoice_id}`);
   if (inv.status !== "needs_review" || inv.doc_kind !== "invoice" || !(JSON.parse(inv.findings_json) as { code: string; level: string }[]).some((f) => f.code === "amount_not_expected" && f.level === "review")) throw new PoRefused(`${l.invoice_id} does not wait for an order`);
+  const had = linkedOrder(db, l.invoice_id);
+  if (had) throw new PoRefused(`${l.invoice_id} is linked to order ${had} already`);
+  if (text === null) throw new PoRefused(`the words of ${l.invoice_id} cannot be read, so nobody can tell which order it names`);
   const { open, named } = ordersFor(db, inv.vendor, text), o = open.find((x) => x.po_no.toUpperCase() === l.po_no.toUpperCase());
   if (!o) throw new PoRefused(`${l.po_no} is no open purchase order of this supplier`);
   if (named.length === 1) throw new PoRefused(`${l.invoice_id} names order ${named[0]!.po_no} itself`);
+  const old = named.length ? undefined : ((c) => c.named[0] ?? c.unsure.find((x) => words(text).has(x.po_no.toUpperCase())))(ordersFor(db, inv.vendor, text, "CLOSED"));
+  if (old) throw new PoRefused(`${l.invoice_id} names order ${old.po_no}, which is closed`);
   if (o.currency !== inv.currency) throw new PoRefused(`${o.po_no} is in ${o.currency} and this invoice is not`);
+  const left = Math.max(0, o.ordered_cents - drawn(db, o.po_no, l.invoice_id));
+  if (!AMOUNT.safeParse(inv.total).success || toCents(inv.total) > left) throw new PoRefused(`${l.invoice_id} asks ${inv.currency} ${inv.total}, and ${o.currency} ${fromCents(left)} is left of order ${o.po_no}`);
   db.transaction(() => {
-    db.prepare("DELETE FROM purchase_order_invoices WHERE invoice_id = ?").run(l.invoice_id);
     draw(db, l.invoice_id, o, inv.total, inv.currency, now);
     audit(db, "human", PO_LINKED, l.invoice_id, { po_no: o.po_no, vendor: o.vendor, by: l.by }, now);
   })();
+}
+
+/** A person takes a wrong link back, while nothing of the invoice is filed for payment: every check runs again, and it waits as it did. */
+export function unlinkByPerson(db: DB, a: z.input<typeof Unlink>, now: Date): string {
+  const l = parsed(Unlink, a), had = linkedOrder(db, l.invoice_id), inv = db.prepare("SELECT status, proposal_id FROM ap_invoices WHERE id = ?").get(l.invoice_id) as { status: string; proposal_id: string | null } | undefined;
+  if (!had || !inv) throw new PoRefused(`${l.invoice_id} is linked to no order by a person`);
+  if (!["needs_review", "ready"].includes(inv.status) || inv.proposal_id) throw new PoRefused(`${l.invoice_id} is filed for payment, paid or closed: its order is not changed any more`);
+  db.transaction(() => {
+    db.prepare("DELETE FROM purchase_order_invoices WHERE invoice_id = ?").run(l.invoice_id);
+    audit(db, "human", "po.unlinked", l.invoice_id, { po_no: had, by: l.by }, now);
+  })();
+  return had;
 }
 
 /** Everything orderExpected reads of a supplier's open orders beside the invoice's own text; null when it has none. */
@@ -192,21 +233,19 @@ export function ordersNow(db: DB, vendor: string, selfId: string): unknown[] | n
  */
 export function orderExpected(db: DB, vendor: string, text: string, currency = "", selfId: string | null = null): ExpectedAmount | null {
   if (!hasTables(db)) return null;
-  const { open, named: inText, unsure } = ordersFor(db, vendor, text), said = inText.length !== 1 && selfId ? linkedOrder(db, selfId) : null, byPerson = said ? open.filter((o) => o.po_no === said) : [];
-  const named = byPerson.length ? byPerson : inText;
+  const f = ordersFor(db, vendor, text), { open, named, unsure } = f, o = orderOf(db, f, selfId);
   if (open.length === 0) {
     if (unsure.length === 0) return null;
     const cur = /^[A-Z]{3}$/.test(currency) ? currency : unsure[0]!.currency;
     return { source: "purchase_order", currency: cur, amount: "0.00", reference: `${unsure.map((o) => `${o.po_no} is for ${o.vendor}`).slice(0, 3).join(", ")}, which may be another supplier than the one on this invoice: a person looks which it is` };
   }
-  if (named.length !== 1) {
+  if (!o) {
     // A few by number, the rest counted: a list may have brought thousands.
     const few = (l: OrderRow[]) => [...l.slice(0, 5).map((o) => o.po_no), ...(l.length > 5 ? [`+${l.length - 5}`] : [])].join(", ");
     const cur = /^[A-Z]{3}$/.test(currency) ? currency : open[0]!.currency;
     const reference = named.length === 0 ? `none of the supplier's open orders (${few(open)}) is named` : `it names ${named.length} open orders (${few(named)})`;
     return { source: "purchase_order", currency: cur, amount: "0.00", reference };
   }
-  const o = named[0]!;
   const before = drawn(db, o.po_no, selfId);
   const left = Math.max(0, o.received_cents - before);
   const got = o.received_cents === 0 ? "nothing received yet"
@@ -217,20 +256,21 @@ export function orderExpected(db: DB, vendor: string, text: string, currency = "
 }
 
 /**
- * Records that a stored invoice draws on the one open order it names (its total, in the order's currency), once. An
- * invoice naming none, or several, draws on none. Called by the inbox right after the invoice is stored.
+ * Records that a stored invoice draws on the one open order it is about (orderOf: its total, in the order's currency), once. One that
+ * is about none, or several, draws on nothing new: what it drew before stays drawn. When the order it is about is another one now (the
+ * one it names was recorded later, or one of two was closed), what it drew moves there, in the same step as the check that says so
+ * (./inbox.ts). Called by the inbox right after the invoice is stored or checked.
  */
 export function linkInvoiceToOrder(db: DB, invoiceId: string, vendor: string, text: string, total: string, currency: string, now: Date): void {
   if (!hasTables(db)) return;
-  const { named } = ordersFor(db, vendor, text);
-  if (named.length !== 1) return;
-  draw(db, invoiceId, named[0]!, total, currency, now);
+  const o = orderOf(db, ordersFor(db, vendor, text), invoiceId);
+  if (o) draw(db, invoiceId, o, total, currency, now);
 }
 function draw(db: DB, invoiceId: string, o: OrderRow, total: string, currency: string, now: Date): void {
   // A total in the order's currency draws itself; one in another currency, or not readable, draws everything the order
   // has left, so no later invoice is checked against a receipt this one may already claim.
   const cents = o.currency === currency && /^\d{1,12}\.\d{2}$/.test(total) ? toCents(total) : Math.max(0, o.ordered_cents - drawn(db, o.po_no, invoiceId));
-  db.prepare("INSERT OR IGNORE INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, ?, ?, ?)").run(invoiceId, o.po_no, cents, now.toISOString());
+  db.prepare("INSERT INTO purchase_order_invoices (invoice_id, po_no, cents, at) VALUES (?, ?, ?, ?) ON CONFLICT (invoice_id) DO UPDATE SET po_no = excluded.po_no, cents = excluded.cents, at = excluded.at WHERE po_no <> excluded.po_no").run(invoiceId, o.po_no, cents, now.toISOString());
 }
 
 // ---- Import from an ERP's export (P13-011) ------------------------------------------------------------------------

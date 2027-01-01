@@ -258,9 +258,9 @@ class HoldRefused extends Error { constructor(readonly status: 404 | 409, readon
 /** A purchase order as typed: each a line of text; the engine checks the number, the amount and the currency (src/ap/purchaseOrders.ts). */
 const PoText = z.string().trim().min(1).max(200).regex(/^[^\p{Cc}]*$/u, "one line");
 const PoNew = z.object({ po_no: PoText, vendor: PoText, currency: PoText, amount: PoText }).strict();
-const PoReceipt = z.object({ po_no: PoText, amount: PoText }).strict();
+const PoReceipt = z.object({ po_no: PoText, amount: PoText, seen: PoText.optional() }).strict();
 const PoClose = z.object({ po_no: PoText }).strict();
-const PoLink = z.object({ invoice_id: PoText, po_no: PoText }).strict();
+const PoLink = z.object({ invoice_id: PoText, po_no: PoText }).strict(), PoUnlink = z.object({ invoice_id: PoText }).strict();
 const PoList = z.object({ csv: z.string().min(1).max(200_000) }).strict();
 const DoNotPay = z.object({ reason: z.string().trim().min(3).max(300) }).strict();
 const HoldCleared = z.object({ note: z.string().trim().min(10).max(300), ...HoldProof }).strict();
@@ -295,7 +295,7 @@ export const ENGINE_BODIES: Record<string, z.ZodType> = {
   "POST /v1/engine/emergency-stop": EmergencyStop, "POST /v1/engine/payment-stop": PaymentStop, "POST /v1/engine/policy/cooldown": Cooldown, "POST /v1/engine/policy/security": SecurityChangeBody,
   "POST /v1/engine/own-account": OwnAccount, "POST /v1/engine/proposals/{id}/own-bank-check": CheckCleared, "POST /v1/engine/proposals/{id}/file-thrown-away": FileThrown, "POST /v1/engine/invoices/{id}/pay": PayFrom,
   "POST /v1/engine/supplier-contacts": ContactAdd, "POST /v1/engine/callbacks/open": CallbackOpen, "POST /v1/engine/callbacks/accounts/{id}/phone": CallbackPhone, "POST /v1/engine/callbacks/{id}/outcome": CallbackOutcomeBody, "POST /v1/engine/bill-calls/{id}/note": BillCallBody, "POST /v1/engine/bill-calls/{id}/withdraw": BillCallWithdraw,
-  "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/link": PoLink, "POST /v1/engine/purchase-orders/import": PoList,
+  "POST /v1/engine/purchase-orders": PoNew, "POST /v1/engine/purchase-orders/receipt": PoReceipt, "POST /v1/engine/purchase-orders/close": PoClose, "POST /v1/engine/purchase-orders/link": PoLink, "POST /v1/engine/purchase-orders/unlink": PoUnlink, "POST /v1/engine/purchase-orders/import": PoList,
   "POST /v1/engine/invoices/{id}/correction": CorrectionSchema, "POST /v1/engine/invoices/{id}/read-again": Nothing, "POST /v1/engine/stopped-files/{id}/let-in": LetIn, "POST /v1/engine/stopped-files/{id}/delete": Nothing,
   "POST /v1/engine/hold-actions/challenge": HoldChallengeBody, "POST /v1/engine/invoices/{id}/rejection": InvoiceRejection, "POST /v1/engine/invoices/{id}/release-copy": CopyRelease, "POST /v1/engine/invoices/{id}/do-not-pay": DoNotPay, "POST /v1/engine/invoices/{id}/paid-elsewhere": PaidElsewhereBody, "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen": ReopenBody, "POST /v1/engine/invoices/{id}/accept-credit": AcceptCreditBody, "POST /v1/engine/invoices/{id}/hold-cleared": HoldCleared, "POST /v1/engine/invoices/{id}/correction-set-aside": SetAsideBody, "POST /v1/engine/invoices/{id}/release-debit": DebitRelease, "POST /v1/engine/payees/{id}/ask-bank": BankAgain,
 };
@@ -719,9 +719,10 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     { method: "GET", path: "/v1/engine/purchase-orders", summary: "The company's purchase orders: { orders: [{ po_no, vendor, currency, ordered, received, invoiced, status (OPEN or CLOSED), invoices, by, at }], total }, open ones first, the newest 500.", need: "read", run: on(async (_c, e) => json(200, await e.purchaseOrders())) },
     ...([
       ["", PoNew, "add", "Record a purchase order: { po_no, vendor, currency, amount }. From then on an invoice of that supplier must name one of its open orders."],
-      ["/receipt", PoReceipt, "receive", "Record what arrived against an open order: { po_no, amount }, never more than was ordered."],
+      ["/receipt", PoReceipt, "receive", "Record what arrived against an open order: { po_no, amount, seen? }, never more than was ordered. seen: what was noted as received when you looked; another sum by now is refused, so the same goods are not noted twice."],
       ["/close", PoClose, "close", "Close an order: { po_no }."],
-      ["/link", PoLink, "link", "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more."],
+      ["/link", PoLink, "link", "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more: refused when it asks more than is left of the order, names an order itself, or its words cannot be read."],
+      ["/unlink", PoUnlink, "unlink", "Take back which order a person said an invoice is for: { invoice_id }, while nothing of it is filed for payment. It then waits again."],
       ["/import", PoList, "import", "Bring orders as a CSV: { csv } (at most 200 KB; columns po_no, vendor, currency, amount and received), whole or not at all."],
     ] as const).map(([path, schema, what, summary]) => ({ method: "POST" as const, path: `/v1/engine/purchase-orders${path}`, summary: `${summary} A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason.`, need: "ap" as const, run: on(async (c, e) => {
       const user = workPerson(c.caller!), b = await kit.body(c, schema as z.ZodType<Record<string, string>>, 210_000);

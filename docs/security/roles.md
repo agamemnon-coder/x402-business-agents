@@ -201,6 +201,7 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Record what arrived against a purchase order (a bill it lets through is paid as any other: signed above the company's limit) | `POST /v1/engine/purchase-orders/receipt` | yes | yes | no | no | no | yes | none (session only) |
 | Close a purchase order | `POST /v1/engine/purchase-orders/close` | yes | yes | no | no | no | yes | none (session only) |
 | Say which order an invoice is for that names none (it may then ask what came in on it, and no more) | `POST /v1/engine/purchase-orders/link` | yes | yes | no | no | no | yes | none (session only) |
+| Take that back, while nothing of the invoice is filed for payment | `POST /v1/engine/purchase-orders/unlink` | yes | yes | no | no | no | yes | none (session only) |
 | Bring purchase orders as a CSV | `POST /v1/engine/purchase-orders/import` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a bill was already paid another way (Purser never pays a closed bill; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere` | yes | yes | no | no | no | yes | none (session only) |

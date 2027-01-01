@@ -38,6 +38,10 @@ describe("in the cloud", { timeout: 60_000 }, () => {
     expect(Object.keys(row).sort()).toEqual(["by", "says", "step"]); expect(await all(B)).toEqual([]);
     expect((await order(A, "/link", body, clerk.session)).status).toBe(200);
     expect((await all(A)).find((i) => i.id === id)!.findings.find((f) => f.code === "amount_not_expected")!.message).toMatch(/PO-4471, nothing received yet/);
+    // Taken back with the same rights, and by nobody else.
+    for (const key of [A.key, viewer.session]) expect((await order(A, "/unlink", { invoice_id: id }, key)).status).toBe(403);
+    expect((await order(B, "/unlink", { invoice_id: id })).status).toBe(409); expect((await order(A, "/unlink", { invoice_id: id, po_no: "PO-4471" })).status).toBe(400);
+    expect((await order(A, "/unlink", { invoice_id: id }, clerk.session)).status).toBe(200); expect(SESSION_WRITE_ROUTES.has("POST /v1/engine/purchase-orders/unlink")).toBe(true);
   });
 });
 

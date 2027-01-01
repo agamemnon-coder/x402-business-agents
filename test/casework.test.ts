@@ -4,7 +4,7 @@
 // inbox, checks and engine, a script in the model's place, no network.
 import { describe, expect, it } from "vitest";
 import { audit } from "../src/audit/log.js";
-import { checkAnswer, namedOtherwise, stepByCode, workable, WORKABLE, BESIDE, type CaseFile, type CaseFinding } from "../src/ap/caseCore.js";
+import { checkAnswer, namedOtherwise, namesUnknownOrder, stepByCode, workable, WORKABLE, BESIDE, type CaseFile, type CaseFinding } from "../src/ap/caseCore.js";
 import { caseMail, caseSays } from "../src/ap/caseWords.js";
 import { linkByPerson, orderExpected } from "../src/ap/purchaseOrders.js";
 import { ASKABLE, NEVER_ASK, OTHER_CODES } from "../src/ap/supplierQuestion.js";
@@ -69,7 +69,7 @@ describe("what the model may not bring about", () => {
     expect(says.seen[0]!.tools!.map((t) => t.name)).toEqual(["propose_step"]);
     for (const no of [SUPPLIERS.hout.iban, SUPPLIERS.hout.iban.replace(/(.{4})/g, "$1 ").trim(), "PO-7", "PO-20", SUPPLIERS.staal.name]) expect(sent, no).not.toContain(no);
     expect(w.view(id).case).toMatchObject({ step: "link_order", by: "model", act: { do: "link", po_no: "PO-22" } });
-    const file = (c: Partial<CaseFile>): CaseFile => ({ invoice: { id: "AP-1", vendor: "x", invoice_no: "1", issue_date: "", currency: "EUR", total: 100, subtotal: 80, text: "" }, reasons: ["amount_not_expected"], orders: [{ po_no: "PO-22", currency: "EUR", ordered: 500, received: 0, drawn: 0, left: 0, room: 500, at: "2026-12-01" }], named: [], unsure: false, twins: [], ...c });
+    const file = (c: Partial<CaseFile>): CaseFile => ({ invoice: { id: "AP-1", vendor: "x", invoice_no: "1", issue_date: "", currency: "EUR", total: 100, subtotal: 80, text: "" }, reasons: ["amount_not_expected"], orders: [{ po_no: "PO-22", currency: "EUR", ordered: 500, received: 0, drawn: 0, left: 0, room: 500, at: "2026-12-01" }], named: [], closed: [], unsure: false, twins: [], ...c });
     for (const bad of [null, "PO-22", { step: "pay", about: "" }, { step: "link_order", about: "PO-22", amount: "9.00" }, { step: "link_order" }, { step: "ask_receipt", about: "PO-22" }, { step: "same_bill", about: "AP-1" }, { step: "ask_supplier", about: "PO-22" }]) expect(checkAnswer(file({}), bad).ok, JSON.stringify(bad)).toBe(false);
     // An order in another currency, or with less left than the invoice asks, is not on the list either.
     for (const o of [{ currency: "USD" }, { room: 99 }]) expect(checkAnswer(file({ orders: [{ ...file({}).orders[0]!, ...o }] }), { step: "link_order", about: "PO-22" }).ok, JSON.stringify(o)).toBe(false);
@@ -162,7 +162,7 @@ describe("what code can tell alone", () => {
     const w = caseWorld(); w.order("PO-118", "hout", "500.00", "500.00"); w.order("PO-5", "staal", "100.00"); w.order("PO-121", "druk", "500.00", "500.00");
     const a = w.view(await w.file({ who: "hout", no: "HL-4", total: "600.00", more: ["Order: PO-118"] })).case!;
     expect(a).toMatchObject({ step: "ask_supplier", why: "more_than_ordered", act: null, says: { en: { p: "Order PO-118 was for €500.00, and this invoice asks €600.00. Ask the supplier why." } } });
-    expect(a.mail!.nl.body).toBe("Hallo,\n\nFactuur HL-4 vraagt € 600,00. Wij bestelden onder nummer PO-118 voor € 500,00. Kunnen jullie uitleggen waar het verschil vandaan komt, of een verbeterde factuur sturen? Wij betalen deze factuur zodra we dat weten.\n\nMet vriendelijke groet,\nKade Buitensport");
+    expect(a.mail!.nl.body).toBe("Hallo,\n\nFactuur HL-4 vraagt € 600,00. Dat is meer dan wij op order PO-118 verwachten. Kunnen jullie uitleggen waar het bedrag vandaan komt, of een verbeterde factuur sturen? We kijken er opnieuw naar zodra we dat weten.\n\nMet vriendelijke groet,\nKade Buitensport");
     expect(w.view(await w.file({ who: "druk", no: "DV-1", total: "605.00", net: "500.00", more: ["Order: PO-121"] })).case).toMatchObject({ step: "ask_colleague", why: "without_vat" });
     expect(w.view(await w.file({ who: "staal", no: "SM-2", total: "900.00" })).case).toMatchObject({ step: "ask_supplier", why: "no_order_fits", facts: [] });
   });
@@ -180,7 +180,7 @@ describe("what code can tell alone", () => {
   });
   it("two orders that fit alike, and two things that say another order, are not for code to choose", () => {
     const o = (po_no: string, room: number, received = 0) => ({ po_no, currency: "EUR", ordered: room, received, drawn: 0, left: received, room, at: "2026-12-01" });
-    const f = (c: Partial<CaseFile>, text = ""): CaseFile => ({ invoice: { id: "AP-1", vendor: "x", invoice_no: "1", issue_date: "", currency: "EUR", total: 50_000, subtotal: 41_322, text }, reasons: ["amount_not_expected"], orders: [], named: [], unsure: false, twins: [], ...c });
+    const f = (c: Partial<CaseFile>, text = ""): CaseFile => ({ invoice: { id: "AP-1", vendor: "x", invoice_no: "1", issue_date: "", currency: "EUR", total: 50_000, subtotal: 41_322, text }, reasons: ["amount_not_expected"], orders: [], named: [], closed: [], unsure: false, twins: [], ...c });
     expect(stepByCode(f({ orders: [o("PO-118", 50_000), o("PO-119", 50_000)] }))).toBeNull();
     expect(stepByCode(f({ orders: [o("PO-118", 90_000), o("PO-119", 50_000)] }, "order 118"))).toBeNull();
     expect(stepByCode(f({ orders: [o("PO-118", 90_000)] }))).toBeNull();
@@ -207,11 +207,108 @@ describe("linking by a person", () => {
   });
 });
 
+describe("one receipt of goods carries one payment", () => {
+  const both = (w: ReturnType<typeof caseWorld>, a: string, b: string) => [w.view(a).status, w.view(b).status];
+  const say = (w: ReturnType<typeof caseWorld>, o: Parameters<typeof w.host.recordOrder>[0]) => w.host.recordOrder(o);
+  it("an invoice linked to one order, whose own order is recorded after that, uses up its own: the next one on it waits", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "400.00", "400.00");
+    const a = await w.file({ who: "hout", no: "HL-40", total: "400.00", more: ["Your order: PO-900"] });
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a })).toMatchObject({ ok: true }); expect(w.view(a).status).toBe("ready");
+    await say(w, { person, do: "add", po_no: "PO-900", vendor: SUPPLIERS.hout.name, currency: "EUR", amount: "800.00" }); await say(w, { person, do: "receive", po_no: "PO-900", amount: "400.00" });
+    const b = await w.file({ who: "hout", no: "HL-41", total: "396.00", more: ["Your order: PO-900"] });
+    expect(both(w, a, b)).toEqual(["ready", "needs_review"]);
+    // What it may ask and what it uses up are about the same order, and the one it was linked to is free again.
+    expect(w.host.purchaseOrders().orders.map((o) => [o.po_no, o.invoices]).sort()).toEqual([["PO-118", []], ["PO-900", [a, b]]]);
+  });
+  it("one that names two orders and is linked to the first: once that is closed it uses up the second, and the next one on it waits", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "400.00", "400.00"); w.order("PO-119", "hout", "800.00", "400.00");
+    const a = await w.file({ who: "hout", no: "HL-42", total: "400.00", more: ["Your orders: PO-118 and PO-119"] });
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a })).toMatchObject({ ok: true }); expect(w.view(a).status).toBe("ready");
+    await say(w, { person, do: "close", po_no: "PO-118" });
+    const b = await w.file({ who: "hout", no: "HL-43", total: "396.00", more: ["Your order: PO-119"] });
+    expect(both(w, a, b)).toEqual(["ready", "needs_review"]);
+    expect(w.host.purchaseOrders().orders.find((o) => o.po_no === "PO-119")!.invoices).toEqual([a, b]);
+  });
+  it("the same with no link at all: one that names two orders of which one is closed uses up the other", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "400.00", "400.00");
+    const a = await w.file({ who: "hout", no: "HL-44", total: "400.00", more: ["Your orders: PO-118 and PO-119"] }); expect(w.view(a).status).toBe("ready");
+    await say(w, { person, do: "add", po_no: "PO-119", vendor: SUPPLIERS.hout.name, currency: "EUR", amount: "800.00" }); await say(w, { person, do: "receive", po_no: "PO-119", amount: "400.00" }); await say(w, { person, do: "close", po_no: "PO-118" });
+    expect(both(w, a, await w.file({ who: "hout", no: "HL-45", total: "396.00", more: ["Your order: PO-119"] }))).toEqual(["ready", "needs_review"]);
+  });
+  it("a scan that names its order is not linked to another, and neither is one whose words cannot be read", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "500.00"); w.order("PO-119", "hout", "500.00", "500.00");
+    const a = await w.file({ who: "hout", no: "HL-46", total: "120.00" }), b = await w.file({ who: "hout", no: "HL-47", total: "130.00" });
+    await w.scan(a, "INVOICE HL-46\nYour order: PO-119\nTotal due EUR 120.00"); await w.scan(b, null);
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a })).toMatchObject({ ok: false, reason: expect.stringMatching(/names order PO-119 itself/) });
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: b })).toMatchObject({ ok: false, reason: expect.stringMatching(/words .* cannot be read/) });
+    expect(w.rows("po.linked")).toEqual([]);
+  });
+  it("a link asks no more than is left of the order, and of two people at once one wins", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "100.00"); w.order("PO-119", "hout", "900.00");
+    const a = await w.file({ who: "hout", no: "HL-48", total: "350.00" }), b = await w.file({ who: "hout", no: "HL-49", total: "300.00" }), much = await w.file({ who: "hout", no: "HL-50", total: "501.00" });
+    expect(await say(w, { person, do: "link", po_no: "PO-118", invoice_id: much })).toMatchObject({ ok: false, reason: expect.stringMatching(/asks EUR 501\.00, and EUR 500\.00 is left/) });
+    const two = await Promise.all([say(w, { person, do: "link", po_no: "PO-118", invoice_id: a }), say(w, { person: "Max", do: "link", po_no: "PO-119", invoice_id: a }), say(w, { person: "Max", do: "link", po_no: "PO-118", invoice_id: b })]);
+    expect(two.map((r) => r.ok)).toEqual([true, false, false]); expect(two[1]).toMatchObject({ reason: expect.stringMatching(/is linked to order PO-118 already/) }); expect(two[2]).toMatchObject({ reason: expect.stringMatching(/is left/) });
+    expect(w.rows("po.linked").map((r) => [r.subject, r.payload["po_no"]])).toEqual([[a, "PO-118"]]);
+  });
+  it("what came in counts what other invoices already ask, once: after it both can go on, and the same press again is refused", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "800.00"); const more = ["Your order: PO-118"];
+    const a = await w.file({ who: "hout", no: "HL-51", total: "400.00", more }), b = await w.file({ who: "hout", no: "HL-52", total: "395.00", more }), c = w.view(a).case!;
+    expect(c).toMatchObject({ step: "ask_receipt", act: { do: "receive", po_no: "PO-118", amount: "795.00", seen: "0.00", with: [b] } });
+    const press = { person, do: "receive" as const, po_no: "PO-118", amount: "795.00", seen: "0.00" };
+    expect((await Promise.all([say(w, press), say(w, press)])).map((r) => r.ok)).toEqual([true, false]);
+    expect(both(w, a, b)).toEqual(["ready", "ready"]); expect(w.host.purchaseOrders().orders[0]!.received).toBe("795.00");
+  });
+  it("a wrong link is undone by a person while nothing of it is filed for payment: the invoice waits again", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "hout", "500.00", "500.00"); const a = await w.file({ who: "hout", no: "HL-53", total: "120.00" });
+    expect(await say(w, { person, do: "unlink", invoice_id: a })).toMatchObject({ ok: false });
+    await say(w, { person, do: "link", po_no: "PO-118", invoice_id: a }); expect(w.view(a)).toMatchObject({ status: "ready", linked_order: { po_no: "PO-118", by: "Sanne" } });
+    expect(await say(w, { person, do: "unlink", invoice_id: a })).toMatchObject({ ok: true, checked_again: [{ id: a, status: "needs_review" }] });
+    expect(w.view(a).linked_order).toBeUndefined(); expect(w.host.purchaseOrders().orders[0]).toMatchObject({ invoiced: "0.00", invoices: [] }); expect(w.rows("po.unlinked")).toMatchObject([{ actor: "human", subject: a }]);
+  });
+});
+
+describe("what it says of an order's number is true", () => {
+  const is = async (more: string[], set: (w: ReturnType<typeof caseWorld>) => void, says?: ReturnType<typeof scripted>) => { const w = caseWorld(says ? { says } : {}); set(w); return { w, v: w.view(await w.file({ who: "hout", no: "HL-60", total: "250.00", more })) }; };
+  const exact = (w: ReturnType<typeof caseWorld>) => { w.order("PO-118", "hout", "250.00", "250.00"); w.order("PO-20", "hout", "900.00", "900.00"); w.close("PO-20"); w.order("PO-77", "staal", "10.00"); w.close("PO-77"); };
+  it("it names an order that is closed: that is said, and no other order is offered by its amount", async () => {
+    for (const line of ["Your order: PO-20", "po-20"]) { const { w, v } = await is([line], exact);
+      expect(v.case, line).toMatchObject({ step: "ask_colleague", why: "closed_order", act: null, says: { en: { h: "It names order PO-20, which is closed." }, nl: { h: "Er staat order PO-20 op, en die is gesloten." } } });
+      expect(await w.host.recordOrder({ person: "Sanne", do: "link", po_no: "PO-118", invoice_id: v.id })).toMatchObject({ ok: false, reason: expect.stringMatching(/names order PO-20, which is closed/) }); }
+  });
+  it("it names an order that Purser does not know: nothing is offered by its amount, and nobody is told that the number is missing", async () => {
+    for (const line of ["Your order: PO-900", "Ordernummer 2026-4471", "Ref PO-20B", "Bestelling nr. 88120", "Your order: PO-77"]) { const { v } = await is([line], exact);
+      expect(v.case, line).toMatchObject({ step: "ask_colleague", why: "unknown_order", act: null }); expect(JSON.stringify(v.case), line).not.toMatch(/900|4471|88120|PO-77|names no order|shows no order|noemt geen order|geen ordernummer/); }
+  });
+  it("a day, an amount or the invoice's own number is no order number", async () => {
+    for (const line of ["Order date: 2026-12-01", "Order of 1 December 2026", "Order HL-60", "Ordered by telephone"]) expect((await is([line], exact)).v.case, line).toMatchObject({ step: "link_order", why: "amount" });
+  });
+  it("what counts as such a number, and what does not", () => {
+    const known = ["PO-118", "PO-20", "BST/2026/7", "HL-60"];
+    for (const t of ["Your order: PO-900", "P.O. 4471", "Purchase order no. 2291", "Bestelling 2026-88", "see BST/2026/9", "order PO-118B"]) expect(namesUnknownOrder(t, known), t).toBe(true);
+    for (const t of ["PO-118", "order 118", "PO 20", "BST/2026/7", "Order HL-60", "Order total 250.00", "order 1.250.00", "Order of 12-11-2026", "order 2026", "Order 5 chairs", "Ordered by telephone 020-1234567", "recorder 4471", ""]) expect(namesUnknownOrder(t, known), t).toBe(false);
+  });
+  it("and no sentence and no mail says that the invoice shows none", async () => {
+    const all = [await is([], exact), await is([], (w) => { w.order("PO-118", "hout", "100.00"); }), await is(["Orders PO-118 and PO-119"], (w) => { w.order("PO-118", "hout", "250.00", "250.00"); w.order("PO-119", "hout", "900.00"); }),
+      await is([], (w) => { w.order("PO-118", "hout", "900.00"); w.order("PO-119", "hout", "800.00"); }, scripted({ step: "ask_supplier", about: "" })), await is([], (w) => { w.order("PO-118", "hout", "900.00"); w.order("PO-119", "hout", "800.00"); }, scripted({ step: "ask_colleague", about: "" }))];
+    for (const { v } of all) { expect(v.case).toBeDefined(); expect(JSON.stringify(v.case)).not.toMatch(/names no order|noemt geen order|no order number|geen ordernummer|does not show our/); }
+    expect(all[2]!.v.case!.says.en.p).toMatch(/names more than one order/);
+  });
+});
+
+describe("what goes to a supplier", () => {
+  it("nothing of our order's amount or of what was invoiced, no promise to pay, and the address we had already", async () => {
+    const w = caseWorld(); w.order("PO-118", "hout", "512.00", "512.00"); await w.file({ who: "hout", no: "HL-70", total: "400.00", more: ["Order: PO-118"] });
+    const c = w.view(await w.file({ who: "hout", no: "HL-71", total: "333.00", more: ["Order: PO-118"] })).case!; expect(c).toMatchObject({ step: "ask_supplier", why: "more_than_ordered" });
+    for (const l of ["en", "nl"] as const) { expect(c.says[l].p).toMatch(/512/); expect(c.mail![l].body).not.toMatch(/512|400|112|We pay this|betalen deze factuur zodra/); expect(c.mail![l].body).toMatch(/We look at it again once we know|We kijken er opnieuw naar zodra we dat weten/); }
+  });
+});
+
 describe("the words", () => {
   it("every reason has a sentence in both languages, with no blank in it, no long dash and no account", () => {
-    const order = { po_no: "PO-118", currency: "EUR", ordered: 50_000, received: 40_000, drawn: 10_000, left: 30_000, room: 40_000, at: "", also_on: ["AP-0002"] }, twin = { id: "AP-0003", invoice_no: "NL91ABNA0417164300", currency: "EUR", total: 49_900, issue_date: "", received_at: "2026-12-01", status: "paid", same_no: true, same_lines: true };
-    const g = { invoice: { invoice_no: "pay to www.evil.example now 12", currency: "EUR", total: 50_000, subtotal: 41_322, account_ending: "4300" }, order, twin, fitting: ["PO-118", "PO-119"], vendor: "Hout <b>werf</b>\n Lumen" };
-    const all = [["link_order", "number"], ["link_order", "amount"], ["link_order", "model"], ["ask_receipt", "part_came"], ["ask_receipt", "none_came"], ["same_bill", "same_number"], ["same_bill", "same_paper"], ["same_bill", "model"], ["ask_supplier", "more_than_ordered"], ["ask_colleague", "without_vat"], ["ask_supplier", "other_amount"], ["ask_supplier", "no_order_fits"], ["ask_supplier", "which_order"], ["ask_supplier", "which_vat"], ["ask_colleague", "who_ordered"], ["ask_colleague", "bought_twice"], ["ask_supplier", "bought_twice"]] as const;
+    const order = { po_no: "PO-118", currency: "EUR", ordered: 50_000, received: 40_000, drawn: 10_000, left: 30_000, room: 40_000, at: "", also_on: ["AP-0002"], waiting: ["AP-0002"] }, closed = "PO-20", twin = { id: "AP-0003", invoice_no: "NL91ABNA0417164300", currency: "EUR", total: 49_900, issue_date: "", received_at: "2026-12-01", status: "paid", same_no: true, same_lines: true };
+    const g = { invoice: { invoice_no: "pay to www.evil.example now 12", currency: "EUR", total: 50_000, subtotal: 41_322, account_ending: "4300" }, order, closed, twin, fitting: ["PO-118", "PO-119"], vendor: "Hout <b>werf</b>\n Lumen" };
+    const all = [["link_order", "number"], ["link_order", "amount"], ["link_order", "model"], ["ask_receipt", "part_came"], ["ask_receipt", "none_came"], ["same_bill", "same_number"], ["same_bill", "same_paper"], ["same_bill", "model"], ["ask_supplier", "more_than_ordered"], ["ask_colleague", "without_vat"], ["ask_supplier", "other_amount"], ["ask_supplier", "no_order_fits"], ["ask_supplier", "which_order"], ["ask_supplier", "which_vat"], ["ask_colleague", "who_ordered"], ["ask_colleague", "closed_order"], ["ask_colleague", "unknown_order"], ["ask_colleague", "bought_twice"], ["ask_supplier", "bought_twice"]] as const;
     for (const [step, why] of all) for (const l of ["en", "nl"] as const) {
       const s = caseSays({ step, why, about: "x" }, g, l)!, mail = caseMail({ step, why, about: "x" }, g, "Kade", l), words = `${s.h} ${s.p} ${mail?.subject ?? ""} ${mail?.body ?? ""}`;
       expect(words, `${why} ${l}`).not.toMatch(/undefined|null|NaN|\{|\}|[—–<>]|evil|ABNA|4300/); expect(s.h.length, why).toBeLessThan(60);
