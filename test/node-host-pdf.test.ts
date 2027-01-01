@@ -9,7 +9,8 @@ import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { readPdfsApart } from "../cloud/node-host/pdf.js";
 import { pdfCrops, pdfText, usePdfReader } from "../src/ap/pdfText.js";
 import { readPdfInline } from "../src/ap/pdfTextInline.js";
-import { pdfOf, scanPdf } from "./fakes/pdf.js";
+import { paperOf } from "../src/evals/scanPaper.js";
+import { pdfOf } from "./fakes/pdf.js";
 
 const dir = mkdtempSync(join(tmpdir(), "node-host-pdf-"));
 mkdirSync(join(dir, "app/node_modules"), { recursive: true });
@@ -37,7 +38,7 @@ describe("a PDF on the Node server", { timeout: 60_000 }, () => {
     usePdfReader(readPdfInline);
     await expect(pdfText(await pdfOf("Invoice 3"))).rejects.toThrow(/took longer than/);
     readPdfsApart(join(dir, "app"));
-    const [crop] = await pdfCrops(await scanPdf(), [{ page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.1 }]);
-    expect(crop === null || crop!.png.startsWith("iVBORw0KGgo")).toBe(true);
+    const [crop] = await pdfCrops((await paperOf("Zeeland Verpakkingen B.V.\nInvoice ZV-4471", "clean", 1)).pdf, [{ page: 1, x: 0.1, y: 0.1, w: 0.3, h: 0.1 }]);
+    expect([crop?.png.startsWith("iVBORw0KGgo"), crop!.width > crop!.height]).toEqual([true, true]);
   });
 });

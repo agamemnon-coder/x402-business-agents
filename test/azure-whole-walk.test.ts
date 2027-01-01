@@ -29,10 +29,11 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
+import { paperOf } from "../src/evals/scanPaper.js";
 import { ALL, PLAN } from "./fakes/azure.js";
 import { ASKS } from "./fakes/azureAsk.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
-import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { IDENTITY } from "./fakes/azureVault.js";
 import { AzureWorld, CHANNEL, SERVICES, SLY, type Service } from "./support/azureWorld.js";
 import { boundProof, ORIGIN, RP, signIn, signInAssertion, stepUpHeaders, type TestCloud } from "./support/cloud.js";
@@ -214,7 +215,7 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   it("a scan comes by the mail drop: Azure OpenAI reads it, Document Intelligence reads it once more, and it is held", async () => {
     const text = bill("BTX-2026-302", 30_000);
     w.scan = { reading: parseApFallback(text), text };
-    await byDrop(await scanPdf(210));
+    await byDrop(Buffer.from((await paperOf(text, "clean", 1)).pdf));
     const [scan] = await until("the scan", async () => { const all = await invoices("BTX-2026-302"); return all.length ? all : null; }) as [Row];
     expect(scan.status).toBe("needs_review");
     expect(w.asked.documents).toBeGreaterThanOrEqual(3);
