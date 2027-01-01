@@ -4,7 +4,7 @@
 
 > Mapped to, not certified against: certification or an attestation needs an independent auditor, and nobody has audited Purser against any of these frameworks. Purser moves test money only, in the Airwallex sandbox and on Alta testnet.
 
-58 controls: the 38 of the [control map](controls.md), the 16 money invariants of the [assurance case](../assurance.md) and the 4 of the [security programme](../security/compliance-map.md). For each: who has to do their part, how it is proven, and what can still go wrong while it works.
+59 controls: the 38 of the [control map](controls.md), the 17 money invariants of the [assurance case](../assurance.md) and the 4 of the [security programme](../security/compliance-map.md). For each: who has to do their part, how it is proven, and what can still go wrong while it works.
 
 **One person answers for all of them.** Purser's maintainer builds and runs Purser ([GOVERNANCE.md](../../GOVERNANCE.md)). None has been reviewed by somebody outside Purser yet: the proof is Purser's own tests and records.
 
@@ -30,6 +30,7 @@ A control without a row, a row without a risk of its own, or a proof that is no 
 | INV-14 | The payee is the account on file when the money leaves, not only the same id | Every payment Purser makes or files | code, by itself | tests: [payee-at-bank.test.ts](../../test/payee-at-bank.test.ts) | The account is right on file and wrong in the world when the change to it was confirmed by mistake. |
 | INV-15 | A critical alarm pauses every payment for at most an hour; the emergency stop stays the CFO's | Every payment Purser makes or files | the company's CFO | tests: [alarm-pause.test.ts](../../test/alarm-pause.test.ts), [alarm-pause-cloud.test.ts](../../test/alarm-pause-cloud.test.ts), [agent-cards.test.ts](../../test/agent-cards.test.ts) and 2 more | After an hour payments go on by themselves unless a person stopped them; an attack that lasts longer needs somebody awake. |
 | INV-16 | A payment the bank has is never called failed because one read failed, and is never sent again | Every payment Purser makes or files | the company's CFO | tests: [cloud-engine-reconcile.test.ts](../../test/cloud-engine-reconcile.test.ts), [payout-never-sent.test.ts](../../test/payout-never-sent.test.ts), [airwallex-batch-transfer.test.ts](../../test/airwallex-batch-transfer.test.ts) and 2 more | While the bank gives no answer, the invoice stays open and can be late: Purser waits rather than sends again, and a person has to ask the bank. |
+| INV-17 | An invoice is paid with nobody pressing anything only inside a rule the CFO signed, and it goes round nothing | Every payment Purser makes or files | the company's CFO | tests: [self-pay-rule.test.ts](../../test/self-pay-rule.test.ts), [self-pay.test.ts](../../test/self-pay.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) and 2 more | The CFO signs a rule once and then sees each payment only afterwards. A false invoice that passes every check, inside the rule, is paid to the account on file. |
 
 ## The control map
 
