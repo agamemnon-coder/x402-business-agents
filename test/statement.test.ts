@@ -212,6 +212,12 @@ describe("the four lists", () => {
     expect(v.lists.paid_here).toEqual([expect.objectContaining({ id: a.id, paid_on: "2026-10-09" })]);
     expect(v.lists.questions).toEqual([expect.objectContaining({ why: "refused", id: b.id })]);
   });
+  it("a bill a person turned down is not open again because a payment of it may be out: it is a question when it is on the statement, and in no list when it is not", async () => {
+    const { db, file, look } = ledger(), a = await file(bill("TL-1", "2026-10-03", 12100)), b = await file(bill("TL-2", "2026-10-04", 5000)), s = await file(statement({ rows: [["TL-2", "2026-10-04", 5000]] }));
+    db.prepare("UPDATE ap_invoices SET status = 'rejected' WHERE id IN (?, ?)").run(a.id, b.id);
+    const v = await look(s.id, { unsure: [a.id, b.id] });
+    expect(v.lists).toMatchObject({ missing: [], paid_here: [], not_there: [], questions: [{ why: "unsure", id: b.id }] });
+  });
 });
 
 describe("a number that only looks like one in the books is a question, never a match", () => {

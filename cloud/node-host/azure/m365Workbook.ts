@@ -36,13 +36,14 @@ const WORDS = {
     claimed: { yes: "yes", no: "no", abroad: "in another country" }, held: "Not in the books yet: it waits for a check in Purser", unaccepted: "A credit note: somebody accepts it in Purser first", code: "A line needs a VAT code or an account of yours",
     test: "Test money only", h_paid: (n: number, m: string) => `${m}: ${n || "nothing"} paid,`, h_held: (n: number) => (n ? `${n} stopped.` : "nothing stopped."),
     sub: (held: boolean, any: boolean) => (held ? "No money went out for what was stopped." : any ? "Purser stopped no invoice that came in this month." : "No invoice came in this month."),
-    to_pay: "Still to pay", stopped: "Stopped", n: (k: number) => `${k} ${k === 1 ? "invoice" : "invoices"}`,
+    to_pay: "Still to pay", stopped: "Stopped", unsure: "May have been paid", unsure_why: "Look at the bank first, and do not pay it again",
+    lost: (k: number, sums: string) => `${k} ${k === 1 ? "invoice" : "invoices"} may have been paid already${sums ? `, ${sums}` : ""}. Look at the bank first, and do not pay ${k === 1 ? "it" : "them"} again. ${k === 1 ? "It is" : "They are"} in none of these figures.`, n: (k: number) => `${k} ${k === 1 ? "invoice" : "invoices"}`,
     why: "Why it was stopped", why_0: "Nothing is stopped.", fine: (k: number) => `${k === 1 ? "One more was" : `${k} more were`} held and turned out fine: somebody let ${k === 1 ? "it" : "them"} go.`, down: (k: number) => `Somebody turned down ${k === 1 ? "one invoice" : `${k} invoices`}.`, rest: (k: number) => `And ${k} for other reasons`,
     way: "On its way", sign: "Waits for a signature", ready: "Every check passed", real: "A pilot pays test accounts only", more: (list: string) => `In other currencies, and in no chart: ${list}.`,
     weeks: "Paid by week", accounts: "Spent, by account", accounts_p: "Invoices dated this month, without VAT", suppliers: "Paid most to", suppliers_p: "The ten largest this month", none: "Nothing yet.", other: "All others", no_account: "Without an account", to: "to", from: "From", until: "Until", currency: "Currency", amount: "Amount", account: "Account", supplier: "Supplier", behind: "What the charts on the first sheet are drawn from",
     partial: "Purser reads the newest 5,000 invoices, and there are more: older ones are not counted here.",
-    p_lines: "Every booked line of the invoices and credit notes dated in this month. A credit note has a minus.", p_paid: "Every invoice paid in this month, also one dated earlier.", p_unpaid: "Every invoice that came in this month and is not paid.", p_open: "Invoices dated in this month that are not among the lines, and why.",
-    says: [["What is in it", "The month: the same figures as in Purser, on one page. Invoices: every booked line of the invoices and credit notes dated in this month. Paid: every invoice paid in this month, also one dated earlier. Not paid: every invoice that came in this month and is not paid, with the reason."],
+    p_lines: "Every booked line of the invoices and credit notes dated in this month. A credit note has a minus.", p_paid: "Every invoice paid in this month, also one dated earlier.", p_unpaid: "Every invoice that came in this month and is not known to be paid.", p_open: "Invoices dated in this month that are not among the lines, and why.",
+    says: [["What is in it", "The month: the same figures as in Purser, on one page. Invoices: every booked line of the invoices and credit notes dated in this month. Paid: every invoice paid in this month, also one dated earlier. Not paid: every invoice that came in this month and is not known to be paid, with the reason."],
       ["What is not in it, and why", "An invoice that waits for a check is not in the books yet, so it has no lines; neither has one whose line needs a VAT code or an account of yours. They are on the sheet Not in here yet. Turned down invoices, reminders and copies are nowhere in it. Account numbers of suppliers are left out on purpose: look them up in Purser."],
       ["Amounts", "Two currencies are never added. The large figures and the charts are in the currency most payments were in."],
       ["If you change it", "Purser renews this file while nobody changes it. Once you change it, it is yours: Purser leaves it as it is and goes on in a new file beside it. Nothing you change here changes anything in Purser."]],
@@ -56,13 +57,14 @@ const WORDS = {
     claimed: { yes: "ja", no: "nee", abroad: "in een ander land" }, held: "Nog niet in de boeken: er moet in Purser nog iemand naar kijken", unaccepted: "Een creditnota: iemand accepteert die eerst in Purser", code: "Een regel heeft nog een btw-code of rekening van jullie nodig",
     test: "Alleen testgeld", h_paid: (n: number, m: string) => `${m}: ${n || "niets"} betaald,`, h_held: (n: number) => (n ? `${n} tegengehouden.` : "niets tegengehouden."),
     sub: (held: boolean, any: boolean) => (held ? "Voor wat is tegengehouden ging geen geld weg." : any ? "Purser hield geen factuur tegen die deze maand binnenkwam." : "Er kwam deze maand geen factuur binnen."),
-    to_pay: "Nog te betalen", stopped: "Tegengehouden", n: (k: number) => `${k} ${k === 1 ? "factuur" : "facturen"}`,
+    to_pay: "Nog te betalen", stopped: "Tegengehouden", unsure: "Misschien al betaald", unsure_why: "Kijk eerst bij de bank, en betaal hem niet nog een keer",
+    lost: (k: number, sums: string) => `${k} ${k === 1 ? "factuur kan" : "facturen kunnen"} al betaald zijn${sums ? `, ${sums}` : ""}. Kijk eerst bij de bank, en betaal ${k === 1 ? "hem" : "ze"} niet nog een keer. ${k === 1 ? "Hij telt" : "Ze tellen"} in geen van deze cijfers mee.`, n: (k: number) => `${k} ${k === 1 ? "factuur" : "facturen"}`,
     why: "Waarom tegengehouden", why_0: "Er is niets tegengehouden.", fine: (k: number) => `${k === 1 ? "Eén andere bleek" : `${k} andere bleken`} toch goed: iemand liet ${k === 1 ? "hem" : "ze"} door.`, down: (k: number) => `Iemand wees ${k === 1 ? "één factuur" : `${k} facturen`} af.`, rest: (k: number) => `En ${k} om andere redenen`,
     way: "Onderweg", sign: "Wacht op een handtekening", ready: "Alle controles in orde", real: "Een pilot betaalt alleen testrekeningen", more: (list: string) => `In andere valuta, en in geen grafiek: ${list}.`,
     weeks: "Betaald per week", accounts: "Uitgegeven per rekening", accounts_p: "Facturen met een datum in deze maand, zonder btw", suppliers: "Het meest betaald aan", suppliers_p: "De tien grootste van deze maand", none: "Nog niets.", other: "Alle andere", no_account: "Zonder rekening", to: "t/m", from: "Van", until: "Tot en met", currency: "Valuta", amount: "Bedrag", account: "Rekening", supplier: "Leverancier", behind: "Waar de grafieken op het eerste blad van getekend zijn",
     partial: "Purser leest de nieuwste 5.000 facturen, en er zijn er meer: oudere tellen hier niet mee.",
-    p_lines: "Elke geboekte regel van de facturen en creditnota's met een datum in deze maand. Een creditnota heeft een min.", p_paid: "Elke factuur die in deze maand is betaald, ook een oudere.", p_unpaid: "Elke factuur die deze maand binnenkwam en niet betaald is.", p_open: "Facturen met een datum in deze maand die niet bij de regels staan, en waarom.",
-    says: [["Wat erin staat", "De maand: dezelfde cijfers als in Purser, op één pagina. Facturen: elke geboekte regel van de facturen en creditnota's met een datum in deze maand. Betaald: elke factuur die in deze maand is betaald, ook een oudere. Niet betaald: elke factuur die deze maand binnenkwam en niet betaald is, met de reden."],
+    p_lines: "Elke geboekte regel van de facturen en creditnota's met een datum in deze maand. Een creditnota heeft een min.", p_paid: "Elke factuur die in deze maand is betaald, ook een oudere.", p_unpaid: "Elke factuur die deze maand binnenkwam en waarvan niet vaststaat dat hij betaald is.", p_open: "Facturen met een datum in deze maand die niet bij de regels staan, en waarom.",
+    says: [["Wat erin staat", "De maand: dezelfde cijfers als in Purser, op één pagina. Facturen: elke geboekte regel van de facturen en creditnota's met een datum in deze maand. Betaald: elke factuur die in deze maand is betaald, ook een oudere. Niet betaald: elke factuur die deze maand binnenkwam en waarvan niet vaststaat dat hij betaald is, met de reden."],
       ["Wat er niet in staat, en waarom", "Een factuur die op een controle wacht, staat nog niet in de boeken en heeft dus geen regels; een factuur waarvan een regel nog een btw-code of rekening van jullie nodig heeft ook niet. Die staan op het blad Nog niet hierin. Afgewezen facturen, herinneringen en kopieën staan er nergens in. Rekeningnummers van leveranciers staan er met opzet niet in: zoek ze op in Purser."],
       ["Bedragen", "Twee valuta worden nooit opgeteld. De grote cijfers en de grafieken zijn in de valuta waarin het meest is betaald."],
       ["Als je het wijzigt", "Purser ververst dit bestand zolang niemand het wijzigt. Wijzig je het, dan is het van jou: Purser laat het staan en gaat verder in een nieuw bestand ernaast. Wat je hier wijzigt, verandert niets in Purser."]],
@@ -87,8 +89,8 @@ const lastDay = (month: string): string => new Date(Date.UTC(Number(month.slice(
 export interface Month {
   company: string; month: string; lang: "en" | "nl"; currency: string;
   paid: { on: string; supplier: string; invoice_no: string; currency: string; total: string; cents: number | null; approval: string | null; id: string }[];
-  /** Came in this month and not paid: by a hold, or simply still to pay. */
-  unpaid: { stopped: boolean; /** For something that may be fraud or a second bill. */ red: boolean; why: string; row: KeepRow }[];
+  /** Came in this month and not known to be paid: by a hold, simply still to pay, or (`unsure`) with a payment that may already be out. */
+  unpaid: { stopped: boolean; unsure: boolean; /** For something that may be fraud or a second bill. */ red: boolean; why: string; row: KeepRow }[];
   /** Held once, and a person let it go; turned down by a person. */ fine: number; down: number; came_in: number; partial: boolean;
   weeks: { from: string; to: string; cents: number }[]; accounts: { name: string; cents: number; rest?: true }[]; suppliers: { name: string; cents: number }[];
 }
@@ -109,7 +111,7 @@ const short = (s: string): string => { const t = s.replace(/\s+/g, " ").trim(); 
 /** A company's own name for an account stays as it is; one of ours is said in its language. */
 const accountName = (account: string, name: string, lang: "en" | "nl"): string => (lang === "nl" && name === LEDGER_ACCOUNTS[account] ? ACCOUNT_NAMES_NL[account] ?? name : name);
 
-const LEVELS: ReadonlySet<string> = new Set(["way", "waiting", "open", "checked", "stopped"]);
+const LEVELS: ReadonlySet<string> = new Set(["way", "waiting", "open", "checked", "stopped", "unsure"]);
 async function facts(sql: Sql, db: TenantDb, co: { name: string; language: string } | null, month: string, all: readonly Inv[], lines: readonly BookedBill[]): Promise<Month> {
   const lang = co?.language === "nl" ? "nl" : "en", w: Words = WORDS[lang], today = TODAY_WORDS[lang] as unknown as Record<string, string>;
   const paid = all.filter((i) => i.status === "paid").map((i) => ({ i, body: JSON.parse(i.body_json) as { proposal_id?: unknown } })).map((x) => ({ ...x, on: paidOn(x.body) })).filter((x) => x.on?.startsWith(month)).sort((a, b) => (a.on! + a.i.id < b.on! + b.i.id ? -1 : 1))
@@ -118,9 +120,9 @@ async function facts(sql: Sql, db: TenantDb, co: { name: string; language: strin
   const rows = (await keepRows(db, invoices, mine, audit)).filter((r) => localDay(r.received_at).startsWith(month));
   const unpaid = rows.filter((r) => LEVELS.has(r.how)).map((row) => {
     const stopped = row.how === "stopped" || (row.how === "waiting" && row.held_now);
-    const key = (row.code && WHY[row.code]) || "w_person", why = stopped ? today[key]! : row.how === "way" ? w.way : row.how === "checked" ? w.real : row.how === "waiting" ? w.sign : w.ready;
-    return { stopped, red: row.how === "stopped", why, row };
-  }).sort((a, b) => Number(b.red) - Number(a.red) || Number(b.stopped) - Number(a.stopped) || (a.row.received_at + a.row.id < b.row.received_at + b.row.id ? -1 : 1));
+    const key = (row.code && WHY[row.code]) || "w_person", unsure = row.how === "unsure", why = unsure ? w.unsure_why : stopped ? today[key]! : row.how === "way" ? w.way : row.how === "checked" ? w.real : row.how === "waiting" ? w.sign : w.ready;
+    return { stopped, unsure, red: row.how === "stopped", why, row };
+  }).sort((a, b) => Number(b.unsure) - Number(a.unsure) || Number(b.red) - Number(a.red) || Number(b.stopped) - Number(a.stopped) || (a.row.received_at + a.row.id < b.row.received_at + b.row.id ? -1 : 1));
   const currency = mostUsed(paid.map((p) => p.currency)) ?? mostUsed([...unpaid.map((u) => u.row.currency), ...lines.map((l) => l.currency)]) ?? "EUR";
   const mainly = paid.filter((p) => p.currency === currency && p.cents !== null);
 
@@ -181,7 +183,7 @@ function front(m: Month, at: ReturnType<typeof figures>, paid: { amount: Range; 
     return n;
   };
   const ours = (list: readonly { currency: string; cents: number | null }[]): number => list.reduce((n, x) => n + (x.currency === m.currency ? x.cents ?? 0 : 0), 0);
-  const stopped = m.unpaid.filter((u) => u.stopped), open = m.unpaid.filter((u) => !u.stopped), sums = { paid: ours(m.paid), open: ours(open.map((u) => u.row)), stopped: ours(stopped.map((u) => u.row)) };
+  const stopped = m.unpaid.filter((u) => u.stopped), open = m.unpaid.filter((u) => !u.stopped && !u.unsure), lost = m.unpaid.filter((u) => u.unsure).map((u) => u.row), sums = { paid: ours(m.paid), open: ours(open.map((u) => u.row)), stopped: ours(stopped.map((u) => u.row)) };
 
   // As large as the longer of its two lines leaves room for.
   const first = w.h_paid(m.paid.length, named(m)), second = w.h_held(stopped.length), size = Math.min(46, Math.floor(900 / Math.max(first.length, second.length))), high = Math.round(size * 1.34);
@@ -205,6 +207,8 @@ function front(m: Month, at: ReturnType<typeof figures>, paid: { amount: Range; 
     ["J", "L", { sum: not.amount, where: [[not.currency, { cell: `$L$${names}` }], [not.stand, { cell: `$J$${names}` }]], value: sums.stopped / 100, look: large(sums.stopped, stopped.length ? RED_ON_INK : ON) }, INK]]);
   const few = (n: number, color: string): Cell => ({ t: w.n(n), look: { color, up: "top", align: "left", indent: 1 } });
   row(30, ON, [["B", "D", few(m.paid.length, SOFT), GROUND], ["F", "H", few(open.length, SOFT), GROUND], ["J", "L", few(stopped.length, PALE), INK]]);
+  // Neither to pay nor stopped, and in no figure as if it were sure: said on its own, each currency's sum by itself.
+  if (lost.length) row(42, ON, [["B", "L", { t: w.lost(lost.length, lost.some((r) => r.cents === null || !isCurrency(r.currency)) ? "" : [...new Set(lost.map((r) => r.currency))].sort().map((c) => `${c} ${(lost.reduce((n, r) => n + (r.currency === c ? r.cents! : 0), 0) / 100).toLocaleString(m.lang === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: 2 })}`).join(" + ")), look: { bold: true, color: INK, wrap: true } }]]);
   const others = [...new Set([...m.paid.map((p) => p.currency), ...m.unpaid.map((u) => u.row.currency)])].filter((c) => c !== m.currency && isCurrency(c)).sort();
   if (others.length) row(26, ON, [["B", "L", { t: w.more(others.slice(0, 4).map((c) => { const p = m.paid.filter((x) => x.currency === c), u = m.unpaid.filter((x) => x.row.currency === c).length; return `${c}, ${w.n(p.length)} ${w.paid.toLowerCase()}, ${u} ${w.unpaid.toLowerCase()}`; }).join("; ")), look: { color: SOFT } }]]);
   if (m.partial) row(24, ON, [["B", "L", { t: w.partial, look: { color: SOFT } }]]);
@@ -259,7 +263,7 @@ export async function monthWorkbook(sql: Sql, tenantId: string, month: string): 
   // A credit note a person accepted stands among the lines with a minus, as in every file (../../src/connections.ts).
   const lines = [...bills, ...credits].flatMap((b: BookedBill) => b.lines.map((l): Cell[] => [b.vendor, b.invoice_no, day(b.issue_date), day(b.due_date), b.currency, l.account, accountName(l.account, l.account_name, m.lang), l.cost_centre, l.vat_code, l.rate === null ? null : { n: String(l.rate), look: { format: "General", align: "right", indent: 2 } }, money(l.net_cents), money(l.vat_cents), l.vat_cents ? w.claimed[l.claimed] : null, b.status === "paid" ? day(paidOn(b)) : null, b.id]));
   const paid = m.paid.map((p): Cell[] => [day(p.on), p.supplier, p.invoice_no, p.currency, amount(p.total), p.approval, p.id]);
-  const not = m.unpaid.map(({ stopped, why, row: r }): Cell[] => [stopped ? w.stopped : w.to_pay, r.supplier, r.invoice_no, day(r.issue_date), day(r.due_date?.slice(0, 10)), r.currency, r.cents === null ? byId.get(r.id)?.total ?? "" : money(r.cents), why, r.id]);
+  const not = m.unpaid.map(({ stopped, unsure, why, row: r }): Cell[] => [unsure ? w.unsure : stopped ? w.stopped : w.to_pay, r.supplier, r.invoice_no, day(r.issue_date), day(r.due_date?.slice(0, 10)), r.currency, r.cents === null ? byId.get(r.id)?.total ?? "" : money(r.cents), why, r.id]);
   const open = [...needs.map((n): Cell[] => [n.invoice_id, n.vendor, n.invoice_no, day(n.issue_date), n.currency, amount(n.total), w.code]),
     ...[...held.map((id) => [id, w.held] as const), ...unaccepted.map((id) => [id, w.unaccepted] as const)].map(([id, why]): Cell[] => { const i = byId.get(id), d = i ? (JSON.parse(i.body_json) as { issue_date?: string }).issue_date : null; return [id, i?.vendor ?? "", i?.invoice_no ?? "", day(d), i?.currency ?? "", amount(i?.total ?? ""), why]; })];
   const column = (sheet: string, col: string, n: number): Range => ({ sheet, column: col, from: HEAD_ROW + 1, to: HEAD_ROW + Math.max(1, n) });

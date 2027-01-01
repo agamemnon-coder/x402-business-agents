@@ -48,7 +48,7 @@ const server = createServer(async (req, res) => {
   res.end(Buffer.from(await r.arrayBuffer()));
 });
 await new Promise<void>((r) => server.listen(PORT, "127.0.0.1", () => r()));
-const browser = await chromium.launch();
+const browser = await chromium.launch(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {});
 const LOOKS = [["desktop-light", 1440, 900, "light"], ["desktop-dark", 1440, 900, "dark"], ["phone-light", 390, 844, "light"], ["phone-dark", 390, 844, "dark"]] as const;
 /** The page as it is, in light and dark, on a desktop and a phone. */
 async function look(p: Page, name: string, fullPage = false) {
@@ -110,7 +110,7 @@ try {
   await page.click("#pay .btn"); await page.waitForSelector("dialog.pkdlg[open]"); await page.check("#privacy-ok"); await page.click("#pk-first");
   await page.waitForSelector("#pay details.about-sign", { timeout: 30_000 });
   await look(page, "3b-terms", true);
-  await page.click("#pay .btn"); await page.waitForSelector("text=Ready. You can sign on this device.", { timeout: 20_000 });
+  ok(!/Step 1 of 2|Make my passkey/.test(await words("#pay")), `the one passkey signs payments too: no second one is asked for (${(await words("#pay")).slice(0, 160)})`);
   const res = page.waitForResponse((r) => /\/proposals\/[^/]+\/approve$/.test(r.url()) && r.request().method() === "POST", { timeout: 30_000 });
   await page.click("#pay .btn");
   ok(["approved", "executed"].includes(((await (await res).json()) as { status: string }).status), "the big one is signed with the passkey");
@@ -183,7 +183,7 @@ try {
   // Paid at the bank, and said here: closed, never "paid by Purser".
   await page.click("a.row.own >> nth=0"); await page.waitForSelector("#own-answer [data-act=paid_elsewhere]", { timeout: 20_000 * SLOW }); await page.click("[data-act=paid_elsewhere]");
   await page.waitForSelector("#outside[data-state=closed]", { timeout: 20_000 * SLOW }); await page.waitForTimeout(600);
-  ok(/Purser did not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "13-own-closed", true);
+  ok(/Purser does not pay it/.test(await words("#outside")) && await page.locator("#own-answer").count() === 0, `closed (${await words("#outside")})`); ok(!/Blocks payment|Blocked/.test(await words("#view")), "and nothing on its page says it is blocked"); await look(page, "13-own-closed", true);
   // Two bills of its own are in, and a trap was found: the first page has both ticks.
   await page.goto(`${ORIGIN}/#/welcome`); await page.waitForSelector("#wl-own.done", { timeout: 20_000 * SLOW }); ok(await page.locator("#wl-trick.done").count() === 1, "the first page ticks what was done, from the company's records");
   await page.goto(`${ORIGIN}/#/overview`); await page.waitForSelector(".td-h", { timeout: 20_000 * SLOW }); await page.waitForTimeout(1200); await look(page, "14-home", true);

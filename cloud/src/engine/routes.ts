@@ -45,6 +45,8 @@ import { askBankWords, clearCheckWords, clearHoldWords, closeDifferenceWords, gi
 import { ownAccountProblem } from "../../../src/lib/sepaAccount.js";
 import { SlowDown, type EngineApi, type InvoiceView } from "./api.js";
 import { withOwn, withoutAccountHash } from "../ownInvoice.js";
+import { logEvent } from "../log.js";
+import { payeeMarks } from "../payeeMarks.js";
 import { AcceptCreditBody, outsideRoutes, PaidElsewhereBody, ReopenBody } from "./outsideRoutes.js";
 import { exceptions, isHeld, NOTE_MAX, recordWork, workPerson } from "../apWork.js";
 import { liveTargetsOf, type ConfirmationMessage } from "../alerts.js";
@@ -164,6 +166,8 @@ const Assertion = z.object({ authenticatorData: z.string().max(4000), clientData
  */
 const PasskeyFinish = z.object({ code: z.string().min(1).max(32), credential: Credential, endorsement: Credential.optional(),
   cosign: z.object({ credential_id: z.string().min(8).max(400), assertion: Assertion }).strict().optional() }).strict();
+/** The suppliers' marks for the security log. They are made after a signature counted, so a fault there is a line in the log and never the answer: who is told "error" signs again. */
+const marksOf = async (tenantId: string, names: readonly string[]): Promise<{ payees?: string }> => { try { return await payeeMarks(tenantId, names); } catch (error) { logEvent("error", "payee_mark_failed", { error }); return {}; } };
 const Approve = z.object({ terms_sha256: z.string().regex(/^[0-9a-f]{64}$/, "the SHA-256 of the terms, in hex"), credential: Credential, pq: Credential.optional() }).strict();
 const RemoveLine = z.object({ credential: Credential }).strict();
 /** 4 Dec: a post-quantum leg (src/passkey/pqLeg.ts): the new ML-DSA credential and both keys' signatures binding them. */
@@ -1465,7 +1469,7 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
       // passkey that verified, and no burst of false signatures was ever seen); and which payment an approval was for.
       if (c.audit) {
         const key = (b.credential as { id?: unknown } | null)?.id;
-        c.audit.detail = { ...(c.audit.detail ?? {}), ...(typeof key === "string" && /^[A-Za-z0-9_-]{12,}$/.test(key) ? { credential_id: key.slice(0, 12) } : {}), ...(out.status === "refused" ? {} : { proposal: p.id }) };
+        c.audit.detail = { ...(c.audit.detail ?? {}), ...(typeof key === "string" && /^[A-Za-z0-9_-]{12,}$/.test(key) ? { credential_id: key.slice(0, 12) } : {}), ...(out.status === "refused" ? {} : { proposal: p.id, signed_for: p.kind, ...(p.kind === "policy_change" ? { loosens: p.loosens !== false } : await marksOf(c.caller!.tenantId, p.payees)) }) };
         if (out.status === "refused") c.audit.refused = forged ? "signature" : "other";
         // Answered from what stands, the signature not looked at: no passkey verified, and no act of this person.
         else if (out.status === "already") c.audit.refused = "unread";
@@ -1587,9 +1591,12 @@ export function engineRoutes<C extends EngineCtx>(kit: EngineKit<C> & {
     }) },
     { method: "POST", path: "/v1/engine/invoices/{id}/practice-supplier", summary: "The new supplier of a sandbox company's own test invoice, put on file by the press of a signed-in person: { how, street, city, postcode }. Only for a published test account at Purser's own test bank, in a company where nobody else can sign; it pays nothing and no signature is asked, because the payment that follows is signed over terms that name this supplier and this account. Anything else: 409 with the reason, and POST /v1/engine/invoices/{id}/supplier is the way.", need: "admin", run: on(async (c, e) => {
       const user = signedIn(c);
-      if (!(await e.invoice(c.params[0]!))) return err(404, "no invoice");
+      const inv = await e.invoice(c.params[0]!);
+      if (!inv) return err(404, "no invoice");
       const b = await kit.body(c, Supplier, 4_000);
       const out = await e.practiceSupplier(c.params[0]!, { by: await displayName(c, user), person: user, how: b.how, address: { street: b.street, city: b.city, postcode: b.postcode } });
+      // No signature puts this one on file, so the security log has it from here.
+      if (out.ok && c.audit) c.audit.detail = { ...(c.audit.detail ?? {}), signed_for: "payee_add", ...(await marksOf(c.caller!.tenantId, [inv.vendor])) };
       return out.ok ? json(201, out) : json(409, { error: out.reason, name_check: out.name_check });
     }) },
     { method: "POST", path: "/v1/engine/batch", summary: "Pay all approved: { invoice_ids } (1 to 20 ready invoices). Each is planned as on its own (its own exact terms, FX for its shortfall only), then one batch proposal over them waits for one passkey signature over the batch's totals and every line. At the Airwallex sandbox the signed batch runs as one batch transfer. Answers { proposal, planned, not_planned }; 409 when none could be planned.", need: "admin", run: on(async (c, e) => {

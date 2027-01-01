@@ -42,7 +42,7 @@ main{min-height:100dvh}main:has(>h1){padding:clamp(24px,5vw,64px)}
 .list h2,.list summary{font-size:15px;font-weight:600;color:var(--soft)}.list h2{padding:0 14px;margin:24px 0 6px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 14px;width:100%;padding:11px 14px 12px;border:0;border-radius:14px;background:none;color:inherit;font-size:17px;line-height:1.35;text-align:left;cursor:pointer}
 .row:hover{background:var(--sunk)}.row b{font-weight:660;letter-spacing:-.015em;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}.amt{font-weight:660;letter-spacing:-.02em;white-space:nowrap}
-.say{grid-column:1/-1;display:flex;gap:8px;color:var(--soft);font-size:15px;overflow-wrap:anywhere;text-wrap:pretty}.say .of-i{width:17px;height:17px;margin-top:2px}.stopped .of-i{color:var(--red)}.waits .of-i{color:var(--link)}.late{color:var(--amber);font-weight:600}.row>.late{grid-column:1/-1;font-size:15px}.up::first-letter{text-transform:uppercase}
+.say{grid-column:1/-1;display:flex;gap:8px;color:var(--soft);font-size:15px;overflow-wrap:anywhere;text-wrap:pretty}.say .of-i{width:17px;height:17px;margin-top:2px}.stopped .of-i{color:var(--red)}.waits .of-i,.unsure .of-i{color:var(--link)}.late{color:var(--amber);font-weight:600}.row>.late{grid-column:1/-1;font-size:15px}.up::first-letter{text-transform:uppercase}
 .row[aria-current=true],.row[aria-current=true]:hover{background:var(--ink);color:var(--on)}.row[aria-current=true] :is(.say,.late,.of-i){color:inherit}
 summary{cursor:pointer;min-height:48px;padding:0 14px;margin-top:14px;display:flex;align-items:center;justify-content:space-between;list-style:none;border-radius:12px}summary::-webkit-details-marker{display:none}summary::after{content:"";width:8px;height:8px;margin-right:4px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}details[open]>summary::after{transform:rotate(-135deg)}
 .end{display:flex;flex-wrap:wrap;gap:0 14px;align-items:center;padding:18px 14px 0;color:var(--soft);font-size:15px}.end .of-link{font-size:15px}.end b{color:var(--amber);font-weight:600}
@@ -52,7 +52,7 @@ summary{cursor:pointer;min-height:48px;padding:0 14px;margin-top:14px;display:fl
 .by{margin-top:14px;font-size:18px;line-height:1.42;color:var(--soft);overflow-wrap:anywhere}.by b{color:var(--ink);font-weight:660;letter-spacing:-.015em}.by span{display:block}
 .st :is(.of-pair,.of-quote){margin-top:26px}.of-quote+.of-quote{margin-top:12px}.then{margin-top:18px;font-size:18px;line-height:1.42}.then span{color:var(--soft)}.st .of-go{margin-top:28px}.st h3{margin:8px 0 10px;font-size:16px;font-weight:600;color:var(--soft)}.fine{margin-top:26px;max-width:46ch;font-size:15px;color:var(--soft)}
 .ho{display:grid;grid-template-columns:minmax(0,1fr);gap:30px clamp(28px,4cqi,80px);align-items:center}.ho .of-h{font-size:clamp(26px,3.6cqi,40px)}.nh{display:flex;flex-wrap:wrap;gap:20px 40px;align-items:flex-end;justify-content:space-between}.nh .of-go{margin:0}.nh>div{min-width:0}.ho .by{margin-top:18px}.ho .of-wait{justify-self:center}.one>.of-band{padding:clamp(26px,3.6cqi,64px) clamp(24px,4.2cqi,72px)}.of-band .of-go{margin-top:28px}.nt{margin-top:clamp(24px,3cqi,40px)}.nt p{margin-top:14px;color:var(--soft)}.bar{position:sticky;z-index:3;bottom:0;padding:12px 16px 16px;background:var(--bg);border-top:1px solid var(--line)}.bar .of-go{width:100%;min-width:0}
-.pa{min-width:0;padding-right:10px}.pa .of-pp{margin-inline:auto}
+.pa{min-width:0;padding-right:10px}.pa .of-pp{margin-inline:auto}.rd{max-width:560px;margin:22px auto 0}.st .rd .of-go{margin:0;width:100%}
 .no{min-height:100dvh;display:grid;grid-template-columns:minmax(0,1fr);gap:44px 8vw;align-items:center;align-content:center;max-width:1180px;margin:auto;padding:40px clamp(22px,6vw,84px)}.no>div:first-child{container-type:inline-size}.no .of-go{margin-top:34px}.no .of-link{margin-top:26px}.no .of-h{font-size:clamp(34px,11cqi,72px)}.no .of-blank{width:min(100%,330px)}
 .gone{padding:14px 28px;background:var(--ink);color:var(--on)}.note{padding:14px 14px 0;color:var(--soft);font-size:15px}.back{margin:-6px 0 14px}
 @media(min-width:780px){main:has(.two){height:100dvh;display:flex;flex-direction:column}.two{flex:1;min-height:0;grid-template-columns:clamp(290px,27vw,390px) minmax(0,1fr)}.list,.one{overflow:auto;overscroll-behavior:contain}.list{border-right:1px solid var(--line)}.back{display:none}.no{grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr)}}
@@ -80,7 +80,7 @@ ${/* A screen without an invoice: what is so, one thing to do, and a sheet with 
 const screen=(o)=>set([el('div','no',[el('div','',[head(o.h),PL.p(o.p),...o.act]),PL.blank({icon:o.icon,label:o.tag})])]);
 ${/* An account that is not tied, or no token: looked at again when the person comes back to the tab, not by the clock. */""}
 const box=(k,todo)=>{asks=k==='away';if(shown===lang+k)return;shown=lang+k;screen({h:w(k+'_h')+'.',p:w(k),act:[todo],icon:k==='tie'?'lock':k==='away'?'clock':'x',tag:w(k+'_t')})};
-const wide=matchMedia('(min-width: 780px)'),SIGN={waits:'feather',stopped:'x',ready:'check',paid:'check'};
+const wide=matchMedia('(min-width: 780px)'),SIGN={waits:'feather',stopped:'x',unsure:'triangle-alert',ready:'check',paid:'check'};
 const same=(a,b)=>String(a).toLowerCase()===String(b).toLowerCase();
 const row=(r)=>{const due=r.late&&same(r.brief,r.due),b=act(el('button','row '+r.state,[el('b','',r.supplier),el('span','amt',r.amount),el('span','say',[PL.icon(SIGN[r.state]||'clock'),el('span',due?'late up':'up',r.brief)]),r.late&&!due?el('span','late up',r.due):null]),()=>open(r.id,true));b.type='button';b.dataset.id=r.id;return b};
 const rowsOf=(g)=>[el('h2','',g.title+' ('+g.count+')'),el('ul','',g.rows.map((r)=>el('li','',row(r)))),g.more?el('p','note',g.more):null];
@@ -90,7 +90,7 @@ const draw=(d)=>{asks=true;root.lang=d.lang;const key=JSON.stringify({...d,as_of
   if(key!==shown){const was=all().find((r)=>r.id===at),keep=at,had=document.activeElement&&document.activeElement.dataset?document.activeElement.dataset.id:'',list=main.querySelector('.list'),top=list?list.scrollTop:0,opened=!!main.querySelector('details[open]'),one=main.querySelector('.one'),phone=main.dataset.one;
     data=d;shown=key;
     if(!all().length)screen({h:d.heading,p:w('none'),act:[again(),el('p','fine asof','')],icon:'check',tag:w('none_t')});
-    else{const mine=d.groups.filter((g)=>g.first),rest=d.groups.filter((g)=>!g.first),words=[head(d.lines.length>1?[el('span','',d.lines[0]),' ',el('span','low red',d.lines[1])]:d.heading,true),d.sum.figure?el('p','sum',[el('b','',d.sum.figure),el('span','',d.sum.label),d.sum.late?el('span','late',d.sum.late):null]):null],kids=[d.sum.figure?PL.band(words):el('header','',words)];
+    else{const mine=d.groups.filter((g)=>g.first),rest=d.groups.filter((g)=>!g.first),words=[head(d.lines.length>1?d.lines.flatMap((x,i)=>i?[' ',el('span','low'+(x===d.red?' red':''),x)]:[el('span','',x)]):d.heading,true),d.sum.figure?el('p','sum',[el('b','',d.sum.figure),el('span','',d.sum.label),d.sum.late?el('span','late',d.sum.late):null]):null],kids=[d.sum.figure?PL.band(words):el('header','',words)];
       if(d.note)kids.push(el('p','note',d.note));for(const g of mine)kids.push(...rowsOf(g));
       if(rest.length){const more=el('details','',[el('summary','',d.more_h),...rest.flatMap(rowsOf)]);more.open=opened||!mine.length;kids.push(more)}
       kids.push(el('div','end',[el('b','',d.test),el('span','asof',''),again()]));
@@ -117,8 +117,12 @@ async function open(id,asked,phone){const r=all().find((x)=>x.id===id),one=main.
   else if(d.says)why.append(el('p','then',d.says));
   if(d.checks.length)checks.append(el('h3','',d.checks_h),PL.checks(d.checks));if(['waits','ready','stopped'].includes(r.state))checks.append(el('p','fine',d.foot));
   sheet.replaceChildren(PL.paper(d.paper));
+  ${/* The same paper beside itself in the reader's language, behind one press (./translateView.ts); only where the server offers it. */""}
+  if(d.read_in&&typeof PurserTwo==='function'){const b=PL.go(d.read_in.go,{tag:'button',wide:true}),said=el('p','fine','');sheet.append(el('div','rd',[b,said]));
+    act(b,async()=>{const had=one.querySelector('#bsd');if(had){had.remove();return}b.disabled=true;said.textContent=w('busy');let x=null;try{x=await ask('/v1/teams/mine/'+encodeURIComponent(id)+'/translation',{to:d.read_in.to})}catch{}b.disabled=false;said.textContent=x&&x.rows?'':x&&x.says||w('gone');
+      if(!x||!x.rows||at!==id||!st.isConnected)return;const s=PurserTwo(x,{nl:d.read_in.to==='nl',close:()=>{s.remove();b.focus()}});st.before(s);s.focus({preventScroll:true});s.scrollIntoView({block:'start'})})}
   ${/* A signed one shows what the signature left: the note with its seal, drawn from the very terms. Never one that is held; the server gives none for it. */""}
-  const nt=d.note&&!y&&r.state!=='stopped'?PL.note(d.note):null;
+  const nt=d.note&&!y&&r.state!=='stopped'&&r.state!=='unsure'?PL.note(d.note):null;
   if(nt){const b=PL.band([back,el('div','nh',[el('div','',[h,by]),here]),el('div','nt',[nt,el('p','',d.note.says)])]);h.className='of-h';h.textContent=r.label+'.';st.replaceChildren(checks,sheet);st.before(b)}}
 ${/* Back to the list, from the page's own button, the browser's or Teams' own (its phone apps have one). */""}
 const shut=()=>{const id=at;delete main.dataset.one;const b=[...main.querySelectorAll('.row')].find((x)=>x.dataset.id===id);if(b)b.focus()};
@@ -127,9 +131,9 @@ wide.addEventListener('change',()=>{const phone=!!main.dataset.one;if(wide.match
 const late=(p,ms)=>Promise.race([p,new Promise((_ok,no)=>setTimeout(()=>no(new Error('late')),ms))]);
 const failed=()=>{if(shown[0]==='{'){if(!main.querySelector('.gone')){main.prepend(el('p','gone',w('old')))}}else box('away',act(PL.go(w('again'),{tag:'button'}),()=>look(true)))};
 ${/* An answer of Purser's to whoever is signed in to Teams; the status where it gave none that fits, or no token. */""}
-const ask=async(path)=>{let token;try{token=await late(T.authentication.getAuthToken(),20000)}catch{return {none:'token'}}
-  const r=await fetch(path+'?lang='+lang,{headers:{authorization:'Bearer '+token},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)}),d=await r.json().catch(()=>null);
-  return r.ok?d:{none:r.status===401?'token':r.status===403&&d&&d.code==='not_tied'?'tie':'away'}};
+const ask=async(path,body)=>{let token;try{token=await late(T.authentication.getAuthToken(),20000)}catch{return {none:'token'}}
+  const r=await fetch(path+'?lang='+lang,{method:body?'POST':'GET',...(body?{body:JSON.stringify(body)}:{}),headers:{authorization:'Bearer '+token,...(body?{'content-type':'application/json'}:{})},cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)}),d=await r.json().catch(()=>null);
+  return r.ok?d:{none:r.status===401?'token':r.status===403&&d&&d.code==='not_tied'?'tie':'away',says:d&&typeof d.error==='string'?d.error:''}};
 async function look(asked){if(going)return;going=true;if(asked)main.setAttribute('aria-busy','true');
   try{const d=await ask('/v1/teams/mine');
     if(d&&Array.isArray(d.groups))draw(d);
@@ -146,10 +150,10 @@ async function look(asked){if(going)return;going=true;if(asked)main.setAttribute
   setInterval(()=>{if(asks&&!document.hidden)look()},60000)})();
 })();`;
 
-export function tabPage(o: { origin: string; nonce: string; theme: Theme; lang: Lang; lib?: { src: string; integrity: string } }): string {
+export function tabPage(o: { origin: string; nonce: string; theme: Theme; lang: Lang; lib?: { src: string; integrity: string }; /** What another part adds to the page: its style, and its script's own names. */ more?: { css: string; js: string } }): string {
   const lib = o.lib ?? TEAMS_JS, w = WORDS[o.lang];
-  return `<!doctype html><html lang="${o.lang}" data-theme="${o.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><style nonce="${o.nonce}">${CSS}</style></head>
+  return `<!doctype html><html lang="${o.lang}" data-theme="${o.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><style nonce="${o.nonce}">${CSS}${o.more?.css ?? ""}</style></head>
 <body><main id="main" aria-busy="true"><h1 class="of-h">${w.busy}</h1></main>
 <script nonce="${o.nonce}" src="${lib.src}" integrity="${lib.integrity}" crossorigin="anonymous"></script>
-<script nonce="${o.nonce}">${officeJs(["lock"], { seal: true })}${SCRIPT.replace("__WORDS__", () => js(WORDS)).replace("__ORIGIN__", () => js(o.origin))}</script></body></html>`;
+<script nonce="${o.nonce}">${officeJs(["lock"], { seal: true })}${o.more?.js ?? ""}${SCRIPT.replace("__WORDS__", () => js(WORDS)).replace("__ORIGIN__", () => js(o.origin))}</script></body></html>`;
 }

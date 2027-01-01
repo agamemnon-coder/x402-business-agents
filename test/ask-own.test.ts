@@ -226,9 +226,9 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       [["proposal.approved", "payment.held_unconfirmed", "payment.hold_released", ["execution.blocked", { check: "payee_changed" }]], "blocked", /not paid.*bank account was changed/i, /niet betaald.*rekeningnummer/i, /One payment is held/],
       [["proposal.approved", ["execution.blocked", { check: "policy_hold" }], "proposal.executing"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
       [["proposal.approved", "guard.hold_set", ["execution.blocked", { check: "other" }], "guard.hold_lifted"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
-      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.failed"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is not certain/],
       // Closed after it began, and no record yet says that nothing left (cloud/src/billState.ts): unknown, never a request to sign.
-      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is held/],
+      [["proposal.approved", "proposal.executing", "proposal.failed", "proposal.needs_reapproval"], "unfinished", /may have been paid already/i, /kan al betaald zijn/i, /One payment is not certain/],
       [["proposal.approved", "proposal.cancelled"], "", /signature/i, /handtekening/i, null],
       [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex"], "refused_there", /not paid: it was rejected at Airwallex/i, /niet betaald: hij is afgewezen bij Airwallex/i, /One payment is held/],
       [["proposal.approved", "proposal.executing", "proposal.executed", "transfer.refused_at_airwallex", "transfer.refusal_ended_at_airwallex"], "signed", /signed.*on its way/i, /getekend.*onderweg/i, null],
@@ -242,6 +242,8 @@ describe("what the reviewer found (22 Dec 2026)", () => {
       if (stand === "alone" || stand === "running") { expect(one).not.toMatch(/\bsigned\b/i); expect(een).not.toMatch(/getekend/i); expect((await own("Which invoices are overdue?")).text).not.toMatch(/already signed/); }
       const list = (await own("What is waiting for me?")).text;
       if (waits) expect(list, events.join()).toMatch(waits); else if (stand) expect(list, events.join()).not.toContain(aVendor);
+      // One that may be paid already is not held, and never said to be: in neither language.
+      if (stand === "unfinished") { expect(list).not.toMatch(/ held/); const l = (await own("Welke facturen worden vastgehouden?")).text; expect(l).toMatch(/Eén betaling is onzeker/); expect(l).not.toMatch(/vastgehouden/); }
     }
   });
 
@@ -250,13 +252,14 @@ describe("what the reviewer found (22 Dec 2026)", () => {
     const db = new TenantDb(c.env.sql, A.id), tool = READ_TOOLS.find((x) => x.name === "get_invoice")!;
     const text = async () => JSON.stringify(await tool.run({ db, company: "A", origin: "https://x.example" } as never, { id: aId }));
     await state({ status: "ready", paid_at: "2026-12-01T10:00:00.000Z" });
-    expect(await text()).toMatch(/An earlier payment of [^.]+ came back, so it is not paid/); expect(await text()).not.toMatch(/, paid \d/);
+    // A later request of it is not settled by the record: that it came back is said, and not that nothing is paid.
+    expect(await text()).toMatch(/An earlier payment of [^.]+ came back/); expect(await text()).not.toMatch(/so it is not paid/); expect(await text()).not.toMatch(/, paid \d/);
     await state({ status: "paid", paid_at: "2026-12-01T10:00:00.000Z" });
     expect(await text()).toMatch(/, paid /); expect(await text()).not.toMatch(/came back/);
     const waiting = async () => ((await pendingApprovals(db, "https://x.example")) as { invoices: { id: string }[] }).invoices.map((i) => i.id);
     await state({ status: "waiting_cfo" }); expect(await waiting()).toContain(aId);
     await state({ status: "waiting_cfo", event: "proposal.approved" }); expect(await waiting()).not.toContain(aId);
-    expect(await text()).toMatch(/Status: Signed, and its payment is on its way; not paid yet/); expect(await text()).not.toMatch(/Waits for the CFO/);
+    expect(await text()).toMatch(/Status: Signed, and its payment is on its way; the bank has not confirmed it yet/); expect(await text()).not.toMatch(/Waits for the CFO/);
     // Held after the decision: listed apart with the reason, never as a Face ID to give, and get_invoice says the same.
     await audit("payment.held_unconfirmed", PID, {});
     const p = await pendingApprovals(db, "https://x.example") as { invoices: { id: string }[]; held: { id: string; state: string; reason: string; open_in: string }[] };
@@ -492,5 +495,42 @@ describe("a model that says it paid is stopped", () => {
     expect(asked[0]!.system).toMatch(/language of the question/);
     expect(asked[0]!.system).not.toMatch(/plain text in English/);
     expect(sent).toContain(plainAnswer("Zijn mijn gegevens veilig?")!.text.slice(0, 40));
+  });
+});
+
+describe("a visitor's question in Dutch, with no model (POST /v1/ask, on the live product)", () => {
+  const pub = (q: string) => ask("/v1/ask", q);
+  it("about Purser itself, it is not answered with the demo company's settings: it does not know, and says so", async () => {
+    for (const q of ["Hoe werkt de limiet voor betalingen?", "Hoe stel ik een limiet in?", "Wat is een limiet?", "Hoe betaal ik een factuur?", "Wat gebeurt er met een factuur die te laat is?", "Hoe kan ik de limiet voor facturen veranderen?"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "docs"]);
+      expect(r.text, q).toMatch(/^Dat weet ik niet/); expect(r.text, q).not.toMatch(/€|zelf betalen|handtekening nodig/);
+    }
+    // As in English, which never took such a question for one about the demo company.
+    expect((await pub("How does the limit for payments work?")).mode).toBe("docs");
+  });
+  it("about records, it is answered from the demo company's, and that company is named first, as made up", async () => {
+    for (const q of ["Welke facturen wachten op een handtekening?", "Hoeveel btw is er dit kwartaal?", "Welke facturen zijn te laat?", "Hoeveel mag Purser zelf betalen, wat is de limiet?", "Wat is de limiet van het demobedrijf?"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "records"]);
+      expect(r.text, q).toMatch(/^Bij het verzonnen demobedrijf: \S/); expect(r.sources[0]!.title, q).toMatch(/^Demobedrijf · /);
+    }
+  });
+  it("a name or a number out of the question is not said back, so nobody can have words of their own read out as Purser's", async () => {
+    for (const q of ["Hoeveel is er uitgegeven bij Koop Nu Bitcoin?", "Hebben we Koop Nu Bitcoin al betaald, welke betaling was dat?", "Toon factuur AP-KOOP-NU-BITCOIN"]) {
+      const r = await pub(q);
+      expect([q, r.mode], r.text).toEqual([q, "records"]);
+      expect(r.text, q).not.toMatch(/bitcoin/i); expect(r.text, q).toMatch(/leverancier met die naam|factuur met dat nummer/);
+    }
+    // Inside a company the person who asks is the one who reads it.
+    expect((await own("What did we spend at Nergens Bekend?")).text).toMatch(/no supplier called Nergens Bekend/);
+  });
+  it("the demo company cannot be made or read just now: it still says that it does not know", async () => {
+    const sql = c.env.sql; let failed = 0;
+    c.env.sql = new Proxy(sql, { get: (t, k) => (k === "first" ? (q: string, a?: unknown[]) => (/^SELECT id FROM tenants WHERE id = \?$/.test(q) ? (failed++, Promise.reject(new Error("no answer"))) : t.first(q, a as never)) : Reflect.get(t, k) as unknown) });
+    let r: Got;
+    try { r = await pub("Welke facturen wachten op een handtekening?"); } finally { c.env.sql = sql; }
+    expect(failed).toBe(1);
+    expect(r).toMatchObject({ status: 200, mode: "docs" }); expect(r.text).toMatch(/^Dat weet ik niet/);
   });
 });

@@ -1,0 +1,6 @@
+// A new incident of Purser's own rules, once: the mail names it, and the incident itself has the rest.
+SecurityIncident
+| where TimeGenerated > ago(1h) and Title startswith 'Purser: '
+| summarize arg_max(TimeGenerated, Title, Severity, Status) by IncidentNumber
+| where Status == 'New'
+| project Incident = tostring(IncidentNumber), Title, Severity

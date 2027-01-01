@@ -182,6 +182,13 @@ await look("phone-words-small", { width: 320, height: 640, phone: true, theme: "
 await look("phone-contrast-small", { width: 320, height: 640, phone: true, theme: "contrast", token, one: "AP-1010" });
 await look("tablet", { width: 820, height: 1180, phone: true, token, one: "AP-1009" });
 await look("large-text-phone", { width: 280, height: 640, phone: true, token, one: "AP-1002" });
+// Sent, and no answer came: it may have been paid. A state of its own, not red, and in the list's headline apart from what is stopped.
+await invoice(c, A.id, "AP-1011", { vendor: "Molen De Hoop", total: "1250.00", due: "2026-11-02", doc: "d1", reading: { invoice_no: "MH-24", issue_date: "2026-10-19", subtotal: "1033.06", tax: "216.94", iban: "…4417" }, more: { read_by: "parser" } });
+for (const e of ["proposal.created", "proposal.approved", "proposal.executing", "proposal.failed"]) await audit(c, A.id, e, "P-AP-1011");
+for (const [name, o] of [["may-be-paid-desktop", { width: 1366, height: 860 }], ["may-be-paid-phone-dark", { width: 390, height: 844, phone: true, theme: "dark" as const }]] as const) await look(name, { ...o, token, one: "AP-1011", then: async (_page, tab) => {
+  const says = await tab.locator(".one").innerText(), red = await tab.evaluate(() => { const no = getComputedStyle(document.documentElement).getPropertyValue("--red").trim(), p = document.createElement("i"); p.style.color = no; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return [...document.querySelectorAll(".one .so,.one .of-tag,.row.unsure *")].filter((e) => getComputedStyle(e).color === c).length; });
+  ok(/Misschien al betaald/.test(says) && /Kijk eerst bij de bank/.test(says) && !/Tegengehouden/.test(says) && !red, `${name}: what may be paid already says so, and nothing of it is red`, says.slice(0, 300));
+} });
 await browser.close(); t.off(); c.close();
 console.log(failed ? `${failed} failed` : "all well");
 process.exit(failed ? 1 : 0);

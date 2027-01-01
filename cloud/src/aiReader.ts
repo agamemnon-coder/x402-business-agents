@@ -20,17 +20,23 @@ export interface Elsewhere {
   madeUp: readonly string[];
   /** The second check of an invoice's text is on there, so its row is shown. */
   textCheck?: true;
+  /** The register's rows of what else is on there (src/azure/elsewhere.ts): a translator. */
+  more?: readonly string[];
   /** It runs on the person's own computer (scripts/local/words.ts), so no other company keeps the data: no row names one. */
   own?: true;
   /** Pieces of page script on that computer (scripts/local/connect.ts): in the card "Connect your AI", after its forms and after a token was made, and at the end of the whole script. */
   connect?: { card: string; token: string; page: string };
-  /** A model on that computer that answers in Ask Purser (./ask/routes.ts), in Claude's place. */
+  /** A model of that host's that answers in Ask Purser (./ask/routes.ts), in Claude's place: on a person's own computer, or Azure's (src/azure/ask.ts). */
   ask?: AskModel | undefined;
+  /** A voice there that reads Purser's own answers out loud (../node-host/azure/speech.ts). It reads only what carries its seal. */
+  speaks?: Speaks;
   /** A sentence of ours with the right names in it. */
   named(text: string): string;
   /** What is true of copies there, for the row about backups. */
   backups: Record<"en" | "nl", Kept>;
 }
+/** `seal`: for the words on the screen, whole, and whom they were said to (./ask/limits.ts saidTo): a company, or a visitor's network. */
+export interface Speaks { seal(text: string, whose: string): Promise<string> }
 export interface Placed { ELSEWHERE?: (() => Elsewhere) | undefined }
 let from: Placed["ELSEWHERE"] | null = null, given: Elsewhere | null = null;
 
@@ -50,7 +56,9 @@ export const elsewhere = (): Elsewhere | null => given;
 export const keeperRow = (): "cloudflare" | typeof AZURE => (given ? AZURE : "cloudflare");
 export const readerRow = (): "anthropic" | typeof AZURE => (otherReader() ? AZURE : "anthropic");
 /** A service that this deployment does not have: its row is not shown, not even as one that could be switched on. */
-export const notHere = (id: string): boolean => (id === TEXT_CHECK ? given?.textCheck !== true : given ? id === "cloudflare" || (given.own === true && id === AZURE) || (!!given.reader && (id === "anthropic" || id === "aws-bedrock")) : id === AZURE);
+/** Rows that stand only where a host outside Cloudflare says that it has them. */
+export const TRANSLATOR = "azure-translator";
+export const notHere = (id: string): boolean => (id === TRANSLATOR ? given?.more?.includes(id) !== true : id === TEXT_CHECK ? given?.textCheck !== true : given ? id === "cloudflare" || (given.own === true && id === AZURE) || (!!given.reader && (id === "anthropic" || id === "aws-bedrock")) : id === AZURE);
 /** What stands at one of those places: nothing, wherever a host gives none. */
 export const connectPiece = (at: "card" | "token" | "page"): string => given?.connect?.[at] ?? "";
 /** A text about the reader or the keeper, and every text in a list. */

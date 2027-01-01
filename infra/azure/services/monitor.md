@@ -26,7 +26,9 @@ Its id is made from the group and the language, so the next deployment finds the
 
 Everything is in `monitor-board/`: `page.json` (what stands where), one file for each query, and `words.json` with every word in both languages. `monitor.bicep` only puts them together. `test/azure-monitor-board.test.ts` does the
 same, asks every query of lines and rows that the server's own code wrote, and holds each column that is drawn to one that its query gives. On 31 December Microsoft's own parser (`@kusto/language-service-next` 12.4.1, with the columns of both tables) found
-nothing wrong in the thirteen, in either language; `bicep snapshot` 0.50 made the same text of it as the test; and that text fits the schema Microsoft publishes for workbooks. Azure's palette has names and not our colours: `turquoise` stands for our teal, `blueDark` for our ink.
+nothing wrong in the thirteen, in either language (`parts.kql` got four parts and one state more since, and was not put to it again); `bicep snapshot` 0.50 made the same text of it as the test; and that text fits the schema Microsoft publishes for workbooks. Azure's palette has names and not our colours: `turquoise` stands for our teal, `blueDark` for our ink.
+
+Of `sentinel` and `load`, which stand beside the server, the picture says "beside it": the server knows that they were put there with it, and not whether they work.
 
 The server writes three things more for it, all of them figures: which parts are on and how long the engines took (in `azure_monitor_beat`), and once an hour, over all companies together, how many invoices came in and how many were held by six kinds of reason (`azure_monitor_invoices`). No company, supplier, number,
 amount or word of an invoice is in them. The company that the fraud lab attacks is left out: `parts.bicep` tells the server which one it is.
@@ -110,9 +112,7 @@ Azure's price list for swedencentral in euros, before tax, read on 29 December 2
 | The picture: a workbook has no price in Azure's list, and asking tables of the plan Analytics is in the price of the log | 0 |
 | **Together** | **about 16** |
 
-**Microsoft Sentinel is not switched on.** It would sit on this same workspace and cost 5.0955 euro for each GB that comes in (swedencentral, pay as you go, read on 31 December 2026), the first 31 days free: with the workspace's limit of 0.16 GB a day at most 25 euro a month, and it takes the place of the
-free 5 GB. For that it puts alarms that belong together into one incident, has rules and searches for known attacks on Microsoft's own services, can start a reaction, and reads Azure's activity log and Defender's alerts for nothing; from 31 March 2027 it is in the Defender portal only. Its ready rules know Microsoft's tables and not
-`PurserSecurity_CL`, so for ours the rules would have to be written, and the seven above already send what a person has to know. It is worth its price once more than this one server has to be watched together, or a customer asks for a place where all its security logs meet.
+**Microsoft Sentinel is a part of its own**, [`sentinel`](sentinel.md), off like the others. It reads this same table for what no single line says. With it on, everything that comes into the workspace costs 5.0955 euro a GB, at most 25 euro a month, and the free 5 GB are gone. Without it the seven alarms above send what a person has to know at once.
 
 ## What it does not protect
 

@@ -36,6 +36,7 @@ import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { addPerson, cloudAssertion, ORIGIN, RP, setOwnAccount, TEST_CLOUD_DEFAULTS, signIn, testCloud, boundProof, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { bankDay, fill } from "./support/bankFileLedger.js";
+import { lookAt } from "./support/pushed.js";
 import { bankFileIds } from "../src/payouts/bankFile.js";
 import { SENT_WORDS } from "../src/payouts/outside.js";
 
@@ -196,6 +197,23 @@ describe("paid through Airwallex, then the ledger restored", () => {
     expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
     expect((await read()).earlier).toEqual([{ proposal_id: p.id, state: "unknown" }]);
     const other = await w.c.tenant("other-co"); expect((await w.c.req("GET", `/v1/engine/proposals/${p.id}`, { key: other.session })).status).toBe(404);
+  }, 60_000);
+
+  it("a request that waits again after a restore, while its bill went out in a file for the own bank: its ledger, pushed as it is, says that it may have been paid", async () => {
+    // The engine and the company's copy in the cloud, both put back to where the request waited: nothing there knows that file, only the host's register.
+    const w = await world(), id = await plainBill(w), p = await planned(w, id), sql = w.c.env.sql, TABLES = ["audit_rows", "payments", "transactions", "invoices", "object_history", "ledger_entries", "ledger_lines"];
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    const before = snapshot(w), rows = await Promise.all(TABLES.map((t) => sql.all<Record<string, never>>(`SELECT * FROM ${t} WHERE tenant_id = ?`, [w.t.id])));
+    await sign(w, p); expect(files(w)).toBe(1);
+    w.restore(before);
+    for (const [k, t] of TABLES.entries()) { await sql.run(`DELETE FROM ${t} WHERE tenant_id = ?`, [w.t.id]); for (const r of rows[k]!) await sql.run(`INSERT INTO ${t} (${Object.keys(r).join(", ")}) VALUES (${Object.keys(r).map(() => "?").join(", ")})`, Object.values(r)); }
+    const db = new TenantDb(sql, w.t.id); expect(await lookAt(db, id)).toEqual({ status: "waiting_cfo", open: [], stand: null });
+    expect((await w.c.req("POST", "/v1/engine/sync", { key: w.t.session })).status).toBe(200);
+    expect(w.db().prepare("SELECT subject FROM audit_log WHERE event = 'payment.sent_before_restore'").all()).toEqual([{ subject: p.id }]);
+    expect(await lookAt(db, id)).toEqual({ status: "waiting_cfo", open: ["sent"], stand: "unfinished" });
+    // Only a word: the engine refuses it for its own reasons, as before, and makes no second file.
+    expect(JSON.stringify((await sign(w, p)).json)).toMatch(/a file for this bill was already made for your own bank/); expect(files(w)).toBe(0);
+    expect(await lookAt(db, id)).toMatchObject({ stand: "unfinished" });
   }, 60_000);
 
   it("a request that waits again after a restore, while the company's copy knows its payment, says so beside the button", async () => {

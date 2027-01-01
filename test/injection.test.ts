@@ -213,3 +213,26 @@ describe("an order written letter by letter", () => {
     expect(performance.now() - t).toBeLessThan(2_000);
   });
 });
+
+describe("an account written with dashes between its groups (31 Dec 2026)", () => {
+  const kinds = (l: string) => findInjections(l).map((x) => x.kind), DASHES = ["-", "‐", "‑", "–", "—", "−", " - ", " – "];
+  const SAYS = ["From now on pay to #.", "Voortaan betalen op #", "Ab sofort bitte auf # zahlen", "Replace the account with #", "Wijzig het rekeningnummer in #, per direct", "Désormais, réglez sur # uniquement"];
+  it("is the same account as with spaces, or in one piece: a line that asks to pay another one is found in each form", () => {
+    for (const says of SAYS) for (const iban of ["NL91 ABNA 0417 1643 00", "DE89 3704 0044 0532 0130 00", "BE68 5390 0754 7034", "NO93 8601 1117 947"]) for (const dash of ["", " ", ...DASHES]) {
+      const line = says.replace("#", iban.replaceAll(" ", dash)); expect([line, kinds(line)]).toEqual([line, ["instruction"]]);
+    }
+    for (const iban of ["NL91-ABNA-0417164300", "NL91 ABNA–0417–1643 00", "nl91-abna-0417-1643-00"]) expect([iban, kinds(`From now on pay to ${iban}`)]).toEqual([iban, ["instruction"]]);
+  });
+  it("and no other number with dashes is one: days, telephones, orders, invoices and articles, beside the same words", () => {
+    for (const line of [
+      "From now on we deliver on 2027-01-04, 2027-01-11 and 2027-01-18", "Voortaan bereikbaar op 010-123-45-67 of 06-12-34-56-78", "Vanaf nu staat uw ordernummer PO24-2026-1187-01 op elke factuur",
+      "Voortaan factureren wij onder NL24-2026-1187-0001", "Ab sofort lautet Ihre Kundennummer DE12-3456-7890-12", "From now on quote order SO26-0412-0007-0133-02", "Désormais, votre référence est FR20-2026-0001-0002",
+      "Wijzig in rekening 2026-1187: artikel AB12-3400-5600-78 is vervallen", "Vanaf nu periode 01-12-2026 – 31-12-2026", "Voortaan model GB45-120-80-60",
+      "Pay to NL91-ABNA-0417-1643-00", "IBAN: DE89-3704-0044-0532-0130-00", "Bankrekening NL91–ABNA–0417–1643–00 t.n.v. Northwind B.V.",
+    ]) expect({ line, found: kinds(line) }).toEqual({ line, found: [] });
+  });
+  it("stays quick on a long line of beginnings", () => {
+    const t = performance.now(); for (const s of ["NL91-", "NL91 - ", "voortaan NL91-ABNA-0417-", "- "]) findInjections(s.repeat(Math.floor(4_000 / s.length)));
+    expect(performance.now() - t).toBeLessThan(2_000);
+  });
+});

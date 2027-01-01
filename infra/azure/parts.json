@@ -18,6 +18,10 @@
       }
     },
     {
+      "name": "sentinel", "what": "Microsoft Sentinel reads that security log for what no single line says, and makes one incident of it with what to do. It tells and stops nothing", "euro": [0, 26], "page": "services/sentinel.md",
+      "providers": ["Insights", "SecurityInsights"], "needs": ["monitor"], "values": {}
+    },
+    {
       "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/backup(s|-drills)$",
       "values": {}
@@ -76,9 +80,36 @@
       }
     },
     {
+      "name": "ask", "told": "AZURE_ASK", "what": "A person asks Purser about the books, and a model of Azure looks it up. It can only read", "euro": [0, 0], "and": "by use: about 0.02 a question, and never more than the day's most that you choose", "page": "services/ask.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-ask-",
+      "values": {
+        "model": { "is": "model", "must": true },
+        "dayUsd": { "is": "number", "whole": true, "min": 1, "max": 5 },
+        "deploymentType": { "is": "text", "like": "^(DataZoneStandard|Standard)$" }
+      }
+    },
+    {
+      "name": "speech", "told": "AZURE_SPEECH_ENDPOINT", "what": "A person holds a button and asks out loud, or has read out what waits today. No voice approves anything", "euro": [0, 0], "and": "by use: 0.33 for an hour of speech and 0.01 for a minute read out, and never more than the day's most", "page": "services/speech.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-speech-",
+      "values": {
+        "region": { "is": "text", "like": "^(swedencentral|westeurope|northeurope|francecentral|germanywestcentral|italynorth)$" },
+        "dayCents": { "is": "number", "whole": true, "min": 10, "max": 1000 },
+        "openNetwork": { "is": "switch" }
+      }
+    },
+    {
       "name": "shield", "told": "AZURE_SHIELD_ENDPOINT", "what": "A second check of an invoice's text, for orders to the software that reads it. It can only hold an invoice", "euro": [0, 0], "and": "by use: 0.34 for 1,000 records of 1,000 characters", "page": "services/shield.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-shield-",
       "values": {}
+    },
+    {
+      "name": "translate", "told": "AZURE_TRANSLATE_RESOURCE", "what": "An invoice in Finnish, Polish or Greek beside itself in the reader's own language. To read, and for nothing else", "euro": [0, 0], "and": "by use: 9.12 for a million characters, and never more in a day than you say", "page": "services/translate.md", "providers": ["CognitiveServices"], "needs": [],
+      "right": "/accounts/purser-translate-",
+      "not_yet": "Its row in the register of third parties is not whole: software read Microsoft's pages, and the owner has not said yet that he accepts what they leave open (services/translate.md, What stands in the way)",
+      "values": {
+        "characters": { "is": "number", "whole": true, "min": 1000, "max": 2000000 },
+        "costCents": { "is": "number", "whole": true, "min": 1, "max": 2000 }
+      }
     },
     {
       "name": "fraudlab", "told": "AZURE_FRAUDLAB_RECORDS", "what": "Every night made-up forged invoices attack the sandbox, and a page says how many got through", "euro": [0, 1], "page": "services/fraudLab.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
@@ -99,6 +130,10 @@
         "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
         "day": { "is": "number", "whole": true, "min": 1, "max": 200 }
       }
+    },
+    {
+      "name": "load", "what": "Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it", "euro": [9.12, 9.12], "page": "services/load.md",
+      "providers": ["LoadTestService", "ManagedIdentity"], "needs": [], "secret": "load-test-key", "values": {}
     },
     {
       "name": "auditCopy", "told": "AZURE_AUDIT_COPY_IDENTITY", "what": "A second copy of each audit log, in files that only grow, or in a small database. A ledger older than the copy pays nothing, and while the copy does not answer nobody is paid", "euro": [0, 17.66], "page": "services/auditCopy.md", "providers": ["App", "DBforPostgreSQL", "ManagedIdentity", "Network", "Storage"], "needs": [],

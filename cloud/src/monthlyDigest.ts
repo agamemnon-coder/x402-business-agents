@@ -47,7 +47,8 @@ export interface MonthlyDigest {
   /** Paid by the company's own bank, from a file: not by Purser, so not in `paid`. */ bank: DigestHeld[];
   /** In a file for the company's own bank, and not known to be paid when the report was made. */ sent: number;
   /** Decided and on its way when the report was made. */ way: number;
-  /** The practice invoices, in none of the above. */ practice: { paid: DigestPaid[]; held: DigestHeld[]; failed: DigestHeld[]; still: number };
+  /** Sent, and no answer when the report was made: it may have been paid, so it is in none of the others. Absent from a report made before 31 Dec 2026. */ unsure?: DigestHeld[];
+  /** The practice invoices, in none of the above. */ practice: { paid: DigestPaid[]; held: DigestHeld[]; failed: DigestHeld[]; still: number; unsure?: DigestHeld[] };
   /** Payments of an earlier month that reached Purser after that month's report was made: in no report before this one, and not in this month's sum. Absent from a report made before 24 Dec 2026. */
   late?: DigestPaid[];
   limits: DigestChange[]; suppliers: DigestChange[]; reads: DigestRead[] | null;
@@ -93,7 +94,7 @@ export function sumAmounts(items: { amount: string; currency: string }[]): Recor
 
 /** One group's invoices in a month: paid (by the day it was paid), held, failed or back, paid by the own bank (by the day Purser learned of it: the statement may come a month later); `still`, `sent` and `way` as it stands now. */
 function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>, rationale: ReadonlyMap<string, Rationale & { ts: string }>, approver: ReadonlyMap<string, string>, limit: ReadonlySet<string>, log: PaymentLog, inMonth: (at: string) => boolean) {
-  const paid: DigestPaid[] = [], held: DigestHeld[] = [], failed: DigestHeld[] = [], bank: DigestHeld[] = []; let checked = 0, released = 0, down = 0, still = 0, sent = 0, way = 0;
+  const paid: DigestPaid[] = [], held: DigestHeld[] = [], failed: DigestHeld[] = [], bank: DigestHeld[] = [], unsure: DigestHeld[] = []; let checked = 0, released = 0, down = 0, still = 0, sent = 0, way = 0;
   for (const k of rows) {
     const i = raw.get(k.id)!, r = k.proposal ? rationale.get(k.proposal) ?? null : null, a = r?.approval ?? null, changed = k.changed_at ?? k.received_at;
     const of = { invoice: k.id, payee: short(r?.payee ?? k.supplier, 120), amount: r?.amount ?? i.row.total, currency: r?.currency ?? k.currency };
@@ -106,7 +107,8 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
       if (!k.paid_at || !inMonth(k.paid_at)) continue;
       const code = r?.rule?.by_code || a?.method === "policy" || (k.proposal !== null && limit.has(k.proposal)), who = a?.by ?? (k.proposal ? approver.get(k.proposal) : undefined);
       paid.push({ ...of, signed_by: who ? short(who, 80) : "", how: code ? "code" : a?.method ? short(a.method, 40) : "", at: k.paid_at });
-    } else if (k.how === "failed") {
+    } else if (k.how === "unsure") unsure.push({ ...of, amount: i.row.total, currency: k.currency, why: "", at: changed });
+    else if (k.how === "failed") {
       const at = (own ? log.bankTold(k.proposal, false) : null) ?? k.bounced?.at ?? changed;
       if (inMonth(at)) failed.push({ ...of, why: k.bounced?.kind === "returned" ? "came back" : "failed", at, ...bankDay });
     } else if (k.how === "bank") {
@@ -121,7 +123,7 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
     else if (k.how === "checked" && inMonth(changed)) checked++;
   }
   const by = (x: { at: string }, y: { at: string }) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0);
-  return { paid: paid.sort(by), held: held.sort(by), failed: failed.sort(by), bank: bank.sort(by), checked, released, turned_down: down, still, sent, way };
+  return { paid: paid.sort(by), held: held.sort(by), failed: failed.sort(by), bank: bank.sort(by), unsure: unsure.sort(by), checked, released, turned_down: down, still, sent, way };
 }
 
 /**
@@ -145,7 +147,7 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string, mos
   }
   const raw = new Map(invoices.map((i) => [i.row.id, i])), two = apart(invoices), log = paymentLogOf(audit), here = (at: string) => localMonth(at) === month;
   const rowsOf = (g: readonly Invoice[]) => keepRows(t, invoices, g, audit), over = (rows: readonly KeepRow[], when: (at: string) => boolean) => monthOfRows(rows, raw, rationale, approver, limit, log, when);
-  const own = await rowsOf(two.own), { paid, held, failed, bank, checked, released, turned_down, still, sent, way } = over(own, here), other = over(await rowsOf(two.practice), here);
+  const own = await rowsOf(two.own), { paid, held, failed, bank, checked, released, turned_down, still, sent, way, unsure } = over(own, here), other = over(await rowsOf(two.practice), here);
   // What earlier reports named, per month that has one: a payment of a month without a report is history, not late.
   const reported = new Map<string, Set<string>>(), told = new Set<string>();
   await tables(sql);
@@ -178,8 +180,8 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string, mos
   } catch { reads = null; }
   const more = (reads?.length ?? 0) > DIGEST_LIMITS.exports;
   return {
-    format: "purser.monthly-digest/v1", month, from, to, paid, paid_total: sumAmounts(paid), late, unread: paid.filter((p) => !READS.test(String(p.amount).trim())).map((p) => p.invoice), held, released, turned_down, still, failed, bank, sent, way, checked,
-    practice: { paid: other.paid, held: other.held, failed: other.failed, still: other.still }, limits, suppliers, reads: reads?.slice(0, DIGEST_LIMITS.exports) ?? null,
+    format: "purser.monthly-digest/v1", month, from, to, paid, paid_total: sumAmounts(paid), late, unread: paid.filter((p) => !READS.test(String(p.amount).trim())).map((p) => p.invoice), held, released, turned_down, still, failed, bank, sent, way, unsure, checked,
+    practice: { paid: other.paid, held: other.held, failed: other.failed, still: other.still, unsure: other.unsure }, limits, suppliers, reads: reads?.slice(0, DIGEST_LIMITS.exports) ?? null,
     capped: { invoices: partial, audit: false, exports: more },
     note: "From the company's own records as they stood when this report was made; a payment that arrives later is named in the next one, as late. The read model's invoices (paid by paid_at), the engine's payment.rationale and policy and payee rows, and the security log's exports. The month is the company's own, from midnight to midnight in Amsterdam. Test money only.",
   };
@@ -272,8 +274,8 @@ const sumOrNone = (rows: DigestHeld[]) => (rows.some((x) => !READS.test(x.amount
 const late = (d: MonthlyDigest) => d.bank.filter((x) => x.bank_day !== undefined && x.bank_day.slice(0, 7) < d.month);
 /** The month's mail (./keepsMail.ts): counts, and what was paid per currency once it is opened. */
 const monthlyMail = (d: MonthlyDigest, env: MonthlyEnv, about: { language: string; name: string } | null, waiting: Awaited<ReturnType<typeof waitingNow>> | undefined) => keepMail({ kind: "monthly", ...(about ? { company: about.name } : {}), open: env.origin ? `${env.origin.replace(/\/$/, "")}/#/records` : null, month: d.month, paid: d.paid.length, signed: d.paid.filter((x) => x.how !== "code" && (x.signed_by || x.how)).length, unsigned: d.paid.filter((x) => !x.how && !x.signed_by).length,
-  held: d.held.length, released: d.released, turned_down: d.turned_down, still: d.still, bank: ofBank(d.bank.filter((x) => !late(d).includes(x))), bank_late: ofBank(late(d)), sent: d.sent, way: d.way, failed: { n: d.failed.length, total: sumOrNone(d.failed) }, checked: d.checked, unread: d.paid.filter((x) => d.unread.includes(x.invoice)).map((x) => x.payee), cut: d.capped.invoices || d.capped.exports,
-  practice: { paid: d.practice.paid.length, held: d.practice.still, failed: d.practice.failed.length, waiting: waiting?.practice ?? 0 }, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, ...(waiting ? { waiting } : {}), test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
+  held: d.held.length, released: d.released, turned_down: d.turned_down, still: d.still, bank: ofBank(d.bank.filter((x) => !late(d).includes(x))), bank_late: ofBank(late(d)), sent: d.sent, way: d.way, unsure: ofBank(d.unsure ?? []), failed: { n: d.failed.length, total: sumOrNone(d.failed) }, checked: d.checked, unread: d.paid.filter((x) => d.unread.includes(x.invoice)).map((x) => x.payee), cut: d.capped.invoices || d.capped.exports,
+  practice: { paid: d.practice.paid.length, held: d.practice.still, failed: d.practice.failed.length, unsure: d.practice.unsure?.length ?? 0, waiting: waiting?.practice ?? 0 }, changes: d.limits.length + d.suppliers.length, exports: d.reads === null ? null : d.reads.length, paid_total: d.paid_total, ...(waiting ? { waiting } : {}), test_money: env.alerts?.testMoney ?? true }, about?.language === "nl" ? "nl" : "en");
 
 async function digestFor(env: MonthlyEnv, id: string, month: string, now: Date): Promise<number> {
   {

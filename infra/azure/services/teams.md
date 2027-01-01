@@ -182,7 +182,7 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
 
 ## What the messages hold to
 
-- **One for each payment.** It waits, is signed, on its way, paid, or stopped with why: the same message is changed where it stands. When it needs the person
+- **One for each payment.** It waits, is signed, on its way, paid, stopped with why, or sent without an answer ("May have been paid": look at the bank first, do not pay it again; never called stopped): the same message is changed where it stands. When it needs the person
   anew (stopped after it was signed, say) a new one is sent, because Microsoft's pages do not say that a changed message makes a sound, and the old one
   is taken away.
 - **"Paid" is not said while a payout is under way.** Then it says "sent, waiting for the bank". When the bank confirmed it, it says so; where the record holds no payout
@@ -195,7 +195,7 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   as one that only writes, and the Azure Bot has no address to be written to.
 - **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.
 - **Quiet hours** (19:00 to 07:30 unless the person chooses others): nothing is sent or changed; after them each message says how it stands then.
-- **A short summary at 08:00**, Monday to Friday, when something waits: how many, how much together, what is past its date, what is stopped.
+- **A short summary at 08:00**, Monday to Friday, when something waits: how many, how much together, what is past its date, what may have been paid already, what is stopped.
 - **Off with one switch** in Purser, without a passkey. Switching on takes one. Each person has their own; it is off until they switch it on.
 - **It does not fall silent by itself.** Seven days before a tie ends, whoever has the messages on gets one that says from which day they stop and where to tie again (not in the
   quiet hours). When the 90 days are over the owners and the CFO are told, by e-mail where the server sends e-mail, and in the security log.

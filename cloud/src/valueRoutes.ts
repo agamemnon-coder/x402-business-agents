@@ -24,6 +24,7 @@
 import { z } from "zod";
 import { AccountKeyAway, isFingerprint, sameStoredAccount, type Marker } from "./accountMarks.js";
 import { AuthError, type Caller } from "./auth.js";
+import { bySeq } from "./billState.js";
 import { sha256Hex } from "./crypto.js";
 import { supplierKey, withOwn, type OwnAnswer } from "./ownInvoice.js";
 import { notYetABill } from "../../src/lib/statementMark.js";
@@ -109,7 +110,7 @@ export type Would = "payable" | "held" | "needs_cfo";
  * Not a person's decision: Purser's own hold, Purser's code paying within the limit, waiting, open.
  */
 export type Did = "marked_paid" | "marked_would_pay" | "marked_rejected" | "csv_paid" | "paid_signed" | "signed" | "released" | "rejected"
-  | "paid_alone" | "paid" | "waiting_cfo" | "held" | "open" | "other";
+  | "paid_alone" | "paid" | "waiting_cfo" | "held" | "unsure" | "open" | "other";
 export type Match = "agree" | "differs" | "pending" | "unverified";
 
 const WOULD_WORDS: Record<Would, string> = { payable: "Payable within the limit to pay alone", held: "Held for review by Purser's checks", needs_cfo: "Needs the CFO's signature" };
@@ -118,7 +119,7 @@ const DID_WORDS: Record<Did, string> = {
   marked_rejected: "Rejected in your own process (marked by a person)", csv_paid: "Paid in your own process (your payments file)",
   paid_signed: "Paid after the CFO signed the exact terms", signed: "The CFO signed the exact terms", released: "A person released Purser's hold",
   rejected: "Rejected by a person", paid_alone: "Paid by Purser's code within the limit to pay alone: no person decided", paid: "Paid, with no decision on record",
-  waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", open: "Not decided yet", other: "Other",
+  waiting_cfo: "Waiting for the CFO's signature", held: "Held by Purser, waiting for a person", unsure: "A payment of it may already be out: it may have been paid. Look at the bank first", open: "Not decided yet", other: "Other",
 };
 /** A person's decision, to pay or to reject, or none. */
 const DECISION: Partial<Record<Did, "pay" | "reject">> = {
@@ -151,7 +152,7 @@ export interface PersonFacts { mark?: "paid" | "would_pay" | "rejected"; csvPaid
  * Agreement counts only where a person decided: Purser's own hold, or its code paying within the limit, is not the
  * company agreeing with Purser.
  */
-export function shadowOf(inv: { status: string; currency: string; total: string }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null, person: PersonFacts = {}, own: OwnAnswer | null = null): { would: Would; why: string; did: Did; match: Match } {
+export function shadowOf(inv: { status: string; currency: string; total: string; unsure: boolean }, body: InvoiceBody | null, events: Set<string>, limit: { currency: string; cents: number } | null, person: PersonFacts = {}, own: OwnAnswer | null = null): { would: Would; why: string; did: Did; match: Match } {
   // A sandbox company's own invoice is judged as its page judges it (./ownInvoice.ts): without the stop for a real account.
   const checked = own?.say === "pay" ? { status: "ready", findings: [] } : own ? { status: inv.status, findings: (body?.findings ?? []).filter((f) => f.code !== "sandbox_real_iban" && f.code !== "new_supplier") } : { status: inv.status, findings: body?.findings ?? [] };
   const holding = holdingFindings(checked);
@@ -170,6 +171,7 @@ export function shadowOf(inv: { status: string; currency: string; total: string 
         : events.has("proposal.rejected") || person.rejectedByPerson ? "rejected"
           : events.has("proposal.approved") ? "signed"
             : person.released ? "released"
+              : inv.unsure ? "unsure"
               : inv.status === "waiting_cfo" ? "waiting_cfo"
                 : HELD_STATUSES.has(inv.status) ? "held"
                   : inv.status === "ready" ? "open" : "other";
@@ -254,7 +256,7 @@ export async function shadowDecisions(db: TenantDb, sql: Sql): Promise<unknown> 
     const events = (body?.proposal_id && byProposal.get(body.proposal_id)) || new Set<string>();
     const f = facts.get(r.id) ?? {};
     const within = practice && i.group === "practice" && !(body?.findings ?? []).length && r.currency === practice.currency && (toCents(r.total) ?? Infinity) <= practice.cents ? practice : null;
-    const s = shadowOf(r, body, events, limit ?? within, f, own.get(r.id) ?? null);
+    const s = shadowOf({ ...r, unsure: !!i.unsure }, body, events, limit ?? within, f, own.get(r.id) ?? null);
     // A credit note is no invoice: listed, and in no count.
     if (!i.credit) for (const t of [summary, summary.groups[i.group]]) { t.invoices++; t[s.match]++; t.would[s.would]++; }
     return {
@@ -385,7 +387,7 @@ interface Filed { sha: string | null; kind: string | null; payees: string[]; mon
 async function filedFor(db: TenantDb, ids: string[]): Promise<Map<string, Filed>> {
   const out = new Map<string, Filed>(), lines = new Map<string, string[]>(), names = new Map<string, string[]>();
   const read = async (subjects: string[]): Promise<void> => {
-    for (let i = 0; i < subjects.length; i += 60) for (const r of await db.select<{ event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: ["proposal.created", "batch.filed"] }, subject: { in: subjects.slice(i, i + 60) } }, { order: ["seq"] })) {
+    for (let i = 0; i < subjects.length; i += 60) for (const r of bySeq(await db.select<{ seq: number; event: string; subject: string; payload_json: string }>("audit_rows", { event: { in: ["proposal.created", "batch.filed"] }, subject: { in: subjects.slice(i, i + 60) } }))) {
       const p = parsed(FiledPayload, r.payload_json), was = out.get(r.subject); if (!p) continue;
       const total = Object.entries(p.totals ?? {}), money = p.eur ? { currency: "EUR", cents: toCents(p.eur) } : total.length === 1 ? { currency: total[0]![0], cents: toCents(total[0]![1]) } : null;
       out.set(r.subject, { sha: p.terms_sha256 ?? was?.sha ?? null, kind: p.kind ?? was?.kind ?? null, payees: p.payees ?? was?.payees ?? [], money: money ?? was?.money ?? null, payments: p.lines?.length ?? was?.payments ?? null });

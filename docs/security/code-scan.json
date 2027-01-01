@@ -1,9 +1,9 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 258,
+  "network": 259,
   "process": 159,
-  "file-write": 535,
+  "file-write": 536,
   "dynamic-code": 17,
   "time-literal": 58,
   "opaque-blob": 1,
@@ -100,6 +100,9 @@
   },
   "src/autonomy/teamProfiles.ts": {
    "process": 2
+  },
+  "src/azure/ask.ts": {
+   "network": 1
   },
   "src/azure/http.ts": {
    "network": 1
@@ -236,8 +239,13 @@
   "src/cli/awxSwitchOn.ts": {
    "file-write": 2
   },
+  "src/cli/azureAskEval.ts": {
+   "file-write": 1
+  },
+  "src/cli/azureCli.ts": {
+   "process": 3
+  },
   "src/cli/azureReadersEval.ts": {
-   "process": 3,
    "file-write": 1
   },
   "src/cli/backupDrill.ts": {

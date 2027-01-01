@@ -83,10 +83,24 @@ function firstNotThere(db: DB, b: Left, at: Date, now: Date): string {
   return first?.at ?? at.toISOString();
 }
 
+/**
+ * That a line's payout was closed because of its Airwallex batch, under its own request id: a line has no transfer whose status says it. It is
+ * Purser's word about the batch, and no proof that the bank has nothing under that id (../payouts/goesUpAs.ts).
+ */
+export const CLOSED_WITH_BATCH = "transfer.closed_with_batch";
+export function noteClosedWithBatch(db: DB, batchId: string, requestId: string, how: string, now: Date): void {
+  const p = db.prepare("SELECT l.proposal_id FROM batch_lines l JOIN proposals p ON p.proposal_id = l.proposal_id WHERE l.batch_id = ? AND json_extract(p.terms_json, '$.transfer_request_id') = ?").get(batchId, requestId) as { proposal_id: string } | undefined;
+  audit(db, "awx-executor", CLOSED_WITH_BATCH, requestId, { request_id: requestId, proposal_id: p?.proposal_id ?? null, batch_id: batchId, how }, now);
+}
+
 /** A refused batch's record and its lines' payouts, once its draft is gone: nothing of it was paid, and nothing can be. */
 export function closeRefusedBatch(db: DB, batchId: string, requestIds: readonly string[], now: Date, how: "READ_BACK_DIFFERS" | "closed_unsent" = "READ_BACK_DIFFERS"): void {
   db.transaction(() => {
-    for (const id of requestIds) db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(how, now.toISOString(), id);
+    for (const id of requestIds) {
+      const open = !!db.prepare("SELECT 1 FROM transfers WHERE request_id = ? AND transfer_id IS NULL AND status <> 'CANCELLED'").get(id);
+      db.prepare("UPDATE transfers SET status = 'CANCELLED', failure_type = ?, updated_at = ? WHERE request_id = ? AND transfer_id IS NULL").run(how, now.toISOString(), id);
+      if (open) noteClosedWithBatch(db, batchId, id, how, now);
+    }
     db.prepare("UPDATE awx_batches SET status = 'REFUSED', updated_at = ? WHERE batch_id = ?").run(now.toISOString(), batchId);
   }).immediate();
 }

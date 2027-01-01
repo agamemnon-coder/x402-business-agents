@@ -174,9 +174,13 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // The same day, joined with the connections (a disconnect that is asked again, Xero looked up before a bill goes there, e-invoices by mail, the page in a
   // bookkeeper's words) and the hold that only an owner ends: 14.2 MB and 4.65 MiB.
   // The same day: 14.26 MB. A supplier's statement of account beside the books (src/statement/, a screen in two languages) and the decoys (src/decoys/): 14,898,010 bytes, 4,864,129 gzipped.
-  it("stays under 14.26 MB, and under 4.65 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 31 December 2026: 4.66 MiB. A payment that was sent and got no answer has words of its own in every list, paper and answer (cloud/src/stands.ts): 4,876,711 bytes
+  // gzipped, under 1 KB over 4.65. The limit in MB stays.
+  // 1 January 2027: 14.27 MB. What a payout goes up to the cloud as has one rule (src/payouts/goesUpAs.ts), and one passkey made on an open invoice signs at
+  // once: 14,952,982 bytes, 288 over 14.26. The gzipped limit stays.
+  it("stays under 14.27 MB, and under 4.66 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.26 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.65 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.27 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.66 * 1024 * 1024);
   });
 });

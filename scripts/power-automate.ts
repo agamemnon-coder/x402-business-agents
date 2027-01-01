@@ -36,7 +36,7 @@ export const OPERATIONS: readonly Operation[] = [
   { method: "GET", path: "/v1/flow/waiting", id: "WhenPaymentWaits", summary: "When a payment waits for a signature", trigger: "Hand in an invoice in Purser and put it up for payment.",
     description: "Starts your flow once for each payment that begins to wait for a signature. It tells you; the signature itself is given in Purser, with a passkey.", answer: FlowEvents },
   { method: "GET", path: "/v1/flow/held", id: "WhenInvoiceHeld", summary: "When an invoice is held", trigger: "Hand in an invoice whose sum is wrong, or from a supplier you never paid.",
-    description: "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. A flow cannot release it.", answer: FlowEvents },
+    description: "Starts your flow once for each invoice that Purser stops for a person, with the reason in one sentence. Also once for one that may have been paid already (State: unsure). A flow cannot release it.", answer: FlowEvents },
   { method: "GET", path: "/v1/flow/open", id: "ListOpenInvoices", summary: "List what is open",
     description: "Gives every invoice that is open now: what waits for a signature, what is held, what is ready, what is on its way, and what somebody uploads at your own bank.", answer: FlowOpen },
   { method: "POST", path: "/v1/flow/documents", id: "HandInFile", summary: "Hand in an invoice",

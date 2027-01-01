@@ -1,0 +1,18 @@
+// One person at work from two places that are too far apart for the time between them. Azure says where a network is, and it is not exact:
+// less than 500 kilometres counts for nothing, and what lies further has to be faster than an aeroplane.
+PurserSecurity_CL
+| where TimeGenerated > ago(1d) and Source == 'purser-azure' and Kind in ('passkey.success', 'passkey.enrolled', 'data.access', 'data.export', 'policy.change', 'access.change', 'key.created') and isnotempty(Company) and Actor startswith 'u_' and Ip != 'unknown'
+| extend here = ingestion_time()
+| summarize here = min(here) by RowId, At, Company, Ip, Actor
+| extend place = geo_info_from_ip_address(tostring(split(Ip, '/')[0]))
+| extend country = tostring(place.country), lat = todouble(place.latitude), lon = todouble(place.longitude)
+| where isnotnull(lat) and isnotnull(lon)
+| sort by Company asc, Actor asc, At asc
+| extend same = prev(Company) == Company and prev(Actor) == Actor, before_at = prev(At), before_ip = prev(Ip), before_country = prev(country), before_lat = prev(lat), before_lon = prev(lon)
+| where same and here > ago(20m)
+| extend km = geo_distance_2points(before_lon, before_lat, lon, lat) / 1000, hours = (At - before_at) / 1h
+| where km > 500 and km > 900 * hours
+| summarize when = min(At), km = max(km), hours = min(hours) by Company, Who = Actor, Ip, country, before_ip, before_country
+| project Company, Who, Ip, when,
+    en = strcat(Who, ' of company ', Company, ' was at work from ', before_country, ' (', before_ip, ') and ', round(hours * 60), ' minutes later from ', country, ' (', Ip, '), about ', round(km), ' kilometres away. Ask them. If one of the two was not them: end their sessions (Settings, People).'),
+    nl = strcat(Who, ' van bedrijf ', Company, ' werkte vanuit ', before_country, ' (', before_ip, ') en ', round(hours * 60), ' minuten later vanuit ', country, ' (', Ip, '), zo\'n ', round(km), ' kilometer verderop. Vraag het na. Was een van de twee niet die persoon: sluit de sessies (Instellingen, Mensen).')

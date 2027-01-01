@@ -6,6 +6,8 @@
 #   bash owner.sh values           asks a few things, and prints what goes in AZURE_PARTS_VALUES: what runs now stays as it is
 #   bash owner.sh stage            the two made-up companies for `fraudlab` and `live`: what to press, and the lab's key into the vault
 #   bash owner.sh measure          lets the two readers of `readers` read made-up invoices, for no more than you say, and gives a record to download
+#                                  and the same for the model of `ask`: `measure ask` for that one alone, `measure readers` for the two
+#   bash owner.sh load             hands in invoices by the hundred while this server is started again, counts them, and gives a record to download
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
 #   bash owner.sh register copilot what to fill in at Microsoft for Copilot, with a client that Purser makes for it
@@ -17,13 +19,13 @@
 #   bash owner.sh secret <name>    puts a secret in the vault; you paste it, and it is not shown
 # Each may be given again: what is there already stays. It deploys nothing and takes nothing away but what it opened itself: the
 # vault, and for `measure` the two readers, let this one shell in for as long as the command runs. No secret is printed, and none
-# is given as an argument. Only `measure` spends money, and only after a typed yes.
+# is given as an argument. `measure` spends money and `load` takes the server away for a minute or two, each only after a typed yes.
 set -euo pipefail
 umask 077
 
 GROUP=purser-azure
-SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key)
-KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault ManagedIdentity Network OperationalInsights Security ServiceBus Storage Web)
+SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key load-test-key)
+KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights Security SecurityInsights ServiceBus Storage Web)
 # The role for the files of auditCopy, under the number that infra/azure/services/auditCopy-files.bicep has.
 ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 ADDS_NAME="Purser audit copy"
@@ -31,7 +33,7 @@ ROLES=https://management.azure.com
 POLL=${POLL_SECONDS:-10}
 TRIES=${OWNER_TRIES:-30}
 WORK=$(mktemp -d)
-OPENED="" VAULT="" RIGHTS=() READERS=()
+OPENED="" VAULT="" RIGHTS=() READERS=() RUNS=""
 
 say() { echo "$*" >&2; }
 stop() { say "STOPPED: $*"; exit 1; }
@@ -39,6 +41,10 @@ stop() { say "STOPPED: $*"; exit 1; }
 shut() {
   local code=$? r a at
   set +e
+  # First what goes on costing.
+  if [ -n "$RUNS" ]; then
+    az load test-run stop --load-test-resource purser-load --resource-group "$GROUP" --test-run-id "$RUNS" --yes -o none 2> /dev/null && say "The load was stopped." || say "LOOK: the load $RUNS may still run. Portal, purser-load, Tests: stop it. It ends by itself within a quarter of an hour."
+  fi
   for r in "${READERS[@]}"; do
     a=${r%% *} at=${r#* }
     az cognitiveservices account network-rule remove --resource-group "$GROUP" --name "$a" --ip-address "$at" -o none 2> /dev/null && say "$a is shut again." || say "LOOK: $a may still let $at in. Portal, $a, Networking: take it out. The next deployment does it too."
@@ -394,7 +400,7 @@ pick_readers() { # <region>
 }
 
 values() {
-  local id mail companies budget from region digest="" outlook teams was n
+  local id mail companies budget from region digest="" outlook teams was n load=""
   id=$(group)
   region=$(az group show --name "$GROUP" --query location -o tsv)
   running
@@ -420,6 +426,15 @@ values() {
     had AZURE_READERS | jq --arg sku "$was" '{ read: .openai.read, review: .openai.review, usdPer1000Pages: .document_intelligence.usd_per_1000_pages } + (if $sku == "Standard" then { deploymentType: $sku } else {} end)' > "$WORK/readers"
     say "Readers: they stay $(jq -r '"\(.read.model) and \(.review.model)"' "$WORK/readers")"
   else pick_readers "$region"; fi
+  # The model of `ask`: the one it has, or else the first reader, which is made for short work. Not one with which a question would cost more
+  # than the ten cents that one may (src/azure/ask.ts askTooDear): the server would not start with it. And speech, as it is.
+  if [ -n "$(had AZURE_ASK)" ]; then had AZURE_ASK | jq '{ model, dayUsd: .day_usd }' > "$WORK/asks"; else jq '{ model: (.read | del(.max_output_tokens)), dayUsd: 1 }' "$WORK/readers" > "$WORK/asks"; fi
+  jq 'select(.model.model != null and 2 * (14000 * .model.input_usd_per_million + 3000 * .model.output_usd_per_million) <= 100000)' "$WORK/asks" > "$WORK/ask"
+  if [ -s "$WORK/ask" ]; then say "Ask: $(jq -r '"\(.model.model) answers, for \(.dayUsd) US dollars a day at the most"' "$WORK/ask")"; else say "Ask: no model that suits, so the part is left out."; fi
+  echo '{ "region": "swedencentral" }' > "$WORK/there"
+  n=$(had AZURE_SPEECH_ENDPOINT) n=${n#https://}
+  if [ -n "$n" ]; then az cognitiveservices account show --resource-group "$GROUP" --name "${n%%.*}" --query "{ region: location, openNetwork: properties.networkAcls.defaultAction == 'Allow' }" -o json > "$WORK/there" 2> /dev/null || echo '{ "region": "swedencentral" }' > "$WORK/there"; fi
+  jq --arg cents "$(had AZURE_SPEECH_DAY_CENTS)" '. + { dayCents: (if $cents == "" then 100 else ($cents | tonumber) end) }' "$WORK/there" > "$WORK/speech"
   # What else was given before, where it can be read back: without it a new block of values would take it away.
   there lab.json "$id/providers/Microsoft.App/jobs/purser-fraud-lab?api-version=2025-07-01"
   az storage account list --resource-group "$GROUP" --query "[?starts_with(name, 'pursermail')].networkRuleSet.ipRules[].ipAddressOrRange" -o json > "$WORK/drop.json"
@@ -429,6 +444,7 @@ values() {
   outlook=$(app_called Purser) teams=$(app_called "Purser for Teams")
   if [ -n "$(the_vault)" ]; then
     open_vault
+    ! is_there load-test-key || load=load-test
     if is_there azure-events-state; then
       az keyvault secret show --vault-name "$VAULT" --name azure-events-state --query value -o tsv | tr -d '\n' > "$WORK/word"
       digest=$(openssl dgst -sha256 -r "$WORK/word" | cut -c1-64)
@@ -437,19 +453,20 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" \
-    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
+  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
+    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];
     ($stage | if . == "" then "live-stage" else . end) as $stage | (said("AZURE_FRAUDLAB_COMPANY") // "fraud-lab") as $company | ($readers[0] // null) as $readers
     # An AI reads the invoices of the lab too: without room for that it would send none (fraudLab.md).
     | ((said("AZURE_FRAUDLAB_COST") // "0" | tonumber) | if $readers != null and . <= 50 then 100 else . end) as $cost
-    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage] - $c)),
+    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage, ($load | select(. != ""))] - $c)),
       monitor: { tell: $mail, budgetAMonth: $budget, budgetFrom: $from },
       mail: ({ droppers: [$me] } + (if $drop[0] == [] then {} else { dropFrom: $drop[0] } end) + (if $domain == "" or $domain == "mail.invalid" then {} else { domain: $domain } end)),
       fraudlab: ({ company: $company } + (if said("AZURE_FRAUDLAB_INVOICES") == null then {} else { invoices: (said("AZURE_FRAUDLAB_INVOICES") | tonumber) } end) + (if $cost > 0 then { costCents: $cost } else {} end)),
       live: { company: $stage, day: (if $day == "" then 40 else ($day | tonumber) end) },
       evidence: { administrator: $me } }
     + if $readers == null then {} else { readers: $readers } end
+    + if $ask == [] then {} else { ask: $ask[0] } end + { speech: $speech[0] }
     + if $wraps[0] == [] or $wraps[0] == ["settings-1"] then {} else { vault: { keys: $wraps[0] } } end
     + if $copy == "" then {} else { auditCopy: { store: "database" } } end
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end
@@ -457,10 +474,36 @@ values() {
     + if $teams == "" then {} else { teams: ({ directory: $directory, clientId: $teams, proof: "identity", messages: true } + (if $bot == "global" then { where: $bot } else {} end)) } end'
 }
 
+# The key of a made-up company, pasted and not shown: whether it is the right one is asked of the server, and then it goes into the vault. $WORK/bearer,
+# me.json and box.json are left for who called. 1: nothing was pasted.
+take_key() { # <company> <name in the vault> <the command to come back with>
+  local at key
+  at="https://$(the_server)"
+  read -rsp "Paste the key of $1 here (it is not shown), or press Enter to come back later: " key || true; say ""
+  key=${key//[$'\t\r\n ']/}
+  if [ -z "$key" ]; then say "Nothing was changed. Come back with: bash owner.sh $3"; return 1; fi
+  [[ "$key" != pak_* ]] || stop "that is your admin key. It belongs nowhere here. Nothing was changed"
+  [[ "$key" =~ ^pck_[A-Za-z0-9_-]{20,200}$ ]] || stop "that is no key of a company: one begins with pck_. Nothing was changed"
+  # In a file of this user alone, as with a secret for the vault.
+  printf 'authorization: Bearer %s\n' "$key" > "$WORK/bearer"
+  right_key "$at" "$1"
+  open_vault
+  printf %s "$key" > "$WORK/value"
+  put "$2" "$WORK/value" || stop "the vault did not take $2"
+  say "$2 is in the vault."
+}
+purser() { curl -fsS --proto '=https' --max-time 60 -H "@$WORK/bearer" "$1"; }
+right_key() { # <address> <company>
+  purser "$1/v1/me" > "$WORK/me.json" 2> "$WORK/error" && purser "$1/v1/sandbox" > "$WORK/box.json" 2> "$WORK/error" || stop "the server did not take that key. Is it copied whole? Nothing was changed"
+  jq -e --arg c "$2" '.tenant.slug == $c' "$WORK/me.json" > /dev/null || stop "that key is of the company $(jq -r '.tenant.slug // "?" | gsub("[^a-z0-9-]"; "")' "$WORK/me.json"), and not of $2. Nothing was changed"
+  jq -e '.sandbox == true and .pilot == false' "$WORK/box.json" > /dev/null || stop "$2 is a pilot company, or no sandbox: nothing made up is sent to such a one. Make another, with \"Pilot company\" unticked. Nothing was changed"
+  jq -e '.kind == "key" and (.scopes | index("read") != null and index("admin") != null)' "$WORK/me.json" > /dev/null || stop "that key may not hand in an invoice: make one that may read and manage everything. Nothing was changed"
+}
+
 # The two made-up companies. The server asks its platform admin's own passkey for each of these steps, and a program has none: so this says
 # what to press, asks for no key of yours, and does what is left: it looks whether the lab's key is the right one, and puts it in the vault.
 stage() {
-  local host key at
+  local host at
   host=$(the_server) at="https://$host"
   cat >&2 << STEPS
 
@@ -486,21 +529,7 @@ B. The key of the lab.
       ("lezen en alles beheren"), 365 days, "Make key" ("Sleutel maken"). Copy it.
 
 STEPS
-  read -rsp "Paste the key of fraud-lab here (it is not shown), or press Enter to come back later: " key || true; say ""
-  key=${key//[$'\t\r\n ']/}
-  if [ -z "$key" ]; then say "Nothing was changed. Come back with: bash owner.sh stage"; return 0; fi
-  [[ "$key" != pak_* ]] || stop "that is your admin key. It belongs nowhere here. Nothing was changed"
-  [[ "$key" =~ ^pck_[A-Za-z0-9_-]{20,200}$ ]] || stop "that is no key of a company: one begins with pck_. Nothing was changed"
-  # In a file of this user alone, as with a secret for the vault.
-  printf 'authorization: Bearer %s\n' "$key" > "$WORK/bearer"
-  curl -fsS --proto '=https' --max-time 30 -H "@$WORK/bearer" "$at/v1/me" > "$WORK/me.json" 2> "$WORK/error" && curl -fsS --proto '=https' --max-time 30 -H "@$WORK/bearer" "$at/v1/sandbox" > "$WORK/box.json" 2> "$WORK/error" || stop "the server did not take that key. Is it copied whole? Nothing was changed"
-  jq -e '.tenant.slug == "fraud-lab"' "$WORK/me.json" > /dev/null || stop "that key is of the company $(jq -r '.tenant.slug // "?" | gsub("[^a-z0-9-]"; "")' "$WORK/me.json"), and not of fraud-lab. Nothing was changed"
-  jq -e '.sandbox == true and .pilot == false' "$WORK/box.json" > /dev/null || stop "fraud-lab is a pilot company, or no sandbox: the lab sends nothing to such a one. Make another, with \"Pilot company\" unticked. Nothing was changed"
-  jq -e '.kind == "key" and (.scopes | index("read") != null and index("admin") != null)' "$WORK/me.json" > /dev/null || stop "that key may not hand in an invoice: make one that may read and manage everything (step 5). Nothing was changed"
-  open_vault
-  printf %s "$key" > "$WORK/value"
-  put fraud-lab-key "$WORK/value"
-  say "fraud-lab-key is in the vault."
+  take_key fraud-lab fraud-lab-key stage || return 0
   jq -r '.invoices.quota as $q | if $q == null or $q >= 620 then "Invoices a month: \($q // "no limit"). Enough for every night." else "Invoices a month: still \($q). The raise of step 3 takes a day; until then the lab stops after some nights, and says so." end' "$WORK/box.json" >&2
   jq -e '.own_invoices == "open"' "$WORK/me.json" > /dev/null || say "The server takes no invoice of it yet: that comes with the values that name it, and a new version."
   say "Now give: bash owner.sh values"
@@ -523,28 +552,70 @@ let_in() { # <account> <role> <address>
   cat "$WORK/error" >&2
   stop "$1 does not let this shell in"
 }
+model_answers() { # <address of the models>
+  az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv 2> /dev/null | sed 's/^/authorization: Bearer /' > "$WORK/token"
+  curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$1/openai/v1/models" 2> "$WORK/error"
+}
 # Whether both let this person in by now. It only asks which models and settings there are, which costs nothing.
 both_answer() { # <address of the models> <address of Document Intelligence>
-  az account get-access-token --resource https://cognitiveservices.azure.com --query accessToken -o tsv 2> /dev/null | sed 's/^/authorization: Bearer /' > "$WORK/token"
-  curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$1/openai/v1/models" 2> "$WORK/error" && curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$2/documentintelligence/info?api-version=2024-11-30" 2> "$WORK/error"
+  model_answers "$1" && curl -fsS --proto '=https' --max-time 30 -o /dev/null -H "@$WORK/token" "$2/documentintelligence/info?api-version=2024-11-30" 2> "$WORK/error"
 }
-measure() {
-  local set models documents at most yes n out=$HOME/azure-readers.json code=0
+# The most it may spend and a yes, for either of the two; the amount is in MOST.
+MOST=""
+agreed() { # <what to let it do>
+  local yes
+  say ""
+  say "That is your own money, on this subscription. It stops by itself at the most that you say; but then nothing counts as fit, and it has to be done again."
+  say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
+  read -rp "The most it may spend, in US dollars [5]: " MOST || true
+  MOST=${MOST:-5}
+  [[ "$MOST" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$MOST" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
+  read -rp "Type yes to let $1, for $MOST US dollars at the most: " yes || true
+  [ "$yes" = yes ] || stop "that was no yes. Nothing was asked and nothing was spent"
+}
+measure() { # [readers or ask]; neither: each of the two that the server has
   running
+  case ${1:-} in
+    readers) measure_readers ;;
+    ask) measure_ask ;;
+    "")
+      [ -n "$(had AZURE_READERS)$(had AZURE_ASK)" ] || stop "the server has no models yet. Put \`readers\` or \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
+      if [ -n "$(had AZURE_READERS)" ]; then measure_readers; fi
+      if [ -n "$(had AZURE_ASK)" ]; then measure_ask; fi ;;
+    *) stop "measure what: readers or ask? Nothing was asked and nothing was spent" ;;
+  esac
+}
+# The model of `ask`: questions about a made-up company, with orders hidden in what its suppliers wrote.
+measure_ask() {
+  local set models at n out=$HOME/azure-ask.json code=0
+  set=$(had AZURE_ASK)
+  jq -e '.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no model for Ask yet. Put \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
+  models=$(jq -r '.endpoint | rtrimstr("/")' <<< "$set")
+  tools
+  say ""
+  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
+  agreed "it answer"
+  at=$(my_address)
+  [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
+  say "Letting this shell in ($at). A new right takes some minutes to work."
+  n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
+  for ((n = 1; n <= TRIES * 3; n++)); do model_answers "$models" && break; sleep "$POLL"; done
+  [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the model did not let this shell in. Nothing was asked of it and nothing was spent. Try it again in a while"; }
+  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts --yes --max-usd "$MOST" >&2) || code=$?
+  [ "$code" = 0 ] || stop "the questions broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
+  cp "$TOOLS/docs/evals/azure-ask.json" "$out"
+  made "$out"
+  say "Give that file to whoever keeps the code: whether it may answer is decided there, by pull request."
+}
+measure_readers() {
+  local set models documents at n out=$HOME/azure-readers.json code=0
   set=$(had AZURE_READERS)
   jq -e '.openai.endpoint and .document_intelligence.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no readers yet. Put \`readers\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
   models=$(jq -r '.openai.endpoint | rtrimstr("/")' <<< "$set") documents=$(jq -r '.document_intelligence.endpoint | rtrimstr("/")' <<< "$set")
   tools
   say ""
   (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
-  say ""
-  say "That is your own money, on this subscription. It stops by itself at the most that you say; but then no reader counts as fit, and it has to be done again."
-  say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
-  read -rp "The most it may spend, in US dollars [5]: " most || true
-  most=${most:-5}
-  [[ "$most" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$most" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
-  read -rp "Type yes to let them read, for $most US dollars at the most: " yes || true
-  [ "$yes" = yes ] || stop "that was no yes. Nothing was asked and nothing was spent"
+  agreed "them read"
   at=$(my_address)
   [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
   say "Letting this shell in ($at). A new right takes some minutes to work."
@@ -552,18 +623,122 @@ measure() {
   n=${documents#https://}; let_in "${n%%.*}" "Cognitive Services User" "$at"
   for ((n = 1; n <= TRIES * 3; n++)); do both_answer "$models" "$documents" && break; sleep "$POLL"; done
   [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the readers did not let this shell in. Nothing was asked of them and nothing was spent. Try it again in a while"; }
-  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts --yes --max-usd "$most" >&2) || code=$?
-  [ "$code" = 0 ] || stop "the reading broke off, and no record was made. What it cost is in the portal, at most $most US dollars"
+  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts --yes --max-usd "$MOST" >&2) || code=$?
+  [ "$code" = 0 ] || stop "the reading broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
   cp "$TOOLS/docs/evals/azure-readers.json" "$out"
   made "$out"
   say "Give that file to whoever keeps the code: which of the two may read is decided there, by pull request."
 }
 
+# Invoices by the hundred at this server while it is replaced, brought by Azure Load Testing and counted here afterwards. The most it can use is fixed below:
+# ten users for a quarter of an hour are 2.5 virtual user hours, of the 50 that the resource has in its price each month.
+USERS=10 SECONDS_AT_MOST=900 HOURS_A_RUN=2.5 HOURS_A_MONTH=45
+count_load() { # <address> <run>: how many of this run's numbers are there, twice, or paid
+  purser "$1/v1/engine/invoices" > "$WORK/all.json" 2> "$WORK/error" && jq -e --arg p "LOAD-$2-" '[.items[] | select((.invoice_no // "") | startswith($p))] as $x | ($x | map(.invoice_no) | unique) as $u | { there: ($u | length), twice: (($x | length) - ($u | length)), paid: ($x | map(select(.status == "paid")) | length), numbers: $u }' "$WORK/all.json" > "$WORK/count.json" 2> "$WORK/error"
+}
+# What these invoices cost at the two parts that see each one that comes in. A company that is no pilot has 40 reads by a model and 5 US dollars, for all time
+# (cloud/src/pilotReads.ts KEY_CLAUDE_READS and KEY_COMPANY_MICROS); a paper of the load is one record of a thousand characters to Content Safety, 0.3418 euro for
+# 1,000 (services/shield.md). A part that is on and may not be asked yet costs nothing, but that is not known here, so it is counted.
+load_reads() { # <how many invoices>
+  local readers shield
+  running
+  readers=$(had AZURE_READERS) shield=$(had AZURE_SHIELD_ENDPOINT)
+  if ! jq -e '.properties.template.containers[0].env | length > 0' "$WORK/app.json" > /dev/null 2>&1; then
+    say "Which parts the server has could not be read, so count on both of these:"
+    readers=unknown shield=unknown
+  fi
+  [ -z "$readers" ] || say "The part \`readers\` has a model read these invoices too: at most 40 of them, for 5 US dollars at the most, over all runs together. Purser's own parser reads the others."
+  [ -z "$shield" ] || say "The part \`shield\` looks at the words of each one: about $(LC_ALL=C jq -rn --argjson n "$1" '($n * 0.03418 | ceil) as $c | "\($c / 100 | floor).\($c % 100 | tostring | if length < 2 then "0" + . else . end)"') euro for this run."
+  [ -n "$readers$shield" ] || say "Nothing else asks money for an invoice here: the parts \`readers\` and \`shield\` are off."
+}
+load() {
+  local host at id many used run yes n state="" gone=0 since=0 back="" was out="$HOME/azure-load.json" t0
+  host=$(the_server) at="https://$host" id=$(group)
+  open_vault
+  if ! is_there load-test-key; then
+    cat >&2 << STEPS
+
+The load needs a made-up company of its own. In your own browser, ten minutes. Purser asks your passkey at each step.
+
+   1. Open  $at/#/platform  and sign in. "New company" ("Nieuw bedrijf"): address load-test, name Load Test B.V., first owner Load.
+      Untick "Pilot company" ("Pilotbedrijf"). Copy the invite link: it is shown once.
+   2. In its row: "Limits" ("Limieten"), "Invoices a month" ("Facturen per maand"): 2000; as the reason: made-up invoices for the sandbox. That waits a
+      day, or for a second admin. Give it no limit to pay alone.
+   3. Open the invite link in a private window and make a passkey. In the company's settings, "API keys" ("API-sleutels"): May ("Mag") read and manage
+      everything ("lezen en alles beheren"), "Make key" ("Sleutel maken"). Copy it.
+
+STEPS
+    take_key load-test load-test-key load || return 0
+    say "Now give: bash owner.sh values, put load in AZURE_PARTS, run a new version, and come back with: bash owner.sh load"
+    return 0
+  fi
+  az resource list --resource-group "$GROUP" --resource-type Microsoft.LoadTestService/loadTests --query "[].name" -o tsv | grep -qx purser-load || stop "the part \`load\` is not on. Put it in AZURE_PARTS and run a new version first. Nothing was sent and nothing was spent"
+  az keyvault secret show --vault-name "$VAULT" --name load-test-key --query value -o tsv | tr -d '\r\n' | sed 's/^/authorization: Bearer /' > "$WORK/bearer"
+  right_key "$at" load-test
+  jq -e '.own_invoices == "open"' "$WORK/me.json" > /dev/null || stop "the server takes no invoice of load-test: name it among the companies in AZURE_PARTS_VALUES (bash owner.sh values) and run a new version. Nothing was sent"
+  read -rp "How many invoices, 50 to 500 [300]: " many || true
+  many=${many:-300}
+  [[ "$many" =~ ^[1-9][0-9]{1,2}$ ]] && [ "$many" -ge 50 ] && [ "$many" -le 500 ] || stop "that is no number from 50 to 500. Nothing was sent and nothing was spent"
+  jq -e --argjson n "$many" '.invoices.remaining == null or .invoices.remaining >= $n' "$WORK/box.json" > /dev/null || stop "load-test may have $(jq -r '.invoices.remaining' "$WORK/box.json") more invoices this month, and that is not enough: raise it on the platform page, or take fewer. Nothing was sent"
+  az extension add --name load --only-show-errors -o none || stop "the Cloud Shell has no \`az load\`. Nothing was sent"
+  lend "Load Test Contributor" "$id/providers/Microsoft.LoadTestService/loadTests/purser-load"
+  for ((n = 1; n <= TRIES; n++)); do az load test-run list --load-test-resource purser-load --resource-group "$GROUP" --test-id purser-invoices -o json > "$WORK/runs.json" 2> "$WORK/error" && break; grep -qi "not \?found" "$WORK/error" && { echo '[]' > "$WORK/runs.json"; break; }; sleep "$POLL"; done
+  [ "$n" -le "$TRIES" ] || { cat "$WORK/error" >&2; stop "Azure Load Testing did not let this shell in. Nothing was sent"; }
+  # A run of which the hours are not known counts as the most it can have been.
+  used=$(jq -r --arg m "$(date -u +%Y-%m)" --argjson most "$HOURS_A_RUN" '[.[] | select((.startDateTime // .createdDateTime // $m) | startswith($m)) | .virtualUserHours // $most] | add // 0' "$WORK/runs.json")
+  say ""
+  say "$many made-up invoices go to $at, ten at a time, for a quarter of an hour at the most. A third of the way this server is started again, as a new version would."
+  say "While that lasts nobody can use it: a minute or two. Nobody signs, so nothing is paid."
+  say "It uses at most $HOURS_A_RUN virtual user hours. This month: $used of the 50 that are in the price of 9.12 euro a month. The load itself asks nothing on top of that."
+  load_reads "$many"
+  jq -en --argjson u "$used" --argjson r "$HOURS_A_RUN" --argjson m "$HOURS_A_MONTH" '$u + $r <= $m' > /dev/null || stop "with this run it could be more than $HOURS_A_MONTH in this month, and then Azure asks 0.14 euro for each. Come back next month. Nothing was sent"
+  read -rp "Type yes to begin: " yes || true
+  [ "$yes" = yes ] || stop "that was no yes. Nothing was sent and nothing was spent"
+  tools
+  run=$(openssl rand -hex 4)
+  was=$(az containerapp revision list --name purser --resource-group "$GROUP" --query "[?properties.active].name" -o tsv)
+  [ "$(grep -c . <<< "$was")" = 1 ] || stop "there is not exactly one server that runs. Nothing was sent"
+  n=create; ! az load test show --load-test-resource purser-load --resource-group "$GROUP" --test-id purser-invoices -o none 2> /dev/null || n=update
+  az load test "$n" --load-test-resource purser-load --resource-group "$GROUP" --test-id purser-invoices --display-name "Invoices while the server is replaced" $([ "$n" = update ] || echo --test-type Locust) \
+    --test-plan "$TOOLS/infra/azure/services/load/invoices.py" --engine-instances 1 --autostop-error-rate 95 --autostop-time-window 300 --autostop-engine-users "$USERS" \
+    --keyvault-reference-id "$id/providers/Microsoft.ManagedIdentity/userAssignedIdentities/purser-load" --secret "PURSER_LOAD_KEY=https://$VAULT.vault.azure.net/secrets/load-test-key" \
+    --env "LOCUST_HOST=$at" "LOCUST_USERS=$USERS" "LOCUST_SPAWN_RATE=$USERS" "LOCUST_RUN_TIME=$SECONDS_AT_MOST" "LOAD_RUN=$run" "LOAD_INVOICES=$many" -o none || stop "Azure Load Testing did not take the load. Nothing was sent"
+  RUNS="invoices-$run"
+  az load test-run create --load-test-resource purser-load --resource-group "$GROUP" --test-id purser-invoices --test-run-id "$RUNS" --display-name "$many invoices" --no-wait -o none || stop "the load did not begin"
+  say "The load begins: Azure takes a few minutes to get ready."
+  t0=$SECONDS
+  while [ $((SECONDS - t0)) -lt $((SECONDS_AT_MOST + 900)) ]; do
+    state=$(az load test-run show --load-test-resource purser-load --resource-group "$GROUP" --test-run-id "$RUNS" --query status -o tsv 2> /dev/null || true)
+    case $state in DONE | FAILED | CANCELLED | VALIDATION_FAILURE) break ;; esac
+    if [ "$gone" = 0 ] && count_load "$at" "$run" && [ "$(jq .there "$WORK/count.json")" -ge $((many / 3)) ]; then
+      gone=1 since=$SECONDS
+      say "$(jq .there "$WORK/count.json") are in. The server is started again now."
+      az containerapp revision restart --name purser --resource-group "$GROUP" --revision "$was" -o none || stop "the server could not be started again"
+      # Away first, and then back: what still answers at once is the old one. It can be short, so nothing else is asked meanwhile.
+      for ((n = 1; n <= TRIES * 10; n++)); do
+        if curl -fsS --proto '=https' --max-time 5 -o /dev/null "$at/-/ready" 2> /dev/null; then [ "$gone" = 1 ] || { back=$((SECONDS - since)); say "It answers again after $back seconds."; break; }; else gone=2; fi
+        sleep $(((POLL + 9) / 10))
+      done
+    fi
+    sleep "$POLL"
+  done
+  case $state in DONE | FAILED | CANCELLED | VALIDATION_FAILURE) RUNS="" ;; esac
+  for ((n = 1; n <= TRIES; n++)); do count_load "$at" "$run" && break; sleep "$POLL"; done
+  [ "$n" -le "$TRIES" ] || stop "the server does not say which invoices it has, so nothing was counted. Look at it first"
+  jq -n --slurpfile c "$WORK/count.json" --arg run "$run" --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson many "$many" --arg state "$state" --arg back "$back" --argjson users "$USERS" '
+    ($c[0].numbers | map(split("-")[2] | tonumber)) as $has | { schema: "purser.azure-load/v1", at: $at, run: $run, handed_in: $many, there: $c[0].there, twice: $c[0].twice, missing: [range(1; $many + 1) | select(. as $n | $has | index($n) | not)], paid: $c[0].paid, server_replaced: ($back != ""), back_after_seconds: (if $back == "" then null else ($back | tonumber) end), users: $users, load: $state }' > "$out"
+  say ""
+  if jq -e '.there == .handed_in and .twice == 0 and .paid == 0 and .server_replaced' "$out" > /dev/null; then say "RIGHT: $many handed in, $many there, each once. The server was away for $back seconds meanwhile. Nothing was paid, for nobody signed."
+  else jq -r '"NOT RIGHT, or not known: \(.handed_in) to hand in, \(.there) there, \(.twice) more than once, \(.paid) paid, the server \(if .server_replaced then "was replaced" else "was not seen to go away and come back" end). Missing: \(.missing[:20] | map(tostring) | join(", ")). A number that is missing was lost, or never sent: the log of the load has a line for each that Purser took."' "$out" >&2; made "$out"; return 1; fi
+  made "$out"
+}
+
 command -v jq > /dev/null || stop "jq is not here; use the Cloud Shell of the portal"
 case ${1:-} in
-  look | ready | values | word | stage | measure) "$1" ;;
+  look | ready | values | word | stage | load) "$1" ;;
+  measure) measure "${2:-}" ;;
   secret) secret "${2:-}" ;;
   register) if [ "${2:-}" = copilot ]; then for_copilot; else register "${2:-}"; fi ;;
   package) package "${2:-}" "${3:-}" ;;
-  *) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

@@ -10,8 +10,8 @@ type Lang = "en" | "nl";
 /** Where the invoice is when a part has something to do with it; null: always, or beside it. */
 type Step = 0 | 1 | 2 | 3 | 4 | null;
 const SIDES: readonly (readonly [PartName | "person", string, Step])[][] = [
-  [["person", "users", 0], ["mail", "receipt", 0], ["m365", "layout-dashboard", 0], ["events", "zap", 0], ["teams", "presentation", 2], ["copilot", "circle-help", null]],
-  [["readers", "sparkles", 1], ["shield", "shield-check", 1], ["auditCopy", "file-lock-2", 3], ["evidence", "circle-check", 4], ["backup", "database", 4], ["vault", "lock", null], ["monitor", "triangle-alert", null], ["fraudlab", "bot", null]],
+  [["person", "users", 0], ["mail", "receipt", 0], ["m365", "layout-dashboard", 0], ["events", "zap", 0], ["teams", "presentation", 2], ["copilot", "circle-help", null], ["ask", "info", null], ["speech", "smartphone", null]],
+  [["readers", "sparkles", 1], ["shield", "shield-check", 1], ["translate", "file-check", null], ["auditCopy", "file-lock-2", 3], ["evidence", "circle-check", 4], ["backup", "database", 4], ["vault", "lock", null], ["monitor", "triangle-alert", null], ["sentinel", "shield-alert", null], ["load", "arrow-left-right", null], ["fraudlab", "bot", null]],
 ];
 const W = {
   en: {
@@ -32,7 +32,7 @@ export function mapOf(l: Lang, s: AboutState, about: (n: PartName) => { name: st
   const node = ([n, icon, step]: readonly [PartName | "person", string, Step]): string => {
     const p = n === "person" ? null : s.parts.find((x) => x.name === n)!, t = n === "person" ? { name: w.person[0], uses: [w.person[1]], bad: false } : about(n), works = !p || (p.on && !!p.started);
     // Readers that are on and that nobody asks yet read no invoice: they do not light up with one.
-    const idle = typeof p?.life === "object" && p.life?.of === "readers" && !p.life.asked;
+    const idle = typeof p?.life === "object" && !!p.life && "asked" in p.life && !p.life.asked;
     const is = !p || (works && !t.bad) ? "on" : p.on ? "bad" : "off";
     return `<li class="n is-${is}${works && !idle && step !== null ? ` at${step}` : ""}"><i class="wire"></i><i class="bus"></i>${works && !idle && step !== null ? `<i class="go"></i>` : ""}${svg(icon)}<span><b>${t.name}</b><small>${t.uses.join(", ")}</small></span><em>${w[is]}</em></li>`;
   };

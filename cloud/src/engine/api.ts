@@ -99,9 +99,9 @@ export interface EngineApi {
   /** What the company's invoices say together (src/finder/ledger.ts): reads only. `paid`, `refused`: ids the company marked so in its own process. */
   finder(paid: string[], refused?: string[]): Promise<FinderResult>;
   /** A supplier's statement of account beside its invoices (src/statement/ledger.ts): reads only. Null: no such document in this company. */
-  statement(id: string, paid: { id: string; on: string | null }[], refused: string[]): Promise<StatementView | null>;
+  statement(id: string, paid: { id: string; on: string | null }[], refused: string[], unsure?: string[]): Promise<StatementView | null>;
   /** The same for the text of a sheet somebody has open in Excel, a row of it a line (../../node-host/azure/officeExcel.ts): with what each line came to. Nothing of it is kept. */
-  statementText(text: string, paid: { id: string; on: string | null }[], refused: string[]): Promise<SheetView>;
+  statementText(text: string, paid: { id: string; on: string | null }[], refused: string[], unsure?: string[]): Promise<SheetView>;
   invoice(id: string): Promise<InvoiceView | null>;
   /** Files the invoice's payment for approval; a reason not to comes back in the engine's words, and no proposal is made. */
   /** Within the company's limit to pay alone, the agent's payment also runs: `alone` and `settled` say so (src/engine/host.ts propose). */

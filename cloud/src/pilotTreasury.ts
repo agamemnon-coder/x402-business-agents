@@ -25,7 +25,7 @@ export function sandboxTreasury(balances: unknown, invoices: readonly InvoiceVie
   const out = new Map<string, number[]>();
   const excluded: { ref: string; currency: string; cents: number; why: string }[] = [];
   for (const inv of invoices) {
-    if (inv.status === "blocked" && excluded.length < 100 && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/.test(inv.id) && /^[A-Z]{3}$/.test(inv.currency)) { const hc = centsOf(inv.total); if (hc !== null && hc > 0) excluded.push({ ref: inv.id, currency: inv.currency, cents: hc, why: "held by Purser's checks: never paid" }); continue; }
+    if (inv.status === "blocked" && excluded.length < 100 && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,79}$/.test(inv.id) && /^[A-Z]{3}$/.test(inv.currency)) { const hc = centsOf(inv.total); if (hc !== null && hc > 0) excluded.push({ ref: inv.id, currency: inv.currency, cents: hc, why: "held by Purser's checks: not counted as a payment" }); continue; }
     if (!OPEN.has(inv.status) || !/^[A-Z]{3}$/.test(inv.currency)) continue;
     const c = centsOf(inv.total);
     if (c === null || c <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(inv.due_date)) continue;

@@ -21,13 +21,13 @@ export const BANK_FILE_STATUS = "bank_file";
 
 export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "booked_on" | "returned_on", string>> = {
   en: {
-    filed: "File ready, not paid yet", pending: "Your bank has it, not booked yet", booked: "Your bank booked it", booked_on: "Your bank booked it on {day}",
+    filed: "File ready, not confirmed yet", pending: "Your bank has it, not booked yet", booked: "Your bank booked it", booked_on: "Your bank booked it on {day}",
     returned: "Your bank sent the money back", returned_on: "Your bank sent the money back on {day}", check: "Check this line on your bank statement",
     confirmed: "Your bank paid it, an owner recorded", unpaid: "Your bank did not pay it, an owner recorded", thrown_away: "File thrown away, not paid",
     given_back: "Your bank has nothing of this file, an owner recorded",
   },
   nl: {
-    filed: "Bestand klaar, nog niet betaald", pending: "Je bank heeft hem, nog niet geboekt", booked: "Je bank heeft hem geboekt", booked_on: "Je bank boekte hem op {day}",
+    filed: "Bestand klaar, nog niet bevestigd", pending: "Je bank heeft hem, nog niet geboekt", booked: "Je bank heeft hem geboekt", booked_on: "Je bank boekte hem op {day}",
     returned: "Je bank stuurde het geld terug", returned_on: "Je bank stuurde het geld terug op {day}", check: "Controleer deze regel op je bankafschrift",
     confirmed: "Je bank heeft hem betaald, legde een eigenaar vast", unpaid: "Je bank heeft hem niet betaald, legde een eigenaar vast", thrown_away: "Bestand weggegooid, niet betaald",
     given_back: "Je bank heeft niets van dit bestand, legde een eigenaar vast",

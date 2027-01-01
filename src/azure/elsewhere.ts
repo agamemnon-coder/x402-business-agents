@@ -3,7 +3,8 @@
 // (./readers.ts readersFor), its AI reads the invoices. The sentences are the live product's own, with the names put right:
 // test/other-reader-words.test.ts reads every page after it and finds none that is left.
 
-import type { Elsewhere } from "../../cloud/src/aiReader.js";
+import type { Elsewhere, Speaks } from "../../cloud/src/aiReader.js";
+import type { AskModel } from "../../cloud/src/ask/model.js";
 import { aiName } from "../lib/readBy.js";
 
 /** Claude as the app a person connects, not as the reader: those sentences stay ("In Claude, open Settings", "Claude, ChatGPT or"). */
@@ -17,18 +18,49 @@ const COPIES = / (?:The backups keep a deleted message|De back-ups bewaren een v
 const KEEPER_LINE = /"(sv_|cs\.rec\.acc\.r\.)microsoft-azure":"(Hier|Bewaart)?/g;
 const CHECKS = { en: "Looks in the text of an invoice for orders to the software that reads it. Only an invoice that nothing else holds, and only while your company reads with AI", nl: "Zoekt in de tekst van een factuur naar opdrachten aan de software die hem leest. Alleen bij een factuur die niets anders tegenhoudt, en alleen zolang je bedrijf met AI leest" } as const;
 
+/** The same for a translator. */
+export const TRANSLATOR = "azure-translator";
+const MORE: Readonly<Record<string, { en: string; nl: string }>> = {
+  [TRANSLATOR]: { en: "Translates the words of an invoice when someone at your company asks for it. It keeps nothing.", nl: "Vertaalt de woorden van een factuur als iemand van je bedrijf daarom vraagt. Het bewaart niets." },
+};
+/** What else of Azure's gets a company's words there, for the row of who keeps the data. */
+export interface AlsoThere { /** A model that answers in Ask Purser (./ask.ts). */ ask?: AskModel | null; /** Its voice (cloud/node-host/azure/speech.ts). */ speaks?: Speaks | null; /** Others that get some of its words, by their names above. */ more?: readonly string[] }
+const DOES = {
+  en: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, and its AI ${[r && "reads the invoices", a && "answers in Ask Purser"].filter(Boolean).join(" and ")} until your company turns that off` : ""}${v ? ". What you say with the button on Ask held down becomes text there, and an answer is read out; none of that is kept" : ""}`,
+  nl: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, en de AI ervan ${[r && "leest de facturen", a && "antwoordt in Vraag Purser"].filter(Boolean).join(" en ")} tot je bedrijf dat uitzet` : ""}${v ? ". Wat je zegt terwijl je de knop bij Vraag ingedrukt houdt wordt daar tekst, en een antwoord wordt er voorgelezen; daarvan wordt niets bewaard" : ""}`,
+} as const;
+/**
+ * Where there is a voice, the microphones of the console and of Ask's panel lead to the screen where it is held down and talked to
+ * (cloud/node-host/azure/talk.ts), in this same tab, which has the session: the browser's own recognition, which can send a voice to
+ * the browser's maker, is not begun. At the end of the console's script. The panel is known by its window.
+ */
+const TALK_JS = `
+{const go=(e)=>{if(e){e.preventDefault();e.stopImmediatePropagation()}location.href='/v1/azure/ask'+(document.documentElement.lang==='nl'?'?lang=nl':'')};
+const f=document.getElementById('pvoice-fab');if(f)f.addEventListener('click',go,true);
+addEventListener('message',(e)=>{const p=document.querySelector('#pask-panel iframe');if(p&&e.source===p.contentWindow&&e.data&&e.data.type==='purser-ask:talk')go()})}`;
+/** The sentences of Ask Purser's own page about who answers and where a question goes (cloud/src/ask/page.ts, pageNl.ts): with a model of Azure's, and with none. */
+const ASK_WORDS: readonly (readonly [RegExp, string, string])[] = [
+  [/If Claude is on for your company, your question[^"]*?nothing is sent\./g, "If AI is on for your company, your question and the records needed to answer it go to a model of Azure OpenAI, which works inside the EU. If it is off, Purser's code answers and nothing is sent.", "Purser's code answers, and nothing is sent to an AI."],
+  [/Staat Claude aan voor je bedrijf, dan gaan je vraag[^"]*?niets verstuurd\./g, "Staat AI aan voor je bedrijf, dan gaan je vraag en de gegevens die nodig zijn voor het antwoord naar een model van Azure OpenAI, dat binnen de EU werkt. Staat het uit, dan antwoordt de code van Purser en wordt er niets verstuurd.", "De code van Purser antwoordt, en er gaat niets naar een AI."],
+  [/Your question and any file are sent to Anthropic \(Claude\)[^"<]*?real invoices\./g, "Your question goes to a model of Azure OpenAI, inside the EU, to answer it; do not type real personal data.", ""],
+  [/Je vraag en een eventueel bestand gaan naar Anthropic \(Claude\)[^"<]*?echte facturen\./g, "Je vraag gaat naar een model van Azure OpenAI, binnen de EU, om hem te beantwoorden; typ geen echte persoonsgegevens.", ""],
+  [/an AI \(Claude, made by Anthropic\)/g, "an AI (a model of Azure OpenAI)", ""], [/een AI \(Claude, gemaakt door Anthropic\)/g, "een AI (een model van Azure OpenAI)", ""],
+  [/Claude · live/g, "Azure OpenAI · live", ""], [/answered · Claude/g, "answered · Azure OpenAI", ""], [/\bClaude \(Haiku\)/g, "Azure OpenAI", ""],
+];
+
 /** How long what was erased can still be in a nightly backup (infra/azure/services/backup.bicep: gone after 35 days, and to be brought back for 14 more). */
 export const BACKED_UP_DAYS = 50;
 const STILL_THERE = { The: ` The nightly backups keep a deleted message for up to ${BACKED_UP_DAYS} days`, De: ` De nachtelijke back-ups bewaren een verwijderd bericht nog tot ${BACKED_UP_DAYS} dagen` } as const;
 
 /** `backedUp`: the nightly backup is on (cloud/node-host/azure/backup.ts). `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
-export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false, backedUp = false): () => Elsewhere {
+export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false, backedUp = false, also: AlsoThere = {}): () => Elsewhere {
+  const { ask = null, speaks = null, more = [] } = also, does = { en: DOES.en(!!reader, !!ask, !!speaks), nl: DOES.nl(!!reader, !!ask, !!speaks) };
   const it: Elsewhere = {
-    reader, madeUp, ...(textCheck ? { textCheck } : {}),
+    reader, madeUp, ...(textCheck ? { textCheck } : {}), ...(ask ? { ask } : {}), ...(speaks ? { speaks, connect: { card: "", token: "", page: TALK_JS } } : {}), ...(more.length ? { more } : {}),
     named: (text) => {
-      const t = text.replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
-        .replace(KEEPS, reader ? "$1, and its AI reads the invoices until your company turns that off" : "$1").replace(BEWAART, reader ? "$1, en de AI ervan leest de facturen tot je bedrijf dat uitzet" : "$1")
-        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => (textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",${line}` : line)).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
+      const t = ASK_WORDS.reduce((x, [was, on, off]) => (ask || off ? x.replace(was, ask ? on : off) : x), text).replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
+        .replace(KEEPS, `$1${does.en}`).replace(BEWAART, `$1${does.nl}`)
+        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => `${textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",` : ""}${more.map((m) => `"${key}${m}":"${MORE[m]![dutch ? "nl" : "en"]}",`).join("")}${line}`).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
       return reader ? t.replace(READER, aiName("azure")).replace(/\bAnthropic\b/g, "Microsoft") : t;
     },
     backups: backedUp ? {
