@@ -79,6 +79,11 @@ describe("only the CFO's passkey puts it in force", () => {
     expect(await on(w)).toBe(false);
     const terms = JSON.parse((w.db().prepare("SELECT terms_json AS j FROM proposals WHERE proposal_id = ?").get(asked.id) as { j: string }).j) as { changes: { key: string; to: string }[] };
     expect(terms.changes).toEqual([expect.objectContaining({ key: KEY, from: "", to: RULE })]);
+    // What the CFO reads: the rule's own words, and "off" where it was off, in both languages.
+    const facts = (asked as unknown as { facts: [string, string][]; other_language?: { facts: [string, string][] } });
+    const both = [...facts.facts, ...(facts.other_language?.facts ?? [])].map((x) => x.join(": "));
+    expect(both).toContain(`Invoices that come by mail are paid by themselves, up to: off → ${RULE}`);
+    expect(both).toContain("Facturen die per mail komen worden vanzelf betaald, tot: uit → EUR 250.00 per factuur, 5 per dag, EUR 1000.00 per dag");
     // One number changed after it was asked for: the signature is over other words.
     w.db().prepare("UPDATE proposals SET terms_json = replace(terms_json, '250.00 each', '950.00 each') WHERE proposal_id = ?").run(asked.id);
     expect((await w.sign(asked)).json.status).not.toBe("approved");

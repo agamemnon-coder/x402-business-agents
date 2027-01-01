@@ -71,6 +71,7 @@ import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { addressOf } from "../lib/mailAuth.js";
+import { selfPayDutch } from "../policy/selfPayRule.js";
 import { selfPayMark } from "../policy/selfPayInForce.js";
 import { noteSelfPaid, noteSelfWaits, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
@@ -785,7 +786,7 @@ function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts:
   if (terms.kind === "policy_change") {
     if (lang === "en") return { facts: f.rows, warnings: f.warnings };
     const lifted = stopsLifted(terms).map(([, v]) => v), nl = stopsLifted(terms, "nl");
-    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? r), warnings: f.warnings.map(LOOSENS_NL) };
+    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? [selfPayDutch(r[0]), selfPayDutch(r[1])]), warnings: f.warnings.map((w) => selfPayDutch(LOOSENS_NL(w))) };
   }
   if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
   // Agents' new budgets: what the CFO signs as money is their total, as the terms bind it, not the price of one query.

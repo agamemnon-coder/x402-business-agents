@@ -33,6 +33,9 @@ export function readSelfPay(value: string): SelfPayRule | null {
 /** The one written form of a rule. */
 export const writeSelfPay = (each: string, aDay: number, day: string): string => `EUR ${each} each, ${aDay} a day, EUR ${day} a day`;
 
+/** What the CFO reads before signing, in Dutch: the rule's name and its words. The signed words stay the English ones. */
+export const selfPayDutch = (line: string): string => line.split(SELF_PAY_LABEL).join("Facturen die per mail komen worden vanzelf betaald, tot").replace(/EUR (\S+) each, (\d+) a day, EUR (\S+) a day/g, "EUR $1 per factuur, $2 per dag, EUR $3 per dag").replace(/^off(?= →)|(?<=→ )off$/, "uit");
+
 /** Why `v` cannot be the rule, or null. Empty is off. */
 export function selfPayProblem(v: string): string | null {
   return v === "" || readSelfPay(v) ? null

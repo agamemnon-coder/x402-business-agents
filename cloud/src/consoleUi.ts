@@ -316,7 +316,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&['ready','waiting_cfo'].includes(cur0.status));
-  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
+  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let ruled=()=>{},top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
   threadSay(id,{head:()=>{const d=top.querySelector('.dst');if(d)d.textContent=headSays(cur0,req,held(),bank,engNow);const c=$('#pay');if(c&&c.told)c.told()}});
   ${/* What happened goes into the thread, each fact in its own step (./consoleTrace.ts), and in full behind the last line. */""}
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!live())return;const rows=happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank});hap.replaceChildren(happenedCard(rows));threadSay(id,{rows})};
@@ -324,7 +324,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
     threadSay(id,{signed:y?[y[2]]:[],paid:y?[y[0],y[1]]:[],booked:acc&&cur0.status!=='rejected'&&acc.posting_date?[[t('cs.invoice'),t('cs.inv.booked_since',{day:day(acc.posting_date)})]]:[]})};
   ${/* With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first. */""}
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),np=invoiceDoc(cur0,entries);top.replaceWith(nt);paper.replaceWith(np);top=nt;paper=np;tellWhy()};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),np=invoiceDoc(cur0,entries);ruled(nt);top.replaceWith(nt);paper.replaceWith(np);top=nt;paper=np;tellWhy()};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   ${/* The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow. */""}
@@ -339,6 +339,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch','at_bank'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;if(cur0.status==='paid'||!pay)(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   ${/* o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO). */""}
   const who=await me();if(!live())return;
+  ${/* Who paid it, or why it did not pay itself (./selfPayView.ts): in the head, so it is read before the steps. */""}
+  const byRule=(t)=>{const l=selfPaySaid(mine,cur0.status,who.scopes.includes('approve'));if(l)t.append(l)};byRule(top);ruled=byRule;
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled,double:()=>cur0.double,two:()=>['ready','waiting_cfo'].includes(mine.status)?askTwo(id,cur0.double,who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),route):null}):null;
   ${/* Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
      While nobody knows whether it was paid, "Why it was not paid" stays away. */""}
@@ -386,7 +388,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,selfPaySaid(mine,i.status,who.scopes.includes('approve')),denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
+  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}

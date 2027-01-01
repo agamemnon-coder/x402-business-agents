@@ -49,20 +49,21 @@ export const SELF_PAY_JS = String.raw`
 ${/* --- Paid by itself (./selfPayView.ts) ------------------------------------------------------------------------------- */""}
 const SP_W=` + json(SELF_PAY_WORDS) + String.raw`;
 function ssSelf(area,eng,V,may,m){const s=(area.groups.find((g)=>g.id==='self_pay')||{settings:[]}).settings[0];if(!s)return null;
-  const w=(k,v)=>{let x=SP_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))x=x.split('{'+a+'}').join(String(b));return x},eur=(c)=>ma('EUR',(c/100).toFixed(2));
-  let S=area.self_pay||{},now=s.value;const set=btn('',''),off=btn(w('stop'),''),row=ssRow(w('h'),'\u00a0',[set,off],{id:'ss-self',off:w('off')}),desc=row.querySelector('.set-rd'),hint=el('p','sp-hint'),box=el('form','ss-form');
+  const w=(k,v)=>{let x=SP_W[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))x=x.split('{'+a+'}').join(String(b));return x},eur=(c)=>ma('EUR',(c/100).toFixed(2)),round=(a)=>ma('EUR',a).replace(/[.,]00$/,'');
+  let S=area.self_pay||{},now=s.value;const set=btn('',''),off=btn(w('stop'),''),row=ssRow(w('h'),'\u00a0',[set,off],{id:'ss-self',off:w('off')}),desc=row.querySelector('.set-rd'),used=el('span','sp-used'),hint=el('p','sp-hint'),box=el('form','ss-form');
   box.hidden=true;box.noValidate=true;row.append(hint,box);
   const parts=()=>/^EUR (\S+) each, (\d+) a day, EUR (\S+) a day$/.exec(now),signed=(at)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{day:'numeric',month:'long',year:'numeric'}).format(new Date(at));
   const say=()=>{const r=parts(),lim=V['ap.alone_eur'],top=lim?Number(lim):eng&&eng.practice_limit?Number(eng.practice_limit.amount):0;set.textContent=w(r?'change':'set');set.hidden=off.hidden=!may;if(!r)off.hidden=true;
-    desc.textContent=r?w('on',{each:ma('EUR',r[1]),n:r[2],day:ma('EUR',r[3])})+(S.signed?' '+w(S.today?'used':'used0',{at:signed(S.signed),k:S.today,n:r[2],sum:eur(S.today_cents||0)}):''):w('p');
-    hint.textContent=!r?(S.unsigned?w('dead'):''):!top?w('nolimit'):top<Number(r[1])?w('low',{amt:ma('EUR',top.toFixed(2))}):'';hint.hidden=!hint.textContent;row.say(!r&&!S.unsigned)};
+    desc.replaceChildren(r?w('on',{each:round(r[1]),n:r[2],day:round(r[3])}):w('p'),used);row.classList.toggle('on',!!r);
+    used.textContent=r&&S.signed?w(S.today?'used':'used0',{at:signed(S.signed),k:S.today,n:r[2],sum:eur(S.today_cents||0)}):'';
+    hint.textContent=!r?(S.unsigned?w('dead'):''):!top?w('nolimit'):top<Number(r[1])?w('low',{amt:round(top.toFixed(2))}):'';hint.hidden=!hint.textContent;row.say(!r&&!S.unsigned)};
   const send=async(to,b)=>{b.disabled=true;row.said();
     try{const r=await api('/v1/engine/policy/security',{method:'POST',body:{changes:[{key:s.key,to}]}});box.hidden=true;
       if(r.proposal){const a=el('a','btn primary',ssw('sign_b'));a.href='/approve/'+encodeURIComponent(r.proposal.id);row.said(note(ssw('sign'),'warn'),m.scopes.includes('approve')||m.approves?el('div','row2',[a]):note(ssw('sign_cfo'),'info'))}
       else{now=V[s.key]=to;if(!to)S={};row.said(note(ssw('done'),'ok'))}}
     catch(e){if(e instanceof Expired)throw e;row.said(note(e.message||String(e),'bad'))}finally{b.disabled=false;say()}};
   off.onclick=()=>send('',off);
-  set.onclick=()=>{const r=parts()||['','250.00','5','1000.00'],f=[1,2,3].map((k)=>{const i=el('input','field');i.type='text';i.inputMode=k===2?'numeric':'decimal';i.autocomplete='off';i.maxLength=10;i.value=r[k];return i}),go=btn(w('go'),'primary'),no=btn(ssw('cancel'),'');go.type='submit';
+  set.onclick=()=>{const r=parts()||['','250.00','5','1000.00'],f=[1,2,3].map((k)=>{const i=el('input','field');i.type='text';i.inputMode=k===2?'numeric':'decimal';i.autocomplete='off';i.maxLength=10;i.value=NL?r[k].replace('.',','):r[k];return i}),go=btn(w('go'),'primary'),no=btn(ssw('cancel'),'');go.type='submit';
     no.onclick=()=>{box.hidden=true;set.hidden=false;off.hidden=!parts();set.focus()};
     box.onsubmit=(e)=>{e.preventDefault();const v=f.map((i)=>i.value.trim().replace(',','.')),am=(x)=>/^\d{1,6}(\.\d{2})?$/.test(x)?Number(x).toFixed(2):'',a=am(v[0]),d=am(v[2]),n=/^\d{1,2}$/.test(v[1])?Number(v[1]):0;
       if(!a||!d||n<1||n>50||Number(a)<1||Number(a)>1e4||Number(d)<Number(a)||Number(d)>1e5){row.said(note(w('err'),'bad'));f[!a||Number(a)<1||Number(a)>1e4?0:n<1||n>50?1:2].focus();return}send('EUR '+a+' each, '+n+' a day, EUR '+d+' a day',go)};
@@ -81,10 +82,13 @@ function selfPaySaid(x,status,signs){const W=SP_I[NL?'nl':'en'];if(!x)return nul
 `;
 
 export const SELF_PAY_CSS = `
-.signed-in #view .sp-self { max-width: 760px; } .signed-in #view .sp-self .ss-card { padding: 4px 0; }
-.signed-in #view #ss-self .set-rc { display: flex; flex-wrap: wrap; gap: 8px; } .signed-in #view #ss-self .set-rd { font-size: 16px; }
-:root:root body #view #ss-self .sp-hint { color: var(--warn); font-weight: 560; }
+.signed-in #view .sp-self { max-width: 760px; margin-top: 28px; }
+:root:root body.signed-in #view .sp-self > .ss-card { padding: 4px 0; } :root:root body.signed-in #view .sp-self #ss-self { margin: 0; }
+.signed-in #view #ss-self .set-rc { display: flex; flex-wrap: wrap; gap: 8px; } .signed-in #view #ss-self.on .set-rd { font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--text); }
+.signed-in #view #ss-self .sp-used { display: block; margin-top: 4px; font-size: 16px; font-weight: 400; } .signed-in #view #ss-self .sp-used:empty { display: none; }
+:root:root body.signed-in #view #ss-self > p { font-size: 16px; line-height: 1.5; } :root:root body #view #ss-self .sp-hint { color: var(--warn); font-weight: 560; }
+@media (min-width: 700px) { .signed-in #view #ss-self .ss-form { grid-template-columns: repeat(3, 1fr); align-items: end; max-width: none; } #ss-self .ss-form .row2 { grid-column: 1 / -1; } }
 `;
 export const SELF_PAID_CSS = `
-.signed-in #view .sp-line { margin: 10px 0 0; max-width: 62ch; font-size: 16px; line-height: 1.5; }
+.signed-in #view .sp-line { margin: 8px 0 0; max-width: 62ch; font-size: 16px; line-height: 1.5; }
 `;

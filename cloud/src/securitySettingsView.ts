@@ -218,7 +218,8 @@ async function securitySettingsView(){const onPage=running();
   const limits=pol(...settings('agent_limits'),...settings('card_limits'));
   const fold=(id,rows)=>{if(!rows.length)return null;const d=settingsFold(el('div','ss-h',[el('b','',ssw(id)),el('span','',ssw(id+'_s'))]),null,[el('div','ss-in',rows)]);d.id='ss-'+id;return d};
   seen();
-  view().replaceChildren(head(ssw('title'),ssw('lede')),wait,mine?'':note(ssw('read_only'),'info'),el('div','lab',[el('h2','',ssw('three'))]),lead,top,ssSelf(area,eng,V,mine,m),el('div','lab',[el('h2','',ssw('more'))]),el('div','ss-folds',[fold('access',access),fold('fraud',fraud),fold('proof',proof),fold('alarms',alarms),fold('data',data),fold('limits',limits)]));
+  const top1=head(ssw('title'),ssw('lede'));top1.classList.add('ss-head');
+  view().replaceChildren(top1,wait,mine?'':note(ssw('read_only'),'info'),el('div','lab',[el('h2','',ssw('three'))]),lead,top,ssSelf(area,eng,V,mine,m),el('div','lab',[el('h2','',ssw('more'))]),el('div','ss-folds',[fold('access',access),fold('fraud',fraud),fold('proof',proof),fold('alarms',alarms),fold('data',data),fold('limits',limits)]));
 }
 function securitySettingsCard(m){
   if(!CFG.engine||!m||m.kind!=='session')return null;
@@ -228,6 +229,7 @@ function securitySettingsCard(m){
 
 export const SECURITY_SETTINGS_CSS = `
 .signed-in #view .ss-card, .signed-in #view .ss-folds { max-width: 760px; }
+.signed-in #view .ss-head h1 { overflow-wrap: anywhere; hyphens: auto; }
 .signed-in #view .ss-lead { margin: 0 0 12px; }
 :root:root body.signed-in #view #ss-three { padding: 4px 0; } :root:root body.signed-in #view #ss-three > .ss-row { margin: 0; }
 .signed-in #view .ss-folds { border-bottom: 1px solid var(--border); }

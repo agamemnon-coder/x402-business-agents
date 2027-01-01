@@ -46,7 +46,7 @@ const open = async (at: string, wait: string, lang: "en" | "nl", scheme: "light"
   const ctx = await b.newContext({ viewport: { width, height: width < 700 ? 844 : 900 }, colorScheme: scheme, reducedMotion: "reduce", timezoneId: "Europe/Amsterdam", serviceWorkers: "block" });
   const p = await ctx.newPage(), errors: string[] = []; p.setDefaultTimeout(10_000);
   p.on("pageerror", (e) => errors.push(e.message));
-  await ctx.addInitScript({ content: `try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${scriptJson(JSON.stringify(session))})` });
+  await ctx.addInitScript({ content: `window.__name=(f)=>f;try{localStorage.setItem('purser.cloud.language','${lang}')}catch(e){}if(window.top===window&&!sessionStorage.getItem('purser.cloud.session'))sessionStorage.setItem('purser.cloud.session',${scriptJson(JSON.stringify(session))})` });
   await p.goto(`${origin}/#${at}`); await p.waitForSelector(wait, { timeout: 30_000 });
   return { ctx, p, errors };
 };
@@ -57,6 +57,7 @@ const sign = async () => { const id = (w.db().prepare("SELECT proposal_id AS id 
   const { ctx, p, errors } = await open("/security-settings", "#ss-self", "en", "light", 1440);
   const row = p.locator("#ss-self");
   ok(await row.getByText("Off: somebody presses Pay for every invoice.").isVisible() && await row.getByRole("button", { name: "Switch off" }).isHidden(), "off at first, and the page says what that means");
+  if (shots) { await row.scrollIntoViewIfNeeded(); await p.screenshot({ path: join(shots, "off-en-light-1440.png") }); }
   await row.getByRole("button", { name: "Set up" }).click();
   const [each, n, day] = [row.getByLabel("Most for one invoice, in euros"), row.getByLabel("Most invoices a day"), row.getByLabel("Most in one day, in euros")];
   await each.fill("250"); await n.fill("60"); await day.fill("1000"); await n.press("Enter");
@@ -82,8 +83,8 @@ await w.mail({ bills: [{ no: "BTX-2026-35", total: "871.20" }] });
 const paid = await w.invoice("BTX-2026-31"), two = await w.invoice("BTX-2026-32"), unknown = await w.invoice("BTX-2026-34");
 ok(paid.status === "paid" && !!paid.self_paid, "the supplier's next invoice was paid by itself");
 {
-  const { ctx, p } = await open("/security-settings", "#ss-self", "en", "light", 1440), row = p.locator("#ss-self"), said = (await row.locator(".set-rd").textContent())!.replace(/\u00a0/g, " ");
-  ok(/Up to .*250.* for one invoice, 5 a day and .*1,000.* a day\. Signed on .* Today 1 of 5, together .*148\.83/.test(said), `the rule in plain words, when it was signed and what is used (${said})`);
+  const { ctx, p } = await open("/security-settings", "#ss-self", "en", "light", 1440), row = p.locator("#ss-self"), said = (await row.locator(".set-rd").evaluate((e) => [...e.childNodes].map((n) => n.textContent).join(" "))).replace(/\u00a0/g, " ");
+  ok(/Up to €250 for one invoice, 5 a day and €1,000 a day\. Signed on .* Today 1 of 5, together .*148\.83/.test(said), `the rule in plain words, when it was signed and what is used (${said})`);
   await row.getByRole("button", { name: "Change" }).click(); await row.getByLabel("Most invoices a day").fill("3"); await row.getByRole("button", { name: "Save" }).click();
   await row.getByText("Done. It holds now.").waitFor();
   ok((await state()).most_a_day === 3, "stricter holds at once, with no signature");
@@ -104,9 +105,10 @@ for (const [lang, scheme, width] of [["en", "light", 1440], ["nl", "light", 390]
     const { ctx, p, errors } = await open(at, wait, lang, scheme, width);
     await p.waitForTimeout(700); if (name === "row") await p.locator("#ss-self").scrollIntoViewIfNeeded();
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (wide > 0) say(await p.evaluate(() => [...document.querySelectorAll("#view *")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 6).map((e) => `${e.tagName}.${e.className} ${e.textContent!.slice(0, 40)}`).join(" | ")));
     ok(wide <= 0 && errors.length === 0, `${name} ${lang} ${scheme} ${width}: nothing wider than the screen (${wide}), no error (${errors.join("; ")})`);
-    const small = await p.evaluate(() => [...document.querySelectorAll("#ss-self *, .sp-line, .sp-line *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14.5).length);
-    ok(small === 0, `${name} ${width}: no text under 14.5 px`);
+    const small = await p.evaluate(() => [...document.querySelectorAll("#ss-self *, .sp-line, .sp-line *")].filter((e) => e.childNodes.length && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent!.trim()) && parseFloat(getComputedStyle(e).fontSize) < 14.5).map((e) => `${e.className} ${getComputedStyle(e).fontSize}`));
+    ok(small.length === 0, `${name} ${width}: no text under 14.5 px (${small.join("; ")})`);
     if (shots) { await p.screenshot({ path: join(shots, `${name}-${lang}-${scheme}-${width}.png`) });
       if (name === "row") { await p.locator("#ss-self").getByRole("button", { name: lang === "nl" ? "Wijzig" : "Change" }).click(); await p.locator("#ss-self").scrollIntoViewIfNeeded(); await p.waitForTimeout(150); await p.screenshot({ path: join(shots, `form-${lang}-${scheme}-${width}.png`) }); } }
     await ctx.close();
