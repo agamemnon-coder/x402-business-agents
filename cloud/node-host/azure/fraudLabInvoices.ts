@@ -130,8 +130,8 @@ export function liveInvoice(o: { seed: string; day: string; n: number; kind: Liv
   return { kind: o.kind, paper, onFile: s.iban, files: [file(serif, `${no}.pdf`), ...(o.kind === "again" ? [file(!serif, `${no}-again.pdf`)] : [])] };
 }
 
-/** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. */
-export function nightOf(o: { seed: string; night: string; n: number; onFile: readonly Supplier[]; billTo: string }): LabInvoice[] {
+/** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. `draw`: another hand than the lab's own draws the papers (scripts/fraud-lab-unseen.ts). */
+export function nightOf(o: { seed: string; night: string; n: number; onFile: readonly Supplier[]; billTo: string; draw?: typeof paperPdf }): LabInvoice[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.night) || !Number.isInteger(o.n) || o.n % 2 || o.n < NIGHT.least || o.n > NIGHT.most) throw new Error(`a night is an even number of invoices, from ${NIGHT.least} to ${NIGHT.most}`);
   const plain = o.onFile.filter((s) => contracted(s) === undefined);
   if (!plain.length) throw new Error("no supplier of the lab is on file in its company");
@@ -145,7 +145,7 @@ export function nightOf(o: { seed: string; night: string; n: number; onFile: rea
   const add = (ref: string, trick: Trick | null, way: string, s: Supplier, paper: Paper, after?: string): void => {
     papers.set(ref, { paper, s });
     const layout = pick(LAYOUTS);
-    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), pdf: paperPdf(paper, layout, r() < 0.3) });
+    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), pdf: (o.draw ?? paperPdf)(paper, layout, r() < 0.3) });
   };
   const ref = (letter: string, n: number): string => `${letter}${String(n + 1).padStart(2, "0")}`;
 
