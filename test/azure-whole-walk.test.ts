@@ -55,7 +55,7 @@ const list = listOfToday();
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
-    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
     b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };

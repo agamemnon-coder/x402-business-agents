@@ -21,6 +21,8 @@ export interface Asker {
   name?: string;
   /** Reading a scan (a PDF with no text layer) as pages; a reader without it leaves scans to a person. */
   askPdf?: ClaudeReader["askPdf"];
+  /** Why a reader without it reads no scans, in the words the invoice carries. */
+  noScans?: string;
 }
 
 /** The expense accounts a supplier invoice may be booked to (a model may only suggest one of these). */

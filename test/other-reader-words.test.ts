@@ -42,7 +42,7 @@ import { aiProvenancePins } from "../src/provenance/aiPins.js";
 import { verifyPaymentAiProvenance } from "../src/provenance/aiVerify.js";
 import { detailPage } from "../src/servers/payablesPage.js";
 import { eventLine } from "../src/ui/engineEvents.js";
-import { ALL, azureFetch, LARGE, said, settingsOf, SMALL, tokens, type Answer } from "./fakes/azure.js";
+import { BOTH, azureFetch, LARGE, said, settingsOf, SMALL, tokens, type Answer } from "./fakes/azure.js";
 import { EN } from "./fakes/apInvoices.js";
 import { FakeAirwallex } from "./fakes/airwallex.js";
 import { pdfOf } from "./fakes/pdf.js";
@@ -282,7 +282,7 @@ describe("what a model of Azure's read and wrote is said to be a model's", () =>
   const filed = async () => {
     const dir = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "other-reader-")), db = openDb(":memory:"), awx = new FakeAirwallex(), now = new Date();
     await seedTreasury(db, awx, awx);
-    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget: actionBudget(1e7), evaluated: ALL, fetcher: azureFetch(Array.from({ length: 20 }, () => answer)).fetcher });
+    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget: actionBudget(1e7), evaluated: BOTH, fetcher: azureFetch(Array.from({ length: 20 }, () => answer)).fetcher });
     const out = await ingestDocument(db, { dir, reader, now: () => now }, { bytes: await pdfOf(EN), filename: "i.pdf", source: "upload" });
     if (out.kind !== "invoice") throw new Error(out.kind);
     const paid = await payApInvoice(db, awx, out.invoice.id, now, reader);

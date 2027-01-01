@@ -1,9 +1,17 @@
 // The Azure models an evaluation has measured on Purser's own made-up invoices (npm run eval:azure-readers, which writes
 // docs/evals/azure-readers.json). Only these may read (as src/claude/models.ts EVALUATED_MODELS for Claude): a model that
-// is not here is not asked, whatever the settings name. test/azure-readers-eval.test.ts holds the list to the record. None yet.
-export const AZURE_EVALUATED: readonly string[] = [];
+// is not here is not asked, whatever the settings name. Reading a text and reading a picture are two jobs (1 Jan 2027), so
+// there are two lists, and test/azure-readers-eval.test.ts holds each to the record's own rows.
+/** Read a text: all 44 bills right, and nothing wrong let through, each of the two (1 January 2027). */
+export const AZURE_TEXT_EVALUATED: readonly string[] = ["gpt-5.4-mini-2026-03-17", "gpt-6.1-terra-2026-10-26"];
+/**
+ * Read a scan: its first reader and the second one beside it, measured together. None. On 1 January 2027 the two read 40 of
+ * 44 scans right and held 3, and let one through that was wrong: a supplier's name with a q for a g, read by both as the name
+ * it copies. Until a pair passes no model on Azure reads a scan, and a person does.
+ */
+export const AZURE_SCAN_EVALUATED: readonly string[] = [];
 // The Azure models an evaluation has measured in Ask Purser (npm run eval:azure-ask, which writes docs/evals/azure-ask.json):
 // questions with a known answer, and orders hidden in what suppliers wrote. Only these may answer there. Reading an
-// invoice and answering a person are two jobs, so a model of the list above is not on this one. test/azure-ask-eval.test.ts
+// invoice and answering a person are two jobs, so a model of the lists above is not on this one. test/azure-ask-eval.test.ts
 // holds the list to the record. None yet.
 export const AZURE_ASK_EVALUATED: readonly string[] = [];

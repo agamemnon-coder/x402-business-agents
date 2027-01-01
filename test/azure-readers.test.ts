@@ -21,7 +21,7 @@ import { azureAsker, readersFor } from "../src/azure/readers.js";
 import { azureSettings, roomOf } from "../src/azure/settings.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, type Budget } from "../src/engine/budget.js";
-import { accepted, ALL, analysed, azureFetch, DOCS, FIELDS, gone, json, LARGE, RESULT_ID, running, said, SETTINGS_TEXT, settingsOf, SMALL, tokens, type Answer, type Sent } from "./fakes/azure.js";
+import { accepted, BOTH, analysed, azureFetch, DOCS, FIELDS, gone, json, LARGE, RESULT_ID, running, said, SETTINGS_TEXT, settingsOf, SMALL, tokens, type Answer, type Sent } from "./fakes/azure.js";
 import { NL } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 
@@ -40,7 +40,7 @@ afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 
 function world(answers: Answer[], o: { usd?: number; budget?: Budget; evaluated?: readonly string[]; timeoutMs?: number; stop?: () => Promise<string | null> } = {}) {
   const f = azureFetch(answers), openai = tokens(), documents = tokens(), budget = o.budget ?? actionBudget((o.usd ?? 1) * 1e6), slept: number[] = [];
-  const reader = azureAsker(db, settingsOf(), { openai, documents }, { budget, evaluated: o.evaluated ?? ALL, fetcher: f.fetcher, sleep: async (ms) => { slept.push(ms); }, timeoutMs: o.timeoutMs ?? 60_000, ...(o.stop ? { stop: o.stop } : {}) });
+  const reader = azureAsker(db, settingsOf(), { openai, documents }, { budget, evaluated: o.evaluated ?? BOTH, fetcher: f.fetcher, sleep: async (ms) => { slept.push(ms); }, timeoutMs: o.timeoutMs ?? 60_000, ...(o.stop ? { stop: o.stop } : {}) });
   return { ...f, reader, openai, documents, budget, slept };
 }
 const rows = (event: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
@@ -112,7 +112,7 @@ describe("Azure OpenAI reads an invoice's text", () => {
   });
 
   it("a model that was not evaluated is not asked: nothing is sent and nothing spent", async () => {
-    const w = world([], { evaluated: [LARGE, DOCS] }), inv = await file(w, await pdfOf(NL));
+    const w = world([], { evaluated: { text: [LARGE], scan: [] } }), inv = await file(w, await pdfOf(NL));
     expect(inv.read_by).toBe("parser");
     expect(w.sent).toEqual([]);
     expect(w.openai.asked + w.documents.asked).toBe(0);
@@ -144,14 +144,14 @@ describe("Azure OpenAI reads an invoice's text", () => {
 
   it("a source of tokens that hangs is left at the deadline: nothing was sent, nothing is spent", async () => {
     const { ApReadingSchema } = await import("../src/ap/reading.js"), f = azureFetch([]), budget = actionBudget(1e6), hang = { get: () => new Promise<string>(() => undefined), forget: () => undefined };
-    const read = await azureAsker(db, settingsOf(), { openai: hang, documents: hang }, { budget, evaluated: ALL, fetcher: f.fetcher, timeoutMs: 50 }).ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    const read = await azureAsker(db, settingsOf(), { openai: hang, documents: hang }, { budget, evaluated: BOTH, fetcher: f.fetcher, timeoutMs: 50 }).ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
     expect(read).toMatchObject({ source: "fallback", held: "unavailable" });
     expect([f.sent.length, budget.left()]).toEqual([0, 1e6]);
   });
 
   it("a model that thinks has the room Microsoft advises unless the setting says otherwise; another has what Claude has", () => {
     const { openai: { read, review } } = azureSettings({ AZURE_READERS: SETTINGS_TEXT })!;
-    expect([roomOf(read), roomOf(review), roomOf({ ...review, max_output_tokens: 6_000 })]).toEqual([4_000, 25_000, 6_000]);
+    expect([roomOf(read), roomOf(review), roomOf({ ...review, max_output_tokens: 6_000 })]).toEqual([4_000, 10_000, 6_000]);
   });
 
   it("a company that reads without AI meanwhile: nothing is sent, nothing spent, nothing held for it", async () => {
@@ -163,7 +163,7 @@ describe("Azure OpenAI reads an invoice's text", () => {
 
   it("no token: nothing is sent and nothing spent", async () => {
     const f = azureFetch([]), budget = actionBudget(1e6), none = { get: async () => { throw new Error("the identity said SECRET"); }, forget: () => undefined };
-    const read = await azureAsker(db, settingsOf(), { openai: none, documents: none }, { budget, evaluated: ALL, fetcher: f.fetcher }).ask({ task: "t", role: "act", actor: "treasury", schema: (await import("../src/ap/reading.js")).ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    const read = await azureAsker(db, settingsOf(), { openai: none, documents: none }, { budget, evaluated: BOTH, fetcher: f.fetcher }).ask({ task: "t", role: "act", actor: "treasury", schema: (await import("../src/ap/reading.js")).ApReadingSchema, instruction: "i", document: NL }, () => OWN);
     expect(read).toMatchObject({ source: "fallback", held: "unavailable", note: "call failed: no token for the service" });
     expect([f.sent.length, budget.left()]).toEqual([0, 1e6]);
   });
@@ -324,7 +324,7 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
   it("a result that never comes is waited for until the deadline and no longer; the document is taken away all the same", async () => {
     let at = 0;
     const f = azureFetch([accepted(), ...Array.from({ length: 30 }, () => running), gone()] as Answer[]), budget = actionBudget(1e6);
-    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget, evaluated: ALL, fetcher: f.fetcher, now: () => at, sleep: async (ms) => { at += ms; }, timeoutMs: 5_000 });
+    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget, evaluated: BOTH, fetcher: f.fetcher, now: () => at, sleep: async (ms) => { at += ms; }, timeoutMs: 5_000 });
     const { secondRead } = await import("../src/ap/secondReader.js");
     // The played service has more "running" than fit; the last request has to be the DELETE.
     const v = await secondRead(db, reader, new Uint8Array([37]), "a".repeat(64), { vendor: "x", iban: IBAN, account_number: "", routing_value: "", total: "1.00", currency: "EUR", due_date: "" }, SMALL, now, { pages: 1 });
@@ -363,7 +363,7 @@ describe("off, unless everything that has to be there is", () => {
   });
 
   it("settings under which a question could cost more than an action may spend stop the start: that reader would never be asked, and no screen would say so", () => {
-    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros: number = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: ALL, recorded: true, actionMicros }); };
+    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros: number = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: BOTH, recorded: true, actionMicros }); };
     // 25,000 tokens of room at 8 USD a million is 0.20 USD, asked once: fits. At 24 USD it is 0.60: does not.
     expect(at(() => undefined)().on).toBe(true);
     expect(at((s) => { s.openai.review.output_usd_per_million = 24; })).toThrow(new RegExp(`${LARGE}: reading an invoice once more can cost up to 0\\.\\d\\d USD, more than the 0\\.50 USD`));
@@ -398,9 +398,9 @@ describe("off, unless everything that has to be there is", () => {
 
   it("named, but Microsoft's row is not recorded in full, or a model was not evaluated: off, and it says so", () => {
     const env = { AZURE_READERS: SETTINGS_TEXT };
-    expect(readersFor(env, noTokens, { ...ROOM, evaluated: ALL, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
-    expect(readersFor(env, noTokens, { ...ROOM, evaluated: [SMALL, DOCS], recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
-    expect(readersFor(env, () => tokens(), { ...ROOM, evaluated: ALL, recorded: true }).on).toBe(true);
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: BOTH, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: { text: [SMALL], scan: [] }, recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
+    expect(readersFor(env, () => tokens(), { ...ROOM, evaluated: BOTH, recorded: true }).on).toBe(true);
     // As it stands today: named or not, it is off.
     expect(readersFor(env, noTokens, ROOM).on).toBe(false);
   });

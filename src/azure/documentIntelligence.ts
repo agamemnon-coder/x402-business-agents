@@ -161,6 +161,6 @@ export class DocumentIntelligenceReader {
     const base64 = Buffer.from(a.pdf).toString("base64"), pages = a.pages ?? 0;
     // Without the number of pages nobody can tell whether it read them all.
     if (pages < 1 || pages > PDF_PAGES_BOUND) return Promise.resolve({ value: fallback(), source: "fallback", model: null, note: `not asked: ${pages || "an unknown number of"} pages` });
-    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, inputSha: sha256Hex(base64), worst: this.cost(pages) }, (c) => this.analyse(c, base64, pages), fallback);
+    return askOnce(this.db, this.deps, { task: a.task, actor: a.actor, role: "second", model: DOCUMENT_READER, form: "scan", inputSha: sha256Hex(base64), worst: this.cost(pages) }, (c) => this.analyse(c, base64, pages), fallback);
   }
 }

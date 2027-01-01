@@ -11,11 +11,14 @@ import type { Budget } from "../engine/budget.js";
 import type { AiStop } from "../lib/aiChain.js";
 import { AzureFailed, type CallOptions, type TokenSource } from "./http.js";
 
+/** What is read: a text, or the picture of a page. Being fit for the one says nothing of the other. */
+export type Form = "text" | "scan";
+export type Evaluated = Readonly<Record<Form, readonly string[]>>;
 export interface AzureDeps {
   budget: Budget;
   tokens: TokenSource;
-  /** The names that may read: AZURE_EVALUATED (./evaluated.ts), or the ones an evaluation is measuring. */
-  evaluated: readonly string[];
+  /** The names that may read a text, and those that may read a scan (./evaluated.ts), or the ones an evaluation is measuring. */
+  evaluated: Evaluated;
   stop?: AiStop;
   /** The longest one question may take, all of it. */
   timeoutMs?: number;
@@ -29,14 +32,14 @@ export type Answered<T> = { micros: number; request_id: string | null; usage?: {
   & ({ value: T; unclear?: Read<unknown>["unclear"] } | { unused: string; held: "refused" | "malformed" });
 
 /** `worst`: the most this question can cost, in micro-USD. `model`: the one name of the reader asked. */
-export async function askOnce<T>(db: DB, d: AzureDeps, a: { task: string; actor: Actor; role: string; model: string; inputSha: string; worst: number }, send: (c: CallOptions) => Promise<Answered<T>>, fallback: () => T): Promise<Read<T>> {
+export async function askOnce<T>(db: DB, d: AzureDeps, a: { task: string; actor: Actor; role: string; model: string; form: Form; inputSha: string; worst: number }, send: (c: CallOptions) => Promise<Answered<T>>, fallback: () => T): Promise<Read<T>> {
   const now = d.now ?? Date.now, started = now();
   const none = (note: string, held?: Read<unknown>["held"], more: Record<string, unknown> = {}): Read<T> => {
     const value = fallback();
     audit(db, a.actor, "azure.fallback", a.task, { model: a.model, input_sha256: a.inputSha, note, output: value as never, ...more, ...(held ? { held } : {}) } as never);
     return { value, source: "fallback", model: null, note, ...(held ? { held } : {}) };
   };
-  if (!d.evaluated.includes(a.model)) return none(`model refused before the call: ${a.model} is not an evaluated model (src/azure/evaluated.ts)`);
+  if (!d.evaluated[a.form].includes(a.model)) return none(`model refused before the call: ${a.model} is not an evaluated model for a ${a.form} (src/azure/evaluated.ts)`);
   const left = d.budget.left();
   // Written so that a worst case that is no number is never sent.
   if (!(a.worst <= left)) {

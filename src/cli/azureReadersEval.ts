@@ -3,7 +3,7 @@
 //   AZURE_READERS='{...}' npx tsx src/cli/azureReadersEval.ts --yes --max-usd 2     asks Azure, and writes docs/evals/azure-readers.json
 // It spends real money on the owner's Azure subscription: at most --max-usd, which has no default. The token comes from
 // the signed-in Azure CLI (az login), never from a key. Made-up bills only. After it, the readers in the record's "fit"
-// may go into src/azure/evaluated.ts. A deployment that upgrades by itself, or is another model than its name, is refused first. Never part of npm test.
+// may go on the list for texts in src/azure/evaluated.ts, and the pair in "fit_scan" on the one for scans. A deployment that upgrades by itself, or is another model than its name, is refused first. Never part of npm test.
 
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -37,4 +37,4 @@ if (wrong.length) fail(`${wrong.join("; ")}. Nothing was asked.`);
 const record = await runAzureEval(s, tokensOf(azToken), { maxUsd, at: new Date().toISOString(), ...evalCommit([AZURE_RECORD]), log: (l) => console.log(l) });
 if (!record.rows.some((r) => r.answered)) fail("no reader answered: nothing to measure, and nothing written");
 writeFileSync(resolve(import.meta.dirname, "../..", AZURE_RECORD), `${JSON.stringify(record, null, 2)}\n`);
-console.log(`Cost: ${(record.cost_usd_micros / 1e6).toFixed(4)} USD (limit ${maxUsd}).${record.stopped ? ` Ended early: ${record.stopped}.` : ""} May be asked: ${record.fit.join(", ") || "none"}. Written to ${AZURE_RECORD}.`);
+console.log(`Cost: ${(record.cost_usd_micros / 1e6).toFixed(4)} USD (limit ${maxUsd}).${record.stopped ? ` Ended early: ${record.stopped}.` : ""} May read a text: ${record.fit.join(", ") || "none"}. May read a scan: ${record.fit_scan?.join(" with ") || "none"}. Written to ${AZURE_RECORD}.`);

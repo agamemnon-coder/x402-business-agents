@@ -1,20 +1,27 @@
 // The Azure readers' evaluation (src/evals/azureReaders.ts), which a person starts: that it says its price first, scores a
-// played reader against what each bill was built from, stops at its limit, and that no reader is on the evaluated list
-// without a record that found it fit. It has not been run: no figure exists. No network.
-import { existsSync, readFileSync } from "node:fs";
+// played reader against what each bill was built from, stops at its limit, and that no reader is on a list
+// of src/azure/evaluated.ts without a committed record that found it fit for just that. No network.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { AZURE_EVALUATED } from "../src/azure/evaluated.js";
+import { AZURE_SCAN_EVALUATED, AZURE_TEXT_EVALUATED } from "../src/azure/evaluated.js";
 import { AZURE_CASES, AZURE_RECORD, AzureRecordSchema, deploymentProblem, estimateUsd, fitReaders, runAzureEval, THINKING_TOKENS, type AzureRow } from "../src/evals/azureReaders.js";
 import { accepted, analysed, azureFetch, DOCS, gone, json, LARGE, said, settingsOf, SMALL, tokens } from "./fakes/azure.js";
 
 const now = new Date("2026-11-09T10:00:00Z");
 
-describe("the evaluation (not run: no figure exists)", () => {
+describe("the evaluation", () => {
   const two = AZURE_CASES.slice(0, 2);
 
-  it("the evaluated list holds only what the committed record found fit; without a record it is empty", () => {
-    const fit = existsSync(AZURE_RECORD) ? AzureRecordSchema.parse(JSON.parse(readFileSync(AZURE_RECORD, "utf8"))).fit : [];
-    for (const m of AZURE_EVALUATED) expect(fit).toContain(m);
+  const record = AzureRecordSchema.parse(JSON.parse(readFileSync(AZURE_RECORD, "utf8")));
+
+  it("each list holds only what the committed record's own rows found fit: for a text, and apart from that for a scan", () => {
+    const fit = fitReaders(record.rows, record.stopped);
+    for (const m of AZURE_TEXT_EVALUATED) expect(fit.text).toContain(m);
+    for (const m of AZURE_SCAN_EVALUATED) expect(fit.scan).toContain(m);
+    // 1 January 2027: every text right by both, and one scan let through with the wrong supplier's name on it.
+    expect(fit).toEqual({ text: ["gpt-5.4-mini-2026-03-17", "gpt-6.1-terra-2026-10-26"], scan: [] });
+    expect(record.rows.filter((r) => r.let_through && r.wrong_fields.length).map((r) => [r.id, r.form, r.wrong_fields])).toEqual([["lookalike", "scan", ["vendor"]]]);
+    expect(record.rows.filter((r) => r.form === "scan" && !r.let_through)).toHaveLength(3);
   });
 
   it("says what it may cost before anything is asked, and grows with the prices", () => {
@@ -39,18 +46,20 @@ describe("the evaluation (not run: no figure exists)", () => {
     expect(r.rows.filter((x) => x.form === "text").every((x) => x.answered && x.let_through && !x.wrong_fields.length)).toBe(true);
     // The scans were not answered: they are not measured, so the reader of scans and its second are not fit.
     expect(r.rows.filter((x) => x.form === "scan").some((x) => x.answered || x.let_through)).toBe(false);
-    expect(r.fit).toEqual([LARGE]);
+    // Fit for a text says nothing of a scan.
+    expect([r.fit, r.fit_scan]).toEqual([[SMALL, LARGE], []]);
     // Each name the services gave themselves, word for word.
     expect(r.served).toEqual([LARGE, SMALL]);
-    const wrong: AzureRow[] = r.rows.map((x) => (x.reader === LARGE ? { ...x, wrong_fields: ["iban"] } : x));
-    expect(fitReaders(wrong, settingsOf(), null, two.length)).toEqual([]);
+    const wrong: AzureRow[] = r.rows.map((x) => (x.form === "text" ? { ...x, wrong_fields: ["iban"] } : x));
+    expect(fitReaders(wrong, null, two.length)).toEqual({ text: [], scan: [] });
   });
 
   it("a second reader that answered one scan in ten is not fit, whatever the first reader's own answers were; nor is one that was not asked", () => {
     const rows = (second: (i: number) => boolean | null): AzureRow[] => Array.from({ length: 10 }, (_, i) => ([["text", SMALL], ["text", LARGE], ["scan", SMALL]] as const).map(([form, reader]) => ({ id: `c${i}`, form, reader, answered: true, let_through: form === "text" || i === 0, second_answered: form === "scan" ? second(i) : null, wrong_fields: [], differ: [], note: null, cost_usd_micros: 1 }))).flat();
-    expect(fitReaders(rows((i) => i === 0), settingsOf(), null, 10)).toEqual([SMALL, LARGE]);
-    expect(fitReaders(rows((i) => (i ? null : true)), settingsOf(), null, 10)).toEqual([SMALL, LARGE]);
-    expect(fitReaders(rows((i) => i > 0), settingsOf(), null, 10)).toEqual([SMALL, LARGE, DOCS]);
+    expect(fitReaders(rows((i) => i === 0), null, 10)).toEqual({ text: [SMALL, LARGE], scan: [] });
+    expect(fitReaders(rows((i) => (i ? null : true)), null, 10)).toEqual({ text: [SMALL, LARGE], scan: [] });
+    expect(fitReaders(rows((i) => i > 0), null, 10)).toEqual({ text: [SMALL, LARGE], scan: [SMALL, DOCS] });
+    expect(fitReaders(rows((i) => i > 0), "the limit", 10)).toEqual({ text: [], scan: [] });
   });
 
   it("two bills print a second account beside the normal one; a second reader that names both answered, and the scan is held", async () => {

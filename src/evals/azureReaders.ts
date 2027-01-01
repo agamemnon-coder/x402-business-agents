@@ -10,8 +10,9 @@ import { z } from "zod";
 import { EXPENSE_ACCOUNTS, readDocument } from "../ap/read.js";
 import type { ApReading } from "../ap/reading.js";
 import { readScan } from "../ap/scan.js";
+import type { Evaluated, Form } from "../azure/askOnce.js";
 import { DOCUMENT_READER } from "../azure/documentIntelligence.js";
-import { azureAsker, readerNames, type AzureTokens } from "../azure/readers.js";
+import { azureAsker, readerNames, scanReaders, textReaders, type AzureTokens } from "../azure/readers.js";
 import { azureModelId, roomOf, type AzureModel, type AzureSettings } from "../azure/settings.js";
 import { openDb } from "../db/open.js";
 import { actionBudget } from "../engine/budget.js";
@@ -48,8 +49,12 @@ export const AzureRecordSchema = z.strictObject({
   /** The names asked for, and each name the services gave themselves in their answers, word for word. */
   readers: z.array(z.string()), served: z.array(z.string()), prices: z.record(z.string(), z.number()),
   max_usd: z.number(), cost_usd_micros: z.number().int(), stopped: z.string().nullable(),
-  /** The readers this run measured well enough to be asked: src/azure/evaluated.ts may hold no other. */
-  fit: z.array(z.string()),
+  /**
+   * The readers this run measured well enough to read a text, and the pair for a scan. The record of 1 January 2027 has one
+   * list, made when a first reader had to pass on both: fitReaders says it again from the rows, and that is what
+   * src/azure/evaluated.ts is held to.
+   */
+  fit: z.array(z.string()), fit_scan: z.array(z.string()).optional(),
   rows: z.array(Row),
 });
 export type AzureRecord = z.infer<typeof AzureRecordSchema>;
@@ -58,15 +63,17 @@ const wrongIn = (r: ApReading, truth: ApReading): string[] => PILOT_FIELDS.filte
 
 /** The share of the bills a reader has to answer before it counts as measured. */
 const ANSWERED = 0.9;
-/** The readers that answered nearly every bill and let nothing wrong through. None after a run that ended early. */
-export function fitReaders(rows: readonly AzureRow[], s: AzureSettings, stopped: string | null, cases = AZURE_CASES.length): string[] {
-  if (stopped) return [];
-  const good = (of: readonly AzureRow[]) => of.length === cases && of.filter((r) => r.answered).length >= ANSWERED * cases && !of.some((r) => r.let_through && r.wrong_fields.length);
-  const text = (id: string) => good(rows.filter((r) => r.form === "text" && r.reader === id)), scans = good(rows.filter((r) => r.form === "scan"));
+/**
+ * Who answered nearly every bill and let nothing wrong through: each model on the texts by itself, and the two readers of a
+ * scan as the pair they were. None after a run that ended early. From the rows alone, so a committed record can be asked.
+ */
+export function fitReaders(rows: readonly AzureRow[], stopped: string | null, cases = AZURE_CASES.length): Evaluated {
+  if (stopped) return { text: [], scan: [] };
+  const good = (of: readonly AzureRow[]) => new Set(of.map((r) => r.id)).size === cases && of.length === cases && of.filter((r) => r.answered).length >= ANSWERED * cases && !of.some((r) => r.let_through && r.wrong_fields.length);
+  const by = (form: Form) => [...new Set(rows.filter((r) => r.form === form).map((r) => r.reader))].map((reader) => ({ reader, of: rows.filter((r) => r.form === form && r.reader === reader) }));
   // Of every scan, not only of those it was asked: what it was not asked is not measured.
-  const seconds = rows.filter((r) => r.form === "scan" && r.second_answered).length >= ANSWERED * cases;
-  const read = azureModelId(s.openai.read);
-  return readerNames(s).filter((n) => (n === DOCUMENT_READER ? scans && seconds : text(n) && (n !== read || scans)));
+  const firsts = by("scan").filter(({ of }) => good(of) && of.filter((r) => r.second_answered).length >= ANSWERED * cases).map((x) => x.reader);
+  return { text: by("text").filter(({ of }) => good(of)).map((x) => x.reader), scan: firsts.length ? [...firsts, DOCUMENT_READER] : [] };
 }
 
 // ---- What is deployed ----
@@ -118,7 +125,7 @@ export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { m
     const db = openDb(":memory:"), before = budget.left();
     const row: AzureRow = { id: c.id, form, reader: azureModelId(settings.openai.read), answered: false, let_through: false, second_answered: null, wrong_fields: [], differ: [], note: null, cost_usd_micros: 0 };
     try {
-      const reader = azureAsker(db, settings, tokens, { budget, evaluated: readerNames(settings), ...(o.fetcher ? { fetcher: o.fetcher } : {}) });
+      const reader = azureAsker(db, settings, tokens, { budget, evaluated: { text: textReaders(settings), scan: scanReaders(settings) }, ...(o.fetcher ? { fetcher: o.fetcher } : {}) });
       if (form === "text") {
         const got = await readDocument(db, reader, c.text, createHash("sha256").update(c.text).digest("hex"));
         row.let_through = readByModel(got.readBy);
@@ -145,9 +152,10 @@ export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { m
     await one(c, "scan", s);
   }
   const m = (x: AzureModel) => ({ [`${azureModelId(x)} input per million`]: x.input_usd_per_million, [`${azureModelId(x)} output per million`]: x.output_usd_per_million });
+  const fit = fitReaders(rows, stopped, cases.length);
   return AzureRecordSchema.parse({
     format: "purser.azure-readers-eval/v1", ran_at: o.at, commit: o.commit, dirty: o.dirty, readers: readerNames(s), served: [...served].sort(),
     prices: { ...m(s.openai.read), ...m(s.openai.review), [`${DOCUMENT_READER} per 1000 pages`]: s.document_intelligence.usd_per_1000_pages },
-    max_usd: o.maxUsd, cost_usd_micros: start - budget.left(), stopped, fit: fitReaders(rows, s, stopped, cases.length), rows,
+    max_usd: o.maxUsd, cost_usd_micros: start - budget.left(), stopped, fit: [...fit.text], fit_scan: [...fit.scan], rows,
   } satisfies AzureRecord);
 }

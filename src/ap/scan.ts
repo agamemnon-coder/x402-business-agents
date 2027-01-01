@@ -138,7 +138,7 @@ const bankOf = (r: ScanReading) => r.iban || `${r.account_number}|${r.routing_va
 
 /** Why a scan is not sent to a model (no reader, over the page or size limit, the daily cap), or null when it may be. */
 export function scanRefusal(db: DB, reader: Asker, pdf: Uint8Array, pages: number, now: Date): string | null {
-  if (!reader.askPdf) return "no model reads scans here";
+  if (!reader.askPdf) return reader.noScans ?? "no model reads scans here";
   if (pages > SCAN_MAX_PAGES) return `a scan of ${pages} pages: only scans of up to ${SCAN_MAX_PAGES} pages are sent to a model`;
   if (pdf.length > SCAN_MAX_BYTES) return `a scan of ${Math.round(pdf.length / 1024 / 1024)} MB: larger than a model is sent`;
   const since = new Date(now.getTime() - 86_400_000).toISOString();
