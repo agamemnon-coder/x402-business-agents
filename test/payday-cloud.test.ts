@@ -109,6 +109,25 @@ describe("what cannot be paid from it", () => {
 });
 
 describe("the whole of it, once", () => {
+  it("an engine that never answers keeps nobody waiting: that is logged, and the next company hears its message and its lapse", async () => {
+    await w.target("ntfy", NTFY); await set(w.A.session); const b = await w.bill({ no: "BTX-2026-778", amount: "100.00", due: "2026-11-18" });
+    expect((await w.c.req("POST", `/v1/engine/invoices/${b.id}/pay`, { key: w.A.session })).status).toBe(200); w.later(1);
+    // Two that hang, one on each side of it, each with a day's message due and a request that ran out.
+    const stuck = ["t_0StuckCompany", "t_zStuckCompany"], sql = w.c.env.sql;
+    for (const id of stuck) {
+      await sql.run("INSERT INTO tenants (id, slug, name, created_at, language) VALUES (?, ?, 'Stuck', '2026-11-01T00:00:00.000Z', 'nl')", [id, id.toLowerCase().replace("_", "-")]);
+      await sql.run("INSERT INTO payday_settings (tenant_id, weekday, hour, brief, set_at, set_by) VALUES (?, 5, 9, 1, '2026-11-02T00:00:00.000Z', 'u')", [id]);
+      await sql.run("INSERT INTO engine_events (tenant_id, id, type, invoice_id, data_json, created_at, attempts) VALUES (?, 'e1', 'approval.needed', 'AP-0001', ?, '2026-11-13T07:05:00.000Z', 1)", [id, JSON.stringify({ proposal_id: "P-0001", invoice_id: "AP-0001", amount: "10.00", currency: "EUR" })]);
+    }
+    w.later(65); w.out.length = 0; const errors: string[] = []; vi.spyOn(console, "error").mockImplementation((x: unknown) => { errors.push(String(x)); }); vi.spyOn(console, "log").mockImplementation((x: unknown) => { errors.push(String(x)); });
+    const asked: string[] = [], never = new Promise<never>(() => undefined), t0 = performance.now();
+    await paydayClock({ sql, origin: "https://cloud.test", outbound: w.c.env.outbound, engineMs: 300, engine: (id) => { asked.push(id); return stuck.includes(id) ? { sync: () => never } as never : w.c.env.engine!(id); } }, w.c.clock.now);
+    expect(performance.now() - t0).toBeLessThan(20_000); expect(new Set(asked)).toEqual(new Set([...stuck, w.A.id]));
+    expect(w.out.filter((x) => x.url === NTFY).length).toBeGreaterThanOrEqual(1); expect((await sql.all("SELECT 1 FROM told_messages WHERE tenant_id = ? AND key = 'day|2026-11-13'", [w.A.id])).length).toBe(1);
+    // Not told is not taken: the next run tries those again.
+    expect(await sql.all("SELECT key FROM told_messages WHERE tenant_id IN (?, ?)", stuck)).toEqual([]);
+    for (const id of stuck) for (const what of ["payday_lapse_failed", "payday_day_failed"]) expect(errors.filter((e) => e.includes(what) && e.includes(id) && e.includes("did not answer within")), `${what} ${id}`).toHaveLength(1);
+  }, 30_000);
   it("with more companies than one question holds: each open one whose hour it is hears it once, a closed one never", async () => {
     await w.target("ntfy", NTFY); await set(w.A.session); await w.bill({ no: "BTX-2026-777", amount: "100.00", due: "2026-11-18" });
     const made = (n: number) => `t_${n % 2 ? "0" : "z"}MadeCompany${String(n).padStart(3, "0")}`;

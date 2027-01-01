@@ -32,6 +32,7 @@ import { askedTurns } from "./questions.js";
 import { doublesOf } from "./sameBill.js";
 import { mayBeOut, unsure } from "./stands.js";
 import type { Sql } from "./store.js";
+import { ENGINE_MS, within } from "./within.js";
 import { TenantDb, WriteConflict } from "./tenant.js";
 
 const Payday = z.object({ weekday: z.number().int().min(1).max(5).nullable(), hour: z.number().int().min(7).max(18), brief: z.boolean() }).strict();
@@ -181,12 +182,14 @@ export function lapseMessage(l: Lang, f: { link: string; test: boolean; id: stri
 
 // --- The clock ---------------------------------------------------------------------------------------------------------
 
-export interface ClockEnv { sql: Sql; origin?: string; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number; engine?: Engines | undefined }
+export interface ClockEnv { sql: Sql; origin?: string; outbound?: Outbound | undefined; alerts?: AlertProviders | undefined; retryDelayMs?: number; engine?: Engines | undefined; /** How long one company's engine is waited for. */ engineMs?: number }
 
 /** A request lives twenty minutes (src/config/policy.ts), and is looked back on for a day. */
 const LIVES_MS = 20 * 60_000, LOOK_BACK_MS = 24 * 3_600_000;
 /** Companies whose engine one run opens, for each of the two; the others are in the next. */
 const COMPANIES = 20;
+/** No other engine is opened once a run has taken this long: the guard and the next run wait for it, and the next one begins with others (turned). */
+const RUN_MS = 4 * 60_000;
 
 const body = (raw: string): Record<string, unknown> => { try { const v = JSON.parse(raw) as unknown; return v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : {}; } catch { return {}; } };
 const langOf = (s: string): Lang => (s === "nl" ? "nl" : "en");
@@ -241,7 +244,7 @@ async function companies(env: ClockEnv): Promise<Map<string, Lang>[]> {
 }
 
 /** Requests that ran out unsigned, told to the people who heard of them. */
-async function tellLapses(env: ClockEnv, now: Date): Promise<number> {
+async function tellLapses(env: ClockEnv, now: Date, late: () => boolean): Promise<number> {
   const iso = (ms: number) => new Date(now.getTime() - ms).toISOString(), of = new Map<string, { lang: Lang; asked: Asked[] }>();
   // Told at its first try, whatever became of the webhook: `attempts`, not `sent_at`, says that the people got it.
   for (const open of await companies(env)) for (const e of await env.sql.all<{ tenant_id: string; invoice_id: string | null; data_json: string }>(`SELECT e.tenant_id, e.invoice_id, e.data_json FROM engine_events e
@@ -255,7 +258,7 @@ async function tellLapses(env: ClockEnv, now: Date): Promise<number> {
     const db = new TenantDb(env.sql, id);
     let r = await ranOut(db, x.asked);
     // Also when the log says it and the invoice was not given back yet: whether it can be asked for again is then not known.
-    if ((r.open.length || r.lapsed.some((a) => a.status === "waiting_cfo")) && env.engine && looks < COMPANIES) { looks++; await env.engine(id).sync(); r = await ranOut(db, x.asked); }
+    if ((r.open.length || r.lapsed.some((a) => a.status === "waiting_cfo")) && env.engine && looks < COMPANIES && !late()) { looks++; const engine = env.engine(id); await within(env.engineMs ?? ENGINE_MS, () => engine.sync()); r = await ranOut(db, x.asked); }
     if (!r.lapsed.length || !(await claim(db, r.lapsed.map((a) => `lapsed|${a.proposal}`), now))) continue;
     const each = once(r.lapsed), one = each[0]!;
     await send(env, id, now, `lapsed|${one.proposal}`, lapseMessage(x.lang, { test: env.alerts?.testMoney ?? true, id: one.invoice, n: each.length, look: each.filter((a) => a.status !== "ready").length, unsure: each.filter((a) => a.unsure).length, totals: totalsOf(each), link: `${env.origin ?? ""}/#/${each.length === 1 ? `invoices/${one.invoice}` : "payday"}` }), each.length === 1 ? one.invoice : "");
@@ -292,7 +295,7 @@ async function lapsedSince(db: TenantDb, since: string): Promise<{ lapsed: numbe
 const hourOf = (at: Date): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: BUSINESS_ZONE, hour: "2-digit", hourCycle: "h23" }).format(at));
 
 /** The one message of the day, for each company whose hour it is. */
-async function tellDay(env: ClockEnv, now: Date): Promise<number> {
+async function tellDay(env: ClockEnv, now: Date, late: () => boolean): Promise<number> {
   const today = businessDay(now), hour = hourOf(now), key = `day|${today}`;
   if (!isBankDay(today)) return 0;
   const due = (await Promise.all((await companies(env)).map(async (open) => (await env.sql.all<Setting & { tenant_id: string }>(`SELECT s.tenant_id, s.weekday, s.hour, s.brief, s.set_at FROM payday_settings s
@@ -301,12 +304,12 @@ async function tellDay(env: ClockEnv, now: Date): Promise<number> {
     .filter((s) => (paydayOf(today, s.weekday) || !!s.brief) && !(businessDay(s.set_at) === today && hourOf(new Date(s.set_at)) >= s.hour));
   let told = 0;
   for (const s of turned(due, now).slice(0, COMPANIES)) try {
+    if (late()) break;
     const db = new TenantDb(env.sql, s.tenant_id), l = s.l, payday = paydayOf(today, s.weekday);
     const last = (await db.select<{ at: string }>("told_messages", { key: { op: "<", v: key } }, { order: ["key"], desc: true, limit: 1 }))[0]?.at ?? s.set_at;
     let ready = 0, held = 0, totals: Total[] = [], news = { stopped: 0, fresh: 0 }, out = { lapsed: 0, unsure: false };
     // What came by mail in the night is in the lists only once its engine told them.
-    const engine = env.engine?.(s.tenant_id); await engine?.sync();
-    const day = payday && engine ? await listed(db, engine, now) : null, turns = day?.turns ?? await askedTurns(db, now);
+    const engine = env.engine?.(s.tenant_id), day = engine ? await within(env.engineMs ?? ENGINE_MS, async () => { await engine.sync(); return payday ? listed(db, engine, now) : null; }) : null, turns = day?.turns ?? await askedTurns(db, now);
     if (payday) {
       if (!day) continue;
       // As on the page: one of which a payment may be out is not called ready, and its money is in no total. It waits for a person.
@@ -324,9 +327,9 @@ async function tellDay(env: ClockEnv, now: Date): Promise<number> {
   return told;
 }
 
-/** Every five minutes (./worker.ts), not while the platform freeze stands. One company that fails is logged and stops no other. */
+/** Every five minutes (./worker.ts), not while the platform freeze stands. One company that fails, or whose engine does not answer in time, is logged and stops no other. */
 export async function paydayClock(env: ClockEnv, now: Date): Promise<{ lapsed: number; days: number }> {
-  const lapsed = await tellLapses(env, now), days = await tellDay(env, now);
+  const t0 = performance.now(), late = () => performance.now() - t0 > RUN_MS, lapsed = await tellLapses(env, now, late), days = await tellDay(env, now, late);
   if (lapsed || days) logEvent("info", "payday_told", { lapsed, days });
   return { lapsed, days };
 }
