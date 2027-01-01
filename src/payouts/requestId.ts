@@ -146,6 +146,9 @@ function closedRows(db: DB, b: PayoutBill): ClosedRow[] {
 /** Those with no transfer id: the bank may hold one after all, so it is asked before the bill is planned or paid again. */
 export const closedUnsent = (db: DB, b: PayoutBill): ClosedRow[] => closedRows(db, b).filter((r) => r.transfer_id === null);
 
+/** The request ids of all of them, with a transfer or without. */
+export const closedRequestIds = (db: DB, b: PayoutBill): string[] => closedRows(db, b).map((r) => r.request_id);
+
 /** How many of them: the attempt the next payout is. */
 export const closedAttempts = (db: DB, b: PayoutBill): number => closedRows(db, b).length;
 

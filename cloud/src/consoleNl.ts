@@ -19,7 +19,7 @@ import { NO_DECISION, NO_PROPOSAL } from "../../src/lib/noProposal.js";
 import { ORDERS_NL } from "./consoleOrders.js";
 import { ACCOUNT_DIFFERS_NL } from "./consoleBatchOut.js";
 import { STOPPED_NL } from "./consoleStopped.js";
-import { IN_BATCH_NL, IN_BATCH_RE } from "./afterSign.js";
+import { IN_BATCH_NL } from "./afterSign.js";
 import { AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { MCC_WORDS } from "../../src/config/policy.js";
 import { RAIL_LABELS } from "../../src/money/registerShape.js";
@@ -425,8 +425,8 @@ export const NL_PATTERNS: readonly (readonly [string, string])[] = [
   ["^(AP-\\d+) waits for the CFO: approve or reject its payment first$", "$1 wacht op de CFO: keur de betaling eerst goed of wijs hem af"],
   ["^(AP-\\d+): its payment (P-\\d+) is running now: look again when it is done$", "de betaling van $1 ($2) loopt nu: kijk opnieuw als die klaar is"],
   ["^(AP-\\d+): its payment (P-\\d+) was signed and its time runs until (.+) UTC: close the bill after that, or cancel the payment first if it can be cancelled$", "de betaling van $1 ($2) is getekend en haar tijd loopt tot $3 UTC: sluit de factuur daarna, of annuleer eerst de betaling als dat kan"],
-  // A bill found in a batch at Airwallex that the records do not hold (src/payouts/openBatches.ts notedWords).
-  [`^(?:P-\\d+: )?${IN_BATCH_RE}$`, IN_BATCH_NL],
+  // A bill found in a batch at Airwallex that the records do not hold (src/payouts/openBatches.ts).
+  ...IN_BATCH_NL.map(([re, nl]): [string, string] => [`^(?:P-\\d+: )?${re}$`, nl]),
   ["^(AP-\\d+) was paid by Purser already$", "$1 is al door Purser betaald"],
   ["^(AP-\\d+) looks like a copy of (.+): decide on the copy first, then close the bill that was paid$", "$1 lijkt op een kopie van $2: beslis eerst over de kopie en sluit dan de factuur die betaald is"],
   ["^(AP-\\d+) has a payment already \\((P-\\d+), .+\\): it is not closed as paid another way$", "$1 heeft al een betaling ($2), dus hij kan niet gesloten worden als anders betaald"],

@@ -69,12 +69,10 @@ export function goesUpAs(db: DB): GoesUp {
     || NEVER_THERE.has(r.failure_type ?? "") || / ?refused by Airwallex at create: /.test(r.failure_reason ?? "")
     || r.method === "BANK_FILE" && r.status === "FAILED" // no file was made of it (./bankFile.ts)
     || !!deadBatch?.get(r.request_id);
-  /** The bank's one transfer under this id ended: the row's own, or one that was found. */
-  const ended = (id: string): boolean => { const row = rowOf.get(id) as PayoutRow | undefined; return !!row?.transfer_id && over(row.status) || words.get(id)?.transfer === true && !live(id, null); };
   const as = (r: PayoutRow, seen: ReadonlySet<string> = new Set()): string => {
     // Closed, or rejected in Airwallex's own approval workflow, reads as not paid: not while another batch there holds the line too. A batch holds no
-    // transfer until it is approved there, so nothing found under the id takes that back; only a transfer under it that ended does.
-    if ((over(r.status) || refusedThere(r.status)) && [r.request_id, ...(laterOf.get(r.request_id) ?? [])].some((id) => inBatch.has(id) && !ended(id))) return "CONFLICT";
+    // transfer until it is approved there, so nothing that is found under the id takes that back, also not a transfer that ended: only the batch's own end does.
+    if ((over(r.status) || refusedThere(r.status)) && [r.request_id, ...(laterOf.get(r.request_id) ?? [])].some((id) => inBatch.has(id))) return "CONFLICT";
     if (!over(r.status)) return r.status !== "PAID" && words.get(r.request_id)?.odd && live(r.request_id, r.transfer_id) ? "CONFLICT" : r.status;
     if (live(r.request_id, r.transfer_id) || !words.has(r.request_id) && !neverThere(r)) return "CONFLICT";
     // Named as the attempt after which the bank holds a later one: that one is this bill's payment, so it is as certain as that.

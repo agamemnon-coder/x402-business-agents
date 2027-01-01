@@ -173,6 +173,7 @@ import { keepSigned, sentUnread } from "../payouts/sentBeforeRestore.js";
 import { closeDone, settleLeft, unsettled } from "../executors/settleLeft.js";
 import { aloneFrom, assignException, differenceSha256, dueAt, ExceptionRefused, openExceptions, overdueExceptions, resolveAlone, resolveException, severityOf, type Severity } from "../finance/exceptions.js";
 import { draftsLeft, finishDrafts, type DraftRails } from "../executors/batchDrafts.js";
+import { batchNamed } from "../payouts/openBatches.js";
 import { foundOpen, openPayouts, reconcileOpenPayouts, type OpenReconciliation, type PayoutFilter } from "../payouts/reconcileOpen.js";
 import type { AdoptRail } from "../payouts/webhookAdopt.js";
 import { cloudCancelHow, type ConfirmationMessage } from "../policy/confirmText.js";
@@ -411,7 +412,7 @@ export interface ProposalView {
   /** The waiting batch this payment is in: it is signed or cancelled only as that batch, never on its own. */
   in_batch?: string;
   /** Signed, and refused by a check before it began: which one (src/policy/blocked.ts). Nothing was paid on it. */
-  blocked?: { check: string };
+  blocked?: { check: string; /** The batch at Airwallex that has its bill, and that this ledger does not hold (src/payouts/openBatches.ts). */ in_batch?: string };
   /** While it waits for a signature: signed now, it goes out at once, a practice payment on the made-up bank (src/policy/practiceNow.ts). */
   practice_now?: true;
   /** An invoice it pays is held as a possible copy of another supplier's: nobody can sign it until an owner decides (approve refuses, 409). */
@@ -1751,7 +1752,7 @@ export class EngineHost {
   /** What an approved payment's page needs beside its terms: its batch, and the check that refused it (or its batch). */
   private stoodStill(id: string): Pick<ProposalView, "batch" | "blocked"> {
     const batch = signedBatchOf(this.deps.db, id), b = blockedApprovals(this.deps.db, this.now()).find((x) => x.proposal_id === id || x.proposal_id === batch);
-    return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check } } : {}) };
+    return { ...(batch ? { batch } : {}), ...(b ? { blocked: { check: b.check, ...((at) => (at ? { in_batch: at } : {}))(batchNamed(b.reason)) } } : {}) };
   }
 
   proposal(id: string, collected?: readonly Held[], named: () => readonly CreditNamed[] = this.namedOnce()): ProposalView | null {

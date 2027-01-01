@@ -25,6 +25,8 @@
 // the company's bank balance (the bank refuses an uncovered file, Purser does not check one), and it does not learn
 // whether the bank executed it: FILED means written and handed out, not paid. Test IBANs only in this repository.
 
+import type { BatchTransferRail } from "../airwallex/batchTransfers.js";
+import { refuseFileIfInUnknownBatch } from "./openBatches.js";
 import { sameAccount } from "../db/accountMark.js";
 import { openColumn, sealColumn } from "../db/sealedColumns.js";
 import { createHash } from "node:crypto";
@@ -304,7 +306,7 @@ export function begunWithoutFile(db: DB, proposalId: string, now: Date): { late:
   return { late: stopped ? `${stopped}; no file was made, and the bill needs a new signature` : null };
 }
 
-export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null): Promise<BankFileResult> {
+export async function executeBankFile(db: DB, proposalId: string, now = new Date(), outside: OutsidePayouts | null = null, batches?: () => Promise<BatchTransferRail | null>): Promise<BankFileResult> {
   const filed = bankFileOf(db, proposalId);
   if (filed) {
     // Unanswered: the download asks again (src/engine/host.ts bankFile), and hands nothing out before it is noted.
@@ -333,6 +335,8 @@ export async function executeBankFile(db: DB, proposalId: string, now = new Date
   if (ended) throw new Error(ended);
   // Hash first: changed, unsigned, expired, held or unchecked terms reach nothing, not even the file.
   hashFirst(db, proposalId, now);
+  // A bill that was found in a batch at Airwallex that this ledger does not hold (`batches`: how this host reads them; without it, no end of one can be seen).
+  await refuseFileIfInUnknownBatch(db, batches, proposalId);
   const termsSha = (db.prepare("SELECT terms_sha256 FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_sha256: string }).terms_sha256;
   if (outside) {
     const t = JSON.parse((db.prepare("SELECT terms_json FROM proposals WHERE proposal_id = ?").get(proposalId) as { terms_json: string }).terms_json) as BankFileTerms;

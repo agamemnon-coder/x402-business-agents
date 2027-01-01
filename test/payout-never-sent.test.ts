@@ -13,6 +13,8 @@ import { ActVerifier, airwallexActions, memoryActStore, type ActStore } from "..
 import { EngineHost, parserOnly } from "../src/engine/host.js";
 import { batchesFor } from "../src/cloudsync/client.js";
 import { NEVER_SENT_APART_MS } from "../src/payouts/neverSent.js";
+import { listedWords } from "../src/payouts/openBatches.js";
+import { recordBlocked } from "../src/policy/blocked.js";
 import { flowEvents } from "../cloud/src/flow.js";
 import { testCloud } from "./support/cloud.js";
 import { push } from "./support/pushed.js";
@@ -239,6 +241,12 @@ describe("a payment to an added supplier whose bank never answered", () => {
       expect([c.acts.toRead(), c.row(c.rid).status, await c.invoice(), c.sent.length]).toEqual([0, "CANCELLED", "needs_review", 1]);
       expect(await c.acts.propose(c.invoiceId).catch((e: Error) => ({ ok: false, reason: e.message }))).toMatchObject({ ok: false });
     } finally { cloud.close(); }
+  });
+
+  it("the page of a payment that stands stopped over such a batch is told which one", async () => {
+    const c = await unanswered(); c.db.prepare("DELETE FROM transfers").run(); c.db.prepare("UPDATE proposals SET status = 'APPROVED' WHERE proposal_id = ?").run(c.p.id);
+    recordBlocked(c.db, c.p.id, listedWords("btr_7"), new Date(), "paid_before_restore");
+    expect((await c.host.invoice(c.invoiceId))!.proposal).toMatchObject({ status: "APPROVED", blocked: { check: "paid_before_restore", in_batch: "btr_7" } });
   });
 
   it("a transfer that appears after the close and had failed at the bank: a person looks, and nobody is told that the bill may have been paid", async () => {

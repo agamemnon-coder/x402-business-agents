@@ -454,7 +454,7 @@
         },
         {
           "file": "src/payouts/openBatches.ts",
-          "last_commit": "8bd1d917806967c530cb9274ef72aceecfa2169f",
+          "last_commit": "4fa900cc2a88c1d7b0b44e34fd1d3e53b4f06e15",
           "release": null
         },
         {
@@ -797,8 +797,8 @@
       "files": [
         {
           "file": "src/agents/euroBill.ts",
-          "last_commit": "b39eb44c49a723926737177342327897c67ca1f8",
-          "release": "v2.1.0"
+          "last_commit": "4fa900cc2a88c1d7b0b44e34fd1d3e53b4f06e15",
+          "release": null
         },
         {
           "file": "src/agents/invoice.ts",

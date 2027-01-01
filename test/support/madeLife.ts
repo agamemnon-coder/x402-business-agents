@@ -74,6 +74,8 @@ export class MadeLife {
   settled(): boolean {
     if (![...this.bank.values()].some((b) => b.asked) || [...this.bank.values()].some((b) => b.money) || this.r.status === "paid" || this.r.status === "bank_file" || this.r.lines.length) return false;
     if (this.r.payouts.some((p) => !OVER.includes(p.status) || this.r.word[p.rid] === "live") || Object.values(this.r.word).includes("live")) return false;
+    // A batch there that was found to have it, and that nobody read as ended since.
+    if (this.r.log.some((l, k) => l.event === "transfer.in_unknown_batch" && !this.r.log.slice(k).some((o) => o.event === "transfer.unknown_batch_over" && o.payload.request_id === l.payload.request_id))) return false;
     // A payout that nobody at the bank said a word of is over by how it was closed.
     for (const [pid, q] of Object.entries(this.r.requests)) {
       const rows = this.r.payouts.filter((p) => p.pid === pid), stands = this.r.pid === pid;

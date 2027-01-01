@@ -91,7 +91,9 @@ describe("a bill that was found in a batch at Airwallex these records do not hol
     const rid = p.terms.transfer_request_id; await batches.addItems(other.id, [{ requestId: rid, beneficiaryId: "ben", amountCents: 100, currency: "EUR", sourceCurrency: "EUR", method: "SWIFT", reference: "r", reason: "goods", metadata: {} }]); await batches.submitBatch(other.id);
     audit(db, "awx-executor", "transfer.in_unknown_batch", rid, { proposal_id: "P-BEFORE", request_id: rid, awx_batch_id: other.id, status: "IN_APPROVAL" }, NOW);
     batches.listBatches = async () => []; batches.batches.get(other.id)!.batch.status = "BOOKED";
-    expect(await thrown(run)).toContain(other.id); expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 0 });
+    expect(await thrown(run)).toContain(other.id);
+    // The command line comes the same way in, and a host that reads no batches sees no end.
+    expect(await thrown(() => executeBankFile(db, p.id, new Date()))).toContain(other.id); expect(await thrown(() => executeBankFile(db, p.id, new Date(), null, () => Promise.resolve(batches)))).toContain(other.id); expect(db.prepare("SELECT COUNT(*) AS n FROM bank_files").get()).toEqual({ n: 0 });
     batches.batches.get(other.id)!.batch.status = "CANCELLED"; await run(); batches.calls.length = 0; await run();
     expect([db.prepare("SELECT COUNT(*) AS n FROM bank_files").get(), batches.calls]).toEqual([{ n: 1 }, []]);
     } finally { vi.useRealTimers(); }

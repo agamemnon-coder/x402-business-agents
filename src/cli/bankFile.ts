@@ -6,6 +6,7 @@
 // Test money only: no bank is called; the file is for the company's own bank, which this repository never reaches.
 import { writeFileSync } from "node:fs";
 import { openDb } from "../db/open.js";
+import { batchesFor } from "../executors/index.js";
 import { PAYEE_CHECK_RESULTS, type PayeeCheckResult } from "../lib/terms.js";
 import { fileReadRefusal, fileWarning } from "../payouts/ownBank.js";
 import { executeBankFile, proposeBankFilePayment } from "../payouts/bankFile.js";
@@ -26,7 +27,7 @@ if (args[0] === "plan") {
   const [proposal, file] = args;
   if (!proposal) usage();
   try {
-    const db = openDb(), f = await executeBankFile(db, proposal!);
+    const db = openDb(), f = await executeBankFile(db, proposal!, new Date(), null, () => batchesFor(undefined));
     // Handed out before: not again once the bank's statement shows it, as in Purser Cloud (src/payouts/ownBank.ts).
     const why = f.again ? fileReadRefusal(db, proposal!) : null;
     if (why) throw new Error(why);

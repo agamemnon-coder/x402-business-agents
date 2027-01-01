@@ -68,7 +68,7 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     let id = terms.transfer_request_id;
     for (let k = 0; k < ahead; k++) id = replacementRequestId(id);
     const batches = await batchHolding(id);
-    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/already in a batch at Airwallex/) as string });
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/is in batch btr_\d+ at Airwallex/) as string });
     nothingSent();
     expect(batches.calls).toEqual(["listBatches", "listItems"]);
   });

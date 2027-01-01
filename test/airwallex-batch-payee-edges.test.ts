@@ -20,7 +20,7 @@ function stub(answer: unknown, onBehalfOf: string | null = null) {
 describe("a batch or an item with fields left out is read as nothing", () => {
   it("quotes without currencies or amounts", () => {
     const b = toBatch({ id: "b1", request_id: "r1", status: "DRAFTING", quote_summary: { quotes: [{}] } } as never);
-    expect(b).toEqual({ id: "b1", requestId: "r1", status: "DRAFTING", shortReference: null, totalItemCount: 0, validItemCount: 0, metadata: {},
+    expect(b).toEqual({ id: "b1", requestId: "r1", status: "DRAFTING", shortReference: null, totalItemCount: null, validItemCount: 0, metadata: {},
       quotes: [{ sourceCurrency: "", transferCurrency: "", payerPaysCents: 0, feeCents: 0, feeCurrency: null }], quoteExpiresAt: null });
   });
 

@@ -129,13 +129,12 @@ target rests on the platform's restore, not on the copy. The time of a real rest
 
 ### A bill that stays stopped after a restore
 
-Purser may say of a bill: "this bill may have been paid in batch ... at Airwallex, which is not in these records". It sends nothing for that bill until
+Purser may say of a bill that it "is in batch ... at Airwallex, which is not in these records", or "may have been paid" in one. It sends nothing for that bill until
 that batch itself says that it ended unpaid. What to do:
 
 1. Look up the batch in Airwallex by the number in the message.
-2. **It was cancelled or failed there:** try the same payment again. Purser asks the batch once more and then goes on. Past its time the payment needs a
-   new request and a new signature.
-3. **It paid the bill:** cancel the payment, or the batch it was signed in, and close the bill with "Already paid another way?". Purser cannot always
+2. **It was cancelled or failed there:** cancel this payment and pay the bill again, with a new signature. Purser asks the batch once more and then goes on.
+3. **It paid the bill, or it still may:** do not pay it again. Once it is paid, cancel the payment, or the batch it was signed in, and close the bill with "Already paid another way?". Purser cannot always
    cancel: a payment that may be at the bank stays as it is. Its bill can be closed like that once its signed time is over and nothing of it runs. An owner or a clerk does it, and it
    pays nothing.
 4. **You cannot find the batch:** Purser does not pay this bill any more, also not in a file for your own bank. Pay it yourself if it is still owed, after you are sure that it was not
@@ -145,6 +144,7 @@ Good to know:
 
 - After you close a bill like that, Purser still looks for its payment each hour, and says beside the bill that it may have paid it too. Look at the bank whether it was paid twice.
 - "Open it again" puts the bill through every check, and it stops again for as long as the batch is not seen to have ended.
+- A line that failed in a batch that is still a draft at Airwallex counts as open: somebody can put it right and submit that draft.
 - Purser does not read such a batch again by itself. It asks when somebody tries the payment, so the message can be older than what Airwallex shows.
 - Until 1 January 2027 Purser took a batch that was not listed any more for one that had ended. That counts no longer: such a bill is asked about again at its next payment, and may read "may have been
   paid" until then.
