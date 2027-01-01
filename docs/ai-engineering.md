@@ -88,6 +88,8 @@ one comment on the pull request, replaced on each push.
   (`--permission-mode default`): the change is written out as files before Claude runs. A second job, with no model key and no checkout, alone may write to
   the pull request: it posts the comment that [`scripts/ai-review-comment.ts`](../scripts/ai-review-comment.ts) wrote
   from Claude's structured output.
+- **By the base commit's rules:** the rules, what Claude Code loads by itself and the two scripts after it come from the
+  commit the pull request goes into, never from the pull request.
 - **Why this action (4 December 2026):** until then the review used `anthropics/claude-code-security-review`, whose
   API check pinged a retired model, the Claude 3.5 Haiku snapshot of October 2024, written into its code, with this
   repository's key whatever model it was told to use; when that ping failed, it turned its false-positive filter off
