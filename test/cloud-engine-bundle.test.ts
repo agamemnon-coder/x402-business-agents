@@ -185,9 +185,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // bill, each with its page and its words in two languages: 15,096,761 bytes, 4,934,591 gzipped.
   // And with the payment repairs of that day joined (a batch at the bank is over only by its own word, a bill it may have paid has a way out): 15,123,179 bytes, 3 KB over 14.42. 14.5 MB; the gzipped limit stays.
   // 1 January 2027: 14.55 MB and 4.75 MiB, were 14.5 and 4.72. The month-end clerk, its page in two languages and the Controller agent, which was in no build before: 15,212,379 bytes, 8 KB over, and 4,970,985 gzipped, 21 KB over.
-  it("stays under 14.55 MB, and under 4.75 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // The same day, 4.77 MiB (was 4.75): what an earlier ledger counted twice in a month is found, named and put right, and a VAT correction follows
+  // its bill: 4,985,560 gzipped, 5 KB over. The other limit stays.
+  it("stays under 14.55 MB, and under 4.77 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(14.55 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.75 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.77 * 1024 * 1024);
   });
 });

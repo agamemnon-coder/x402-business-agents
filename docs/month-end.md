@@ -10,7 +10,10 @@ Code makes the list and works out every amount (`src/accounting/monthEnd.ts`). T
 
 | Line | When | What a press does |
 |---|---|---|
-| VAT to pay back | Dutch VAT was claimed on a bill that is still unpaid a year after its last day to pay (no day on it: 30 days after it came in). A credit note that was accepted takes its own VAT off, per rate | Books the VAT back on the day the year was over, so box 5b is less by it. What is paid or credited after that day comes back on the day of that payment or credit note |
+| VAT to pay back | Dutch VAT was claimed on a bill that is still unpaid a year after its last day to pay (no day on it: 30 days after it came in). A credit note that was accepted takes its own VAT off, per rate | Books the VAT back on the day the year was over, so box 5b is less by it. What is paid, credited or turned down after that day comes back on that later day |
+| A bill whose months changed | An earlier Purser counted it twice in a month; it was taken out as a copy and posted again; its own date was corrected; or an approved VAT correction went. See [below](#what-an-earlier-purser-counted-twice) | Where both months are open and it still counts twice: one press puts both right. Otherwise nothing: it says what changed, until somebody has seen it |
+| A credit note that fits more than one bill | Its number, written otherwise, could be two bills of that supplier, and one of them is still to be paid | Nothing: a person writes the right number on the credit note. Until then it takes no VAT off any of them |
+| Something that cannot be read | What a press kept is no entry any more (a damaged row) | It can be taken back. What it put in the books stands until then, and the rest of the books goes on |
 | A bill that did not come | The [Finder](finder.md) misses a supplier's usual bill of that month | Its last three bills within 10% of each other: books the middle one, without VAT, as still to come on the last day, and back on the first of the next month. Otherwise there is nothing to book |
 | Bills that wait for their supplier | Nobody accepted the supplier yet, so they are [not in the books](#a-bill-is-in-the-books-once-its-supplier-is-accepted) | In December only: a person ticks what was delivered, and it is owed on 31 December without its VAT. The ticks are the whole answer: one taken away is taken back |
 | Bills that wait for a person | Held by a check, so not in the books | Nothing: each says why on its own page |
@@ -37,11 +40,29 @@ What is kept is that a person booked it, not the amount. At every sync the amoun
 - An entry that no longer fits is taken back **on its own day**, and posted again on the right one. Otherwise a quarter would count it twice.
   Example: EUR 210 of VAT, due on 15 December 2025. Booked, the fourth quarter of 2026 is 210 less. Taken back in January, that quarter is as it was
   and the first one of 2027 is nothing. A payment that bounces, and "it was paid on 1 December already", go the same way.
-- Only a real payment or credit note counts on a later day: paid on 10 February, the first quarter gets the 210 and the fourth keeps its minus.
+- Only a real payment, a credit note or turning the bill down counts on a later day: paid on 10 February, the first quarter gets the 210 and the fourth
+  keeps its minus. Turned down on 20 January: the first quarter loses the 210 with the bill and gets it back again, so nothing in all.
+- A credit note is for the bill with the number as it is written. Written otherwise it counts only where it can be one bill.
+- A copy taken out through the Controller goes back on the copy's own day, or in the first open month when that one is closed. Put back by a person, it stands once.
+- An approved VAT correction stands on the day it was approved, for as long as the bill has the VAT it was made for. When the bill itself is corrected it goes.
+- A bill whose own date is corrected moves to that month.
 - A bill's own entry follows the same rule when it is corrected, held or let go. One that is turned down leaves the books on the day it was turned down.
 - A line with a booking that stands stays on the list, under "Answered", with what came back since.
 - In a closed month nothing is posted: what comes after lands in the first open month, and the closed one says what it said.
 - A booking that rests on a bill whose signed terms or reading do not open is left as it stands, like that bill's own entry.
+
+**Close the months of a return once it is sent** (`npm run ledger -- close --month 2026-12`, by who runs Purser; the page has no button for it). Until
+then a correction, a bill that is held or a copy taken out still changes them, which is right while the return is being made and wrong after it.
+
+### What an earlier Purser counted twice
+
+Until 1 January 2027 a bill that was corrected, held or let go was taken back on the day of the sync and posted again on its own day. Its month then
+had it twice, and a later month had it once too little: right in all, wrong in each. Nothing of that is changed silently.
+
+- **Both months open:** the line names the bill, the cost and the VAT in 5b, and one press takes it back on its own day and gives it back in the later month.
+- **The month is closed:** it stays as it was reported. The line says how much 5b has too much, so the return over that quarter can be corrected, and that the later one has as much too little.
+- **A copy that was taken out through the Controller** and posted again by the next sync is put right by itself at the first sync, for a person had already decided it. The line says what changed.
+- **An approved VAT correction** on a bill that was corrected since goes at the first sync, and the line says so.
 
 **Where the entries go.** Into the accountant's ZIP and the journals ([connections.md](connections.md)), under 1520 and 2110; a company with accounts
 of its own links those two first, or the journals name them as left out. Never into the file of bills for a package, nor to T:0.

@@ -65,6 +65,8 @@ export const PORTAL_BUDGET = {
     // The film of the opening (its own file: it is not in the first script).
     // 28 December 2026: three screens and one invoice in the page's own elements; the drawing with WebGL went (was 24,500).
     openingView: 9_500,
+    // 1 January 2027, was the 12,000 of every page: what an earlier ledger counted twice, and the months a bill moved between, in two languages.
+    monthEndView: 12_500,
   } as Readonly<Record<string, number>>,
   /** Requests for the portal's own files on a first visit, up to the first screen standing: the page, the look, the shell, its files. */
   requests: 7,

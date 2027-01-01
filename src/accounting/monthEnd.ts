@@ -31,18 +31,19 @@ import { closedThrough, postingDay } from "../ledger/core.js";
 import { monthBounds, quarterOfMonth } from "../ledger/pack.js";
 import { postedLines, vatOverviewFrom, type PostedLine, type VatOverview } from "../ledger/reports.js";
 import { VAT_CODES } from "../ledger/vat.js";
-import { answerRows, billsOfMonth, claimOf, inTheBooks, missingBill, owedAtYearEnd, vatBackOf, vatBackPostings, yearEndPosting, type AnswerRow, type MissingBill, type Posting } from "./monthEndPosts.js";
+import { billHistory, corrections, movePair, type Notice, notices, takenOutTwice, turnedDown, type Version } from "../ledger/billHistory.js";
+import { answerRows, billsOfMonth, type Claims, claimsOf, type Credits, creditsByBill, type Down, inTheBooks, missingBill, movePosting, owedAtYearEnd, unreadable, vatBackOf, vatBackPostings, yearEndPosting, type AnswerRow, type MissingBill, type Posting } from "./monthEndPosts.js";
 import { billDay, paperOf, sumsOf, waitingBills, type MonthEndPaper } from "./waitingBills.js";
 export type { MonthEndPaper } from "./waitingBills.js";
 
 /** In the order a person should look: a term of the tax office first, then what is not in the books, then what is odd. */
-const MONTH_END_KINDS = ["vat_back", "no_bill", "supplier", "held", "no_vat_code", "credit", "owed_back", "paid_open", "no_vat_id", "odd"] as const;
+const MONTH_END_KINDS = ["unread", "vat_back", "moved", "credit_unclear", "no_bill", "supplier", "held", "no_vat_code", "credit", "owed_back", "paid_open", "no_vat_id", "odd"] as const;
 type MonthEndKind = (typeof MONTH_END_KINDS)[number];
 
 /** What a press would post: the lines as they stand in the ledger afterwards. */
 interface MonthEndPosting { date: string; back_on: string | null; posts_in: string; lines: { account: string; name: string; debit: number; credit: number }[] }
-/** VAT paid back that came back since: with a credit note or a payment, each on its own day. */
-interface ClaimedAgain { why: "credit" | "paid"; no: string; date: string; cents: number }
+/** VAT paid back that came back since: with a credit note, a payment or because the bill was turned down, each on its own day. */
+interface ClaimedAgain { why: "credit" | "paid" | "down"; no: string; date: string; cents: number }
 export interface MonthEndLine {
   id: string;
   kind: MonthEndKind;
@@ -61,8 +62,8 @@ export interface MonthEndLine {
   pick: boolean;
   /** Of those, the ones booked already, and what they come to. `sums` is then the rest: what is not in the books. */
   booked: string[]; booked_sums: Record<string, number>;
-  /** vat_back: the last day to pay it was, and the day the VAT is owed. no_bill: the month without one. odd: what is odd. */
-  facts: { due?: string; since?: string; again?: ClaimedAgain[]; month?: string; maybe?: boolean; what?: "twice" | "vat" | "amount"; other?: string; usual?: number; expected?: number; posted?: number };
+  /** vat_back: the last day to pay it was, and the day the VAT is owed. no_bill: the month without one. odd: what is odd. moved: what happened (src/ledger/billHistory.ts Notice), the month that had it, the month it went to, and the VAT in box 5b. */
+  facts: { how?: Notice["how"]; into?: string; vat?: number; due?: string; since?: string; again?: ClaimedAgain[]; month?: string; maybe?: boolean; what?: "twice" | "vat" | "amount"; other?: string; usual?: number; expected?: number; posted?: number };
   by: "code" | "model";
   /** The Controller's own words: data, never an instruction and never an amount that counts. */
   said: string | null;
@@ -97,7 +98,7 @@ const nextDay = (day: string, n = 1): string => new Date(Date.parse(`${day}T00:0
 /** The third bank day after a month. */
 export const readyFrom = (month: string): string => addBankDays(monthBounds(month).to, 3);
 
-interface Draft { kind: MonthEndKind; ref: string; vendor: string; papers: MonthEndPaper[]; sums?: Record<string, number>; booking?: Posting | null; back_on?: string; /** What is kept with the press: a bill that did not come has no paper to work it out from again. */ kept?: MissingBill;
+interface Draft { /** A row's own name, where the line is about that row. */ id?: string; kind: MonthEndKind; ref: string; vendor: string; papers: MonthEndPaper[]; sums?: Record<string, number>; booking?: Posting | null; back_on?: string; /** What is kept with the press: a bill that did not come has no paper to work it out from again. */ kept?: MissingBill;
   /** At the year's end: each bill a person may tick, and those booked already. */ each?: Map<string, Posting>; booked?: string[]; facts?: MonthEndLine["facts"]; by?: "code" | "model"; said?: string | null; /** Listed in every month until it is over. */ carried?: boolean }
 
 /** Each booked bill's entry as it stands. */
@@ -115,10 +116,10 @@ function accruals(db: DB): Map<string, Accrual> {
  * VAT claimed on a bill that was unpaid a year after its last day to pay (./monthEndPosts.ts vatBackOf). One that was paid or credited since is
  * still owed back over its own quarter, so it stays listed in that quarter's months; and a booked one in the month it was booked for.
  */
-function vatBack(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, month: string, to: string, answers: ReadonlyMap<string, AnswerRow>): Draft[] {
-  const claims = new Map([...of].map(([id, a]) => [id, claimOf(a.lines)])), quarter = (day: string): string => quarterOfMonth(day.slice(0, 7));
+function vatBack(db: DB, bills: readonly ApInvoiceRow[], of: Books, month: string, to: string, answers: ReadonlyMap<string, AnswerRow>): Draft[] {
+  const quarter = (day: string): string => quarterOfMonth(day.slice(0, 7));
   return bills.flatMap((i): Draft[] => {
-    const v = vatBackOf(db, i, bills, claims);
+    const v = vatBackOf(db, i, of.credits, of.claims, of.down);
     if (!v || v.since > to) return [];
     const row = answers.get(lineId({ kind: "vat_back", ref: i.id, carried: true }, month)), booked = row?.answer === "book";
     if (v.left === 0 && !(booked && row.month === month) && !(quarter(v.since) === quarterOfMonth(month) && (booked || v.again.some((a) => quarter(a.date) !== quarter(v.since))))) return [];
@@ -129,7 +130,8 @@ function vatBack(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual
 
 const usualBill = (b: MissingBill): Pick<Draft, "kept" | "booking" | "back_on"> => ({ kept: b, back_on: b.back_on, booking: { date: b.date, description: b.description, doc_ref: b.doc_ref, pair: b.lines as Posting["pair"] } });
 /** A usual bill that did not come (the Finder says which), at what it usually costs when its last bills agree. */
-function noBill(missing: readonly Found[], bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, month: string, to: string): Draft[] {
+function noBill(missing: readonly Found[], bills: readonly ApInvoiceRow[], all: Books, month: string, to: string): Draft[] {
+  const of = all.standing;
   return missing.filter((f) => f.kind === "missing" && f.detail.month === month).map((f): Draft => {
     const named = new Set(f.invoices.map((e) => e.id));
     const before = bills.filter((i) => named.has(i.id) || (sameName(i.vendor, f.vendor) && i.currency === f.currency)).filter((i) => i.doc_kind === "invoice" && of.has(i.id) && billDay(i) < `${month}-01`).sort((a, b) => billDay(b).localeCompare(billDay(a))).slice(0, 3);
@@ -138,16 +140,32 @@ function noBill(missing: readonly Found[], bills: readonly ApInvoiceRow[], of: M
     const account = before[0] ? of.get(before[0].id)!.lines.find((l) => l.debit_cents > 0 && ![INPUT_VAT, AP_ACCOUNTS.foreignVat].includes(l.account))?.account : undefined;
     return { kind: "no_bill", ref: sha256Hex(f.key).slice(0, 16), vendor: f.vendor, papers: before.length ? before.map(paperOf) : f.invoices.slice(0, 3).map((e) => ({ id: e.id, vendor: f.vendor, no: e.no, date: e.date, currency: f.currency, cents: e.cents })),
       sums: same ? { [f.currency]: usual } : {}, facts: { month, ...(f.unsure.length ? { maybe: true } : {}) },
-      ...(same && account ? usualBill({ date: to, back_on: nextDay(to), description: `${f.vendor}: the bill of ${month} is still to come`, vendor: f.vendor, doc_ref: `${f.vendor} ${month}`, besides: billsOfMonth(bills, f.vendor, month),
+      ...(same && account ? usualBill({ date: to, back_on: nextDay(to), description: `${f.vendor}: the bill of ${month} is still to come`, vendor: f.vendor, doc_ref: `${f.vendor} ${month}`, besides: billsOfMonth(bills, f.vendor, month, all.down),
         lines: [{ account, debit: usual, currency: f.currency, party: f.vendor, memo: "Usual amount, without VAT" }, { account: BILLS_TO_COME, credit: usual, currency: f.currency, party: f.vendor, doc_ref: `${f.vendor} ${month}` }] }) : {}) };
   });
 }
 
 /** A usual bill booked as still to come that the Finder does not name now, while it reads or because it learned more: it stands in the books, so it is listed. */
-const booked = (db: DB, answers: ReadonlyMap<string, AnswerRow>, listed: readonly Draft[], month: string): Draft[] => [...answers.values()].filter((r) => r.kind === "no_bill" && r.month === month && r.answer === "book" && !listed.some((d) => lineId(d, month) === r.id) && inTheBooks(db, r)).map((r) => {
+const booked = (db: DB, answers: ReadonlyMap<string, AnswerRow>, listed: readonly Draft[], month: string): Draft[] => [...answers.values()].filter((r) => r.kind === "no_bill" && r.month === month && r.answer === "book" && !unreadable(r) && !listed.some((d) => lineId(d, month) === r.id) && inTheBooks(db, r)).map((r) => {
   const b = missingBill(r), cost = b.lines.find((l) => l.debit)!;
   return { kind: "no_bill", ref: r.id.split("|")[2]!, vendor: b.vendor, papers: [], sums: { [cost.currency]: cost.debit! }, facts: { month }, ...usualBill(b) };
 });
+
+/** A row whose booking cannot be read: what it booked is left as it stands, until a person takes it back. */
+const unread = (answers: ReadonlyMap<string, AnswerRow>, month: string): Draft[] => [...answers.values()].filter((r) => unreadable(r) && (r.month === month || !/^\d{4}-\d{2}$/.test(r.month))).map((r) => ({ id: r.id, kind: "unread", ref: r.id, vendor: "", papers: [], sums: {} }));
+
+/** Bills whose months changed since they were booked, or that an earlier Purser counted twice in one: said until a person has seen it. */
+function moved(db: DB, bills: ReadonlyMap<string, ApInvoiceRow>, of: Books, month: string, answers: ReadonlyMap<string, AnswerRow>): Draft[] {
+  const at = (bill: string): AnswerRow | undefined => answers.get(`moved||${bill}`), booked = new Set([...answers.values()].filter((r) => r.kind === "moved" && r.answer === "book").map((r) => r.invoice_id ?? ""));
+  return notices(db, of.history, booked).flatMap((n): Draft[] => {
+    const i = bills.get(n.bill), r = at(n.bill); if (!i || (n.month > month && n.into > month) || (r && r.answer !== "open" && r.month !== month)) return [];
+    const m = n.moves[0], own = m && movePair(m)[0]!;
+    return [{ kind: "moved", ref: i.id, vendor: i.vendor, papers: [paperOf(i)], sums: n.sums, carried: true, facts: { how: n.how, month: n.month, into: n.into, vat: n.vat }, ...(m ? { booking: movePosting(i, m, own!), back_on: m.back.doc_date } : {}) }];
+  });
+}
+/** A credit note whose number could be two bills: it takes VAT off neither until a person writes which. Only where one of them is still to be paid. */
+const unclear = (of: Books, to: string): Draft[] => of.credits.unclear.filter((u) => billDay(u.credit) <= to && u.bills.some((i) => of.standing.has(i.id) && i.status !== "paid" && i.status !== "paid_elsewhere"))
+  .map((u) => ({ kind: "credit_unclear", ref: u.credit.id, vendor: u.credit.vendor, papers: [paperOf(u.credit), ...u.bills.map(paperOf)], sums: sumsOf([paperOf(u.credit)]), carried: true }));
 
 /** Bills of suppliers nobody accepted yet. At the year's end each may be booked as owed on the last day, without its VAT. */
 function suppliers(db: DB, bills: readonly ApInvoiceRow[], month: string, to: string): Draft[] {
@@ -165,7 +183,7 @@ const vatIdFits = (code: string, id: string | undefined): boolean => {
 };
 
 /** What the Controller, or code's own rules where it did not look, calls odd in the month's entries. */
-function odd(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, month: string): { drafts: Draft[]; looked: MonthEndView["looked"] } {
+function odd(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, month: string, fixed: ReadonlySet<string>): { drafts: Draft[]; looked: MonthEndView["looked"] } {
   const byEntry = new Map([...of].map(([id, a]) => [a.lines[0]!.entry_id!, id])), bill = new Map(bills.map((i) => [i.id, i])), c = controllerCaseFor(db, month);
   const last = db.prepare("SELECT ts, payload_json FROM audit_log WHERE event = 'controller.reviewed' AND subject = ? ORDER BY seq DESC LIMIT 1").get(month) as { ts: string; payload_json: string } | undefined;
   const p = last ? JSON.parse(last.payload_json) as { source?: string; invoices?: number } : null;
@@ -176,7 +194,7 @@ function odd(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, m
     ...(p?.source === "claude" ? [] : [...stored.filter((s) => s.proposed_by === "code"), ...code].map((s) => ({ entry_id: s.entry_id, kind: s.kind, correction: s.correction, by: "code" as const, said: null })))];
   const drafts = all.flatMap((f): Draft[] => {
     const i = bill.get(byEntry.get(f.entry_id) ?? ""), k = f.correction;
-    if (!i || !bookable(i) || (k.action === "adjust_vat" && Math.abs(k.difference_cents) <= ROUNDING)) return [];
+    if (!i || !bookable(i) || (k.action === "adjust_vat" && (fixed.has(i.id) || Math.abs(k.difference_cents) <= ROUNDING))) return [];
     const twin = k.action === "reverse_entry" ? bill.get(byEntry.get(k.duplicate_of) ?? "") : undefined;
     return [{ kind: "odd", ref: `${i.id}|${f.kind}`, vendor: i.vendor, papers: [i, twin].filter((x): x is ApInvoiceRow => !!x).map(paperOf), sums: sumsOf([paperOf(i)]), by: f.by, said: f.said,
       facts: k.action === "reverse_entry" ? { what: "twice", ...(twin ? { other: twin.id } : {}) } : k.action === "adjust_vat" ? { what: "vat", posted: k.posted_vat_cents, expected: k.expected_vat_cents } : { what: "amount", usual: k.median_cents } }];
@@ -184,11 +202,18 @@ function odd(db: DB, bills: readonly ApInvoiceRow[], of: Map<string, Accrual>, m
   return { drafts, looked: last && p ? { by: p.source === "claude" ? "model" : "code", at: last.ts, invoices: p.invoices ?? 0 } : null };
 }
 
+/** What the ledger says of the bills, read once. */
+interface Books { standing: Map<string, Accrual>; history: Map<string, Version[]>; down: Down; claims: Claims; credits: Credits; fixed: ReadonlySet<string> }
+function booksOf(db: DB, bills: readonly ApInvoiceRow[]): Books {
+  const standing = accruals(db), history = billHistory(db), fixes = corrections(db), down = turnedDown(bills, history, takenOutTwice(db), (i) => i.updated_at.slice(0, 10));
+  return { standing, history, down, claims: claimsOf([...history].flatMap(([id, vs]) => { const v = vs.at(-1)!; return v.back ? [] : [[id, v.lines] as const]; }), down, fixes), credits: creditsByBill(bills), fixed: new Set(fixes.filter((c) => c.stands && c.bill).map((c) => c.bill!)) };
+}
+
 /** The month as the clerk sees it today. `missing`: what the Finder says did not come; null while it still reads. */
 export function monthEnd(db: DB, month: string, missing: readonly Found[] | null): MonthEndView {
-  const { from, to } = monthBounds(month), bills = apInvoices(db), of = accruals(db), lines = postedLines(db), closed = (closedThrough(db) ?? "") >= month;
+  const { from, to } = monthBounds(month), bills = apInvoices(db), books = booksOf(db, bills), of = books.standing, lines = postedLines(db), closed = (closedThrough(db) ?? "") >= month;
   const upTo = (i: ApInvoiceRow): boolean => billDay(i) <= to, one = (kind: MonthEndKind, i: ApInvoiceRow, more: Partial<Draft> = {}): Draft => ({ kind, ref: i.id, vendor: i.vendor, papers: [paperOf(i)], ...more });
-  const held = bills.filter((i) => i.status === "needs_review" && (i.doc_kind === "invoice" || i.doc_kind === "unread") && !bookable(i) && upTo(i)), strange = odd(db, bills, of, month);
+  const held = bills.filter((i) => i.status === "needs_review" && (i.doc_kind === "invoice" || i.doc_kind === "unread") && !bookable(i) && upTo(i)), strange = odd(db, bills, of, month, books.fixed);
   // What is still open on a bill's own number, to the last day of the month.
   const open = new Map<string, number>(), party = new Map<string, { vendor: string; currency: string; cents: number }>();
   for (const l of lines) if (l.account === PAYABLES && l.posting_date <= to) {
@@ -199,9 +224,9 @@ export function monthEnd(db: DB, month: string, missing: readonly Found[] | null
   const inMonth = (l: PostedLine): boolean => l.posting_date >= from && l.posting_date <= to;
   const uncoded = bills.filter((i) => MONEY.test(i.tax) && toCents(i.tax) > 0 && of.get(i.id)?.lines.some((l) => inMonth(l) && isProfitAndLoss(l.account) && !l.vat_code));
   const answers = new Map(answerRows(db).map((r) => [r.id, r]));
-  const usual = noBill(missing ?? [], bills, of, month, to);
+  const lost = unread(answers, month), usual = noBill(missing ?? [], bills, books, month, to).filter((d) => !lost.some((x) => x.id === lineId(d, month)));
   const drafts: Draft[] = [
-    ...vatBack(db, bills, of, month, to, answers), ...usual, ...booked(db, answers, usual, month), ...suppliers(db, bills, month, to),
+    ...lost, ...vatBack(db, bills, books, month, to, answers), ...moved(db, new Map(bills.map((i) => [i.id, i])), books, month, answers), ...unclear(books, to), ...usual, ...booked(db, answers, usual, month), ...suppliers(db, bills, month, to),
     ...(held.length ? [{ kind: "held" as const, ref: month, vendor: held.length === 1 ? held[0]!.vendor : "", papers: held.map(paperOf) }] : []),
     ...(uncoded.length ? [{ kind: "no_vat_code" as const, ref: month, vendor: uncoded.length === 1 ? uncoded[0]!.vendor : "", papers: uncoded.map(paperOf), sums: sumsOf(uncoded.map((i) => ({ ...paperOf(i), cents: toCents(i.tax) }))) }] : []),
     ...bills.filter((i) => creditUnverified(i) && upTo(i)).map((i) => one("credit", i, { carried: true })),
@@ -219,17 +244,18 @@ export function monthEnd(db: DB, month: string, missing: readonly Found[] | null
 }
 
 /** The bills that were on a line with more of them when a person answered it, each with its amount. */
-const seenBills = (r: AnswerRow): Record<string, number | null> => z.record(z.string(), z.number().nullable()).parse(JSON.parse(r.booking_json ?? "{}"));
-const lineId = (d: Pick<Draft, "kind" | "ref" | "carried">, month: string): string => `${d.kind}|${d.carried ? "" : month}|${d.kind === "owed_back" ? sha256Hex(d.ref).slice(0, 16) : d.ref}`;
+const Seen = z.record(z.string(), z.number().nullable());
+function seenBills(r: AnswerRow): Record<string, number | null> { try { return Seen.parse(JSON.parse(r.booking_json ?? "{}")); } catch { return {}; } }
+const lineId = (d: Pick<Draft, "id" | "kind" | "ref" | "carried">, month: string): string => d.id ?? `${d.kind}|${d.carried ? "" : month}|${d.kind === "owed_back" ? sha256Hex(d.ref).slice(0, 16) : d.ref}`;
 function shown(db: DB, d: Draft, month: string, answers: ReadonlyMap<string, AnswerRow>, closed: boolean): MonthEndLine {
   const id = lineId(d, month), sums = d.sums ?? sumsOf(d.papers), booked = d.booked ?? [], a = answers.get(id);
-  const about = sha256Hex(JSON.stringify([id, sums, d.papers.map((p) => [p.id, p.cents]), booked, d.booking ?? null, d.facts?.again ?? null]));
+  const about = sha256Hex(JSON.stringify([id, sums, d.papers.map((p) => [p.id, p.cents]), booked, d.booking ?? null, d.facts?.again ?? null, ...(d.kind === "moved" ? [d.facts] : [])]));
   // A closed month takes no entry of its own any more; VAT to pay back is owed all the same, and lands in the first open month.
   const b = d.booking && (!closed || d.kind === "vat_back") ? d.booking : null, pick = !!d.each?.size && !closed;
   // What was booked follows its bills by itself (./monthEndPosts.ts), so it stays answered. An answer over more bills holds for the bills that
   // were there: one that was accepted since asks nothing, a new one or another amount does.
   const same = (r: AnswerRow): boolean => { if (d.kind !== "supplier") return r.answer === "book" || r.about === about; const seen = seenBills(r); return d.papers.every((p) => seen[p.id] === p.cents); };
-  const said = a && a.answer !== "open" && same(a) ? a : null;
+  const said = a && a.answer !== "open" && d.kind !== "unread" && same(a) ? a : null;
   const most = pick ? PICKED : LISTED;
   return { id, kind: d.kind, about, vendor: d.vendor, sums, n: d.papers.length, papers: d.papers.slice(0, most), more: Math.max(0, d.papers.length - most), pick, booked, booked_sums: sumsOf(d.papers.filter((p) => booked.includes(p.id))),
     booking: b ? postingView(db, b, d.back_on) : null, facts: d.facts ?? {}, by: d.by ?? "code", said: d.said ?? null, state: said ? (said.answer === "book" ? "done" : "left") : "open", answered: said ? { by: said.by_person, at: said.at } : null };
@@ -287,8 +313,8 @@ export function pressMonthEnd(db: DB, p: MonthEndPress, missing: readonly Found[
     }
     if (line.state === "done") return [];
     if (!line.booking) throw new MonthEndRefused("nothing_to_book", "there is nothing to book on this line; nothing was changed");
-    const kept = line.kind === "no_bill" ? noBill(missing ?? [], bills, accruals(db), p.month, to).find((d) => lineId(d, p.month) === line.id)?.kept ?? null : null;
-    put(line.id, line.kind, line.kind === "vat_back" ? line.papers[0]!.id : null, line.about, kept);
+    const kept = line.kind === "no_bill" ? noBill(missing ?? [], bills, booksOf(db, bills), p.month, to).find((d) => lineId(d, p.month) === line.id)?.kept ?? null : null;
+    put(line.id, line.kind, line.kind === "vat_back" || line.kind === "moved" ? line.papers[0]!.id : null, line.about, kept);
     log(line.kind, { lines: line.booking.lines.map((l) => ({ account: l.account, debit_cents: l.debit, credit_cents: l.credit })), posts_in: line.booking.posts_in });
     return [{ kind: line.kind, id: line.id }];
   }).immediate();

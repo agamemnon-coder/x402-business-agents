@@ -173,6 +173,10 @@ describe("a duplicate taken out through the Controller", () => {
   it("goes back on the bill's own day, and put back by a person it stands once", async () => {
     const { w, b, p } = await twice(); decideProposal(w.db, p, "approve", "Ann", at("2027-01-10")); w.sync(at("2027-01-10")); expect([quarters(w), dec(w), jan(w)]).toEqual([{ Q4: 2_100, Q1: 0 }, 10_000, 0]);
     recode(w, b, "P21", at("2027-01-15")); w.sync(at("2027-01-15")); expect([quarters(w), dec(w), jan(w)]).toEqual([{ Q4: 4_200, Q1: 0 }, 20_000, 0]);
+    // Taken out once more, and put back just as it was: to book it is to say that it is no copy. One that stands is still refused.
+    expect(() => recode(w, b, "P21", at("2027-01-16"))).toThrow(/already booked this way/);
+    await reviewMonth(w.db, MONTH, ON); const again = controllerProposals(w.db, MONTH).find((x) => x.status === "pending" && x.correction.action === "reverse_entry")!; decideProposal(w.db, again.id, "approve", "Ann", at("2027-01-17")); w.sync(at("2027-01-17")); expect(dec(w)).toBe(10_000);
+    recode(w, b, "P21", at("2027-01-18")); w.sync(at("2027-01-18")); expect([quarters(w), dec(w), jan(w)]).toEqual([{ Q4: 4_200, Q1: 0 }, 20_000, 0]);
   });
   it("with December closed it comes off in January, and the page says so", async () => {
     const { w, p } = await twice(); closeMonth(w.db, MONTH, "o", D); decideProposal(w.db, p, "approve", "Ann", at("2027-01-10")); w.sync(at("2027-01-10")); expect([quarters(w), dec(w), jan(w)]).toEqual([{ Q4: 4_200, Q1: -2_100 }, 20_000, -10_000]);
@@ -223,7 +227,7 @@ describe("what an earlier Purser counted twice in a month", () => {
   it("is named with what it is, and one press puts both months right; taken back it is as it was", async () => {
     const { w } = await double(); expect(syncLedger(w.db, at("2027-01-11"))).toMatchObject({ posted: 0, reversed: 0 }); expect([dec(w), jan(w), quarters(w)]).toEqual([90_000, -50_000, { Q4: 18_900, Q1: -10_500 }]);
     expect(moved(w)).toMatchObject([{ state: "open", sums: { EUR: 50_000 }, facts: { how: "double", month: "2026-12", into: "2027-01", vat: 10_500 }, booking: { date: "2026-12-11", back_on: "2027-01-10" } }]);
-    press(w, "moved", "book", undefined, at("2027-01-12")); expect([dec(w), jan(w), quarters(w), moved(w)[0]!.state]).toEqual([40_000, 0, { Q4: 8_400, Q1: 0 }, "done"]);
+    const l = moved(w)[0]!; await monthEndPress({ db: w.db, now: () => at("2027-01-12"), company: "x", finder: () => w.host.finder([]) }, { month: MONTH, id: l.id, about: l.about, answer: "book", by: "u" }, async (f) => { f(); }); expect([dec(w), jan(w), quarters(w), moved(w)[0]!.state]).toEqual([40_000, 0, { Q4: 8_400, Q1: 0 }, "done"]);
     closeMonth(w.db, MONTH, "o", at("2027-01-13")); w.sync(at("2027-01-14")); expect([dec(w), jan(w)]).toEqual([40_000, 0]);
   });
   it("in a month that is closed is named too, with nothing to press", async () => { const { w } = await double(); closeMonth(w.db, MONTH, "o", at("2027-01-11")); w.sync(at("2027-01-11")); expect(moved(w)).toMatchObject([{ booking: null, facts: { how: "closed", vat: 10_500 } }]); });
