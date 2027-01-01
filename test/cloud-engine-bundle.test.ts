@@ -194,9 +194,11 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // And 4.75 MiB: whose proof a passed check is, the words by which a bill takes another's place in seven languages, and a text's length as it is
   // written out (src/lib/mailAuth.ts, replacesWords.ts, marks.ts): 4,971,955 bytes gzipped, 1.7 KB over 4.74.
   // With all of it joined: 14.6 MB and 4.8 MiB.
-  it("stays under 14.6 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // And 14.64 MB: the Caseworker, its sentences and mails in two languages and its place on the invoice's page (src/ap/caseCore.ts, caseWords.ts,
+  // src/engine/casework.ts, cloud/src/consoleCase.ts): 15,333,216 bytes, 24 KB over 14.6. The gzipped limit stays.
+  it("stays under 14.64 MB, and under 4.8 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.6 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.64 * 1024 * 1024);
     expect(gzipped).toBeLessThan(4.8 * 1024 * 1024);
   });
 });

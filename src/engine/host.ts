@@ -1014,6 +1014,12 @@ export class EngineHost {
     this.notes = Promise.all([this.notes, work]);
   }
 
+  /** After a person's press on an order: what is worked out of the invoices it touched is there when the page is read again. Code's own part takes a moment; a model is never waited for long. */
+  private async workedOutSoon(): Promise<void> {
+    await new Promise((r) => setTimeout(r, 0));
+    await Promise.race([this.notes.catch(() => undefined), new Promise((r) => setTimeout(r, 1_500))]);
+  }
+
   private ruleKept: string | null = null;
   /** The rule as it stands now, kept outside the ledger once it changed. One that could not be kept is tried again after the next action; until then a restart leaves it off. */
   private async keepRule(): Promise<boolean> {
@@ -4061,7 +4067,7 @@ export class EngineHost {
       for (const i of apInvoices(db)) if (["needs_vendor", "needs_review", "blocked", "ready"].includes(i.status) && theirs(i.vendor)) before.set(i.id, i.status);
       const after = before.size ? await recheckUnsent(db, { now: () => this.now(), reader: parserOnly, agents: false }, [...before.keys()]) : [];
       return { ok: true as const, checked_again: after.filter((i) => before.get(i.id) !== i.status).map((i) => ({ id: i.id, status: i.status })), ...counts };
-    });
+    }).then(async (r) => { if (this.deps.casework) await this.workedOutSoon(); return r; });
   }
 
   /** The words of an invoice's own document; none where it has none, or they cannot be read now. */

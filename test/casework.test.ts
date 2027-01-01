@@ -105,9 +105,8 @@ describe("it never stands in the way", () => {
     go(); await w.settled(); expect(w.view(r.invoice!.id).case).toMatchObject({ step: "link_order", by: "model" });
   });
   it("an answer that comes after the order, or the invoice, changed is not used", async () => {
-    let w!: ReturnType<typeof caseWorld>; let change = (): void => undefined;
-    const says = scripted(() => { change(); change = () => undefined; return { step: "link_order", about: "PO-21" }; });
-    w = caseWorld({ says }); w.order("PO-21", "hout", "900.00", "900.00"); w.order("PO-22", "hout", "800.00", "800.00");
+    let change = (): void => undefined;
+    const says = scripted(() => { change(); change = () => undefined; return { step: "link_order", about: "PO-21" }; }), w = caseWorld({ says }); w.order("PO-21", "hout", "900.00", "900.00"); w.order("PO-22", "hout", "800.00", "800.00");
     change = () => w.close("PO-22");
     const id = await w.file({ who: "hout", no: "HL-16", total: "250.00" });
     expect(w.rows("ap.case_made")).toEqual([]); expect(w.view(id).case).toBeUndefined();

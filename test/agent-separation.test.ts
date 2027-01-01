@@ -146,7 +146,7 @@ describe("release rules: a tainted value reaches a payout only through code's ch
 describe("capabilities: each tool's allowed callers", () => {
   it("every tool the AP agents are handed has a class, and the roles are as designed", () => {
     for (const t of [...Object.keys(checkerInputs), ...Object.keys(coderInputs), ...Object.keys(payerInputs)]) expect({ t, known: Object.hasOwn(TOOL_CLASSES, t) }).toEqual({ t, known: true });
-    expect(AGENT_ROLES).toEqual({ checker: "quarantined", coder: "quarantined", payer: "planner", support: "planner", sourcing: "planner", treasury: "planner" });
+    expect(AGENT_ROLES).toEqual({ checker: "quarantined", coder: "quarantined", caseworker: "quarantined", payer: "planner", support: "planner", sourcing: "planner", treasury: "planner" });
     expect(TOOL_CLASSES.propose_payment).toBe("act");
     expect(TOOL_CLASSES.decide).toBe("verdict");
     // No class lets a quarantined model act, and no class is "approve": approval is the CFO's passkey (invariant 1).

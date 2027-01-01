@@ -40,6 +40,11 @@ export const ORDERS_NL: readonly (readonly [string, string])[] = [
   ["^an? (order|receipt) is for more than nothing$", "Vul een bedrag boven nul in"],
   ["^no open purchase order (.+)$", "Er is geen open inkooporder $1"],
   ["^([A-Z]{3} [\\d.]+) received would be more than was ordered \\(([A-Z]{3} [\\d.]+)\\)$", "Met $1 binnen is dat meer dan er besteld is ($2)"],
+  // A person says which order an invoice is for (./consoleCase.ts).
+  ["^(AP-\\d+) does not wait for an order$", "$1 wacht niet op een order: kijk op de pagina wat er nu staat"],
+  ["^(\\S+) is no open purchase order of this supplier$", "$1 is geen open inkooporder van deze leverancier"],
+  ["^(AP-\\d+) names order (\\S+) itself$", "$1 noemt zelf al order $2"],
+  ["^(\\S+) is in ([A-Z]{3}) and this invoice is not$", "$1 is in $2, en deze factuur niet"],
   ["^po_no: an order number of 3 to 40 letters.*$", "Een ordernummer heeft 3 tot 40 letters, cijfers en / . _ -, en begint en eindigt met een letter of cijfer"],
   ["^amount: an amount like 1850\\.00$", "Vul een bedrag in zoals 1850.00"],
   // A list that did not go in: its first row that is wrong.

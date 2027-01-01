@@ -5209,6 +5209,59 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox":
+    get:
+      operationId: getMailboxConnection
+      tags:
+        - Company
+      summary: "Whether the company's own mailbox hands its invoices on yet: the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown, and, where a Microsoft mailbox handed it on, what Microsoft had written of the sender (told, never gone by). No sender, no subject."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox/{id}":
+    get:
+      operationId: saveMailboxMail
+      tags:
+        - Company
+      summary: "The e-mail that the card \"Connect your mailbox\" shows, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/mail/no-invoice":
     get:
       operationId: listMailWithoutInvoice
@@ -7561,6 +7614,51 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/link":
+    post:
+      operationId: linkInvoiceToOrder
+      tags:
+        - Engine (payments)
+      summary: "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                invoice_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                po_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - invoice_id
+                - po_no
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/engine/purchase-orders/import":
     post:
       operationId: importPurchaseOrders
@@ -9201,7 +9299,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; self_paid on one that the CFO's own rule paid with nobody pressing anything: { at, signed_at }, and self_pay where that rule was on and it waits all the same: { outcome (waits or started), why, at }; { items }."
       security:
         - bearer:
             - read
@@ -10524,7 +10622,7 @@ paths:
       operationId: getSecuritySettingsArea
       tags:
         - Engine (payments)
-      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
+      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, and the rule by which invoices that come by mail are paid by themselves (ap.self_pay, with self_pay: on, when it was signed and how much of today is used; own_mail: the mail domains Purser takes for the company's own), each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
       security:
         - bearer:
             - read
