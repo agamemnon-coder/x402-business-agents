@@ -163,7 +163,7 @@ describe("the nightly month, in stand-in mode", () => {
   it("every overridden decision in the ledger is shown exactly once, and no other one is", async () => {
     const run = await runNight({ day: new Date().toISOString().slice(0, 10), client: standInModel().client, mode: "stand-in" }), db = run.world.db, c = testCloud();
     try {
-      const n = await c.tenant("night-said"); c.clock.now = new Date();
+      c.clock.now = new Date(); const n = await c.tenant("night-said");
       await pushToCloud(db, { url: "https://cloud.test", key: n.key, fetch: c.fetch }, new Date());
       const invoices = (db.prepare("SELECT id FROM ap_invoices ORDER BY id").all() as { id: string }[]).map((x) => x.id);
       const last = (event: string) => invoices.map((id) => ({ id, p: db.prepare("SELECT payload_json FROM audit_log WHERE event = ? AND subject = ? ORDER BY seq DESC LIMIT 1").get(event, id) as { payload_json: string } | undefined })).filter((x) => x.p).map((x) => ({ id: x.id, ...(JSON.parse(x.p!.payload_json) as { overridden?: boolean; plan_stands?: boolean; overridden_by?: string | null; source?: string }) }));
