@@ -32,6 +32,7 @@ const ALL: Record<string, { yes: unknown[]; no: unknown[] }> = {
   "monitor.tell": { yes: ["owner@made-up.example", "o@a.nl, second@made-up.example"], no: ["owner", "a@b.c", "owner@made-up.example,", ["owner@made-up.example"]] },
   "monitor.budgetAMonth": { yes: [0, 150], no: [0.5, -1, 150.5, "150"] },
   "monitor.budgetFrom": { yes: ["2027-01-01"], no: ["2027-01-15", "2027-13-01", "01-01-2027"] },
+  "defence.outside": { yes: [true, false], no: ["no", 0] },
   "mail.scannerPrincipal": { yes: [GUID], no: NO_GUID },
   "mail.droppers": { yes: [[GUID, OTHER]], no: [[GUID, GUID], ["me"], GUID] },
   "mail.dropFrom": IPS,

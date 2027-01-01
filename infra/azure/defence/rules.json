@@ -1,0 +1,51 @@
+{
+  "stays": {
+    "title": "Purser: what cannot be made again stays (wat niet opnieuw te maken is, blijft)",
+    "says": "Nobody deletes a vault, the storage of the ledgers and the backups, the workspace with the logs, or the environment that the server's address and every passkey belong to. First: bash owner.sh defence off",
+    "mode": "Indexed", "how": "stays",
+    "if": { "field": "type", "in": ["Microsoft.KeyVault/vaults", "Microsoft.Storage/storageAccounts", "Microsoft.App/managedEnvironments", "Microsoft.OperationalInsights/workspaces", "Microsoft.DataProtection/backupVaults", "Microsoft.ConfidentialLedger/ledgers"] }
+  },
+  "rights": {
+    "title": "Purser: no right that is not on the list (geen recht dat niet op de lijst staat)",
+    "says": "In this group only the roles that Purser's own templates and owner.sh use can be given. Nobody can be made Owner, Contributor or administrator here, by the deployment neither. First: bash owner.sh defence off",
+    "mode": "All", "how": "refuses",
+    "if": { "allOf": [
+      { "field": "type", "equals": "Microsoft.Authorization/roleAssignments" },
+      { "value": "[toLower(last(split(field('Microsoft.Authorization/roleAssignments/roleDefinitionId'), '/')))]", "notIn": "[parameters('roles')]" },
+      { "not": { "allOf": [
+        { "field": "Microsoft.Authorization/roleAssignments/principalId", "equals": "[parameters('deployment')]" },
+        { "value": "[toLower(last(split(field('Microsoft.Authorization/roleAssignments/roleDefinitionId'), '/')))]", "in": ["b24988ac-6180-42a0-ab88-20f7382dd24c", "f58310d9-a9f6-439a-9e8d-f62e7b41a168"] }
+      ] } }
+    ] }
+  },
+  "noKeys": {
+    "title": "Purser: no key that opens a service (geen sleutel die een dienst opent)",
+    "says": "Storage, queues, topics, models, the workspace and the registry take Azure's sign-in alone. A key can be copied and says nothing of who used it.",
+    "mode": "Indexed", "how": "refuses",
+    "if": { "anyOf": [
+      { "allOf": [{ "field": "type", "equals": "Microsoft.Storage/storageAccounts" }, { "field": "Microsoft.Storage/storageAccounts/allowSharedKeyAccess", "notEquals": false }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.CognitiveServices/accounts" }, { "field": "Microsoft.CognitiveServices/accounts/disableLocalAuth", "notEquals": true }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.ServiceBus/namespaces" }, { "field": "Microsoft.ServiceBus/namespaces/disableLocalAuth", "notEquals": true }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.EventGrid/topics" }, { "field": "Microsoft.EventGrid/topics/disableLocalAuth", "notEquals": true }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.OperationalInsights/workspaces" }, { "field": "Microsoft.OperationalInsights/workspaces/features.disableLocalAuth", "notEquals": true }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.ContainerRegistry/registries" }, { "field": "Microsoft.ContainerRegistry/registries/adminUserEnabled", "notEquals": false }] }
+    ] }
+  },
+  "shut": {
+    "title": "Purser: the doors stay shut (de deuren blijven dicht)",
+    "says": "Vaults and storage answer the server's own network and nobody else, no file is public, a vault's keys can be brought back, and the server is asked over https alone.",
+    "mode": "Indexed", "how": "refuses",
+    "if": { "anyOf": [
+      { "allOf": [{ "field": "type", "equals": "Microsoft.Storage/storageAccounts" }, { "field": "name", "notLike": "purserfunc*" }, { "field": "Microsoft.Storage/storageAccounts/networkAcls.defaultAction", "notEquals": "Deny" }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.Storage/storageAccounts" }, { "field": "Microsoft.Storage/storageAccounts/allowBlobPublicAccess", "notEquals": false }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.KeyVault/vaults" }, { "anyOf": [{ "field": "Microsoft.KeyVault/vaults/networkAcls.defaultAction", "notEquals": "Deny" }, { "field": "Microsoft.KeyVault/vaults/enablePurgeProtection", "notEquals": true }, { "field": "Microsoft.KeyVault/vaults/enableRbacAuthorization", "notEquals": true }] }] },
+      { "allOf": [{ "field": "type", "equals": "Microsoft.App/containerApps" }, { "field": "Microsoft.App/containerApps/configuration.ingress.allowInsecure", "equals": true }] }
+    ] }
+  },
+  "inEurope": {
+    "title": "Purser: everything stays in the EU (alles blijft in de EU)",
+    "says": "Nothing of the sandbox is made in a region outside the EU.",
+    "mode": "Indexed", "how": "refuses",
+    "if": { "field": "location", "notIn": ["swedencentral", "swedensouth", "westeurope", "northeurope", "francecentral", "germanywestcentral", "italynorth", "global"] }
+  }
+}

@@ -1,0 +1,10 @@
+// An alert of Microsoft Defender for Cloud about anything in the subscription, once: of a key that was read in an odd way, of Azure's management used as an intruder
+// would, of a file with a virus. Not the alerts of Microsoft Sentinel's own rules, which come into the same table: this rule would ring for itself.
+SecurityAlert
+| where TimeGenerated > ago(1d) and ProductName !contains 'Sentinel' and Status != 'Resolved' and Status != 'Dismissed'
+| extend here = ingestion_time()
+| summarize here = min(here), when = min(TimeGenerated), name = take_any(AlertName), severity = take_any(AlertSeverity), about = take_any(CompromisedEntity) by SystemAlertId
+| where here > ago(20m)
+| project Who = about, Address = '', What = name, when,
+    en = strcat('Microsoft Defender says: ', name, ' (', severity, '). Open Microsoft Defender for Cloud, Security alerts, and read what it advises. Was it you, or a run of azure-deploy that you approved? Then close it there. Purser has stopped nothing.'),
+    nl = strcat('Microsoft Defender zegt: ', name, ' (', severity, '). Open Microsoft Defender for Cloud, Security alerts, en lees wat hij aanraadt. Was jij het, of een run van azure-deploy die je goedkeurde? Sluit het daar dan. Purser heeft niets tegengehouden.')

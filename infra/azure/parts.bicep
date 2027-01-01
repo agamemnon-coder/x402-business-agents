@@ -16,7 +16,7 @@ param values object
 param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
-@description('The setup image, by its digest, for the jobs of the fraud lab, of the audit logs\' copy and of the backup. Empty while all of them are off.')
+@description('The setup image, by its digest, for the jobs of the fraud lab, of the audit logs\' copy, of the backup and of the look at Microsoft\'s findings. Empty while all of them are off.')
 param setupImage string = ''
 param location string = resourceGroup().location
 
@@ -77,6 +77,25 @@ module backup 'services/backup.bicep' = if (contains(on, 'backup')) {
     serverIdentity: names.server
     image: setupImage
     environmentName: names.environment
+  }
+}
+
+module defence 'services/defence.bicep' = if (contains(on, 'defence')) {
+  name: 'part-defence'
+  dependsOn: [sentinel, backup] // its rules stand on the first, and what it copies is the second's
+  params: {
+    location: location
+    tags: union(tags, { part: 'defence' })
+    blobsAccount: names.blobs
+    registryName: names.registry
+    workspaceName: names.logs
+    serverIdentity: names.server
+    image: setupImage
+    environmentName: names.environment
+    outside: values.?defence.?outside ?? true
+    backups: contains(on, 'backup')
+    outsideVault: names.outside
+    site: 'https://${names.app}.${environment.properties.defaultDomain}'
   }
 }
 
@@ -258,6 +277,7 @@ output settings array = concat(
   empty(intersection(on, ['sentinel', 'load'])) ? [] : [{ name: 'AZURE_BESIDE', value: join(intersection(on, ['sentinel', 'load']), ' ') }],
   monitor.?outputs.settings ?? [],
   backup.?outputs.settings ?? [],
+  defence.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
   ask.?outputs.settings ?? [],
   speech.?outputs.settings ?? [],
