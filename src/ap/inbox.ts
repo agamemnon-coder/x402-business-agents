@@ -194,7 +194,7 @@ export interface IncomingDocument {
 export type IngestResult =
   | { kind: "invoice"; invoice: ApInvoiceRow }
   | { kind: "duplicate_document"; sha256: string; invoice_id: string | null }
-  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[] };
+  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[]; /** How many other files were attached that are no invoice here: a Word file, a zip, an XML that is none. */ beside?: number };
 
 /** Why a file of an e-mail was not filed, as a code: never the file's name or its words. */
 export type LeftWhy = "too_large" | "not_pdf" | "not_invoice" | "photo" | "email" | "unsafe" | "too_many" | "other";
@@ -416,8 +416,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
     if (depth > 0) throw new Error(`${doc.filename} is an e-mail inside an e-mail; it is not opened (forward its PDF instead); nothing was filed`);
     const left: LeftOut[] = [];
-    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, { left });
-    return { kind: "email", results, ...(left.length ? { left } : {}) };
+    const seen: { left: LeftOut[]; beside?: number } = { left };
+    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, seen);
+    return { kind: "email", results, ...(left.length ? { left } : {}), ...(seen.beside ? { beside: seen.beside } : {}) };
   }
   // P11-026: an Office file, an archive, a program or a web page is named by its content and never opened.
   const never = closedFormat(doc.bytes);
@@ -970,8 +971,10 @@ async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: Struc
  * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
  * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
  */
-export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[] } = {}): Promise<IngestResult[]> {
+export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[]; /** Filled with how many other files were attached. */ beside?: number } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
+  // Files it brought that are no invoice here: what is never opened, and below each e-invoice that is not read as one.
+  opts.beside = mail.other.filter((n) => !mail.xml.some((x) => x.filename === n)).length;
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
@@ -1013,10 +1016,11 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   // stays among the files that are not looked at; an e-invoice that can't be read is on record, and told where nothing was filed.
   const bills = results.map((r) => (r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null)).filter((x): x is ApInvoiceRow => !!x);
   for (const [i, a] of mail.xml.entries()) {
-    if (!looksLikeXml(a.bytes)) continue;
+    if (!looksLikeXml(a.bytes)) { opts.beside++; continue; }
     const n = mail.attachments.length + i + 1, name = a.filename;
     const refused = (e: Error, why = whyLeft(e.message, name)) => {
       if (!results.length) opts.left?.push({ n, why });
+      opts.beside = (opts.beside ?? 0) + 1;
       audit(db, "system", "ap.attachment_refused", null, { filename: name.slice(0, 200), reason: e.message.slice(0, 300), from: sender });
     };
     let read: StructuredResult;
@@ -1025,6 +1029,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       read = receiveStructured(a.bytes, { filed: true });
     } catch (e) {
       if (!(e instanceof PeppolRefused && e.code === "not_structured")) refused(e as Error, e instanceof PeppolRefused ? "not_invoice" : undefined);
+      else opts.beside++;
       continue;
     }
     const same = bills.find((x) => sameBill(x, read));

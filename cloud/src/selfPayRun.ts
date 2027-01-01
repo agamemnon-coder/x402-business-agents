@@ -90,6 +90,10 @@ async function one(env: SelfPayEnv, tenantId: string, engine: EngineApi, state: 
 
 /** What the "Pay" route asks before the engine, each doubt a no. Throws where something cannot be read. */
 async function asked(env: SelfPayEnv, tenantId: string, engine: EngineApi, inv: InvoiceView, now: Date): Promise<SelfPayWhy | null> {
+  // What holds the invoice itself goes first: it is what a person has to do something about. The engine asks it again.
+  if (inv.status === "needs_vendor") return "supplier";
+  if (inv.credit_note) return "not_payable";
+  if (inv.status === "needs_review" || inv.status === "blocked") return "finding";
   if ((await freezeState(env.sql)).on) return "stopped";
   // As for a press of Pay, and as for a signature: where the guard asks for a fresh look of a person, nobody is here to give it.
   for (const route of ["pay", "approve"] as const) if (await guardGate(env.sql, tenantId, { route, proposal: null, fresh: async () => false })) return "stopped";

@@ -363,7 +363,8 @@ export interface UploadResult {
   /** 1 Jan 2027: those invoices, by their id; a copy of one that was here already is not among them. */
   filed_ids?: string[];
   /** 24 Dec 2026, an e-mail only: how many of its files are invoices here (one filed before counts), and which were not filed, each with a code. */
-  mail?: { brought: number; left: LeftOut[] };
+  /** beside (1 Jan 2027): how many other files were attached that are never opened, such as a Word file. */
+  mail?: { brought: number; left: LeftOut[]; beside?: number };
   /**
    * 17 Nov: an invoice ready to pay inside the agent's limit: its financial context and code's cash check (src/ap/cashCheck.ts),
    * read from the company's ledger and bank now. outcome hold: the agent does not pay it alone, and nothing is sent.
@@ -1376,7 +1377,7 @@ export class EngineHost {
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
     // counts invoices counts each of them, not the e-mail once.
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, filed_ids: allInvoices(out).map((i) => i.id), ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [] } } : {}), ...(cash ? { cash } : {}) };
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, filed_ids: allInvoices(out).map((i) => i.id), ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [], ...(out.beside ? { beside: out.beside } : {}) } } : {}), ...(cash ? { cash } : {}) };
   }
 
   /**
@@ -1778,7 +1779,7 @@ export class EngineHost {
   }
 
   private selfPayAsk(): SelfPayAsk {
-    return { db: this.deps.db, now: this.now(), sandbox: !!this.deps.sandbox, mayPay: (inv) => this.mayPay(inv), maybeTwice: (inv) => { const v = this.view(inv); return !!v.same_invoice || !!v.unmatched_lines?.length || !!v.outside; } };
+    return { db: this.deps.db, now: this.now(), sandbox: !!this.deps.sandbox, mayPay: (inv) => this.mayPay(inv), maybeTwice: (inv) => { const v = this.view(inv); return !!v.same_invoice || !!v.unmatched_lines?.length; } };
   }
   /** Where the CFO's rule for invoices that are paid by themselves stands, and how much of today is used. */
   selfPayState(): Promise<SelfPayState> { return this.act(async () => selfPayState(this.deps.db, this.now())); }
