@@ -188,6 +188,11 @@ describe("a duplicate taken out through the Controller", () => {
     expect(moved(w)).toMatchObject([{ state: "open", booking: null, facts: { how: "again", month: "2026-12", into: "2027-01", vat: 4_200 } }]);
     closeMonth(w.db, MONTH, "o", at("2027-01-12")); expect(syncLedger(w.db, at("2027-01-13"))).toMatchObject({ posted: 0, reversed: 0 }); expect(quarters(w)).toEqual({ Q4: 2_100, Q1: 0 });
   });
+  it("posted again and then booked by hand, still by an earlier Purser: the page says what this update changed, and not what that hand did", async () => {
+    const { w, b } = await twice(), day = at("2027-01-12"); asMain(w, b, "P2", at("2027-01-10")); const again = (w.db.prepare("SELECT MAX(entry_id) AS n FROM ledger_entries").get() as { n: number }).n;
+    recode(w, b, "P21", day); reverseEntry(w.db, again, "a person changed its booking", "purser-feed", day, "2026-12-11"); again2(w, b, "P2", 10_000, day, 3); expect([dec(w), jan(w), quarters(w)]).toEqual([30_000, -10_000, { Q4: 6_300, Q1: -2_100 }]);
+    w.sync(at("2027-01-21")); expect([dec(w), jan(w), quarters(w)]).toEqual([20_000, 0, { Q4: 4_200, Q1: 0 }]); expect(moved(w)).toMatchObject([{ sums: { EUR: 10_000 }, facts: { how: "again", month: "2026-12", into: "2027-01", vat: 2_100 } }]);
+  });
   it("posted again and December closed since: December stays, the rest comes off in January, and the page says how much December has too much", async () => {
     const { w, b } = await twice(); asMain(w, b, "P2", at("2027-01-10")); closeMonth(w.db, MONTH, "o", at("2027-01-10")); w.sync(at("2027-01-11"));
     expect([quarters(w), dec(w), jan(w)]).toEqual([{ Q4: 6_300, Q1: -4_200 }, 30_000, -20_000]); expect(moved(w)).toMatchObject([{ facts: { how: "closed", month: "2026-12", into: "2027-01", vat: 4_200 }, sums: { EUR: 20_000 } }]);
