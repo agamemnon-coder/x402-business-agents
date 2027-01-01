@@ -10,7 +10,7 @@ import { exchangeLine, envelopeOf, redirected, type Redirected } from "./support
 import { selfPayCloud, selfPayWorld, type SelfPayWorld } from "./support/selfPayWorld.js";
 
 const c = selfPayCloud(); c.env.mailDomain = "mail.test";
-const MANY = writeSelfPay("250.00", 50, "5000.00");
+const MANY = writeSelfPay("250.00", 50, "5000.00"), NAMED = writeSelfPay("250.00", 50, "5000.00", "northwind.example");
 beforeAll(() => { vi.useFakeTimers({ toFake: ["Date"], now: c.clock.now }); });
 afterEach(() => { vi.setSystemTime(c.clock.now); });
 afterAll(() => { vi.useRealTimers(); c.close(); });
@@ -27,8 +27,8 @@ const state = async (w: SelfPayWorld) => { const r = await c.req("GET", "/v1/mai
 
 describe("thrown in, and paid", () => {
   it("an invoice that Outlook.com redirects is paid by itself under the signed rule, also where the owner signs in to Purser with that very mailbox", async () => {
-    const w = await selfPayWorld(c, "outlook", { rule: MANY, alone: "5000.00", first: false });
-    await c.env.sql.run("UPDATE users SET email = 'anna.northwind@outlook.com' WHERE tenant_id = ?", [w.t.id]);
+    // That mailbox is no domain of the company's own, so the signed rule names one.
+    const w = await selfPayWorld(c, "outlook", { rule: NAMED, alone: "5000.00", first: false, email: "anna.northwind@outlook.com" });
     // The first from a supplier is a person's; it came through the same rule, so the next one is known by it.
     await hand(w, "outlook", { bills: [{ no: "O-1", total: "96.80" }] });
     expect(await w.row("O-1")).toMatchObject({ outcome: "waits", why: "sender_new" });
@@ -57,8 +57,7 @@ describe("thrown in, and paid", () => {
     expect(w.payouts()).toBe(was);
   });
   it("one that somebody forwards from the company's own address is not the supplier's", async () => {
-    const w = await selfPayWorld(c, "forward", { rule: MANY }), was = w.payouts();
-    await c.env.sql.run("UPDATE users SET email = 'anna.northwind@outlook.com' WHERE tenant_id = ?", [w.t.id]);
+    const w = await selfPayWorld(c, "forward", { rule: NAMED, email: "anna.northwind@outlook.com" }), was = w.payouts();
     await hand(w, "forward", { from: "anna.northwind@outlook.com", bills: [{ no: "W-1", total: "110.11" }] });
     expect(await w.row("W-1")).toMatchObject({ outcome: "waits", why: "source" });
     expect(w.payouts()).toBe(was);

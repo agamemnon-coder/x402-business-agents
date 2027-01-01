@@ -135,7 +135,7 @@ export const SECURITY_ROUTES: Record<string, SecurityKind> = {
   ...Object.fromEntries([
     "/v1/users", "/v1/users/{id}/passkeys", "/v1/vendors", "/v1/invoices", "/v1/invoices/{id}", "/v1/invoices/{id}/document", "/v1/payments",
     "/v1/transactions", "/v1/transactions/{id}", "/v1/ledger/entries", "/v1/reports/{name}",
-    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
+    "/v1/books/bookings", "/v1/books/invoices/{id}/journal", "/v1/documents/{sha256}", "/v1/mail", "/v1/mail/{id}/raw", "/v1/mail/mailbox/last", "/v1/mail/no-invoice", "/v1/mail/{id}/summary",
     "/v1/engine/invoices", "/v1/engine/suppliers", "/v1/engine/vault", "/v1/engine/vault/file", "/v1/engine/proposals/{id}/dossier",
     "/v1/engine/purchase-orders", "/v1/engine/stopped-files", "/v1/engine/bill-calls", "/v1/engine/bill-calls/{id}", "/v1/engine/bill-calls/{id}/withdrawal", "/v1/engine/bill-calls/{id}/statement", "/v1/engine/approval-log",
     "/v1/incidents", "/v1/statements/{id}",

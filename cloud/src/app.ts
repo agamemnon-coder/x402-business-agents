@@ -2466,6 +2466,12 @@ export const ROUTES: Route[] = [
     if (!t || !c.env.mailDomain || isDemoTenant(c.caller!.tenantId)) return err(404, "this company has no invoice address");
     return json(200, await mailboxState(c.env.sql, c.env.blobs, c.caller!.tenantId, `${t.slug}@${c.env.mailDomain}`, c.now));
   } },
+  { method: "GET", path: "/v1/mail/mailbox/last", summary: "The last e-mail that came in, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user) return err(403, "only a signed-in owner saves an e-mail");
+    await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
+    const last = (await mailboxState(c.env.sql, c.env.blobs, c.caller!.tenantId, "", c.now)).last, m = last && await db(c).one<{ blob_key: string }>("inbound_mail", { id: last.id }), bytes = m && await c.env.blobs.get(m.blob_key);
+    return bytes ? new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "message/rfc822", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": 'attachment; filename="mail-as-it-came-in.eml"' } }) : notFound("mail");
+  } },
   // 24 Dec 2026 (./mailLeft.ts): e-mails that became no invoice, for the people who handle invoices; never for a key or an agent.
   { method: "GET", path: "/v1/mail/no-invoice", summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here.", need: "ap", run: async (c) => {
     await mailPerson(c);
