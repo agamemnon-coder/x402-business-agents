@@ -69,7 +69,7 @@ export function caseWorld(o: { says?: ReturnType<typeof scripted>; off?: "compan
     reserve: async (r) => { spare = r?.spare === true; if (!spare) return { ok: false, reason: "switch_off" }; reserved.push("spare"); return o.off ? { ok: false, reason: o.off } : { ok: true, reservation: { micros: o.micros ?? 250_000, settle: async () => undefined } }; },
     reader: (d) => new ClaudeReader(d, null), agents: (budget) => (says && spare ? budgetedClient(says.client, budget) : null), status: async () => ({ on: true, cap_micros: null, spent_micros: null }),
   };
-  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now: () => now, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: { name: "Kade Buitensport", lang: "en" }, vault: null, feed: null, casework: true, ...(says || o.off ? { claude } : {}) });
+  const host = new EngineHost({ db, reader: parserOnly, rails: { rail: bank, sim: bank }, afterMoney: () => store.save(bankToText(bank)), now: () => now, rp: { rpId: "engine.example.invalid", origin: "https://engine.example.invalid" }, company: Object.assign({ name: "Kade Buitensport", lang: "en" as const }, { country: "NL" }), vault: null, feed: null, casework: true, ...(says || o.off ? { claude } : {}) });
   const iso = (): Date => now;
   return {
     db, host, reserved, get seen() { return says?.seen ?? []; },

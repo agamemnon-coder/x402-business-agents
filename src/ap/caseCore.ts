@@ -20,9 +20,11 @@ export type CaseWhy = "number" | "amount" | "model" | "part_came" | "none_came" 
 export interface CaseMade { step: CaseStep; why: CaseWhy; /** The order or the invoice it is about, by its id. */ about: string | null; /** Its text names more than one open order. */ several?: true }
 export const CANNOT_TELL: CaseMade = { step: "cannot_tell", why: "unsure", about: null };
 
+/** VAT on a bill where none is expected (./vatExpected.ts): said beside what is worked out, signed for by a person, and never explained away here. */
+export const VAT_NOTE = "vat_not_expected";
 /** What may hold an invoice that is looked at, and the notes that may stand beside it. Anything else: not looked at. */
 export const WORKABLE: ReadonlySet<string> = new Set(["amount_not_expected", "possible_duplicate", "vat_unclear"]);
-export const BESIDE: ReadonlySet<string> = new Set(["unusual_amount", "overdue"]);
+export const BESIDE: ReadonlySet<string> = new Set(["unusual_amount", "overdue", VAT_NOTE]);
 export interface CaseFinding { code: string; level: string; of?: string; twin_of?: string; other_supplier?: true; cleared?: string }
 /** The reasons to work out, or null: this one is not looked at. One reason of another kind beside an innocent one is enough for that. */
 export function workable(inv: { status: string; doc_kind: string; findings: readonly CaseFinding[] }): string[] | null {
@@ -46,6 +48,8 @@ export interface CaseFile {
   closed: readonly string[];
   /** There is an order of a name that may be another supplier's. */
   unsure: boolean;
+  /** It carries the note VAT_NOTE: then VAT on top of an order is no explanation of a difference. */
+  vat_note?: true;
   twins: readonly CaseTwin[];
 }
 
@@ -90,7 +94,7 @@ function aboutOrder(c: CaseFile): CaseMade | null {
   const { total, currency } = c.invoice;
   if (c.unsure || total === null || total <= 0 || !c.orders.length) return CANNOT_TELL;
   const named = only(c.named), mine = named === null ? undefined : c.orders.find((o) => o.po_no === named);
-  const tooMuch = (o: CaseOrder): CaseMade => (o.drawn === 0 && c.invoice.subtotal === o.ordered ? { step: "ask_colleague", why: "without_vat", about: o.po_no } : { step: "ask_supplier", why: "more_than_ordered", about: o.po_no });
+  const tooMuch = (o: CaseOrder): CaseMade => (!c.vat_note && o.drawn === 0 && c.invoice.subtotal === o.ordered ? { step: "ask_colleague", why: "without_vat", about: o.po_no } : { step: "ask_supplier", why: "more_than_ordered", about: o.po_no });
   if (mine) {
     if (mine.currency !== currency || total <= mine.left) return CANNOT_TELL;
     return total <= mine.room ? { step: "ask_receipt", why: mine.received > 0 ? "part_came" : "none_came", about: mine.po_no } : tooMuch(mine);

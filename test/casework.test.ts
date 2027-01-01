@@ -11,6 +11,7 @@ import { ASKABLE, NEVER_ASK, OTHER_CODES } from "../src/ap/supplierQuestion.js";
 import { capabilityRefusal, forbiddenTools, roleOf } from "../src/agentSeparation/capabilities.js";
 import { HELPER_AGENT_TOOLS } from "../src/policy/principals.js";
 import { CASE_AGAIN_MS } from "../src/engine/casework.js";
+import { CFO_FINDINGS } from "../src/policy/simulate.js";
 import { CASE_DAY, caseWorld, scripted, SUPPLIERS } from "./support/caseWorld.js";
 
 const review = (code: string, more: Partial<CaseFinding> = {}): CaseFinding => ({ code, level: "review", ...more }), held = (...findings: CaseFinding[]) => ({ status: "needs_review", doc_kind: "invoice", findings });
@@ -188,6 +189,30 @@ describe("what code can tell alone", () => {
     expect(stepByCode(f({ orders: [o("PO-118", 50_000), o("PO-119", 90_000)], named: ["PO-118", "PO-119"] }))).toMatchObject({ step: "link_order", about: "PO-118" });
     // It may be a copy: then that goes first, and no order is named beside it.
     expect(stepByCode(f({ reasons: ["possible_duplicate", "amount_not_expected"], orders: [o("PO-118", 50_000)], twins: [{ id: "AP-2", invoice_no: "2", currency: "EUR", total: 50_000, issue_date: "2026-12-01", received_at: "2026-12-01", status: "paid", same_no: false, same_lines: false }] }))).toBeNull();
+  });
+});
+
+describe("VAT where none is expected, beside an order to work out", () => {
+  const bill = { who: "tex" as const, no: "BT-900", more: ["VAT ID: DE811907980"] }, note = (w: ReturnType<typeof caseWorld>, id: string) => w.view(id).findings.filter((f) => f.code === "vat_not_expected");
+  it("its order is worked out, and the note and the signature stay as they are, also once the order is right", async () => {
+    const w = caseWorld(), person = "Sanne"; w.order("PO-118", "tex", "605.00", "605.00"); const id = await w.file({ ...bill, total: "605.00" }), was = note(w, id);
+    expect(was).toMatchObject([{ level: "warn" }]); expect(w.view(id).case).toMatchObject({ step: "link_order", act: { po_no: "PO-118" } });
+    expect(JSON.stringify(w.view(id).case)).not.toMatch(/VAT|btw/i);
+    expect(await w.host.recordOrder({ person, do: "link", po_no: "PO-118", invoice_id: id })).toMatchObject({ ok: true });
+    expect(w.view(id).status).toBe("ready"); expect(note(w, id)).toEqual(was); expect(CFO_FINDINGS.has("vat_not_expected")).toBe(true);
+  });
+  it("the VAT on top of the order is not explained away: the supplier is asked why it is more", async () => {
+    const w = caseWorld(); w.order("PO-118", "tex", "500.00", "500.00"); const v = w.view(await w.file({ ...bill, total: "605.00", more: [...bill.more, "Your order: PO-118"] }));
+    expect(v.case).toMatchObject({ step: "ask_supplier", why: "more_than_ordered" }); expect(JSON.stringify(v.case)).not.toMatch(/The difference is the VAT|Het verschil is de btw|recorded without VAT|zonder btw/);
+  });
+  it("what was worked out without that note is not shown once the note is there", async () => {
+    const w = caseWorld(); w.order("PO-118", "tex", "500.00", "500.00"); const id = await w.file({ ...bill, more: ["Your order: PO-118"], total: "605.00", net: "500.00" }); expect(w.view(id).case).toMatchObject({ why: "without_vat" });
+    w.db.prepare("UPDATE ap_invoices SET findings_json = json_insert(findings_json, '$[#]', json(?)) WHERE id = ?").run(JSON.stringify({ code: "vat_not_expected", level: "warn", detail: "VAT was not expected." }), id);
+    expect(w.view(id).case).toBeUndefined();
+  });
+  it("a bill that waits for that VAT itself is not looked at", () => {
+    expect(workable(held(review("amount_not_expected"), { code: "vat_not_expected", level: "warn" }))).toEqual(["amount_not_expected"]);
+    expect(workable(held(review("amount_not_expected"), review("vat_not_expected", { of: "AP-0001" })))).toBeNull(); expect(workable(held(review("vat_not_expected", { of: "AP-0001" })))).toBeNull();
   });
 });
 

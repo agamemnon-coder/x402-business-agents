@@ -39,6 +39,7 @@ The sentence, the amounts and the mail are written by code from the ledger (`src
 |---|---|---|
 | An order of another supplier, a closed one or one that is not there is refused, whoever names it | `checkAnswer`, `openOrdersOf` | `test/casework.test.ts` "what the model may not bring about" |
 | No receipt of goods carries two payments: what an invoice may ask and what it uses up are about the same order, and move together when that changes | `orderOf` in `src/ap/purchaseOrders.ts`, `recheck` in `src/ap/inbox.ts` | "one receipt of goods carries one payment" |
+| A note that VAT was not expected stays, and so does the signature it asks for. Its order is worked out beside it, and VAT on top of an order is then no explanation: the supplier is asked. A bill held for that VAT itself is not looked at | `BESIDE`, `VAT_NOTE` in `src/ap/caseCore.ts` | "VAT where none is expected, beside an order to work out" |
 | Words that cannot be read say nothing: no guess, no link. A scan's words are its transcription | `checkedWords` | the same |
 | No sentence says that an invoice names no order: it says that it names no *open* one | `caseSays` | "what it says of an order's number is true" |
 | Words in the invoice that say what to answer change nothing | `casePrompt`, `checkAnswer` | the same |

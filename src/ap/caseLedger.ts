@@ -6,7 +6,7 @@ import type { DB } from "../db/open.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents } from "../lib/money.js";
 import { sameName } from "../policy/fraudCore.js";
-import { candidates, CASE_STEPS, workable, type CaseFile, type CaseMade, type CaseStep, type CaseTwin, type CaseWhy } from "./caseCore.js";
+import { candidates, CASE_STEPS, workable, type CaseFile, type CaseMade, type CaseStep, type CaseTwin, type CaseWhy, VAT_NOTE } from "./caseCore.js";
 import { caseAct, caseMail, caseSays, type CaseFact, type CaseGround, type CaseView } from "./caseWords.js";
 import { plainCents } from "./checkerCore.js";
 import { contentSha256 } from "./holdClearance.js";
@@ -42,12 +42,12 @@ function twinsOf(db: DB, inv: ApInvoiceRow): CaseTwin[] {
 
 /** Everything a step rests on, as one hash: another one, and what was worked out before says nothing any more. */
 export function caseSha256(db: DB, inv: ApInvoiceRow): string {
-  return createHash("sha256").update(`purser/case/v1\n${JSON.stringify([inv.id, inv.doc_sha256, contentSha256(inv), inv.status, inv.doc_kind, inv.findings.filter((f) => f.level !== "warn").map((f) => [f.code, f.level, f.detail, f.of ?? f.twin_of ?? ""]), ordersNow(db, inv.vendor, inv.id), openOrdersOf(db, inv.vendor, "", inv.id).named, twinsOf(db, inv).map((t) => ({ ...t, status: "" }))])}`).digest("hex");
+  return createHash("sha256").update(`purser/case/v1\n${JSON.stringify([inv.id, inv.doc_sha256, contentSha256(inv), inv.status, inv.doc_kind, inv.findings.filter((f) => f.level !== "warn" || f.code === VAT_NOTE).map((f) => [f.code, f.level, f.detail, f.of ?? f.twin_of ?? ""]), ordersNow(db, inv.vendor, inv.id), openOrdersOf(db, inv.vendor, "", inv.id).named, twinsOf(db, inv).map((t) => ({ ...t, status: "" }))])}`).digest("hex");
 }
 
 export const fileOf = (db: DB, inv: ApInvoiceRow, reasons: string[], text: string): CaseFile => {
   const o = openOrdersOf(db, inv.vendor, text, inv.id);
-  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, closed: o.closed.map((x) => x.po_no), twins: twinsOf(db, inv) };
+  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, ...(inv.findings.some((f) => f.code === VAT_NOTE) ? { vat_note: true as const } : {}), closed: o.closed.map((x) => x.po_no), twins: twinsOf(db, inv) };
 };
 
 /** What a person is shown of this invoice, or null: nothing was worked out, or it is not the same case any more. */
