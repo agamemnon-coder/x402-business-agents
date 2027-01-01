@@ -19,7 +19,7 @@ describe("a text that is too long", () => {
   it("wherever a question of our own follows a length", () => {
     const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(d, f.name)) : f.name.endsWith(".ts") && !f.name.endsWith(".gen.ts") ? [join(d, f.name)] : []));
     // A string's length, then further rules on the same line of calls, then a refine: the length says abort.
-    const open = ["src", "cloud/src", "worker/src"].flatMap(files).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/z\.string\(\)(?:\.(?:trim|min|url|email|toLowerCase)\([^()]*\))*\.max\(\w+\)(?:\.(?:min|url|email|trim)\([^()]*\)|\.regex\(\/(?:\\.|[^/\n])+\/\w*(?:, "[^"]*")?\))*\.refine\(/g)].map((m) => `${f}: ${m[0]}`));
+    const open = ["src", "cloud/src", "worker/src"].flatMap(files).flatMap((f) => [...readFileSync(f, "utf8").matchAll(/z\.string\(\)(?:\.(?:trim|min|url|email|toLowerCase)\([^()]*\))*\.max\(\w+\)(?:\.(?:min|url|email|trim)\([^()]*\)|\.regex\(\/(?:\\.|[^/\\\n])+\/\w*(?:, "[^"]*")?\))*\.refine\(/g)].map((m) => `${f}: ${m[0]}`));
     expect(open).toEqual([]);
   });
 });

@@ -34,7 +34,9 @@ h1{position:absolute;left:80px;right:420px;top:0;height:${TOP}px;display:flex;al
 #c{position:absolute;width:58px;height:58px;margin:-8px 0 0 -14px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.35))}#r{position:absolute;width:0;height:0;border:5px solid #007f78;border-radius:50%;transform:translate(-50%,-50%);opacity:0}
 </style><h1></h1><div id="m">${nl ? "Testgeld" : "Test money"}</div><div id="s"><img id="a"><img id="b"></div><div id="r"></div>
 <svg id="c" viewBox="0 0 24 24"><path d="M5 2.5v16.2l4.3-4 2.7 6.3 3-1.3-2.7-6.2 5.9-.4z" fill="#fff" stroke="#0a1826" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-const server = createServer((q, r) => { const p = q.url === "/" ? null : q.url === "/mona.woff2" ? resolve(import.meta.dirname, "../../src/ui/mona-sans.woff2") : join(dir, decodeURIComponent(q.url!.slice(1))); try { r.end(p ? readFileSync(p) : html); } catch { r.writeHead(404).end(); } });
+// Only the pictures that the reel names, and the letter: what is asked for picks one of them, and is no path itself.
+const GIVES = new Map<string, string>([["/mona.woff2", resolve(import.meta.dirname, "../../src/ui/mona-sans.woff2")], ...shots.map((s): [string, string] => [`/${s.img}`, join(dir, s.img)])]);
+const server = createServer((q, r) => { const p = q.url === "/" ? null : GIVES.get(q.url ?? ""); if (p === undefined) { r.writeHead(404).end(); return; } try { r.end(p ? readFileSync(p) : html); } catch { r.writeHead(404).end(); } });
 await new Promise<void>((ok) => { server.listen(0, "127.0.0.1", () => { ok(); }); });
 
 // The frames of time: each shot stands `hold`; a shot of another page comes in over the last one; the hand goes there in half a second and presses.
