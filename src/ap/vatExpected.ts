@@ -2,7 +2,7 @@
 // database, no network. A finding holds the bill for a person, or keeps it from being paid without one, and decides nothing else.
 import { toCents } from "../lib/money.js";
 import type { Finding, HistoryInvoice, InvoiceCase } from "./checkerCore.js";
-import { counts } from "./patternChecks.js";
+import { counts, settled } from "./patternChecks.js";
 import { cleanText } from "./reading.js";
 import { EU_COUNTRIES, vatIdCountry } from "./vatCountry.js";
 
@@ -21,13 +21,13 @@ export const vatOf = (r: { subtotal: string; tax: string; total: string }): "cha
  * VAT that this supplier never charged, or may not charge. Between businesses in two member states the customer accounts for it: goods that go to another
  * member state are exempt (Directive 2006/112/EC, article 138) and a service is taxed where the customer is, with the customer as who owes it (articles 44 and
  * 196). So a supplier with a VAT number of another member state prints none to this company, but for what is taxed where it happens (TAXED_THERE), and but for
- * one that charged it before on a bill that was taken. A supplier that never charged it holds the bill; a first bill is said and not held, since a supplier can have
+ * one that charged it before on a bill that was paid: one that only came in may be the forged one. A supplier that never charged it holds the bill; a first bill is said and not held, since a supplier can have
  * delivered in its own country: it is never paid without a signature then. What was paid in error the tax office does not give back: it is to be had from the supplier.
  */
 export function vatNotExpected(c: InvoiceCase, same: readonly HistoryInvoice[]): Finding | null {
   const r = c.invoice.reading;
   if (vatOf(r) !== "charged") return null;
-  const before = same.filter((x) => counts(x) && x.vat), charged = before.some((x) => x.vat === "charged"), who = cleanText(r.vendor, 80) || "this supplier", asks = `${r.currency} ${r.tax}`.trim();
+  const taken = same.filter(counts), charged = taken.some((x) => x.vat === "charged" && settled(x)), before = taken.filter((x) => x.vat === "none"), who = cleanText(r.vendor, 80) || "this supplier", asks = `${r.currency} ${r.tax}`.trim();
   if (charged) return null;
   if (before.length) return { code: "vat_not_expected", level: "review", of: before.at(-1)!.id, detail: `This bill charges ${asks} VAT. ${who} charged none on ${before.length === 1 ? "its earlier bill" : `its ${before.length} earlier bills`}. Ask the supplier why before you pay: VAT that was not due is not paid back by the tax office.` };
   const country = vatIdCountry(r.vat_id), home = c.company.country;

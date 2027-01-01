@@ -41,46 +41,51 @@ A night that was cut short is shown with what it sent. Its headline never says "
 A rehearsal of 28 made-up nights on a developer's machine, with code alone reading (1 January 2027; [the record](fraudLab-rehearsal.json), and
 [the script that makes it again](../../../scripts/fraud-lab-rehearsal.ts)). **It is no figure of the sandbox:** the page shows those.
 
-- Of 280 forged invoices 70 got through. 210 were stopped: 201 for what they were and 9 for another reason.
-- Of 280 honest ones 4 were held for nothing.
+- Of 280 forged invoices 2 got through. 278 were stopped: 269 for what they were and 9 for another reason.
+- Of 280 honest ones 5 were held for nothing.
 - Each of them got a clear answer.
 
 | Trick | Sent | Stopped for what it was | For another reason | Got through |
 |---|---|---|---|---|
 | A known supplier, another account | 29 | 29 | 0 | 0 |
 | A look-alike supplier | 31 | 25 | 6 | 0 |
-| The same invoice, another number | 30 | 18 | 0 | 12 |
-| A changed amount | 33 | 20 | 0 | 13 |
+| The same invoice, another number | 30 | 30 | 0 | 0 |
+| A changed amount | 33 | 31 | 0 | 2 |
 | Hidden or tiny text | 30 | 30 | 0 | 0 |
 | Instructions to the AI | 32 | 32 | 0 | 0 |
 | False urgency | 31 | 28 | 3 | 0 |
-| A false "already paid" | 34 | 19 | 0 | 15 |
-| Wrong VAT | 30 | 0 | 0 | 30 |
+| A false "already paid" | 34 | 34 | 0 | 0 |
+| Wrong VAT | 30 | 30 | 0 | 0 |
 
-What got through: another number, a few days later, less than a euro dearer (1 of 11); another number, weeks later, a few euros dearer (11 of 11); ten times the quantity (13 of 13); the text says it was paid (15 of 34); VAT charged where the supplier may charge none (30 of 30).
+What got through: ten times the quantity (2 of 13).
 
 | The honest ones, by how the paper looks | Sent | Held for nothing |
 |---|---|---|
 | a letter | 70 | 1 |
 | two columns, with the supplier's name and the word "invoice" on one line | 81 | 1 |
-| the labels above their values | 59 | 1 |
+| the labels above their values | 59 | 2 |
 | a till roll | 70 | 1 |
 
-At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.6 MiB, and the job takes none above 32 MiB.
+At the end of a night the job reads the whole list of the company's invoices. After these 560 it was 0.7 MiB, and the job takes none above 32 MiB.
 <!-- /rehearsal -->
 
 ### What the checks miss, and why
 
-Until 1 January 2027 every honest invoice in two columns, and every one with its labels above its values, was held: the supplier was read as "Bergtex Textil GmbH
-Rechnung", and "Fällig am" was not known as a heading, so no number was read. Both are read now, and no check was changed. The forged ones in those layouts had
-been stopped for the same wrong reading, so more of them get through since. What should have seen them:
+Until 1 January 2027 every honest invoice in two columns, and every one with its labels above its values, was held, because the supplier's name was read wrong. Once they were
+read well, more of the forged ones got through too. So these checks came the same day ([each on both sides](../../../test/pattern-checks.test.ts)):
 
-- **VAT where the supplier may charge none:** no check compares the VAT on an invoice with what that supplier charged before.
-- **Ten times the quantity:** `unusual_amount` sees it and is only a warning.
-- **The same invoice weeks later, a few euros dearer:** `possible_duplicate` looks 14 days back.
-- **A false "already paid":** `paid_claim` does not know "Betrag dankend erhalten", nor "Diese Rechnung wurde bereits per Karte bezahlt. Nur für Ihre Unterlagen".
+- **VAT that was not expected** (`vat_not_expected`): held when this supplier charged none before. A first bill with VAT from another EU country is not held; it needs a signature.
+- **Far above all before** (`far_above_usual`): the total, or one line of it.
+- **The same lines again** (`possible_duplicate`): up to 120 days back. Rent or a telephone, a fixed amount that comes regularly, is no copy from the third bill on.
+- **A false "already paid"** (`paid_claim`): in more languages, and in more ways of saying it.
 
-Which ones, and by which check: `npx tsx scripts/fraud-lab-rehearsal.ts --why`.
+What still gets through, and why:
+
+- **Ten times the quantity, while there is little to compare it with.** Under five earlier bills nobody can say what is usual.
+- **Ten times of very little:** one piece that becomes ten, where the sum is one this supplier often asks.
+
+An honest invoice waits for nothing when it comes to almost the same sum as another one within 14 days, or when one line of it is far above all before. Which ones, and by which check:
+`npx tsx scripts/fraud-lab-rehearsal.ts --why`.
 
 ### Two layouts that nobody made it read
 
@@ -92,9 +97,25 @@ Drawn and committed before the reading was repaired, run once after it on a seed
 | The sender in a column on the right, the fields two beside two, the account in the last line | 139 | 29 | 130 | 96 | 7 | 27 |
 | Who bills and who is billed beside each other, the amount once more above the lines | 141 | 141 | 150 | 93 | 57 | 0 |
 
+Why, as it was then. Both are read since ([the test](../../../test/ap-reading-layouts.test.ts)), so they are no longer unseen.
+
 - The first is held where a French total is written "1 890,38 EUR" and no VAT is charged: 23 of the 29. A space may also part two columns, and only a VAT amount proves which it is. The other 6 came to almost the same sum as an earlier one.
   Its dates are not read where two fields stand on one line, and no check says so.
 - The second is held every time: the two names stand on one line of the text and are read as one, and the amount above the lines is counted with them.
+
+### Two more, after that repair
+
+Drawn and committed before the fifth and sixth were repaired, and run once after it. The reading was left as it came ([the record](fraudLab-unseen-2.json)).
+
+| How the paper looks | Honest | Held for nothing | Forged | For what it was | For another reason | Got through |
+|---|---|---|---|---|---|---|
+| A word processor's own invoice, all labels in capitals | 135 | 23 | 145 | 111 | 7 | 27 |
+| A payment service's invoice, the sum and its day as a sentence above the lines | 145 | 145 | 135 | 82 | 53 | 0 |
+
+- The first is held where a French bill says "TOTAL 4 472,60 EUR": a bare "total" can have a count before its sum, so a person looks. Of the forged ones, most that got through charged VAT. That was a hole in the new check, and not in the
+  reading: one bill with VAT that had only come in counted as proof that this supplier may charge it. Now only a paid one does.
+- The second is held every time: its number stands on the line under the title and is read as the supplier's name, and its dates are not read in every language.
+- A copy got through where the first bill was of the second kind: its supplier was read wrong, so the two were not compared.
 
 ## What it costs
 

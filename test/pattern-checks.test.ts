@@ -38,6 +38,11 @@ describe("VAT that was never charged, or cannot be right", () => {
   it("a bill that was refused or still waits says nothing of what a supplier charges", () => {
     for (const state of ["rejected", "blocked", "needs_review"] as const) { expect(held({ no: "B-9", date: "2026-10-01", rate: 21, ...DUTCH }, none.map((x) => ({ ...x, state })))).not.toContain("vat_not_expected"); expect(check({ no: "B-9", date: "2026-10-01", rate: 19 }, [earlier({ no: "B-5", date: "2026-07-20", rate: 19, lines: [["Linen fabric", 5, 10_000]] }, state)]).map((f) => f.code)).toContain("vat_not_expected"); }
   });
+  it("one with VAT that came in and was not paid yet opens no door for the next: only a paid one says the supplier may charge it", () => {
+    const first = (state: HistoryInvoice["state"]): HistoryInvoice => earlier({ no: "B-4", date: "2026-09-12", rate: 19, lines: [["Linen fabric", 5, 10_000]] }, state), next: Bill = { no: "B-9", date: "2026-10-01", rate: 19, lines: [["Linen fabric", 3, 10_500]] };
+    for (const state of ["ready", "waiting_cfo"] as const) { expect([state, held(next, [...none, first(state)])]).toEqual([state, ["vat_not_expected"]]); expect(check(next, [first(state)]).map((f) => [f.code, f.level])).toEqual([["vat_not_expected", "warn"]]); }
+    expect(held(next, [...none, first("paid")])).toEqual([]);
+  });
   it("does not wait for what is taxed where it happens: a hotel, a meal, a fair, a taxi, a hired car", () => { for (const words of ["Hotel room, 2 nights", "Übernachtung mit Frühstück", "Restaurant, dinner for four", "Messe Frankfurt, stand", "Taxi to the airport", "Mietwagen 3 Tage", "Seminar fee", "Diesel"]) expect([words, check({ no: "H-1", date: "2026-10-01", rate: 19, lines: [[words, 2, 10_000]] })]).toEqual([words, []]); });
 });
 
@@ -51,6 +56,10 @@ describe("an amount, or one line of it, far above all before", () => {
   it("does not wait with too few before, for a thing that was not bought before, for a dearer piece, nor for a little more than ever", () => {
     expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] }, few(4))).toEqual([]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Cotton twill", 30, 10_000]] }, few(25))).toEqual([]);
     expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 12, 19_000]] }, few(25))).toEqual([]); expect(held({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 17, 10_000]] }, few(25))).toEqual([]);
+  });
+  it("one that is far above and not paid yet does not become the largest the next is measured against; a paid one does", () => {
+    const big = (state: HistoryInvoice["state"]): HistoryInvoice => earlier({ no: "B-98", date: "2026-12-01", lines: [["Linen fabric", 90, 10_000]] }, state), next: Bill = { no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 100, 10_000]] };
+    expect(held(next, [...few(12), big("ready")])).toEqual(["far_above_usual"]); expect(held(next, [...few(12), big("paid")])).toEqual([]);
   });
   it("the warning stays what it was: twice the usual is said, and holds nothing by itself", () => { const f = check({ no: "B-99", date: "2026-12-20", lines: [["Linen fabric", 25, 10_000]] }, few(6)); expect(f.map((x) => [x.code, x.level])).toEqual([["unusual_amount", "warn"]]); });
 });

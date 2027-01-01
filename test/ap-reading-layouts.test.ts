@@ -130,9 +130,9 @@ describe("every layout of the fraud lab", () => {
   }, 120_000);
 });
 
-describe("the two layouts nobody made it read", () => {
+describe("the layouts nobody made it read", () => {
   it("stand on the page with the figures of their record", () => {
-    const at = (f: string): string => readFileSync(new URL(`../infra/azure/services/${f}`, import.meta.url), "utf8"), page = at("fraudLab.md"), rows = (JSON.parse(at("fraudLab-unseen.json")) as { layouts: { honest: number; held_for_nothing: number; forged: number; seen: number; other: number; passed: number }[] }).layouts;
-    expect(rows).toHaveLength(2); for (const r of rows) expect(page).toContain(` | ${[r.honest, r.held_for_nothing, r.forged, r.seen, r.other, r.passed].join(" | ")} |`);
+    const at = (f: string): string => readFileSync(new URL(`../infra/azure/services/${f}`, import.meta.url), "utf8"), page = at("fraudLab.md"), rows = ["fraudLab-unseen.json", "fraudLab-unseen-2.json"].flatMap((f) => (JSON.parse(at(f)) as { layouts: { honest: number; held_for_nothing: number; forged: number; seen: number; other: number; passed: number }[] }).layouts);
+    expect(rows).toHaveLength(4); for (const r of rows) expect(page).toContain(` | ${[r.honest, r.held_for_nothing, r.forged, r.seen, r.other, r.passed].join(" | ")} |`);
   });
 });

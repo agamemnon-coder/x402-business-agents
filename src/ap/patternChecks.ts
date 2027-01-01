@@ -10,7 +10,9 @@ const MONEY = /^\d+\.\d{2}$/, DAY_MS = 86_400_000;
 const dayOf = (iso: string): number => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 const median = (xs: readonly number[]): number => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : Math.round((s[m - 1]! + s[m]!) / 2); };
 /** An earlier invoice that says something of its supplier: neither refused nor stopped, and no credit note. One that still waits for a person says nothing yet. */
-export const counts = (x: HistoryInvoice): boolean => !x.creditNote && !["rejected", "blocked", "needs_review"].includes(x.state) && !x.blockedAsDuplicate;
+export const counts = (x: HistoryInvoice): boolean => !x.creditNote && !["rejected", "blocked", "needs_review", "needs_vendor"].includes(x.state) && !x.blockedAsDuplicate;
+/** One that was paid: a person, or the limit they set, took its amount and its VAT. One that is only ready may itself be the forged one. */
+export const settled = (x: HistoryInvoice): boolean => x.state === "paid" || x.state === "paid_elsewhere";
 
 // ── The lines ──
 
@@ -43,13 +45,15 @@ function itemsOf(lines: readonly string[]): Map<string, Item> {
 export function farAboveUsual(c: InvoiceCase, same: readonly HistoryInvoice[]): Finding | null {
   const r = c.invoice.reading, taken = same.filter((x) => counts(x) && x.currency === r.currency && MONEY.test(x.total) && toCents(x.total) > 0);
   if (!MONEY.test(r.total) || taken.length < FAR_ABOVE_EARLIER) return null;
-  const all = taken.map((x) => toCents(x.total)), usual = median(all), most = Math.max(...all), asked = toCents(r.total), who = cleanText(r.vendor, 80) || "this supplier";
+  const all = taken.map((x) => toCents(x.total)), usual = median(all), most = Math.max(...taken.flatMap((x, i) => (settled(x) || all[i]! <= usual * FAR_ABOVE_USUAL ? [all[i]!] : []))), asked = toCents(r.total), who = cleanText(r.vendor, 80) || "this supplier";
   if (asked > usual * FAR_ABOVE_USUAL && asked > most * FAR_ABOVE_LARGEST) return { code: "far_above_usual", level: "review", detail: `${r.currency} ${r.total} is far above what ${who} asked before: its ${taken.length} earlier bills were mostly about ${r.currency} ${fromCents(usual)}, and never more than ${r.currency} ${fromCents(most)}. Check the amount with whoever ordered it.` };
   if (c.invoice.scan || c.invoice.notInFull) return null;
-  const earlier = taken.map((x) => itemsOf(x.lines ?? []));
+  const earlier = taken.map((x) => ({ paid: settled(x), items: itemsOf(x.lines ?? []) }));
   for (const i of itemsOf(itemLines(c.invoice.text)).values()) {
-    const were = earlier.flatMap((m) => { const x = m.get(i.words); return x ? [x] : []; });
-    if (were.length < FAR_ABOVE_EARLIER) continue;
+    const found = earlier.flatMap(({ paid, items }) => { const x = items.get(i.words); return x ? [{ ...x, paid }] : []; });
+    if (found.length < FAR_ABOVE_EARLIER) continue;
+    // One far above the others that nobody paid yet is not what this one is measured against.
+    const mid = median(found.map((x) => x.cents)), were = found.filter((x) => x.paid || x.cents <= mid * LINE_ABOVE_LARGEST);
     const top = Math.max(...were.map((x) => x.cents)), often = i.n !== null && were.every((x) => x.n !== null) ? Math.max(...were.map((x) => x.n!)) : null;
     const times = were.length >= LINE_MANY_EARLIER ? LINE_ABOVE_LARGEST_MANY : LINE_ABOVE_LARGEST;
     if (i.cents > top * times && (often === null || i.n! > often * times)) return { code: "far_above_usual", level: "review", detail: `The line "${cleanText(i.words, 60)}" comes to ${r.currency} ${fromCents(i.cents)}${often === null ? "" : ` for ${i.n}`}. On ${were.length} earlier bills of ${who} it was never more than ${r.currency} ${fromCents(top)}${often === null ? "" : ` for ${often}`}. Check how many were ordered.` };
