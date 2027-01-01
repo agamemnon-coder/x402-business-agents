@@ -311,7 +311,7 @@ describe("nothing here approves", () => {
       const got = await c.req(r.method, r.path.replace(/\{[^}]+\}/g, "x"), { headers: { authorization: `Bearer ${tk}`, "cf-connecting-ip": `10.${i >> 8}.${i & 255}.1` }, ...(r.method === "GET" ? {} : { body: {} }) });
       expect([401, 403, 404], `${r.method} ${r.path}: ${got.status}`).toContain(got.status);
     }
-    expect(t.routes.filter((r) => r.path.startsWith("/v1/teams/outlook")).map((r) => `${r.method} ${r.path}`)).toEqual(["GET /v1/teams/outlook", "GET /v1/teams/outlook/icon/{size}", "GET /v1/teams/outlook/me", "POST /v1/teams/outlook/send", "GET /v1/teams/outlook/live", "POST /v1/teams/outlook/unpack", "POST /v1/teams/outlook/statement", "GET /v1/teams/outlook/open", "GET /v1/teams/outlook/letters", "GET /v1/teams/outlook/month"]);
+    expect(t.routes.filter((r) => r.path.startsWith("/v1/teams/outlook")).map((r) => `${r.method} ${r.path}`)).toEqual(["GET /v1/teams/outlook", "GET /v1/teams/outlook/icon/{size}", "GET /v1/teams/outlook/me", "POST /v1/teams/outlook/send", "GET /v1/teams/outlook/live", "POST /v1/teams/outlook/unpack", "POST /v1/teams/outlook/statement", "GET /v1/teams/outlook/open", "GET /v1/teams/outlook/cells", "GET /v1/teams/outlook/letters", "GET /v1/teams/outlook/month"]);
   }, 120_000);
   it("whoever hands in through it holds reading and handing in, and no right to approve, propose or manage", async () => {
     const up = ROUTES.find((r) => r.method === "POST" && r.path === "/v1/engine/documents")!, run = up.run, seen: { scopes: string[]; via?: string; approves?: string; kind: string }[] = [];

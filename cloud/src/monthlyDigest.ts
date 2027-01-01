@@ -126,15 +126,8 @@ function monthOfRows(rows: readonly KeepRow[], raw: ReadonlyMap<string, Invoice>
   return { paid: paid.sort(by), held: held.sort(by), failed: failed.sort(by), bank: bank.sort(by), unsure: unsure.sort(by), checked, released, turned_down: down, still, sent, way };
 }
 
-/**
- * The report of one month, read from the company's records as they stand: paid is what was paid on a day of the month,
- * who signed it from the engine's own payment.rationale row (synced audit rows); held is what the checks hold for a
- * person, or what was refused; late is what was paid in an earlier month whose kept report does not name it; limits are policy.changed (from and to); suppliers are changes of their payment details;
- * exports from the security log (null: it could not be read, "not known", never 0).
- */
-export async function buildDigest(sql: Sql, tenantId: string, month: string, most: number = DIGEST_LIMITS.invoices): Promise<MonthlyDigest> {
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("month is YYYY-MM");
-  const { from, to } = bounds(month), t = new TenantDb(sql, tenantId);
+/** The company's own records opened once, for a month or for several: its log, its invoices apart from the practice ones, and what is in a month by any of its days. */
+async function opened(sql: Sql, t: TenantDb, most: number) {
   const audit = await readLog(t, [...new Set([...KEEP_EVENTS, ...BANK_EVENTS, "policy.changed", ...SUPPLIER_EVENTS])]), { invoices, partial } = await loadInvoices(t, sql, { limit: most, audit });
   const rationale = new Map<string, Rationale & { ts: string }>(), limit = new Set<string>();
   // Who signed: the passkey's approver of a proposal (proposal.approved).
@@ -145,8 +138,27 @@ export async function buildDigest(sql: Sql, tenantId: string, month: string, mos
     else if (a.event === "proposal.within_limit" && a.subject) limit.add(a.subject);
     else if (a.event === "proposal.approved" && a.subject) { const p = parse<{ approver?: unknown }>(a.payload_json); if (typeof p?.approver === "string" && p.approver) approver.set(a.subject, p.approver); }
   }
-  const raw = new Map(invoices.map((i) => [i.row.id, i])), two = apart(invoices), log = paymentLogOf(audit), here = (at: string) => localMonth(at) === month;
+  const raw = new Map(invoices.map((i) => [i.row.id, i])), two = apart(invoices), log = paymentLogOf(audit);
   const rowsOf = (g: readonly Invoice[]) => keepRows(t, invoices, g, audit), over = (rows: readonly KeepRow[], when: (at: string) => boolean) => monthOfRows(rows, raw, rationale, approver, limit, log, when);
+  return { audit, two, rowsOf, over, approver, partial };
+}
+
+/** What was paid in each of these months, by the same reading as the monthly report and by the same day, practice invoices apart. `partial`: not every invoice could be read, so a sum would be too low. */
+export async function paidByMonth(sql: Sql, tenantId: string, months: readonly string[], most: number = DIGEST_LIMITS.invoices): Promise<{ months: Record<string, { own: DigestPaid[]; practice: DigestPaid[] }>; partial: boolean }> {
+  const { two, rowsOf, over, partial } = await opened(sql, new TenantDb(sql, tenantId), most), own = await rowsOf(two.own), practice = await rowsOf(two.practice);
+  return { partial, months: Object.fromEntries(months.map((m) => { const here = (at: string) => localMonth(at) === m; return [m, { own: over(own, here).paid, practice: over(practice, here).paid }]; })) };
+}
+
+/**
+ * The report of one month, read from the company's records as they stand: paid is what was paid on a day of the month,
+ * who signed it from the engine's own payment.rationale row (synced audit rows); held is what the checks hold for a
+ * person, or what was refused; late is what was paid in an earlier month whose kept report does not name it; limits are policy.changed (from and to); suppliers are changes of their payment details;
+ * exports from the security log (null: it could not be read, "not known", never 0).
+ */
+export async function buildDigest(sql: Sql, tenantId: string, month: string, most: number = DIGEST_LIMITS.invoices): Promise<MonthlyDigest> {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error("month is YYYY-MM");
+  const { from, to } = bounds(month), t = new TenantDb(sql, tenantId);
+  const { audit, two, rowsOf, over, approver, partial } = await opened(sql, t, most), here = (at: string) => localMonth(at) === month;
   const own = await rowsOf(two.own), { paid, held, failed, bank, checked, released, turned_down, still, sent, way, unsure } = over(own, here), other = over(await rowsOf(two.practice), here);
   // What earlier reports named, per month that has one: a payment of a month without a report is history, not late.
   const reported = new Map<string, Set<string>>(), told = new Set<string>();

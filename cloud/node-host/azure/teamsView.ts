@@ -22,6 +22,10 @@ export interface Payment {
   id: string; supplier: string; amount: string; currency: string; due: string | null; state: State; label: RowWord; why: Why;
   /** Whether this person is the one who can do something about it, by the rules of the console's first screen. */
   mine: boolean;
+  /** A credit note: money that comes back, and nothing to pay. */
+  credit?: true;
+  /** What stands on the invoice as its number; an outside word. */
+  number?: string;
   /** Of one the checks hold: why, to look at (./teamsReason.ts), in either language. */
   reason?: (l: Lang) => Reason | null;
 }
@@ -30,7 +34,7 @@ export interface Person { tenantId: string; role: TieRole }
 const OPEN = ["waiting_cfo", "blocked", "needs_review", "needs_vendor", "ready", "bank_file"], HELD: ReadonlySet<string> = new Set(["blocked", "needs_review", "needs_vendor"]);
 const MOST = 2_000, PAID_DAYS = 7, DAY = 86_400_000;
 interface Inv { id: string; vendor: string; invoice_no: string; due_date: string; currency: string; total: string; status: string; updated_at: string; body_json: string }
-interface Body extends HeldInvoice { proposal_id?: unknown; paid_at?: unknown }
+interface Body extends HeldInvoice { credit_note?: unknown; proposal_id?: unknown; paid_at?: unknown }
 
 /** An id of Purser's, as it goes into an address: AP-1001. */
 export const INVOICE_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
@@ -105,7 +109,7 @@ export async function paymentsOf(sql: Sql, p: Person, now: Date, also: readonly 
       if (i.status === "paid_elsewhere") return { state: "ended", label: "ended", why: { own: twice.has(i.id) ? "elsewhere_too" : "elsewhere" }, mine: false };
       return { state: "stopped", label: "stopped", why: { own: "unknown" }, mine: owner };
     })();
-    return { id: i.id, supplier: plain(i.vendor), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at, ...(at.state === "stopped" && at.why.today?.startsWith("w_") ? { reason: (l: Lang) => reasonOf(heldOf(i, b as Record<string, unknown>), l) } : {}) };
+    return { id: i.id, supplier: plain(i.vendor), number: plain(i.invoice_no, 40), ...(b.doc_kind === "credit_note" || b.credit_note ? { credit: true as const } : {}), amount: i.total, currency: i.currency, due: /^\d{4}-\d{2}-\d{2}$/.test(i.due_date) ? i.due_date : null, ...at, ...(at.state === "stopped" && at.why.today?.startsWith("w_") ? { reason: (l: Lang) => reasonOf(heldOf(i, b as Record<string, unknown>), l) } : {}) };
   });
   return { items, cut: open.cut || paid.cut };
 }

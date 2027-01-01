@@ -102,9 +102,14 @@ describe("what it makes", () => {
       expect(JSON.stringify(m)).not.toMatch(/Mailbox\.|MailboxItem\.ReadWrite|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|multiselect|Application"/);
     });
     it("one button in each, Outlook's beside a mail that is read, and each opens its own page of this server", () => {
-      expect(ext.runtimes.map((r) => [r.requirements.scopes.join(), r.code.page])).toEqual([["mail", `https://${HOST}/v1/teams/outlook`], ["document,workbook,presentation", `https://${HOST}/v1/teams/office`]]);
-      expect(ext.ribbons.map((r) => [r.requirements.scopes.join(), r.contexts.join()])).toEqual([["mail", "mailRead"], ["document,workbook,presentation", "default"]]);
-      for (const [i, r] of ext.ribbons.entries()) { const [b] = r.tabs[0]!.groups[0]!.controls; expect(b!.label).toBe("To Purser"); expect(ext.runtimes[i]!.actions.map((a) => a.id)).toEqual([b!.actionId]); expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`)); }
+      expect(ext.runtimes.map((r) => [r.requirements.scopes.join(), r.code.page])).toEqual([["mail", `https://${HOST}/v1/teams/outlook`], ["document,presentation", `https://${HOST}/v1/teams/office`], ["workbook", `https://${HOST}/v1/teams/excel`]]);
+      expect(ext.ribbons.map((r) => [r.requirements.scopes.join(), r.contexts.join()])).toEqual([["mail", "mailRead"], ["document,presentation", "default"], ["workbook", "default"]]);
+      for (const [i, r] of ext.ribbons.entries()) { const [b] = r.tabs[0]!.groups[0]!.controls; expect(b!.label).toBe(i === 2 ? "Purser" : "To Purser"); expect(ext.runtimes[i]!.actions.map((a) => a.id)).toEqual([b!.actionId]); expect(b!.icons.map((x) => x.url)).toEqual([16, 32, 80].map((n) => `https://${HOST}/v1/teams/outlook/icon/${n}`)); }
+    });
+    it("Excel's page runs as long as the workbook, without a second pane, with Purser's functions in it; the others have none", () => {
+      const [, other, excel] = ext.runtimes as unknown as { lifetime: string; code: { script?: string }; actions: object[]; requirements: { capabilities?: object[] }; customFunctions?: object }[];
+      expect(excel).toMatchObject({ lifetime: "long", code: { script: `https://${HOST}/v1/teams/excel/cells.js` }, requirements: { capabilities: [{ name: "SharedRuntime", minVersion: "1.1" }] }, customFunctions: { namespace: { id: "PURSER", name: "PURSER" }, metadataUrl: `https://${HOST}/v1/teams/excel/cells.json` } });
+      expect(excel!.actions.every((a) => !("view" in a))).toBe(true); expect([other!.lifetime, other!.customFunctions, other!.code.script]).toEqual(["short", undefined, undefined]);
     });
     it("each Dutch word stands for one that is there, and fits what Office shows of it", () => {
       const nl = JSON.parse(files(p.zip)["nl.json"]!.toString()) as Record<string, string>;
