@@ -231,6 +231,19 @@ are ready and how much, so many wait for a passkey, signed, so many of so many p
 - A card is never posted twice. Where nobody knows whether Teams took it, or Purser could not note which one it is, that day has none. An invoice that comes in after the card is for the next one. A changed card makes no sound.
 - **Whoever is in the chat reads it**, also who comes in later, and it stays there under the rules of that Microsoft 365.
 
+## Ask for the key, beside a meeting
+
+Built on 1 January 2027, and not yet run in a real Teams. What it is and what it does not stop: [ask-for-the-key.md](../../../docs/ask-for-the-key.md). Here is only how it stands in Teams ([teamsCall.ts](../../../cloud/node-host/azure/teamsCall.ts)):
+
+- **A panel beside the meeting**, and the same page as a tab in the app and in a chat. Whoever asks is known by the token Teams gives the page.
+- **The meeting's stage**: "Show it to everybody" puts the digits there, and the page changes by itself. A presenter or organiser may ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/apps-in-teams-meetings/build-apps-for-teams-meeting-stage), 13 July 2026). Where Teams does not do it, the page opens in the browser, to share by hand.
+- **Answering is never in Teams.** A frame there may not ask for a passkey. The message from Purser's bot opens the person's own browser; it comes only to somebody who has the messages on, also in their quiet hours.
+- **A tie "to ask only"** for who is no owner and no CFO, made in Purser under Connections with their passkey. **It shows the names and roles of the colleagues who can be asked**, and nothing else: no amount (none is asked there, and none is read), no list, no invoice, no message, no question of the bot's. Every owner is told so when it is made. When that person becomes an owner or the CFO it still opens nothing more.
+- **One right**: `MeetingStage.Write.Chat`, to put a page of its own on the stage. It reads no chat, hears nothing and sees nobody.
+- On a desktop; in a browser only in Microsoft's developer preview. In a call with another organisation there is no panel ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/apps-in-teams-meetings/build-tabs-for-meeting), 13 October 2026): use Purser itself.
+
+**To see it**: a package with a higher `--version`, uploaded; a meeting of your own with a second account; in the meeting **Apps**, **Purser**, **Add**; the panel opens. Not known until it ran: whether an app with this tab, a bot and the pane installs in a meeting; whether the page opens as a panel and not only as a tab; how the stage looks.
+
 ## Figures in Excel that stay true
 
 Built on 1 January 2027, and not yet run in a real Excel. Purser's own functions, in any cell ([officeCellsJs.ts](../../../cloud/node-host/azure/officeCellsJs.ts)):

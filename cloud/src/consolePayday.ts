@@ -42,6 +42,7 @@ export const PAYDAY_JS = String.raw`
 ${/* --- The payment day (31 Dec 2026) ------------------------------------------------------------------------------------- */""}
 const PDW=` + json(PAYDAY_WORDS) + String.raw`;
 const PDL=` + json(PAYDAY_LINE) + String.raw`;
+const askKeyName=()=>NL?'Vraag om de sleutel':'Ask for the key';
 const payName=()=>NL?` + json(PAYDAY_NAME.nl) + String.raw`:` + json(PAYDAY_NAME.en) + String.raw`;
 const pdw=(k,v)=>{let s=PDW[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 const pdFmt=(d,o)=>new Intl.DateTimeFormat(NL?'nl-NL':'en-GB',{...o,timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
@@ -146,6 +147,8 @@ ${/** Home's one line, on the payment day and the bank day after it, until the p
 function paydayLine(box){const live=running();
   engineStatus().then(async(on)=>{const D=on&&live()&&await api('/v1/payday'),n=D?D.now.length:0;if(!n||!live()||!D.payday||localStorage.getItem(pdKey())===D.payday)return;
     const a=el('a','td-fold fi-line',[PDL[NL?'nl':'en'][n===1?0:1].replace('{n}',n),ic('chevron-right')]);a.id='td-payday';a.href='#/payday';box.prepend(a);box.hidden=false}).catch(()=>{})}
+${/** "Ask for the key" (./askKey.ts): before anything else on Home a "that is not me" this person did not see yet, or a colleague who asks for their key now. */""}
+function askedKeyLine(box,top){const live=running();api('/v1/its-me').then((r)=>{const no=r.asks&&r.asks.state==='not_me';if(!live()||!no&&!r.asked)return;const h=top.querySelector('h1,h2')||top;h.textContent=no?(NL?'Dit was niet ':'This was not ')+r.asks.person+'.':r.asked.by+(NL?' vraagt om je sleutel.':' asks for your key.');const a=el('a','btn primary',[no?(NL?'Wat je nu doet':'What to do now'):NL?'Antwoord nu':'Answer now',ic('arrow-right')]);a.id='td-key';a.href=no?'/key':r.asked.page;box.replaceChildren(a);box.hidden=false}).catch(()=>{})}
 `;
 
 const PAPER = Object.entries(PALETTE.light).filter(([k]) => k !== "warn").map(([k, v]) => `--${k}: ${v};`).join(" ");

@@ -13252,6 +13252,266 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/its-me":
+    get:
+      operationId: getKeyCheckPeople
+      tags:
+        - Company
+      summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; anything else gets 404."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: askForKey
+      tags:
+        - Company
+      summary: "Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; 3 an hour from the same asker, 6 from everybody, and 6 by one asker in all. It approves and pays nothing. A signed-in person of any role; anything else gets 404."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                person:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{1,80}$"
+                amount:
+                  type: string
+                  pattern: "^\\d{1,9}(?:\\.\\d{1,2})?$"
+                currency:
+                  default: EUR
+                  type: string
+                  pattern: "^[A-Z]{3}$"
+              required:
+                - person
+                - currency
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/{id}":
+    get:
+      operationId: getKeyCheck
+      tags:
+        - Company
+      summary: "One's own question: { state: open, here, not_me or none, ... } as POST /v1/its-me answers it. none: nobody answered in time, or the digits were wrong three times; that proves nothing. Anybody else gets 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: closeKeyCheck
+      tags:
+        - Company
+      summary: "Of one's own question: { do: back } takes it back while it is open (the other one can still say \"not me\" for a day, and it counts as asked), { do: seen } says that one saw a \"not me\", which GET /v1/its-me answers until then. 409 where there is nothing to take back or to see; anybody else gets 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                do:
+                  type: string
+                  enum:
+                    - seen
+                    - back
+              required:
+                - do
+              additionalProperties: false
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/stage/{id}":
+    get:
+      operationId: getKeyCheckStage
+      tags:
+        - Company
+      summary: "What everybody in the meeting may see of one question, by its own address: { state, name (a first name), code while it is open, left_ms, ended_at }. No company, no amount and nobody else's name. Ten minutes after the end only { state: over, ended_at }: how a question ended says nothing in another call."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/answer/{id}":
+    get:
+      operationId: getKeyCheckToAnswer
+      tags:
+        - Company
+      summary: "What the person who is asked sees, by the address only they were sent: who asks, how long it stands, and the facts that go into what they sign; not_me: whether \"that is not me\" is still heard, which it is for a day after no key came. Never the digits. It answers nothing by itself: that takes their passkey."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: answerKeyCheck
+      tags:
+        - Company
+      summary: "Answer it: { answer: here with the two digits of the call, or not_me; credential_id, assertion }, the asked person's own sign-in passkey over SHA-256(\"purser/its-me/v1\" || SHA-256 of the statement). \"not_me\" tells every owner, the CFO and the asker, answers in warned how far that went, and is heard for a day after no key came. 401 for any other passkey, 409 once it is answered, 410 when its time is over (for \"here\" after three minutes), 422 for other digits than those of the call. It signs nobody in, and approves and pays nothing."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                answer:
+                  type: string
+                  enum:
+                    - here
+                    - not_me
+                code:
+                  type: string
+                  pattern: "^(?:\\d{2})?$"
+                credential_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 400
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - answer
+                - code
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/invoices/{id}/who-said":
     get:
       operationId: getWhoSaid

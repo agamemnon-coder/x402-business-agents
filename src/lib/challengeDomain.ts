@@ -104,6 +104,17 @@ export async function cfoStopChallengeOf(nonceB64u: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(CFO_STOP_TAG, b64uBytes(nonceB64u))));
 }
 
+/** The tag of a person who says that it is really them in a call, or that it is not (1 Jan 2027, cloud/src/askKey.ts). */
+export const ITS_ME_TAG = "purser/its-me/v1";
+/**
+ * What a passkey signs to answer "are you in this call now?": SHA-256(tag ‖ SHA-256 of the statement), the statement naming the company,
+ * the question, who asks, who is asked, until when, the answer and the two digits that were typed. Its own tag: "I am here" is never
+ * an approval, a sign-in or anything else a passkey signs here, and none of those is this. The page derives it itself.
+ */
+export async function itsMeChallengeOf(statement: string): Promise<string> {
+  return toB64u(await sha256(taggedBytes(ITS_ME_TAG, await sha256(new TextEncoder().encode(statement)))));
+}
+
 /** What a passkey signs to sign in, for the server's one-time nonce (base64url): the page derives it itself. */
 export async function signInChallengeOf(nonceB64u: string): Promise<string> {
   return toB64u(await sha256(taggedBytes(SIGNIN_TAG, b64uBytes(nonceB64u))));

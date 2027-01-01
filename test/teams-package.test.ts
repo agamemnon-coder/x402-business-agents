@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { TIE_DAYS } from "../cloud/node-host/azure/teamsTies.js";
 import { appIdOf, PackageRefused, pngOf, resourceOf, schemaProblems, teamsPackage } from "../scripts/teams-package.js";
 
+const STAGE = { name: "MeetingStage.Write.Chat", type: "Delegated" };
 const APP = "0b0b0b0b-1111-4222-8333-444444444444", HOST = "purser.example.com", good = { host: HOST, clientId: APP };
 const make = (o: Partial<Parameters<typeof teamsPackage>[0]> = {}) => teamsPackage({ ...good, ...o });
 /** A stored zip's files. */
@@ -45,9 +46,11 @@ describe("what it makes", () => {
   });
   it("one personal tab on this server, single sign-on, a bot that tells and is asked three things, and no other right", () => {
     const { manifest: m, resource } = make();
-    expect(m).toMatchObject({ manifestVersion: "1.31", staticTabs: [{ contentUrl: `https://${HOST}/v1/teams/tab?theme={app.theme}&lang={app.locale}`, scopes: ["personal"] }], bots: [{ botId: APP, scopes: ["personal", "groupChat"], supportsTargetedMessages: true, supportsFiles: false }], validDomains: [HOST], webApplicationInfo: { id: APP, resource } });
+    expect(m).toMatchObject({ manifestVersion: "1.31", staticTabs: [{ contentUrl: `https://${HOST}/v1/teams/tab?theme={app.theme}&lang={app.locale}`, scopes: ["personal"] }, { entityId: "key", contentUrl: `https://${HOST}/v1/teams/call?theme={app.theme}&lang={app.locale}`, websiteUrl: `https://${HOST}/key`, scopes: ["personal", "groupChat"] }], bots: [{ botId: APP, scopes: ["personal", "groupChat"], supportsTargetedMessages: true, supportsFiles: false }], validDomains: [HOST], webApplicationInfo: { id: APP, resource } });
     expect(resource).toBe(`api://${HOST}/botid-${APP}`);
-    for (const k of ["authorization", "devicePermissions", "composeExtensions", "connectors", "configurableTabs", "copilotAgents", "extensions", "activities"]) expect(m, k).not.toHaveProperty(k);
+    // The one right it asks: to put a page of its own on the stage of a meeting this person presents in. It reads no chat and hears nothing.
+    expect(m.authorization).toEqual({ permissions: { resourceSpecific: [STAGE] } }); expect(JSON.stringify(m)).not.toMatch(/ChatMessage|OnlineMeeting|Calls\.|Transcript|Recording/);
+    for (const k of ["devicePermissions", "composeExtensions", "connectors", "configurableTabs", "copilotAgents", "extensions", "activities"]) expect(m, k).not.toHaveProperty(k);
     expect(m.permissions).toEqual(["identity"]);
     // The three questions and no fourth, in each place; where others are in the chat the menu of a slash offers them, which hides question and answer.
     const [bot] = m.bots as { commandLists: { scopes: string[]; triggers: string[]; commands: { title: string }[] }[] }[];
@@ -62,7 +65,7 @@ describe("what it makes", () => {
     expect(schemaProblems(m, "MicrosoftTeams")).toEqual([]);
   });
   it("without --outlook the package is byte for byte what it was before there was a pane", () => {
-    expect([make(), make({ messages: false })].map((x) => createHash("sha256").update(x.zip).digest("hex"))).toEqual(["4fb01decbe69c63a1615aa0062c142954a1302102ba841abf789d1d605c428eb", "c2a5e1dc43fe4559f6f08f62e91c8398ea186a68d53ffb07688aa0ba8ab07147"]);
+    expect([make(), make({ messages: false })].map((x) => createHash("sha256").update(x.zip).digest("hex"))).toEqual(["2172982f21a6abab4d3040b663f6766b5fb8b5cfe8fbb7423db42b687e2bea7b", "6f7f3aeb055438447d24337d34e777c4b7fac17a35b402d0911e8d651ef70fee"]);
   });
   describe("with the pane beside a mail", () => {
     const p = make({ outlook: true }), m = p.manifest, ext = (m.extensions as { requirements: unknown; runtimes: { code: object; actions: { id: string; type: string }[] }[]; ribbons: { contexts: string[]; tabs: { groups: { label: string; controls: { actionId: string; supertip: { title: string; description: string }; icons: { size: number; url: string }[] }[] }[] }[] }[] }[])[0]!;
@@ -73,7 +76,7 @@ describe("what it makes", () => {
       expect(schemaProblems(make({ outlook: true, messages: false }).manifest, "MicrosoftTeams")).toEqual([]);
     });
     it("it asks to read the item that is open, and for nothing else of a mailbox or of anything", () => {
-      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "MailboxItem.Read.User", type: "Delegated" }] } });
+      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [STAGE, { name: "MailboxItem.Read.User", type: "Delegated" }] } });
       expect(JSON.stringify(m)).not.toMatch(/ReadWrite|Mailbox\.|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|Application"/);
     });
     it("one button beside a mail that is read, which opens the pane of this server", () => {
@@ -103,7 +106,7 @@ describe("what it makes", () => {
       expect(schemaProblems(make({ office: true, messages: false }).manifest, "MicrosoftTeams")).toEqual([]);
     });
     it("it asks for the item that is open and the document that is open, and for nothing else of a mailbox or of anything", () => {
-      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "MailboxItem.Read.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
+      expect(m.authorization).toEqual({ permissions: { resourceSpecific: [STAGE, { name: "MailboxItem.Read.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
       expect(JSON.stringify(m)).not.toMatch(/Mailbox\.|MailboxItem\.ReadWrite|AppendOnSend|SharedFolder|autoRunEvents|executeFunction|mailCompose|multiselect|Application"/);
     });
     it("one button in each, Outlook's beside a mail that is read, and each opens its own page of this server", () => {
@@ -125,9 +128,9 @@ describe("what it makes", () => {
     it("every mail that is picked: only when it is asked for by name, and then with the right to the whole mailbox and nothing more", () => {
       const many = make({ office: true, manyMails: true }).manifest;
       expect(schemaProblems(many, "MicrosoftTeams")).toEqual([]);
-      expect(many.authorization).toEqual({ permissions: { resourceSpecific: [{ name: "Mailbox.ReadWrite.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
+      expect(many.authorization).toEqual({ permissions: { resourceSpecific: [STAGE, { name: "Mailbox.ReadWrite.User", type: "Delegated" }, { name: "Document.ReadWrite.User", type: "Delegated" }] } });
       expect(extOf(many).runtimes[0]!.actions).toMatchObject([{ id: "openPane", multiselect: true, supportsNoItemContext: true }]);
-      const back = structuredClone(many) as typeof m; (back.authorization as { permissions: { resourceSpecific: { name: string }[] } }).permissions.resourceSpecific[0]!.name = "MailboxItem.Read.User";
+      const back = structuredClone(many) as typeof m; (back.authorization as { permissions: { resourceSpecific: { name: string }[] } }).permissions.resourceSpecific[1]!.name = "MailboxItem.Read.User";
       delete extOf(back).runtimes[0]!.actions[0]!.multiselect; delete extOf(back).runtimes[0]!.actions[0]!.supportsNoItemContext;
       expect(back).toEqual(m);
     });

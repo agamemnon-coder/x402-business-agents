@@ -118,6 +118,8 @@ export function summaryMessage(items: readonly Payment[], o: { now: Date; lang: 
   ], word(l, "sum_open"), `${o.origin}/`));
 }
 const helloMessage = (l: Lang, origin: string): object => message(`${word(l, "hello_h")}.`, card(l, [{ type: "TextBlock", text: word(l, "hello_h"), size: "Large", weight: "Bolder", wrap: true }, { type: "TextBlock", text: word(l, "hello"), wrap: true }, foot(`${word(l, "hello_off")} ${word(l, "foot")}`)], word(l, "sum_open"), `${origin}/`));
+/** A colleague asks whether it is them, in a call, now (../../src/askKey.ts). It opens Purser in their own browser, where they answer with their passkey; the digits are not in it. */
+export const keyMessage = (l: Lang, asks: string, url: string): object => message(`${word(l, "k_toast")}.`, card(l, [run(word(l, "k_h", { n: asks }), { size: "Large", weight: "Bolder" }), run(word(l, "k_say"), {}, { spacing: "Medium" }), foot(word(l, "k_foot"))], word(l, "k_go"), url));
 /** Before a tie ends by itself: with it the messages stop, and silence would read as "nothing waits". */
 const endMessage = (l: Lang, origin: string, until: number, now: Date): object => {
   const title = word(l, "end_h", { day: dayWords(localDay(new Date(until).toISOString()), localDay(now.toISOString()), l) });

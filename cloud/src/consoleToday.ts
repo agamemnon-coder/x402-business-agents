@@ -250,6 +250,8 @@ function todayTop(m,items,H,o){
   const fo=el('div','td-folds',folds);fo.hidden=!folds.length;if(folds.length||items.length)out.push(fo);if(items.length&&!over&&!off&&!m.demo)finderLine(fo);if(Q.ready.length&&!over&&!off&&!m.demo)paydayLine(fo);if(items.length&&!over&&!off&&!m.demo)nightLine(fo);
   ${/* After an update, once, under everything that is held or waits (./consoleNews.ts); not while payments are stopped. */""}
   const news=items.length&&!over&&!off?newsLine(m):null,last=[news].filter(Boolean);
+  ${/* A colleague in a call asks for this person's key, now: right under the heading, before anything that waits (./askKey.ts). */""}
+  if(!m.demo){const k=el('div','td-do');k.hidden=true;out.splice(out.indexOf(top)+1,0,k);askedKeyLine(k,top)}
   ${/* A pilot's first steps stand right under the heading until they are done: that is what they came for (27 Dec 2026). */""}
   if(way&&!on){const a=el('a','td-way',way);a.href='#/welcome';a.id='td-welcome';out.splice(out.indexOf(top)+1,0,a)}
   if(o.pilot&&o.pilot.pilot)(o.pilot.ended||o.pilot.warned?out:later).push(...pilotLines(o.pilot));
