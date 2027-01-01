@@ -36,7 +36,7 @@ export interface CheckRow { is: "well" | "stop" | "look"; text: string }
 const ABOUT: Record<string, "account" | "supplier" | "sum" | "copy" | "words" | "sender"> = {
   bank_details_changed: "account", possible_fraud: "account", bank_change_language: "account", bic_unclear: "account", account_denied: "account", account_denied_before: "account", iban_invalid: "account", bank_details_invalid: "account", no_bank_details: "account", account_currency: "account", earlier_account_unread: "account", sandbox_second_account: "account",
   new_supplier: "supplier", lookalike_vendor: "supplier", mixed_scripts: "supplier", payee_blocked: "supplier",
-  sum_mismatch: "sum", totals_mismatch: "sum", ambiguous_total: "sum", vat_unclear: "sum", vat_not_expected: "sum", far_above_usual: "sum",
+  sum_mismatch: "sum", totals_mismatch: "sum", ambiguous_total: "sum", vat_unclear: "sum",
   duplicate: "copy", possible_duplicate: "copy", rejected_before: "copy", rejected_renumbered: "copy", negotiated_before: "copy", credited_by_note: "copy",
   instructions_in_document: "words", hidden_text: "words", text_not_checked: "words", text_under_picture: "words", sender_unverified: "sender",
 };
