@@ -28,7 +28,7 @@ import { sandboxPdf } from "../src/engine/sandboxDocs.js";
 import { samplePdf, SAMPLE_SOURCES } from "../src/engine/tryWorld.js";
 import { generateBatch, PACKS } from "../src/sandbox/generator.js";
 import { MESSAGES } from "../src/ui/i18n.js";
-import { DE, EN, NL } from "./fakes/apInvoices.js";
+import { DE, EN_HOME as EN, NL } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 
 type Doc = PDFKit.PDFDocument;

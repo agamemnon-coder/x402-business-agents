@@ -7,11 +7,13 @@
 // coding that would book a wrong amount, use an account that may not take purchase lines, or use a VAT code that does
 // not reproduce the invoice's VAT to the cent is refused, and code's own fallback is used instead, labelled.
 
+import { EU_COUNTRIES, vatIdCountry } from "./vatCountry.js";
 import { z } from "zod";
 import { plainReason, REASON_MAX_CHARS, sentenceCount } from "../agents/timingCore.js";
 import { apiInputSchema } from "../agents/toolSchema.js";
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
 import { amountsIn, amountsOn, cleanText, KNOWN_CODES, labelled, type ApReading } from "./reading.js";
+export { EU_COUNTRIES, vatIdCountry };
 
 // ── The case ──
 
@@ -282,19 +284,8 @@ export function invoiceLines(r: Pick<ApReading, "subtotal" | "tax" | "total">, t
 
 // ── The VAT regime hints ──
 
-/** The member states of the European Union (ISO alpha-2). */
-export const EU_COUNTRIES: readonly string[] = [
-  "AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE",
-];
-
 /** The reverse-charge VAT code of each kind of reverse charge (src/ledger/vat.ts names them). */
 export const REVERSE_CODES: Readonly<Record<Exclude<ReverseCharge, "none" | "unknown">, string>> = { nl: "PRC_NL", eu: "PRC_EU", non_eu: "PRC_NONEU" };
-
-/** The country a VAT id starts with (ISO alpha-2; Greek ids start with EL), or "" when it is no VAT id. */
-export function vatIdCountry(vatId: string): string {
-  const m = /^([A-Z]{2})[A-Z0-9]{2,13}$/.exec(str(vatId).replace(/[\s.-]/g, "").toUpperCase());
-  return m ? (m[1] === "EL" ? "GR" : m[1]!) : "";
-}
 
 /** The invoice's own words for a reverse charge: English, Dutch, German. */
 const STATES_REVERSE = /reverse[\s-]*charge|btw\s+(?:is\s+)?verlegd|verleggingsregeling|steuerschuldnerschaft\s+des\s+leistungsempf(?:ä|ae)ngers/gi;

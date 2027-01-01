@@ -199,6 +199,7 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // With all of it joined, the question for a key, the Caseworker and the readers on Azure too: 14.8 MB and 4.85 MiB (15,430,823 bytes, 5,051,480 gzipped).
   // And 14.64 MB: the Caseworker, its sentences and mails in two languages and its place on the invoice's page (src/ap/caseCore.ts, caseWords.ts,
   // src/engine/casework.ts, cloud/src/consoleCase.ts): 15,333,216 bytes, 24 KB over 14.6. The gzipped limit stays.
+  // And what a supplier's earlier bills say of this one (src/ap/patternChecks.ts, vatExpected.ts), two more layouts read and more ways to say "already paid", within both limits.
   it("stays under 14.8 MB, and under 4.85 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
     expect(bytes).toBeLessThan(14.8 * 1024 * 1024);

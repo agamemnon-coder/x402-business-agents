@@ -25,6 +25,8 @@ export interface RunDeps {
   /** Sixteen hex digits, new for each night. */
   seed: () => string;
   wait?: (ms: number) => Promise<void>;
+  /** Only a rehearsal says this: who draws the papers, in place of the lab. */
+  draw?: Parameters<typeof nightOf>[0]["draw"];
   /** After this it sends no more and writes down what it has. */
   budgetMs?: number;
 }
@@ -102,7 +104,7 @@ export async function runNight(d: RunDeps): Promise<{ night: string; ran: false 
     if (reader === "ai" && !limit) throw new Stop("reader_costs");
     const onFile = suppliersOnFile((await read("/v1/engine/payees", Payees)).items);
     let list: LabInvoice[];
-    try { list = nightOf({ seed, night, n: s.invoices, onFile, billTo: "Fraud Lab B.V." }); } catch (e) { throw onFile.length ? e : new Stop("no_supplier"); }
+    try { list = nightOf({ seed, night, n: s.invoices, onFile, billTo: "Fraud Lab B.V.", ...(d.draw ? { draw: d.draw } : {}) }); } catch (e) { throw onFile.length ? e : new Stop("no_supplier"); }
 
     let silent = 0;
     for (const i of list) {

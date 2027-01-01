@@ -12,7 +12,7 @@ import { OWN_READ_TEXT } from "../cloud/src/ownReadConsent.js";
 import { TRANSFER_MISSING } from "../cloud/src/pilotAgreement.js";
 import { setFreeze } from "../cloud/src/platformFreeze.js";
 import { azureElsewhere } from "../src/azure/elsewhere.js";
-import { EN, NL } from "./fakes/apInvoices.js";
+import { EN_HOME as EN, NL } from "./fakes/apInvoices.js";
 import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { addPerson, ORIGIN, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 import { ANNA, BORIS, FakeTeams, TEAMS_APP, TEAMS_DESKTOP, tie, withTeams } from "./support/fakeTeams.js";

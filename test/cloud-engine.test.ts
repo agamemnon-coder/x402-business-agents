@@ -14,7 +14,7 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { EN } from "./fakes/apInvoices.js";
+import { EN_HOME as EN } from "./fakes/apInvoices.js";
 import { pdfOf } from "./fakes/pdf.js";
 import { listedSession, ORIGIN, RP, testCloud, type TestCloud, type TestTenant } from "./support/cloud.js";
 

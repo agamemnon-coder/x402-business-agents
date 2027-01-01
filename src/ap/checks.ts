@@ -37,6 +37,8 @@ import { handledInLedger } from "./ledgerKey.js";
 import { mailFindings, mailWarnedSince, mailWarningOf, type MailWarning } from "./mailWords.js";
 import type { ApReading } from "./reading.js";
 import { READ_FROM_SCAN_SQL, readByModel } from "../lib/readBy.js";
+import { vatOf } from "./vatExpected.js";
+import { COMPANY_COUNTRY } from "./vatCountry.js";
 
 export { statusOf } from "./checkerCore.js";
 
@@ -88,8 +90,8 @@ function expectedFor(db: DB, r: ApReading, text: string, selfId: string | null):
 }
 
 /** The account an earlier invoice asked for. Where its reading does not open, that is said: never "it named none". */
-function accountRead(db: DB, id: string, json: string): Pick<HistoryInvoice, "accountKey" | "accountUnread"> {
-  try { return { accountKey: accountOfReading(JSON.parse(openColumn(db, "ap_invoices.reading_json", id, json)) as ApReading) }; } catch (e) {
+function accountRead(db: DB, id: string, json: string): Pick<HistoryInvoice, "accountKey" | "accountUnread" | "vat"> {
+  try { const r = JSON.parse(openColumn(db, "ap_invoices.reading_json", id, json)) as ApReading; return { accountKey: accountOfReading(r), vat: vatOf(r) }; } catch (e) {
     if (!(e instanceof DocUnopenable)) throw e;
     return { accountKey: null, accountUnread: true };
   }
@@ -237,7 +239,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
       ...(self && (JSON.parse(self.findings_json) as Finding[]).some((f) => f.code === REAL_IBAN_FINDING) ? { ownAccount: true as const } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
       ...(mine?.typedReference ? { typedReference: true as const } : {}) },
-    company: { name: ctx.companyName ?? READ_UNDER.get(db) ?? process.env.KIT11_COMPANY ?? COMPANY },
+    company: { name: ctx.companyName ?? READ_UNDER.get(db) ?? process.env.KIT11_COMPANY ?? COMPANY, country: COMPANY_COUNTRY },
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
       // so every payment waits for the CFO's Face ID; within a limit, src/ap/pay.ts lets the agent pay alone (payAlone).
