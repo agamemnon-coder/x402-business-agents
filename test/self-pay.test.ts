@@ -197,9 +197,9 @@ describe("taken back, cut off, put back", () => {
     const w = await selfPayWorld(c, "terug"), was = sent(w), person = { by: "Owner", byId: w.t.owner, freshPasskey: false };
     // The engine's queue: it was started, then the rule is switched off, then its payment would be planned.
     await w.mail({ bills: [bill("R-1")] }, (e) => ({ ...wrap(e), selfPay: async (id: string) => { const p = e.selfPay(id); await e.changeSecurity([{ key: KEY, to: "" }], person); return p; } }) as EngineApi);
-    const r = (await w.row("R-1"))!;
-    if (r.outcome === "paid") expect(w.rows("ap.self_paid")).toHaveLength(1); // switched off only after it was planned
-    else { expect(r).toMatchObject({ outcome: "waits", why: "off" }); expect(sent(w)).toBe(was); }
+    await waits(w, "R-1", "off", was);
+    // It was started, and its place in the day is free again.
+    expect([w.rows("ap.self_pay_started").length, w.rows("ap.self_pay_waits").map((r) => r.payload.why), (await w.engine().selfPayState()).today]).toEqual([1, ["off"], 0]);
     const { selfPayRefusal } = await import("../src/engine/selfPay.js");
     expect(selfPayRefusal({ db: w.db(), now: new Date(), sandbox: false, mayPay: () => true, maybeTwice: () => false }, "AP-0001", true)).toBe("off");
   });
