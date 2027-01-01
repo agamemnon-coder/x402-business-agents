@@ -67,6 +67,8 @@ export interface Finding {
   of?: string;
   /** rejected_before only: the invoice a person took in the place of the one they refused, out of their own recorded reason alone: never read back out of `detail`, which holds a supplier's words. */
   replaced_by?: string;
+  /** order_closed only: the purchase order that was closed while this bill waited for it (src/ap/purchaseOrders.ts). */
+  po_no?: string;
   /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
   payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */

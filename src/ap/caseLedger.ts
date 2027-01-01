@@ -11,7 +11,7 @@ import { caseAct, caseMail, caseSays, type CaseFact, type CaseGround, type CaseV
 import { plainCents } from "./checkerCore.js";
 import { contentSha256 } from "./holdClearance.js";
 import { sameLines } from "./period.js";
-import { drawnBy, openOrdersOf, ordersNow, PO_LINKED } from "./purchaseOrders.js";
+import { drawnBy, openOrdersOf, ORDER_CLOSED, ordersNow, PO_LINKED } from "./purchaseOrders.js";
 import { apInvoice, type ApInvoiceRow } from "./store.js";
 
 export const CASE_MADE = "ap.case_made";
@@ -47,7 +47,7 @@ export function caseSha256(db: DB, inv: ApInvoiceRow): string {
 
 export const fileOf = (db: DB, inv: ApInvoiceRow, reasons: string[], text: string): CaseFile => {
   const o = openOrdersOf(db, inv.vendor, text, inv.id);
-  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, ...(inv.findings.some((f) => f.code === VAT_NOTE) ? { vat_note: true as const } : {}), closed: o.closed.map((x) => x.po_no), twins: twinsOf(db, inv) };
+  return { invoice: { id: inv.id, vendor: inv.vendor, invoice_no: inv.invoice_no, issue_date: inv.issue_date, currency: inv.currency, total: plainCents(inv.total), subtotal: plainCents(inv.reading.subtotal), text }, reasons, orders: o.orders, named: o.named, unsure: o.unsure, ...((shut) => (shut ? { shut } : {}))(inv.findings.find((f) => f.code === ORDER_CLOSED && f.level === "review")?.po_no), ...(inv.findings.some((f) => f.code === VAT_NOTE) ? { vat_note: true as const } : {}), closed: o.closed.map((x) => x.po_no), twins: twinsOf(db, inv) };
 };
 
 /** What a person is shown of this invoice, or null: nothing was worked out, or it is not the same case any more. */
@@ -56,7 +56,7 @@ export function caseOf(db: DB, inv: ApInvoiceRow, company: string): CaseView | n
   const r = lastRow(db, inv.id);
   if (!r || r.step === "cannot_tell" || r.sha !== caseSha256(db, inv)) return null;
   // Looked up again, by its id, in this company's own ledger: an order of this supplier that is open, an invoice a check named.
-  const file = fileOf(db, inv, [], ""), copy = r.step === "same_bill" || r.why === "other_amount" || r.why === "bought_twice", old = r.why === "closed_order" ? openOrdersOf(db, inv.vendor, "", inv.id).closed.find((o) => o.po_no === r.about) : undefined;
+  const file = fileOf(db, inv, [], ""), copy = r.step === "same_bill" || r.why === "other_amount" || r.why === "bought_twice", old = r.why === "closed_order" || r.why === "order_shut" ? openOrdersOf(db, inv.vendor, "", inv.id).closed.find((o) => o.po_no === r.about) : undefined;
   const order = r.about && !copy ? file.orders.find((o) => o.po_no === r.about) : undefined, twin = r.about && copy ? file.twins.find((t) => t.id === r.about) : undefined;
   if ((r.about && !order && !twin && !old) || file.invoice.total === null) return null;
   const g: CaseGround = { invoice: { invoice_no: inv.invoice_no, currency: inv.currency, total: file.invoice.total, subtotal: file.invoice.subtotal, account_ending: inv.iban_last4 }, order: order ? { ...order, also_on: drawnBy(db, order.po_no, inv.id), waiting: drawnBy(db, order.po_no, inv.id).filter((id) => apInvoice(db, id)?.status === "needs_review") } : null, closed: old?.po_no ?? null, twin: twin ?? null, fitting: candidates(file).map((o) => o.po_no), vendor: inv.vendor };
