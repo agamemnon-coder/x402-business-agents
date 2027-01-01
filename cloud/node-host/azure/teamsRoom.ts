@@ -37,12 +37,12 @@ export const RoomBody = z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/)
 interface Row { tenant_id: string; user_id: string; id: string; chat: string; service: string; added_at: number; tied_at: number | null; day: string | null; bills: string | null; activity: string | null; says_sha256: string | null; trouble: "not_there" | "busy" | null; not_before: number; name: string | null }
 export interface RoomView { /** The chat this owner put Purser in, and has not said yes to. `name`: as Teams calls it, "" where it does not say. */ offer: { id: string; name: string; added_at: string } | null; /** The chat that shows it. */ room: { id: string; name: string; by: string; since: string; day: string | null; trouble: string | null } | null }
 
-export interface RoomFacts { /** The invoices of that day's card. */ bills: readonly Payment[]; /** Of everything that is open: stopped, and maybe paid already. */ stopped: number; unsure: number; /** Not everything that is open could be counted. */ cut?: boolean }
+export interface RoomFacts { /** The invoices of that day's card. */ bills: readonly Payment[]; /** Of everything that is open: stopped, maybe paid already, and sent back by the own bank. */ stopped: number; unsure: number; back?: number; /** Not everything that is open could be counted. */ cut?: boolean }
 /** The card, and what it says without its time: the same again is not sent. */
 export function roomMessage(f: RoomFacts, o: { day: string; now: Date; lang: Lang; origin: string }): { activity: object; says: string; done: boolean } {
   const { lang: l } = o, of = (...s: Payment["state"][]) => f.bills.filter((p) => s.includes(p.state)).length, n = f.bills.length, ready = of("ready"), waits = of("waits"), signed = of("signed"), paid = of("paid"), left = n - ready - waits - signed - paid;
   const head = !n ? word(l, "d_none") : ready + waits + signed === 0 ? word(l, "d_paid", { n: paid, of: n }) : waits ? word(l, waits === 1 ? "a_w1" : "a_w", { n: waits }) : ready ? word(l, ready === 1 ? "a_r1" : "a_r", { n: ready }) : word(l, "d_signed", { n: paid, of: n });
-  const behind = f.cut ? "" : [f.stopped ? word(l, f.stopped === 1 ? "sum_stop1" : "sum_stop", { n: f.stopped }) : "", f.unsure ? word(l, f.unsure === 1 ? "a_maybe1" : "a_maybe", { n: f.unsure }) : ""].filter(Boolean).join(", ");
+  const behind = f.cut ? "" : [f.stopped ? word(l, f.stopped === 1 ? "sum_stop1" : "sum_stop", { n: f.stopped }) : "", f.unsure ? word(l, f.unsure === 1 ? "a_maybe1" : "a_maybe", { n: f.unsure }) : "", f.back ? word(l, f.back === 1 ? "a_back1" : "a_back", { n: f.back }) : ""].filter(Boolean).join(", ");
   const sum = n ? together(f.bills, l) : null, title = word(l, "d_h", { day: dayWords(o.day, o.day, l) }), steps = ([["d_s1", ready + waits], ["d_s2", signed], ["d_s3", paid]] as const).map(([k, x]) => [word(l, k), x] as const);
   const done = ready + waits + signed === 0, says = JSON.stringify([title, sum, head, steps, behind, left, !!f.cut]), all = done && n > 0 && paid === n;
   const column = ([label, x]: readonly [string, number], i: number) => ({ type: "Column", width: "stretch", items: [run(String(x), { size: "Large", weight: "Bolder", ...(i === 2 && x ? { color: "Good" } : {}) }), { type: "TextBlock", text: label, wrap: true, isSubtle: true, spacing: "None" }] });
@@ -111,13 +111,13 @@ export class Rooms {
     // Whoever said yes is an owner no more, or not tied: as with a tie that ended, the last card goes, and nothing is told there until an owner says yes again.
     if (!tie || tie.role !== "owner") { await this.away(r); await sql.run("DELETE FROM teams_rooms WHERE tenant_id = ? AND id = ?", [t, r.id]); return; }
     const chat: Chat = { id: r.chat, service: r.service }, set = (sqlSet: string, v: (string | number | null)[]) => sql.run(`UPDATE teams_rooms SET ${sqlSet} WHERE tenant_id = ? AND id = ? AND tied_at IS NOT NULL`, [...v, t, r.id]), clear = () => set("trouble = NULL, not_before = 0", []);
-    const facts = async (ids: readonly string[]): Promise<RoomFacts> => { const { items, cut } = await paymentsOf(sql, { tenantId: t, role: "owner" }, now, ids), by = new Map(items.map((p) => [p.id, p])); return { bills: ids.flatMap((i) => by.get(i) ?? []), stopped: items.filter((p) => p.state === "stopped").length, unsure: items.filter((p) => p.state === "unsure").length, cut }; };
+    const facts = async (ids: readonly string[]): Promise<RoomFacts> => { const { items, cut } = await paymentsOf(sql, { tenantId: t, role: "owner" }, now, ids), by = new Map(items.map((p) => [p.id, p])); return { bills: ids.flatMap((i) => by.get(i) ?? []), stopped: items.filter((p) => p.state === "stopped").length, unsure: items.filter((p) => p.state === "unsure").length, back: items.filter((p) => p.state === "sent_back").length, cut }; };
     const lang = (await sql.first<{ language: string }>("SELECT language FROM tenants WHERE id = ?", [t]))?.language === "nl" ? "nl" : "en", o = { now, lang, origin } as const;
     const engine = this.d.engine?.(t), today = engine ? await within(ENGINE_WAIT_MS, () => paydayToday(sql, t, engine, now, r.day)) : null;
     if (today) {
       const ids = today.ready.filter((i) => INVOICE_ID.test(i)), f = await facts(ids), m = roomMessage(f, { ...o, day: today.day });
       // Nothing to pay and nothing that stays behind: the day is taken, and the chat is left alone.
-      const quiet = !ids.length && !f.stopped && !f.unsure, sha = await sha256Hex(m.says);
+      const quiet = !ids.length && !f.stopped && !f.unsure && !f.back, sha = await sha256Hex(m.says);
       // Noted before it goes: a payment day without its card is better than the same card twice.
       if ((await set("day = ?, bills = ?, activity = NULL, says_sha256 = ?", [today.day, JSON.stringify(ids), sha])).changes !== 1) return;
       if (!quiet) {
