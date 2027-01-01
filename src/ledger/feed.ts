@@ -15,6 +15,7 @@ import { accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, 
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { openingLines } from "../accounting/books.js";
+import { backInItsMonth, monthEndPosts } from "../accounting/monthEndPosts.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
 import { postEntry, reverseEntry, type LineInput } from "./core.js";
@@ -57,6 +58,8 @@ function activeFeed(db: DB): Active[] {
     return { entry_id: r.entry_id, base: m ? r.source_key.slice(0, m.index) : r.source_key, version: m ? Number(m[1]) : 1, shape: shape(posted), detail: detail(posted) };
   });
 }
+
+const docDayOf = (db: DB, entryId: number): string => (db.prepare("SELECT doc_date FROM ledger_entries WHERE entry_id = ?").get(entryId) as { doc_date: string }).doc_date;
 
 /** The highest version ever posted under a key, reversed ones included, so a new version never reuses a key. */
 function lastVersion(db: DB, base: string): number {
@@ -123,7 +126,8 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   // A credit note a person accepted is the same posting the other way round, under the same kind of key: one that is refused
   // or corrected afterwards is taken back like any bill.
   const rebooked = changedByHand(db);
-  for (const inv of hasAp(db) ? apInvoices(db).filter(bookable) : []) {
+  const bills = hasAp(db) ? apInvoices(db) : [];
+  for (const inv of bills.filter(bookable)) {
     const key = ledgerInvoiceNo(inv.invoice_no, inv.vendor);
     const locked = inv.proposal_id ? signedTermsRefusal(db, inv.proposal_id, { amount_cents: toCents(inv.total), currency: inv.currency }) : null;
     if (locked) { refusals.set(inv.proposal_id!, locked); held.add(`ap-accrual|${inv.id}`); continue; }
@@ -160,6 +164,9 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     }
   }
 
+  // What a person booked at a month's end, for as long as its reason stands (src/accounting/monthEndPosts.ts).
+  for (const [key, w] of monthEndPosts(db, bills)) want.set(key, w);
+
   const standing = new Map<string, Active>();
   const extra: Active[] = [];
   for (const a of activeFeed(db)) {
@@ -186,7 +193,7 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   }
   // What the records no longer show (a card charge reversed, a duplicate merged away) is reversed, never deleted.
   for (const a of [...standing.values(), ...extra]) {
-    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now);
+    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now, backInItsMonth(a.base) ? docDayOf(db, a.entry_id) : undefined);
     reversed += 1;
   }
   return { posted, already, reversed, ...(refusals.size ? { refused: [...refusals.values()] } : {}) };

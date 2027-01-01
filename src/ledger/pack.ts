@@ -7,6 +7,7 @@
 
 import type { DB } from "../db/open.js";
 import { ageing, balanceSheet, postedLines, profitAndLoss, trialBalance, vatOverviewFrom, type BalanceSheet, type OpenItem, type ProfitAndLoss, type TrialRow, type VatOverview } from "./reports.js";
+import { waitingAt } from "../accounting/waitingBills.js";
 import { LedgerRefused } from "./core.js";
 
 const MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -32,6 +33,8 @@ export interface MonthPack {
   balance: Record<string, BalanceSheet>;
   vat: VatOverview;
   payables: { as_of: string; items: OpenItem[]; totals: Record<string, Record<string, number>> };
+  /** Bills that waited for their supplier at the month's end, so they are not among the payables; absent when there was none. */
+  waiting?: { n: number; sums: Record<string, number> };
 }
 
 /** The first and last day of a month, YYYY-MM-DD. */
@@ -55,7 +58,7 @@ export function periodState(db: DB, month: string): PeriodState {
 /** The month pack's figures, each the report function's own result. */
 export function monthPack(db: DB, month: string): MonthPack {
   const period = periodState(db, month);
-  const quarter = quarterOfMonth(month);
+  const quarter = quarterOfMonth(month), wait = waitingAt(db, month, period.to, period.locked);
   return {
     period,
     quarter,
@@ -64,5 +67,6 @@ export function monthPack(db: DB, month: string): MonthPack {
     balance: balanceSheet(db, period.to),
     vat: vatOverviewFrom(postedLines(db).filter((l) => l.posting_date <= period.to), quarter),
     payables: ageing(db, "payables", period.to),
+    ...(wait.n ? { waiting: { n: wait.n, sums: wait.sums } } : {}),
   };
 }

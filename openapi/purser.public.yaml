@@ -2466,7 +2466,7 @@ paths:
       operationId: getCompanyPages
       tags:
         - Company
-      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
+      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
       security:
         - bearer:
             - read
@@ -2958,7 +2958,7 @@ paths:
       operationId: listAgents
       tags:
         - Company
-      summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only."
+      summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided; `team`: who works for this company, from its own log: what each did in the last 30 days (`did`), where a person decided otherwise (`overruled`) and where Purser's own rules did (`by_code`). Read only."
       security:
         - bearer:
             - read
@@ -10834,6 +10834,178 @@ paths:
             - ap
       x-purser-needs: ap
       x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end":
+    get:
+      operationId: getMonthEnd
+      tags:
+        - Company
+      summary: "The month-end clerk's list for a month that is over (?month=2026-12; without it the month before this one): { on (false: no engine), month, ready_from (the third bank day after it), closed, read (false: documents are still read, ask again), lines: [{ id, about, kind, vendor, sums (cents per currency), papers, booking (what a press posts, or null), pick, booked, facts, by (code or model), said, state, answered }], open, worked_out, vat (the quarter's overview up to that month's end, a preparation and no return), waiting (bills of suppliers nobody accepted, not in the books), looked }. Code works out every amount. 409 not_over. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/answers":
+    post:
+      operationId: answerMonthEnd
+      tags:
+        - Company
+      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once; leave: right as it is; open: taken back, and its entry with it. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: the ones that were delivered. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+                id:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                about:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                answer:
+                  type: string
+                  enum:
+                    - book
+                    - leave
+                    - open
+                invoices:
+                  minItems: 1
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[A-Za-z0-9_.:-]{1,40}$"
+              required:
+                - month
+                - id
+                - about
+                - answer
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/look":
+    post:
+      operationId: lookAtMonthEnd
+      tags:
+        - Company
+      summary: "Lets the Controller agent look at a month (a signed-in person who does the books; a key is refused, 403): { month }. It reads the ledger and may say why a bill is odd; it sets no amount and posts nothing. On the company's own AI budget, at most USD 0.40 and three minutes, and not again for the same bills. Off or over the budget: code's list stands. Answers with the list."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+              required:
+                - month
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/{month}/package":
+    get:
+      operationId: getMonthEndPackage
+      tags:
+        - Company
+      summary: "The month for the accountant as one ZIP, made from the ledger each time: the month's pack as a PDF (trial balance, profit and loss, balance sheet, the quarter's VAT so far, what is owed and what waits), its journal as CSV and JSON, and the clerk's list with who answered what. ?lang= nl or en. 409 not_over. Reads only."
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/night":
+    get:
+      operationId: getLastNight
+      tags:
+        - Company
+      summary: "Home's line in the morning, from the company's own rows: bills that came in between six in the evening and eight in the morning (Amsterdam) and were read, how many of those are ready or past it, and how many lines of the month's end have a booking worked out and wait for a person: { from, read, ready, worked_out, month_end: { month, open } or null }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
       responses:
         "200":
           description: OK

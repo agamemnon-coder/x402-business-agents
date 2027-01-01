@@ -17,6 +17,7 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { insights } from "../src/ap/insights.js";
 import type { Asker } from "../src/ap/read.js";
 import { pushToCloud } from "../src/cloudsync/client.js";
+import { apInvoice, setStatus } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { postEntry } from "../src/ledger/core.js";
 import { syncLedger } from "../src/ledger/feed.js";
@@ -43,9 +44,12 @@ beforeEach(async () => {
 });
 afterEach(() => { c.close(); rmSync(dir, { recursive: true, force: true }); });
 
-const file = async (text: string, name: string): Promise<string> => {
+/** Files a document; `accepted`: a person accepted its supplier, so a bill that waited for that only is booked. */
+const file = async (text: string, name: string, accepted = true): Promise<string> => {
   const r = await ingestDocument(db, deps, { bytes: await pdfOf(text), filename: name, source: "upload" }) as { invoice?: { id: string } };
-  return r.invoice!.id;
+  const inv = apInvoice(db, r.invoice!.id)!;
+  if (accepted && inv.status === "needs_vendor") setStatus(db, inv.id, "ready", "human", { findings: inv.findings.filter((f) => f.level !== "wait") }, NOW);
+  return inv.id;
 };
 const push = async () => { syncLedger(db, NOW); return pushToCloud(db, { url: ORIGIN, key: t.key, fetch: c.fetch }, NOW); };
 const csv = async (path: string) => { const r = await c.req("GET", `/v1/export/csv/${path}`, { key: t.key }); expect(r.status).toBe(200); return { text: await r.res.text(), left: JSON.parse(r.res.headers.get("x-purser-not-in-file") ?? "{}") as Record<string, { n: number; ids: string[] }> }; };
@@ -85,6 +89,14 @@ describe("what is no bill", () => {
     const { text, left } = await csv("xero/bills");
     expect(text).toContain(`(Purser ${bill})`); expect(text).not.toMatch(/AP-0002|AP-0003/);
     expect(left).toEqual({ held: { n: 1, ids: ["AP-0002"] } });
+  });
+
+  it("a bill whose supplier nobody accepted is in no file, and named as held; what is owed says it apart", async () => {
+    const bill = await file(NL, "bill.pdf", false);
+    await push();
+    const { text, left } = await csv("xero/bills");
+    expect(text).not.toContain(bill); expect(left).toEqual({ held: { n: 1, ids: [bill] } });
+    expect(await cloudInsights(new TenantDb(c.env.sql, t.id), NOW)).toMatchObject({ open_cents: { EUR: 48_400 }, not_in_books: { count: 1, cents: { EUR: 48_400 } } });
   });
 
   it("a reminder is none whatever the reader called it, until a person cleared that", async () => {
