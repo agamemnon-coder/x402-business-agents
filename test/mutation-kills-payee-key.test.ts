@@ -13,7 +13,7 @@ import { invoiceKeyLoose, namedInvoiceNos, negotiatedOriginal, referenceTokens, 
 describe("a payment reference's words (referenceTokens)", () => {
   it("drops the empty words around spaces and invisible characters, and reads any dash as '-'", () => {
     expect(referenceTokens(" NW-10 ")).toEqual(["NW-10"]);
-    expect(referenceTokens("NW​-10")).toEqual(["NW-10"]);
+    expect(referenceTokens("NW\u200B-10")).toEqual(["NW-10"]);
     expect(referenceTokens("NW–10")).toEqual(["NW-10"]);
   });
 

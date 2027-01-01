@@ -2,6 +2,7 @@
 // payable twice, a re-run that skipped the floor, two payments executed at once that both broke the EUR floor, payout
 // settings outside EUR and USD that no Face ID guarded, a route's per-payout limit found only at Airwallex, and a new
 // supplier created twice after a lost answer. All against the in-memory Airwallex stand-in: no outside call, test money.
+import "./support/fixedDay.js";
 import { standInBank, standInCheckedAdd } from "./support/standInBank.js";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";

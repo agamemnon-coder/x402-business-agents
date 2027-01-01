@@ -74,7 +74,7 @@ export function clean(s: unknown, max = MAX_FIELD): string {
   // Until none is left: removing one marker can join the halves of another ("<!-<!---->-" leaves "<!--").
   for (let prev = ""; prev !== t; ) { prev = t; t = t.replace(/<!--|--!?>/g, ""); }
   // A zero-width space after the @ keeps the text readable and stops GitHub from notifying the name.
-  t = t.replace(/@(?=[A-Za-z0-9_])/g, "@​").trim();
+  t = t.replace(/@(?=[A-Za-z0-9_])/g, "@\u200B").trim();
   return t.length > max ? `${t.slice(0, max)} …(cut)` : t;
 }
 const oneLine = (s: unknown, max = 200) => clean(s, max).replace(/\s+/g, " ");

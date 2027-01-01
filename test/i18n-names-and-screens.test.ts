@@ -44,7 +44,7 @@ describe("a supplier's name in its own alphabet (root cause 1)", () => {
     expect(codes(assess(GREEK.normalize("NFD"), GR))).toEqual([]);
     expect(codes(assess(`  ${BULG.replace(/ /g, "  ")} `, BG))).toEqual([]);
     expect(codes(assess("Ｂｅｒｇｔｅｘ Ｔｅｘｔｉｌ ＧｍｂＨ", DE))).toEqual([]);
-    expect(canonicalName("Ａ​ Ｂ")).toBe("A B");
+    expect(canonicalName("Ａ\u200B Ｂ")).toBe("A B");
   });
 
   it("in capitals, or without its legal form, in the same alphabet, is that supplier", () => {

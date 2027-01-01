@@ -8,7 +8,7 @@ import { sampleInvoice, sampleJournal, samplePayment, sampleVendor } from "./fak
 describe("a supplier", () => {
   it("passes when sound", () => expect(validateVendor(sampleVendor())).toEqual([]));
   it("names each problem: no id, no name, a hidden character, the currency, the IBAN hash, the IBAN and the BIC", () => {
-    expect(validateVendor({ ...sampleVendor(), id: "", name: "  ", vatId: "DE1‮23", currency: "eur", ibanSha256: "xyz", iban: "DE89 3704", bic: "COBA" })).toEqual([
+    expect(validateVendor({ ...sampleVendor(), id: "", name: "  ", vatId: "DE1\u202E23", currency: "eur", ibanSha256: "xyz", iban: "DE89 3704", bic: "COBA" })).toEqual([
       "vendor: no id",
       "vendor: no name",
       "vendor : the VAT number holds control or direction characters",
@@ -37,7 +37,7 @@ describe("an invoice", () => {
   });
   it("names a line without an account, an unknown VAT code and a hidden character in a description", () => {
     const inv = sampleInvoice();
-    const lines = [{ ...inv.lines[0]!, glAccount: "", description: "Jackets​" }, { ...inv.lines[1]!, vatCode: "NL6" as never }];
+    const lines = [{ ...inv.lines[0]!, glAccount: "", description: "Jackets\u200B" }, { ...inv.lines[1]!, vatCode: "NL6" as never }];
     expect(validateInvoice({ ...inv, lines })).toEqual([
       "invoice INV-1: the description of line 1 holds control or direction characters",
       "invoice INV-1: line 1 has no GL account",

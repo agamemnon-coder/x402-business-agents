@@ -131,6 +131,42 @@ export function fromAddressOf(raw: Uint8Array): string | null {
   return froms.length === 1 ? addressOf(froms[0]!.value) : null;
 }
 
+/** One encoded word of a name (RFC 2047) as the words it stands for; null when it cannot be read. */
+function encodedWord(set: string, how: string, text: string): string | null {
+  try {
+    const raw = how.toLowerCase() === "b" ? atob(text) : text.replace(/_/g, " ").replace(/=([0-9a-f]{2})/gi, (_m, h: string) => String.fromCharCode(parseInt(h, 16)));
+    return new TextDecoder(set.split("*")[0]!, { fatal: true }).decode(Uint8Array.from(raw, (c) => c.charCodeAt(0)));
+  } catch { return null; }
+}
+
+/**
+ * The address a mail is kept under, to know its sender by again (1 Jan 2027): read from the whole From line, the very line the
+ * sender check judged, before anything of it is cut off for show. "" where the line is not plainly one address: the name
+ * beside it is the sender's to choose, so one that holds another address, or cannot be read, makes it nobody's. So do a
+ * comment, a group, a second address, a second From line and a line past MOST_FROM. The name may repeat the address itself.
+ */
+export function senderAddressOf(raw: Uint8Array): string {
+  const froms = headersOf(raw).filter((h) => h.name === "from"), line = froms.length === 1 ? froms[0]!.value : "", address = addressOf(line);
+  if (!address) return "";
+  // What stands outside quotes: the address itself has to, and a comment, a group or a list shows there.
+  const quoted: string[] = [], bare = line.replace(/"((?:[^"\\]|\\.)*)"/g, (_m, q: string) => { quoted.push(q.replace(/\\(.)/g, "$1")); return " "; });
+  const at = bare.toLowerCase().lastIndexOf(address);
+  if (at < 0 || /[():;,]/.test(bare)) return "";
+  let read = true;
+  const says = [...quoted, bare.slice(0, at).replace(/<$/, "")].map((name) => {
+    // The header's bytes were read one by one: a name sent as it is stands in UTF-8.
+    let n = name;
+    try { n = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(name, (c) => c.charCodeAt(0))); } catch { /* in no set that is named: as it was read */ }
+    n = n.replace(/=\?([^?\s]{1,40})\?([bq])\?([^?\s]*)\?=/gi, (_m, set: string, how: string, text: string) => { const w = encodedWord(set, how, text); if (w === null) read = false; return w ?? ""; });
+    return n.normalize("NFKC").trim().toLowerCase();
+  });
+  return read && says.every((n) => n === address || !/[@<>]/.test(n)) ? address : "";
+}
+/** The address of a document's mail as the ledger keeps it. One from before it was kept is read from the line, unless that was cut at its most and may have lost the address itself. */
+export const keptSender = (k: { address: string | null; line: string | null }): string => k.address ?? (k.line && k.line.length !== KEPT_LINE ? addressOf(k.line) ?? "" : "");
+/** How much of a From line is kept to show. */
+export const KEPT_LINE = 200;
+
 /** Names under which others register their own (a hosting company's, a second level sold as a suffix): never one owner's domain. */
 const SHARED = new Set(["amazonaws.com", "appspot.com", "asso.fr", "azurewebsites.net", "blogspot.com", "br.com", "business.site", "cloudapp.net", "cloudfront.net", "cn.com", "de.com", "duckdns.org", "eu.com", "eu.org", "firebaseapp.com", "fly.dev",
   "gappssmtp.com", "gb.net", "github.io", "gitlab.io", "gouv.fr", "gr.com", "herokuapp.com", "hubspotemail.net", "jpn.com", "mailgun.org", "myshopify.com", "netlify.app", "ngrok.io", "onmicrosoft.com", "onrender.com", "pages.dev", "police.uk", "ru.com",

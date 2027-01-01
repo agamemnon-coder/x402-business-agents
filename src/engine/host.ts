@@ -70,7 +70,7 @@ import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from ".
 import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
-import { addressOf } from "../lib/mailAuth.js";
+import { keptSender } from "../lib/mailAuth.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -4509,10 +4509,10 @@ export class EngineHost {
   knownMailSender(address: string): "paid" | "on_file" | null {
     const a = address.toLowerCase(), { db } = this.deps;
     if (!a.includes("@")) return null;
-    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from') AS sender, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
+    const rows = db.prepare(`SELECT i.id, i.status, d.source, json_extract(d.meta_json, '$.from_address') AS address, json_extract(d.meta_json, '$.from') AS line, json_extract(d.meta_json, '$.sender_auth') AS auth, json_extract(d.meta_json, '$.printed_addresses') AS printed
       FROM ap_documents d JOIN ap_invoices i ON i.doc_sha256 = d.sha256
-      WHERE i.status <> 'rejected' AND (instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0 OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a) as { id: string; status: string; source: string; sender: string | null; auth: string | null; printed: string | null }[];
-    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && addressOf(r.sender ?? "") === a);
+      WHERE i.status <> 'rejected' AND (json_extract(d.meta_json, '$.from_address') = ? OR (json_extract(d.meta_json, '$.from_address') IS NULL AND instr(lower(json_extract(d.meta_json, '$.from')), ?) > 0) OR (d.source <> 'email' AND instr(json_extract(d.meta_json, '$.printed_addresses'), ?) > 0))`).all(a, a, a) as { id: string; status: string; source: string; address: string | null; line: string | null; auth: string | null; printed: string | null }[];
+    const wrote = rows.filter((r) => r.source === "email" && r.auth?.startsWith("pass") && keptSender(r) === a);
     if (wrote.some((r) => r.status === "paid")) return "paid";
     const onFile = db.prepare("SELECT 1 FROM beneficiaries WHERE status = 'ACTIVE' AND iban_sha256 = ?");
     return [...wrote, ...rows.filter((r) => r.source !== "email" && r.printed?.split(" ").includes(a))].some((r) => {

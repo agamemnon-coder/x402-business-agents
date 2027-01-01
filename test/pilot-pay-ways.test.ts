@@ -1,6 +1,7 @@
 // What a pilot met on the way to a payment (27 Dec 2026): an invoice that prints no BIC of a supplier whose account is the one
 // on file; a payment that needs two people where only one can sign; the call-backs before the first passkey; a link that
 // was opened before. Each with its refusal: no other account and no other printed BIC ever goes through because of it.
+import "./support/fixedDay.js";
 import Database from "better-sqlite3";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MANUFACTURER } from "../src/config/payees.js";

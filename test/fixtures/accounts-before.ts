@@ -263,36 +263,3 @@ export const pushHolds = (text: string): boolean => PUSH_IBAN.test(text) || PUSH
 export const hubHolds = (text: string): boolean => /\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b/.test(text);
 export const noteHolds = (text: string): boolean => /\b[A-Za-z]{2}\d{2}(?:[ ]?[A-Za-z0-9]){11,30}\b/.test(text);
 export const proofHolds = (s: string): boolean => holdsAccountOrAddress(s) || /\b[A-Z]{2}\d{2}[A-Z0-9 ]{10,}/.test(s);
-// src/policy/printedContacts.ts
-export function withoutIbans(text: string, printed = false): string {
-  // One entry per UTF-16 unit, as the pattern and the positions below count: an emoji is two of them, so a list of
-  // whole characters would blank what stands after the IBAN and leave the IBAN (the review of 22 Dec 2026).
-  const out = text.split("");
-  const start = /(?<![A-Za-z0-9])[A-Za-z]{2}\d{2}/g;
-  for (let m = start.exec(text); m; m = start.exec(text)) {
-    const len = IBAN_LENGTHS[m[0].slice(0, 2).toUpperCase()];
-    if (!len) continue;
-    let i = m.index;
-    let got = "";
-    while (i < text.length && got.length < len) {
-      const ch = text[i]!;
-      if (/[A-Za-z0-9]/.test(ch)) { got += ch; i++; continue; }
-      // One space between groups, and only between two characters of the account.
-      if (ch === " " && got.length > 0 && /[A-Za-z0-9]/.test(text[i + 1] ?? "")) { i++; continue; }
-      break;
-    }
-    if (got.length !== len || !ibanValid(got)) continue;
-    if (printed && !asPrinted(text.slice(m.index, i))) continue;
-    for (let k = m.index; k < i; k++) out[k] = " ";
-    start.lastIndex = i;
-  }
-  return out.join("");
-}
-
-const DIGITS_ONLY = new Set(["AT", "BE", "CZ", "DE", "DK", "EE", "ES", "FI", "HR", "HU", "IS", "LT", "NO", "PL", "PT", "RS", "SE", "SI", "SK"]);
-
-const asPrinted = (iban: string): boolean => {
-  const groups = iban.split(" ");
-  return groups.every((g, i) => (i < groups.length - 1 ? g.length === 4 : groups.length === 1 || g.length <= 4)) && (!DIGITS_ONLY.has(iban.slice(0, 2).toUpperCase()) || !/[A-Za-z]/.test(iban.slice(2)));
-};
-

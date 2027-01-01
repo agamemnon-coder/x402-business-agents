@@ -24,7 +24,7 @@ export const STYLED = ["ROADMAP.md", "SECURITY.md", "GOVERNANCE.md", "CONTRIBUTI
   "docs/security/release-verification.md", "docs/security/osps-baseline.md", "docs/evidence/observatory.md", "docs/evidence/accessibility-axe.md", "docs/evidence/fuzzing-coverage-guided.md",
   "docs/badges.md", "docs/ai-engineering.md", "docs/agentic-banking.md"];
 /** Pages that carry the house-style badges (the judge-facing READMEs' header is test/readme-headers.test.ts's). */
-const BADGED = [...new Set([...STYLED, "docs/README.md"])];
+const BADGED = [...new Set([...STYLED, "docs/README.md", "docs/all.md"])];
 
 const withoutFences = (md: string) => md.replace(/^(```|~~~)[\s\S]*?^\1/gm, "");
 const withoutCode = (md: string) => withoutFences(md).replace(/`[^`\n]*`/g, "``");

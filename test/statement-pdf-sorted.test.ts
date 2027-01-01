@@ -6,7 +6,7 @@ import { clean, shortReason } from "../src/vault/statementPdf.js";
 
 describe("the sorted invoices' text in the books PDF", () => {
   it("drops soft hyphens and zero-width characters", () => {
-    expect(clean("co­de 2026-1​0-01 EUR⁠ 38.50 No﻿ supplier")).toBe("code 2026-10-01 EUR 38.50 No supplier");
+    expect(clean("co\u00ADde 2026-1\u200B0-01 EUR\u2060 38.50 No\uFEFF supplier")).toBe("code 2026-10-01 EUR 38.50 No supplier");
   });
   it("keeps a short reason whole and cuts a long one at a word, about 140 characters, with an ellipsis", () => {
     expect(shortReason("Coded to 6900 with P21.")).toBe("Coded to 6900 with P21.");

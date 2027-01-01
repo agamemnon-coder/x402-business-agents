@@ -33,7 +33,7 @@ ROLES=https://management.azure.com
 POLL=${POLL_SECONDS:-10}
 TRIES=${OWNER_TRIES:-30}
 WORK=$(mktemp -d)
-OPENED="" VAULT="" RIGHTS=() READERS=() RUNS=""
+OPENED="" AT="" VAULT="" RIGHTS=() READERS=() RUNS=""
 
 say() { echo "$*" >&2; }
 stop() { say "STOPPED: $*"; exit 1; }
@@ -537,12 +537,23 @@ STEPS
   say "Now give: bash owner.sh values"
 }
 
-# The address this shell has on the internet, as the vault of the server sees it: it says so when it refuses, and no other site has to be asked.
+# The address this shell has on the internet, as the vault of the server sees it, in AT: it says so when it refuses, and no other site has to be
+# asked. It tells only who may look in it; to another it says that, and no address (1 January 2027). So this person gets the smallest right, the
+# names and no secret, for as long as the command runs.
 my_address() {
-  local id
-  id=$(the_vault)
-  az keyvault secret list --vault-name "${id##*/}" --query "[].name" -o tsv > /dev/null 2> "$WORK/error" || true
-  grep -oE 'Client address: ([0-9]{1,3}\.){3}[0-9]{1,3}' "$WORK/error" | grep -oE '[0-9.]+$' | head -1
+  local id n
+  AT="" id=$(the_vault)
+  [ "$(grep -c . <<< "$id")" = 1 ] || stop "there is not exactly one vault for the secrets in $GROUP. Nothing was asked and nothing was spent"
+  lend "Key Vault Reader" "$id"
+  say "Asking the vault which address this shell has. A new right takes a minute or more to work."
+  for ((n = 1; n <= TRIES; n++)); do
+    if az keyvault secret list --vault-name "${id##*/}" --query "[].name" -o tsv > /dev/null 2> "$WORK/error"; then stop "the vault lets this shell in as it is, so it did not say its address: does it let in everybody? Nothing was asked and nothing was spent"; fi
+    AT=$(grep -oE 'Client address: ([0-9]{1,3}\.){3}[0-9]{1,3}' "$WORK/error" | grep -oE '[0-9.]+$' | head -1 || true)
+    [ -z "$AT" ] || return 0
+    sleep "$POLL"
+  done
+  sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/(an id)/g' "$WORK/error" >&2
+  stop "the vault did not say which address this shell has. Nothing was asked and nothing was spent"
 }
 let_in() { # <account> <role> <address>
   local n
@@ -597,8 +608,8 @@ measure_ask() {
   say ""
   (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
   agreed "it answer"
-  at=$(my_address)
-  [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
+  my_address
+  at=$AT
   say "Letting this shell in ($at). A new right takes some minutes to work."
   n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
   for ((n = 1; n <= TRIES * 3; n++)); do model_answers "$models" && break; sleep "$POLL"; done
@@ -618,8 +629,8 @@ measure_readers() {
   say ""
   (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
   agreed "them read"
-  at=$(my_address)
-  [ -n "$at" ] || stop "the address of this shell could not be told: does the vault let in everybody? Nothing was asked and nothing was spent"
+  my_address
+  at=$AT
   say "Letting this shell in ($at). A new right takes some minutes to work."
   n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
   n=${documents#https://}; let_in "${n%%.*}" "Cognitive Services User" "$at"

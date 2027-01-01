@@ -37,7 +37,7 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       # Chromium (with its system libraries), OPA checked against its SHA-256, xmllint; the pins CI uses
       # (test/devcontainer.test.ts holds them equal to ci.yml's).
       - name: Test tools (Chromium, OPA, xmllint)

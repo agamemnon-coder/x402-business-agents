@@ -5,7 +5,8 @@ shows, with a classical and a post-quantum signature in one touch.** The success
 (the image on branch `security-appliance`, `appliance/`): the same idea, that the approval happens on hardware Purser
 trusts rather than on the computer the money moves through, in a device that fits in a pocket.
 
-*4 December 2026. A design, not a product: nothing here has been built, certified or tested on hardware. Prices and
+*4 December 2026. A design, not a product: the device shown here has not been built, certified or tested. Its firmware first ran on
+a development key, a SoloKeys Solo 2 Hacker, on 19 December 2026: 11 of 12 checks passed ([record](../../docs/runs/2026-12-19-purser-key-solo2-hardware.md)). Prices and
 sizes marked as estimates are estimates. Test money only: the screen in the renders shows fictional test data.*
 
 ![Purser Key, concept render: an anodised aluminium device with an e-paper screen showing a sample approval of EUR 1,850.00 to Demo Supplier GmbH, and a fingerprint sensor; a second device behind it shows the etched Purser Security mark](renders/purser-key-hero.png)

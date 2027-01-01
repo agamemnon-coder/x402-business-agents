@@ -49,10 +49,10 @@ describe("the strict XML reader", () => {
 
   it("reads UTF-8 only: a declared other encoding, UTF-16, invalid bytes and control characters are refused", () => {
     expect(refusedAs('<?xml version="1.0" encoding="ISO-8859-1"?><a/>')).toBe("encoding");
-    expect(refusedAs(Buffer.from("﻿<a/>", "utf16le"))).toBe("encoding");
+    expect(refusedAs(Buffer.from("\uFEFF<a/>", "utf16le"))).toBe("encoding");
     expect(refusedAs(Uint8Array.from([0x3c, 0x61, 0x3e, 0xff, 0xfe, 0x3c, 0x2f, 0x61, 0x3e]))).toBe("encoding");
     expect(refusedAs("<a>\u0007</a>")).toBe("char");
-    expect(parseXmlStrict(Buffer.from('﻿<?xml version="1.0" encoding="utf-8"?><a>é</a>', "utf8")).text).toBe("é");
+    expect(parseXmlStrict(Buffer.from('\uFEFF<?xml version="1.0" encoding="utf-8"?><a>é</a>', "utf8")).text).toBe("é");
   });
 
   it("caps size, depth, element count and attributes, and refuses past them (never truncates)", () => {
