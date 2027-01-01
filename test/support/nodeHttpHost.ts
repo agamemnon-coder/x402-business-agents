@@ -23,9 +23,10 @@ export function publicFolder(dir: string): string {
 }
 
 /** The program, built into `dir`/app, and the repository's files it is made of. */
-export async function built(dir: string): Promise<{ app: string; inputs: string[] }> {
-  const app = join(dir, "app");
-  return { app, inputs: await buildNodeHost(app, publicFolder(join(dir, "public"))) };
+export async function built(dir: string, /** Another sanctions list than the committed one (./listOfToday.ts). */ list?: string): Promise<{ app: string; inputs: string[] }> {
+  const app = join(dir, "app"), files = publicFolder(join(dir, "public"));
+  if (list !== undefined) writeFileSync(join(files, "assets/sanctions-list.json"), list);
+  return { app, inputs: await buildNodeHost(app, files) };
 }
 
 const key = (n: number): string => Buffer.alloc(32, n).toString("base64");
