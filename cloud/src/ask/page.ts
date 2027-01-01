@@ -174,9 +174,6 @@ export const ASK_MARK: El[] = [
 ];
 /** The mark's colours from the theme (the site header's --mk-bg and --mk-ink), on every page that draws it. */
 export const ASK_MARK_CSS = ".mk-bg{fill:var(--mk-bg,#000)}.mk-ink{stroke:var(--mk-ink,#fff)}";
-const svgOf = (els: El[], size: number, viewBox: string, cls = "") =>
-  `<svg${cls ? ` class="${cls}"` : ""} width="${size}" height="${size}" viewBox="${viewBox}" aria-hidden="true" focusable="false">${els.map(([t, a]) => `<${t} ${Object.entries(a).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("")}</svg>`;
-export const askMarkSvg = (size = 32, cls = "") => svgOf(ASK_MARK, size, "0 0 32 32", cls);
 
 /** Small line icons (24 grid, stroke currentColor). */
 const ICON: Record<string, string[]> = {

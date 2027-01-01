@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { affecting, due, imagePackageNames, newSecurity, parseUpdateinfo } from "../scripts/os-advisories.js";
+import { affecting, due, heldText, imagePackageNames, movedPin, newSecurity, parseUpdateinfo, readHeld } from "../scripts/os-advisories.js";
 
 const update = (o: { id: string; type?: string; severity?: string; pkgs: string[]; desc?: string; issued?: string }) => `
   <update from="updates@fedoraproject.org" status="stable" type="${o.type ?? "security"}" version="2.0">
@@ -42,7 +42,7 @@ describe("the image's packages against Fedora's security advisories", () => {
 
   it("reports only security advisories published after the pinned compose, for a package the image carries", () => {
     const names = new Set(["openssl-libs", "kernel-core", "chromium", "bash"]);
-    const hit = affecting(newSecurity(pinned, latest), names);
+    const hit = affecting(newSecurity(pinned.map((a) => a.id), latest), names);
     expect(hit.map((h) => [h.id, h.matched])).toEqual([["FEDORA-2026-bb00000002", ["kernel-core"]], ["FEDORA-2026-cc00000003", ["chromium"]]]);
     expect(hit.find((h) => h.id === "FEDORA-2026-bb00000002")!.kernel).toBe(true);
   });
@@ -57,6 +57,28 @@ describe("the image's packages against Fedora's security advisories", () => {
     const names = imagePackageNames();
     expect(names.size).toBeGreaterThan(60);
     for (const n of ["chromium", "cryptsetup", "systemd", "kernel-core"]) expect(names.has(n), n).toBe(true);
+  });
+});
+
+// 1 Jan 2027: the first weekly look failed on a 404. Fedora had removed the pinned compose, so its feed could not be read.
+describe("what the pinned compose already held (appliance/pins/updates-security.txt)", () => {
+  const C = "Fedora-45-updates-20270101.0", SHA = "a".repeat(64), other = "b".repeat(64);
+  const held = heldText(C, SHA, parseUpdateinfo(feed(update({ id: "FEDORA-2026-bb00000002", pkgs: ["x"] }), update({ id: "FEDORA-2026-aa00000001", pkgs: ["y"] }), update({ id: "FEDORA-2026-cc00000003", type: "bugfix", pkgs: ["z"] }))));
+  it("refuses a list of another compose, of other bytes, an empty one, and a line that is no advisory", () => {
+    expect(() => readHeld(held, "Fedora-45-updates-20261211.0", SHA)).toThrow(/not of the pinned compose/);
+    expect(() => readHeld(held, C, other)).toThrow(/not of the pinned compose/);
+    expect(() => readHeld(`compose ${C}\nrepomd-sha256 ${SHA}\n`, C, SHA)).toThrow(/no advisory/);
+    expect(() => readHeld(`${held}rm -rf /\n`, C, SHA)).toThrow(/a line that is none/);
+  });
+  it("holds the security advisories only, in order", () => expect(readHeld(held, C, SHA)).toEqual(["FEDORA-2026-aa00000001", "FEDORA-2026-bb00000002"]));
+  it("is committed for the compose that is pinned now", () => {
+    const env = readFileSync("appliance/pins/inputs.env", "utf8"), of = (k: string) => new RegExp(`^${k}=(.*)$`, "m").exec(env)![1]!;
+    expect(readHeld(readFileSync("appliance/pins/updates-security.txt", "utf8"), of("FEDORA_UPDATES_COMPOSE"), of("FEDORA_UPDATES_REPOMD_SHA256")).length).toBeGreaterThan(100);
+  });
+  it("moves the two lines of the pin and no other, and stops when one is missing", () => {
+    const env = "# a\nFEDORA_UPDATES_COMPOSE=old\nFEDORA_UPDATES_REPOMD_SHA256=old\nFEDORA_GA_COMPOSE=ga\n";
+    expect(movedPin(env, C, SHA)).toBe(`# a\nFEDORA_UPDATES_COMPOSE=${C}\nFEDORA_UPDATES_REPOMD_SHA256=${SHA}\nFEDORA_GA_COMPOSE=ga\n`);
+    expect(() => movedPin("FEDORA_UPDATES_COMPOSE=old\n", C, SHA)).toThrow(/REPOMD_SHA256 once/);
   });
 });
 

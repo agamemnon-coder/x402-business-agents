@@ -15,7 +15,7 @@
 //   already pins it. One long-lived hash-based key to guard and publish, not two. Domain separation keeps the uses
 //   apart: the co-signature is made under its own FIPS 205 context string (COSIGN_CONTEXT, "purser.transparency-
 //   statement/v1", against the seal's "purser.anchor-root/v1") and its message starts with that context, so a
-//   co-signature is never a valid seal leg, nor a seal leg a co-signature (test/transparency-pq.test.ts).
+//   co-signature is never a valid seal leg, nor a seal leg a co-signature (test/transparency.test.ts).
 // - Trust is pinned by the verifier: the SLH-DSA public key is the committed file PQ_PUBLIC_KEY_FILE, never a key the
 //   record brings. Without that file, a co-signature is reported as not checked.
 //

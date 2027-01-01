@@ -1869,8 +1869,8 @@ ${/* prefers-reduced-motion: the end state, at once. */ ""}
   .story *, .story *::before, .story *::after { animation: none !important; transition: none !important; }
 }`;
 
-/** The stage (Max, 10 Nov: "same level as the homepage"): each screen and the diagram sit on the dark stage of Home's demo
- * card (src/redesign/heroDemo.ts), in both themes: its palette (the site's own dark tokens, so every contrast the dark theme
+/** The stage (Max, 10 Nov: "same level as the homepage"): each screen and the diagram sit on the dark stage Home's demo
+ * card had then, in both themes: its palette (the site's own dark tokens, so every contrast the dark theme
  * passes holds here), the violet and orange glow, the faint grid. On it: the progress as Home's step chips; the Face ID
  * moment as a phone screen whose ring scans once and whose tick draws in; the hash typing in; the refusal shaken and
  * stamped; the money line Agent → Purser → Airwallex lit with a pulse; the end as a receipt card. Words and behaviour are

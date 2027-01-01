@@ -39,7 +39,7 @@ export const PaymentTerms = z.union([
       due_date: DAY.optional(), memo: UntrustedText(500).optional(),
     }),
   }),
-  // An Agentic Commerce Protocol checkout a merchant returned to an agent (src/headless/acp.ts): a proposal source only.
+  // An Agentic Commerce Protocol checkout a merchant returned to an agent: a proposal source only.
   z.strictObject({
     acp: z.strictObject({
       checkout_session_id: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/), merchant: NAME, total_cents: CENTS, currency: CURRENCY,

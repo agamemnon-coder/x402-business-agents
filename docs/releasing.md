@@ -94,7 +94,7 @@ in git and on GitHub, where the docs show them.
 What is kept was found by running the whole test suite on an extracted archive (19 November, 685 test files), then
 the files that failed again until none failed for a missing file: the README's images (a test lists
 `docs/assets/readme/`), `docs/assets/media/` and `docs/assets/screens/` with the READMEs that describe them, the images
-the site's pages embed (`docs/assets/try-walk/`, the built-with logo, the social preview), the submission form's
+the site's pages embed (the built-with logo, the social preview), the submission form's
 screenshots, and every image a document links to (the relative-link test checks each one exists). Nothing outside
 `docs/` is left out: `src/` keeps its film stills and logos. Three test files cannot pass on any tarball, with or without
 this change: two run `git ls-files` (there is no `.git`), and one (`test/cloud-engine-bundle.test.ts`) failed the same

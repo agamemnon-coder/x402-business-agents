@@ -1,4 +1,4 @@
-// A runner's key to Purser Cloud renews itself (checklist X-PLAN-003, P04-017; src/cloudsync/keyFile.ts). The runner makes
+// A runner's key to Purser Cloud renews itself (checklist X-PLAN-003, P04-017; src/cloudsync/keyRenewal.ts). The runner makes
 // the next secret, writes it down, and offers its SHA-256 under the present one. The first request with the next secret
 // puts it in the place of the present one, in one statement: from then on the old one opens nothing, and the key lives
 // another 90 days. Until then both open, so a lost answer locks nobody out.

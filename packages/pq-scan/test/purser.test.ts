@@ -6,8 +6,7 @@
 //   classical strength, quantum category and OID; the scanner finds no asset the CBOM lacks;
 // - the scanner adds no file: since the integration of 4 Dec 2026 scripts/cbom.ts's patterns accept any quote style, so
 //   the browser scripts inside TypeScript strings that call crypto.subtle.digest('SHA-256', ...) in single quotes
-//   (cloud/src/console.ts, cloud/src/vaultView.ts, cloud/src/keyLogView.ts), which this scanner found first, are in the
-//   CBOM too;
+//   (cloud/src/console.ts, cloud/src/keyLogView.ts), which this scanner found first, are in the CBOM too;
 // - the only CBOM assets out of its reach are platform TLS that no file configures and algorithms the CBOM says none of is
 //   shipped (assets with no occurrences);
 // - the steward's algorithm findings (ids and severities) are the scanner's, today, in 2031 and in 2036.
@@ -54,7 +53,7 @@ describe("purser-pq-scan on Purser agrees with docs/security/cbom.cdx.json", () 
     }
     expect(extras).toEqual([]);
     const sha = committed.find((c) => c["bom-ref"] === "crypto/algorithm/sha-256")!.evidence!.occurrences.map((o) => o.location);
-    expect(sha).toEqual(expect.arrayContaining(["cloud/src/console.ts", "cloud/src/vaultView.ts"]));
+    expect(sha).toEqual(expect.arrayContaining(["cloud/src/console.ts", "cloud/src/keyLogView.ts"]));
   });
 
   it("leaves out only the platform's TLS (no file configures it) and algorithms none shipped, and agrees on strength, quantum category and OID", () => {

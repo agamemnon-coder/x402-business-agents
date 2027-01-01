@@ -1,8 +1,7 @@
 // .zap/rules.tsv, the accepted findings of the nightly ZAP baseline (.github/workflows/dast-zap-nightly.yml). ZAP 2.17's
 // zap-baseline.py runs through the Automation Framework, which turns each OUTOFSCOPE line into an alert filter with
 // `urlRegex: true`; ZAP matches that regex against the WHOLE alert URL (Java's Matcher.matches), not a prefix. A
-// prefix pattern such as `^https://…/lab\?run=` therefore filtered nothing, and 10031 on /lab?run=all failed every
-// nightly run from the first. Each out-of-scope line is checked here as ZAP reads it: a whole-URL match, on the URL
+// prefix pattern therefore filtered nothing and failed every nightly run from the first. Each out-of-scope line is checked here as ZAP reads it: a whole-URL match, on the URL
 // it is for, and on no other page.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -13,6 +12,7 @@ import { tryPageResponse } from "../cloud/src/tryPage.js";
 import { pilotFivePageResponse } from "../cloud/src/try/pilotFivePage.js";
 import { pageResponse } from "../worker/src/core.js";
 import { REPORT_TO, withBaseline } from "../cloud/src/baseHeaders.js";
+import { ORIGIN, testCloud } from "./support/cloud.js";
 
 const lines = readFileSync(".zap/rules.tsv", "utf8").split("\n").filter((l) => l.trim() && !l.startsWith("#"));
 const rows = lines.map((l) => l.split("\t"));
@@ -31,58 +31,61 @@ describe("the nightly ZAP rules file", () => {
     }
   });
 
-  it("10031 (a fixed id=\"all\" link, the parameter not reflected): only /lab?run=…, as the whole URL", () => {
-    expect(filtered("10031", `${KIT11}/lab?run=all`)).toBe(true);
-    expect(filtered("10031", `${KIT11}/lab?run=billing`)).toBe(true);
-    expect(filtered("10031", `${KIT11}/lab`)).toBe(false);
-    expect(filtered("10031", `${KIT11}/try?run=all`)).toBe(false);
-    expect(filtered("10031", `https://purser-try.max-31b.workers.dev/lab?run=all`)).toBe(false);
-  });
-
-  // 24 Dec 2026 (issue #728): ZAP sees lang=nl in the address and <html lang="nl"> in the page.
-  it("10031 on /pilot?lang=nl: that one address; any other value of lang gives the English page and is not in it", async () => {
-    expect(filtered("10031", `${KIT11}/pilot?lang=nl`)).toBe(true);
-    for (const u of ["/pilot", "/pilot?lang=en", "/pilot?lang=nl&x=1", "/pilot?lang=nl%22", "/pilot?signin=failed&lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
-    // A long word: the page holds random letters of its own (its bot check), and two of them turn up by chance.
-    const html = async (lang: string) => {
-      const r = await pilotFivePageResponse(new URL(`${KIT11}/pilot?lang=${encodeURIComponent(lang)}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
-      expect(r?.status).toBe(200);
-      return r!.text();
-    };
-    expect(await html("nl")).toContain('<html lang="nl"');
-    for (const bad of ['zqhostile"onload=zqhostile1', "zqhostile'><script>zqhostile2</script>", "NLzqhostile3", "nl zqhostile4", "zqhostile5"]) {
-      const page = await html(bad);
-      expect(page, bad).toContain('<html lang="en"');
-      expect(page, bad).not.toContain("zqhostile");
-    }
-  });
-
-  it("10031 on /try/full?lang=nl: the same, that one address", async () => {
-    expect(filtered("10031", `${KIT11}/try/full?lang=nl`)).toBe(true);
-    for (const u of ["/try/full", "/try/full?lang=en", "/try/full?lang=nl&x=1", "/try/full?lang=nl%22", "/try/fuller?lang=nl"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
-    const html = (lang: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full?lang=${encodeURIComponent(lang)}`), { origin: KIT11, rpId: "purseragent.com" } as never).text();
-    expect(await html("nl")).toContain('<html lang="nl"');
-    for (const bad of ['zqhostile9"onload=zqhostile9', "zqhostile9'><script>zqhostile9</script>", "NLzqhostile9", "nl zqhostile9"]) {
-      const page = await html(bad);
-      expect(page, bad).toContain('<html lang="en"');
-      expect(page, bad).not.toContain("zqhostile9");
-    }
-  });
-
   const pilot = (query: string) => pilotFivePageResponse(new URL(`${KIT11}/pilot${query}`), { rpId: "purseragent.com", tryIt: {}, sql: null as never }, async () => true, async () => null);
   const tryFull = (query: string) => tryPageResponse(new Request(KIT11), new URL(`${KIT11}/try/full${query}`), { origin: KIT11, rpId: "purseragent.com" } as never);
-  const HOSTILE = ['zqhostile9"onload=zqhostile9', "zqhostile9'><script>zqhostile9</script>", "robzqhostile9"];
+  // A long word: the trial page holds random letters of its own (its bot check), and two of them turn up by chance.
+  const HOSTILE = ['zqhostile9"onload=zqhostile9', "zqhostile9'><script>zqhostile9</script>", "robzqhostile9", "NLzqhostile9", "nl zqhostile9"];
+  /** Every parameter a public page's link or form sends, and one that no page knows. */
+  const PARAMS = ["lang", "ref", "run", "v", "tour", "present", "signin", "scenario", "bank", "amount", "iban", "payee_name", "invoice_no", "issue_date", "due_date", "note", "q", "zqhostile9"];
 
-  it("10031 on /rob?… and /pilot?ref=rob: those addresses, and nothing sent to either page is in it", async () => {
-    for (const u of ["/rob?amount=3&iban=x", "/rob?note", "/pilot?ref=rob"]) expect(filtered("10031", KIT11 + u), u).toBe(true);
-    for (const u of ["/rob", "/robots?x=1", "/pilot?ref=robin", "/pilot?ref=rob&x=1", "/pilot?ref=x"]) expect(filtered("10031", KIT11 + u), u).toBe(false);
+  it("10031 (a visitor's words in an attribute): ignored in ZAP; in code no public page gives back anything a visitor sends", async () => {
+    expect(rows.find((r) => r[0] === "10031")?.[1]).toBe("IGNORE");
     const pages = buildPages() as never;
+    let read = 0;
     for (const bad of HOSTILE) {
-      const v = encodeURIComponent(bad);
-      const rob = pageResponse(new Request(`${KIT11}/rob?amount=${v}&iban=${v}&payee_name=${v}&${v}=1`), pages);
-      expect(rob?.status).toBe(200);
-      expect(await rob!.text(), bad).not.toContain("zqhostile9");
-      expect(await (await pilot(`?ref=${v}`))!.text(), bad).not.toContain("zqhostile9");
+      const q = `?${PARAMS.map((k) => `${k}=${encodeURIComponent(bad)}`).join("&")}`;
+      for (const path of [...INDEXABLE_PATHS, "/lab", "/offline", "/enrol", "/policy"]) {
+        const res = pageResponse(new Request(`${KIT11}${path}${q}`), pages);
+        if (!res || res.status !== 200) continue;
+        read++;
+        expect(await res.text(), `${path} ${bad}`).not.toContain("zqhostile9");
+      }
+      for (const res of [(await pilot(q))!, tryFull(q)]) {
+        expect(res.status).toBe(200);
+        const html = await res.text();
+        expect(html, bad).toContain('<html lang="en"');
+        expect(html, bad).not.toContain("zqhostile9");
+      }
+    }
+    expect(read).toBeGreaterThan(20 * HOSTILE.length);
+    for (const res of [(await pilot("?lang=nl"))!, tryFull("?lang=nl")]) expect(await res.text()).toContain('<html lang="nl"');
+  }, 60_000);
+
+  it("10096 (a number like a time): ignored in ZAP; every such number of the public pages is an amount in cents", async () => {
+    expect(rows.find((r) => r[0] === "10096")?.[1]).toBe("IGNORE");
+    const pages = buildPages() as never, like = /(?<![\w.])[12]\d{9}(?![\w.])/g;
+    const text = async (p: string) => { const r = pageResponse(new Request(`${KIT11}${p}`), pages); return r?.status === 200 ? r.text() : ""; };
+    const cents = new Set((await text("/t0-readback.json")).match(like) ?? []);
+    expect(cents.size).toBeGreaterThan(0);
+    const found: Record<string, string[]> = {};
+    // /books carries each ledger account's total, in cents, under the account's five-digit number.
+    const ledger = (t: string) => t.replace(/"\d{5}":-?\d+/g, "");
+    for (const p of INDEXABLE_PATHS) { const n = (ledger(await text(p)).match(like) ?? []).filter((x) => !cents.has(x)); if (n.length) found[p] = [...new Set(n)]; }
+    expect(found).toEqual({});
+  }, 60_000);
+
+  it("10050 (retrieved from cache): ignored in ZAP; in code only files named by their own bytes are kept, and the portal's pages never", async () => {
+    expect(rows.find((r) => r[0] === "10050")?.[1]).toBe("IGNORE");
+    const c = testCloud(), get = (p: string) => c.fetch(`${ORIGIN}${p}`);
+    const home = await get("/"), html = await home.text();
+    expect(home.headers.get("cache-control")).toBe("no-store");
+    const files = [...new Set(html.match(/\/assets\/portal\/[\w.-]+/g) ?? [])];
+    expect(files.length).toBeGreaterThan(1);
+    for (const f of files) {
+      expect(f).toMatch(/\b[0-9a-f]{12}\.[a-z0-9]+$/);
+      const res = await get(f);
+      expect([f, res.status, res.headers.get("cache-control")]).toEqual([f, 200, "public, max-age=31536000, immutable"]);
+      expect(res.headers.get("set-cookie")).toBeNull();
     }
   });
 
@@ -138,8 +141,9 @@ describe("the nightly ZAP rules file", () => {
     expect([...signin.matchAll(/_COOKIE = "([^"]+)"/g)].map((m) => m[1]!.startsWith("__Host-"))).toEqual([true, true]);
   });
 
-  it("10017 and 90003 (a script from another host, without an integrity hash): none, on any public page", () => {
-    for (const id of ["10017", "90003"]) expect(rows.find((r) => r[0] === id)?.[1], id).toBe("IGNORE");
+  // The one outside script (a visit counter) left the pages; since 1 Jan 2027 ZAP looks for one again.
+  it("10017 and 90003 (a script from another host, without an integrity hash): looked for, and none on any public page", () => {
+    for (const id of ["10017", "90003"]) expect(rows.filter((r) => r[0] === id), id).toEqual([]);
     const pages = buildPages() as never;
     for (const path of INDEXABLE_PATHS) {
       const res = pageResponse(new Request(`${KIT11}${path}`), pages);

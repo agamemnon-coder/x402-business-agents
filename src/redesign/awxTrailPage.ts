@@ -12,8 +12,6 @@ import { CALM_CSS } from "./partnerKit.js";
 import { KIT_CSS } from "./siteKit.js";
 import { DEMO_PATH } from "../ui/more.js";
 
-export const AWX_CALLS_PATH = "airwallex/calls";
-
 /** The six families the brief names, then logins and other, each with its count; zero counts are left out. */
 export const familyLine = (t: Trail): string => FAMILIES.filter((f) => t.byFamily[f]).map((f) => `${FAMILY_LABEL[f]} ${t.byFamily[f]}`).join(" · ");
 export const transferLine = (t: Trail): string => `${t.checks.transfers.match} of ${t.checks.transfers.total} transfers carry the signed hash`;

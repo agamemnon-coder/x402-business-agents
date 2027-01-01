@@ -8,8 +8,8 @@
 import { redTeamRun } from "./redTeamRecord.js";
 import { readdirSync } from "node:fs";
 import { committedWall, TAG_WORDS, type EvidenceWall, type WallTag, type WallTile } from "./evidenceWall.js";
-import { outLink, repoHref, repoText } from "./productPage.js";
-import { countOf, esc } from "./ui.js";
+import { repoHref, repoText } from "./productPage.js";
+import { countOf } from "./ui.js";
 
 /** Where an item ran: the wall's tags, and "doc" for what is written down rather than run. */
 export type EvTag = WallTag | "doc";
@@ -272,43 +272,5 @@ export function securityEvidence(w: EvidenceWall | null = committedWall()): EvGr
 /** The figures of every item, as the page shows them (for the test that holds each to its record). */
 export const evidenceItems = (groups: EvGroup[] = securityEvidence()): EvItem[] => groups.flatMap((g) => g.items);
 
-export const EVIDENCE_CSS = `.ev { padding: 18px; display: grid; gap: 14px; min-width: 0; }
-.ev h2.ev-h { font-size: 18px; line-height: 1.25; letter-spacing: -.015em; margin: 0; }
-.ev .ev-sub { margin: 0; font-size: 16px; color: var(--muted); line-height: 1.5; max-width: 48em; }
-.ev h3 { margin: 6px 0 0; font-size: 16px; font-weight: 600; color: var(--muted); }
-.ev-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
-@media (min-width: 600px) { .ev-grid { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); } }
-.ev-grid > li { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px; border-radius: 14px; background: var(--sunken); border: 1px solid var(--border); min-width: 0; }
-/* Each tile is one link to its source (21 Nov, the owner: "no dead zones, and every figure goes somewhere"): the
-   figure, its words and the whole tile around them; the second link stays a link of its own, above it. */
-.ev-grid a.ev-a { display: flex; flex-direction: column; gap: 6px; color: inherit; text-decoration: none; outline: none; }
-.ev-grid a.ev-a::after { content: ""; position: absolute; inset: 0; border-radius: 14px; }
-.ev-grid > li:has(a.ev-a:hover), .ev-grid > li:has(a.ev-a:focus-visible) { border-color: var(--track); background: var(--surface); }
-.ev-grid > li:has(a.ev-a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
-.ev-grid > li .links a { position: relative; z-index: 1; }
-.ev-grid .ev-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.ev-grid .ev-fig { font-size: 28px; font-weight: 600; letter-spacing: -.025em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.ev-grid .ev-tag { flex: none; font-size: 14px; font-weight: 600; padding: 2px 9px; border-radius: 999px; background: var(--surface); color: var(--muted); border: 1px solid var(--border); white-space: nowrap; }
-.ev-grid .ev-tag.t-test, .ev-grid .ev-tag.t-check { color: var(--ok); }
-.ev-grid .ev-tag.t-ci, .ev-grid .ev-tag.t-external { color: var(--text); }
-.ev-grid .ev-lab { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
-.ev-grid .ev-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
-.ev-grid .links { margin-top: auto; padding-top: 2px; }`;
-
 /** Where an item's tile leads: its own `go`, else its record. */
 export const itemHref = (i: EvItem): string => i.go ?? repoHref(i.rec, i.anchor ?? "");
-const itemHtml = (i: EvItem) => `<li id="${esc(i.id)}"><a class="ev-a" href="${esc(itemHref(i))}" target="_blank" rel="noopener"><div class="ev-top"><b class="ev-fig">${esc(i.fig)}</b><span class="ev-tag t-${i.tag}">${esc(EV_TAG_WORDS[i.tag])}</span></div>
-      <p class="ev-lab">${esc(i.label)}</p><p class="ev-note">${esc(i.note)}</p></a>
-      <div class="links">${outLink(repoHref(i.rec, i.anchor ?? ""), i.rec.split("/").pop()!)}${i.also ? outLink(i.also[0], i.also[1]) : ""}</div></li>`;
-
-/** The section, as markup. */
-export function evidenceHtml(groups: EvGroup[] = securityEvidence()): string {
-  return `<section class="card ev" id="done" aria-labelledby="done-h">
-  <h2 class="ev-h" id="done-h">What we did, with evidence</h2>
-  <p class="ev-sub">Each figure is read from the committed record it links to. The tag says where it ran: a test world on our own computer, CI, an outside programme, or a document. Test money only.</p>
-  ${groups.map((g) => `<h3 id="${esc(g.id)}">${esc(g.title)}</h3>
-  <ul class="ev-grid">
-    ${g.items.map(itemHtml).join("\n    ")}
-  </ul>`).join("\n  ")}
-</section>`;
-}

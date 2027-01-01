@@ -197,7 +197,7 @@ describe("the README's own words elsewhere: the package, the business pages, the
     expect(before).toHaveLength(3);
     expect(before[2]).toBe("Read these five first, in this order:");
     const links = [...firstList.matchAll(/^\d+\. \[[^\]]+\]\(([^)]+)\): \S/gm)].map((m) => m[1]!);
-    expect(links).toEqual(["runs/README.md", "runs/2026-11-03-main-run.md", "claims.md", "controls-matrix.md", "business/README.md"]);
+    expect(links).toEqual(["how-it-works.md", "architecture.md", "assurance.md", "runs/README.md", "claims.md"]);
     for (const l of links) expect({ l, exists: exists(`docs/${l}`) }).toEqual({ l, exists: true });
     // The superseded documents have one line; the working notes are not what a reader is sent to.
     expect(index).toContain("[archive/](archive/)");

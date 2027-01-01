@@ -7,7 +7,7 @@
 
 import { ACCOUNT_SIGNS, ibanValid, isAccount, runsIn, standsAlone, type Run } from "./iban.js";
 
-/** A passkey's fingerprint (src/approve/passkey.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
+/** A passkey's fingerprint (src/passkey/ledger.ts): 16 hex digits in four groups of four. One that starts with "BE" and two
  *  digits has a Belgian IBAN's length; it is an account only when it passes the mod-97 check (1 Dec, CI on main). */
 const FINGERPRINT = /^[0-9A-Fa-f]{4}(?:-[0-9A-Fa-f]{4}){3}$/;
 

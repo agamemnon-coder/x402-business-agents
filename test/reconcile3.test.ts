@@ -1,10 +1,9 @@
-// Purser = T0 = Moneybird (master list 134): the three-way comparison, and the console line fed from the recorded
-// sandbox checks. The tick shows only when the computed difference is 0; one cent off on either side shows the
-// difference and no tick. No network.
+// Purser = T0 = Moneybird (master list 134): the three-way comparison, on the recorded sandbox checks. They agree only
+// when the computed difference is 0; one cent off on either side is found and named. No network.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { purserView, reconcile3, differenceLines } from "../src/accounting/reconcile3.js";
-import { centsOf, moneybirdCheck, recordedChecks, t0Check, T0_READBACK_2026_11_10, threeWayLine } from "../src/accounting/recordedChecks.js";
+import { centsOf, moneybirdCheck, recordedChecks, t0Check, T0_READBACK_2026_11_10 } from "../src/accounting/recordedChecks.js";
 import { vaultWorld } from "./fakes/vaultWorld.js";
 import { ledgerRows } from "../src/ledger/core.js";
 
@@ -38,7 +37,7 @@ describe("reconcile3", () => {
   }, 60_000);
 });
 
-describe("the recorded sandbox checks and the console line", () => {
+describe("the recorded sandbox checks", () => {
   it("holds the T0 rows to the table in the run record", () => {
     const page = readFileSync(new URL("../docs/runs/2026-11-10-t0-journal-sandbox.md", import.meta.url), "utf8");
     const section = page.slice(page.indexOf("Per T:0 account, ours and T:0's"));
@@ -55,29 +54,16 @@ describe("the recorded sandbox checks and the console line", () => {
     expect(mb!.date).toBe(record.reconciliation.read_at.slice(0, 10));
   });
 
-  it("shows the tick with the dates and the stand-in label when everything agrees", () => {
-    const line = threeWayLine();
-    expect(line.tick).toBe(true);
-    expect(line.text).toBe("Purser = T0 = Moneybird, 0 differences, checked 10 Nov 2026 and 12 Nov 2026");
-    expect(line.label).toMatch(/^Recorded sandbox check of 10 Nov 2026 \(T0: the main run's books, 9 accounts\) and 12 Nov 2026 \(Moneybird: a test company's purchase invoices, 6 documents\)$/);
-    expect(line.differences).toEqual([]);
-  });
-
-  it("shows the difference and no tick when one cent is off on Purser's side or on the other side", () => {
+  it("finds the one cent that is off, on Purser's side or on the other side", () => {
     const t0Off = T0_READBACK_2026_11_10.map((r, i) => (i === 7 ? { ...r, t0: "50.32" } : r));
-    const a = threeWayLine([t0Check(t0Off), moneybirdCheck()]);
-    expect(a.tick).toBe(false);
-    expect(a.text).toBe("1 difference between Purser, T0 and Moneybird");
-    expect(a.differences).toEqual(["T0: Account 63410 (6100), net: Purser 50.31, T0 50.32"]);
+    const a = t0Check(t0Off).result;
+    expect(a.agree).toBe(false);
+    expect(differenceLines(a)).toEqual(["Account 63410 (6100), net: Purser 50.31, T0 50.32"]);
 
     const copy = structuredClone(record);
     copy.reconciliation.rows[0]!.purser.gross = "3.28";
-    const b = threeWayLine([t0Check(), moneybirdCheck(copy)]);
-    expect(b.tick).toBe(false);
-    expect(b.differences).toEqual([`Moneybird: Document ${copy.reconciliation.rows[0]!.number}, gross: Purser 3.28, Moneybird 3.27`]);
-  });
-
-  it("shows no tick when one of the two systems was not checked", () => {
-    expect(threeWayLine([t0Check()]).tick).toBe(false);
+    const b = moneybirdCheck(copy).result;
+    expect(b.agree).toBe(false);
+    expect(differenceLines(b)).toEqual([`Document ${copy.reconciliation.rows[0]!.number}, gross: Purser 3.28, Moneybird 3.27`]);
   });
 });

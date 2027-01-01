@@ -76,7 +76,7 @@ A check reads what Chromium gives a screen reader. It can't tell whether that is
 ## Feedback and contact
 
 If something on a Purser page is hard or impossible to use, or you need it in another form, write to the privacy
-contact published on [/privacy](https://kit11.max-31b.workers.dev/privacy) (the same address handles accessibility),
+contact published on [/privacy](https://purseragent.com/privacy) (the same address handles accessibility),
 saying which page and what happened. Or open an issue in the repository. The maintainer answers within 10 working
 days (a target, one person). There is no other complaints route yet.
 

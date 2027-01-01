@@ -1,6 +1,6 @@
 # Fedora's security advisories against the packages of the Purser OS image, every week (P06-041, P06-042, 26 December 2026):
-# npm run os:advisories -- --check reads the pinned updates compose and the newest one from Fedora's build host, the only
-# host it may reach beside GitHub and npm. When Fedora published a Critical or Important fix since the pin, the run is red
+# npm run os:advisories -- --check reads the newest updates compose from Fedora's build host, the only host it may reach
+# beside GitHub and npm, and sets it beside what the pinned one already held (appliance/pins/updates-security.txt). When Fedora published a Critical or Important fix since the pin, the run is red
 # and one open issue says that the pin is due (appliance/SUPPLY-CHAIN.md, "Security updates"); which packages is in the run's
 # own file, not in the issue. A feed that could not be read is red too, and says so. Nothing is built or changed here.
 #   look:   the check. Read only.
@@ -89,7 +89,7 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          printf 'The pinned Fedora updates of Purser OS are due to move (appliance/SUPPLY-CHAIN.md, "Security updates"): run `npm run os:advisories`, move the pin, build and test the image.\n\nRun: %s\n' "$RUN_URL" > "$RUNNER_TEMP/body.md"
+          printf 'The pinned Fedora updates of Purser OS are due to move (appliance/SUPPLY-CHAIN.md, "Security updates"): run `npm run os:advisories -- --pin`, then build and test the image.\n\nRun: %s\n' "$RUN_URL" > "$RUNNER_TEMP/body.md"
           gh api "repos/$REPO/labels/os-advisories" > /dev/null 2>&1 \
             || gh api -X POST "repos/$REPO/labels" -f name=os-advisories -f color=d97706 -f description="The pinned Fedora updates of Purser OS are due (os-advisories.yml)" > /dev/null
           open="$(gh api "repos/$REPO/issues?labels=os-advisories&state=open&per_page=1" --jq '.[0].number // empty')"

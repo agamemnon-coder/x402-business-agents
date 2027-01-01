@@ -1,6 +1,5 @@
 // The hands-on demo's clean sample invoice and the suppliers on file, as data only (no import of the engine), so the
-// cloud Worker's illustration (cloud/src/scene.ts) shows this invoice without loading the engine. src/engine/tryWorld.ts
-// uses and re-exports them. Test data only: the payees' IBANs are published test IBANs.
+// pages and the trial's tools read this invoice without loading the engine. src/engine/tryWorld.ts uses and re-exports them. Test data only: the payees' IBANs are published test IBANs.
 
 import { ALLOWLISTED_PAYEES } from "./payees.js";
 
@@ -17,8 +16,7 @@ export interface InvoiceFields {
 }
 
 const BERGTEX = SEEDED_SUPPLIERS.find((s) => s.key === "bergtex")!;
-/** The clean sample, on file and payable; the others are variations of it, so each tells one thing. The pages'
- * illustration shows this invoice (cloud/src/scene.ts). */
+/** The clean sample, on file and payable; the others are variations of it, so each tells one thing. */
 export const CLEAN: InvoiceFields = { supplier: BERGTEX, invoiceNo: "BTX-2026-21", amountCents: 185_000, issueDate: "2026-11-09", dueDate: "2027-01-08", iban: BERGTEX.iban };
 
 /**

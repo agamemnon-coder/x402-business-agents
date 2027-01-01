@@ -148,6 +148,9 @@ describe("every workflow", () => {
     // The repository's own packages arrive after the step with the token.
     expect(steps.findIndex((s) => /^npm ci /.test(s.run ?? ""))).toBeGreaterThan(steps.indexOf(cf[0]!));
     expect(steps.at(-1)).toMatchObject({ if: "always()", run: 'rm -f "$RUNNER_TEMP/$DATABASE.sql"' });
+    // 1 Jan 2027: skipped while no second location is chosen; from then on one missing secret is red, before anything else.
+    expect(all["offsite-backup.yml"]!.jobs.d1!.if).toBe("github.ref == 'refs/heads/main' && vars.PURSER_BACKUP_EGRESS != ''");
+    expect(steps[1]!.run).toMatch(/if \[ "\$READY" != true \]; then[\s\S]*exit 1\n/);
   });
 });
 

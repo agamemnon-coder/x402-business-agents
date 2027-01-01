@@ -22,8 +22,6 @@ export const METAL_INSPECTOR_PATH = "/api/metal/mandates";
 export const INSPECTOR_TTL_SECONDS = 900;
 /** JSON-RPC calls a UTC day, all visitors together. */
 export const INSPECTOR_DAILY_CEILING = 500;
-/** The Worker variable that stops every call when it says "off". */
-export const INSPECTOR_SWITCH = "METAL_INSPECTOR";
 /** The Mandate Binding's mandates(bytes32 ref) view, its 4-byte selector (Alta's mandateBindingAbi). */
 export const MANDATES_SELECTOR = "0x01e07972";
 /** The reason a local server gives: it never calls the chain. */

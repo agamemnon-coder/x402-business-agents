@@ -14,7 +14,6 @@ import type { RunTrace } from "../demo/runTrace.js";
 import { avatarHtml, esc, icon, page } from "./ui.js";
 
 export const AGENT_IDS = Object.keys(AGENT_DISPLAY) as AgentId[];
-export const agentHref = (id: AgentId) => `agents/${id}`;
 
 interface CardRow { agent: string; last4: string; per_tx: string; monthly: string; spent_month: string; only: string }
 interface AgentInfo { id: string; models: { model: string; job: string }[] }
@@ -169,4 +168,3 @@ export function agentPages(): Record<string, string> {
   const r = loadRecord().record, t = loadTrace();
   return Object.fromEntries(AGENT_IDS.map((id) => [id, agentPage(id, r, t)]));
 }
-
