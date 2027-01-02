@@ -187,14 +187,16 @@ export const SESSION_ONLY_ROUTES: ReadonlySet<string> = new Set(["POST /v1/recor
 export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/finder/answers", "POST /v1/shadow/marks", "POST /v1/shadow/import", "POST /v1/engine/invoices/{id}/correction", "POST /v1/engine/invoices/{id}/read-again", "POST /v1/engine/invoices/{id}/do-not-pay",
   // 24 Dec 2026: "I paid this at my own bank", and opening that bill again (./engine/outsideRoutes.ts). Neither pays.
   "POST /v1/engine/invoices/{id}/paid-elsewhere", "POST /v1/engine/invoices/{id}/paid-elsewhere/reopen",
+  // 1 Jan 2027: a person in a call asks a colleague for their key (./askKey.ts). It approves and pays nothing; a program asks nobody.
+  "GET /v1/its-me", "POST /v1/its-me", "GET /v1/its-me/{id}", "POST /v1/its-me/{id}",
   // 30 Dec 2026: a person accepts a credit note they checked with its supplier. It is booked; nothing is paid, and no payment changes.
   "POST /v1/engine/invoices/{id}/accept-credit",
   // The mails that brought no invoice (./mailLeft.ts): what they say is read by people only.
-  "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle",
+  "GET /v1/mail/no-invoice", "GET /v1/mail/{id}/summary", "POST /v1/mail/{id}/settle", "GET /v1/mail/mailbox/{id}",
   // 26 Dec 2026: who looks into a difference with the bank, and who closes it (P25-027): records of two people, nothing moves.
   "POST /v1/engine/reconciliation/{id}/take", "POST /v1/engine/reconciliation/{id}/sign-off",
   // 25 Dec 2026: a purchase order and what arrived against it (P13-011): records of a person; a bill they let through is paid as any other, signed above the limit.
-  "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/import",
+  "POST /v1/engine/purchase-orders", "POST /v1/engine/purchase-orders/receipt", "POST /v1/engine/purchase-orders/close", "POST /v1/engine/purchase-orders/link", "POST /v1/engine/purchase-orders/unlink", "POST /v1/engine/purchase-orders/import",
   // 25 Dec 2026: a file the malware scan refused, deleted before its time (src/ap/fileQuarantine.ts).
   "POST /v1/engine/stopped-files/{id}/delete",
   // 22 Dec 2026: "Stop all payments". Stopping takes the session alone; starting again only makes a proposal, which the approval passkey signs.
@@ -213,6 +215,8 @@ export const SESSION_WRITE_ROUTES: ReadonlySet<string> = new Set(["POST /v1/find
   // 31 Dec 2026: that a supplier was asked about a stopped invoice (./questions.ts), and the company's payment day, an owner's
   // (./payday.ts). Records of a person: neither files, approves, releases or pays, and Purser writes to nobody.
   "POST /v1/invoices/{id}/question", "POST /v1/payday",
+  // 1 January 2027: a line of the month's end, booked or left by somebody who does the books, and the Controller asked to look (./monthEnd.ts). Books only: nothing is paid, filed or closed.
+  "POST /v1/month-end/answers", "POST /v1/month-end/look",
   // The invoices that name a person (./engine/routes.ts): it only reads, but the question is a person's data, so it is in the body; an owner's alone.
   "POST /v1/engine/person-search"]);
 /**

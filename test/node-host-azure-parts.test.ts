@@ -27,6 +27,7 @@ const WHOLE = {
   speech: { AZURE_SPEECH_ENDPOINT: "https://purser-speech-x.cognitiveservices.azure.com", AZURE_SPEECH_RESOURCE: `/subscriptions/${ID}/resourceGroups/purser-azure/providers/Microsoft.CognitiveServices/accounts/purser-speech-x`, AZURE_SPEECH_IDENTITY: ID, AZURE_SPEECH_DAY_CENTS: "100" },
   monitor: { AZURE_MONITOR_ENDPOINT: "https://purser-x.swedencentral.ingest.monitor.azure.com", AZURE_MONITOR_RULE: `dcr-${"0".repeat(32)}`, AZURE_MONITOR_IDENTITY: ID },
   backup: BACKUP,
+  defence: { AZURE_DEFENCE_RECORDS: "https://purserblobstest.blob.core.windows.net/defence", AZURE_DEFENCE_IDENTITY: ID },
   copilot: { [COPILOT_NAME]: "on" },
   m365: { [M365_NAMES.tenant]: ID, [M365_NAMES.client]: ID, [M365_NAMES.secret]: SECRET },
   teams: { [TEAMS_NAMES.tenant]: ID, [TEAMS_NAMES.client]: ID, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot" },
@@ -36,7 +37,7 @@ const WHOLE = {
   auditCopy: { AZURE_AUDIT_COPY_HOST: "purser-copy-x.postgres.database.azure.com", AZURE_AUDIT_COPY_IDENTITY: ID },
   evidence: { AZURE_EVIDENCE_LEDGER: "purser-evidence-x", AZURE_EVIDENCE_IDENTITY: ID },
   about: { AZURE_ABOUT_PAGE: "on" },
-  live: { AZURE_LIVE_COMPANY: "bakery-test" },
+  live: { AZURE_LIVE_COMPANY: "bakery-test" }, openCompany: { AZURE_OPEN_COMPANY: "garage-test" },
 };
 const SHIELD = { AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: ID };
 const ALL: Record<string, string> = Object.assign({}, ...Object.values(WHOLE), SHIELD);
@@ -44,7 +45,7 @@ const problems = (run: () => unknown): string[] => { try { run(); return []; } c
 
 describe("the settings of all of them", () => {
   it("none: all off; whole: all on, and the server knows every name", () => {
-    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, onAzure: false, madeUp: [] });
+    expect(readAll(SETTINGS, { serves: true }).parts).toEqual({ readers: null, ask: null, speech: null, shield: null, translate: null, monitor: null, backup: null, defence: null, copilot: false, m365: null, teams: null, mail: null, events: null, fraudlab: null, auditCopy: null, evidence: null, about: false, beside: [], live: null, openCompany: null, onAzure: false, madeUp: [] });
     const { parts } = readAll({ ...SETTINGS, ...ALL, [MADE_UP]: "bakery-test, garage-test", CONTAINER_APP_NAME: "purser", CONTAINER_APP_REVISION: "purser--1" }, { serves: true });
     // One may not be on yet: its row in the register is not whole (test/azure-translate.test.ts has its settings).
     expect(Object.entries(parts!).filter(([, v]) => !v).map(([k]) => k)).toEqual(fallbackRecorded("azure-translator") ? [] : ["translate"]);
@@ -126,10 +127,10 @@ describe("as the server runs them", () => {
   }, 30_000);
 
   it("the monitor hears the name of each part that is on, of those beside the server too, and of none that is named and may not be asked", async () => {
-    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, [MADE_UP]: "bakery-test", AZURE_BESIDE: "sentinel load" })).start(world());
+    const run = await azureParts(readParts({ ...WHOLE.monitor, ...WHOLE.readers, ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.fraudlab, ...WHOLE.about, ...WHOLE.live, ...WHOLE.openCompany, [MADE_UP]: "bakery-test,garage-test", AZURE_BESIDE: "sentinel load" })).start(world());
     await vi.waitFor(() => { expect(events("azure_monitor_beat")).toHaveLength(1); });
     // No evaluation measured a model yet, and Microsoft's row is not whole: readers, ask and speech do nothing.
-    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live sentinel load");
+    expect(events("azure_monitor_beat")[0]!.parts).toBe("monitor fraudlab about live openCompany sentinel load");
     await run.stop();
   }, 30_000);
 
@@ -193,10 +194,19 @@ describe("as the server runs them", () => {
     expect(a.elsewhere).toBe(a.elsewhere);
   });
 
+  it("readers that were measured, with every other part that wants a yes of its own: texts are read from the first minute, and the log says that scans are not and a voice is not", () => {
+    const m = (model: string, version: string) => ({ model, version, reasoning: true, input_usd_per_million: 1, output_usd_per_million: 5 }), set = JSON.parse(SETTINGS_TEXT) as { openai: object };
+    const a = azureParts(readParts({ ...WHOLE.ask, ...WHOLE.speech, ...WHOLE.readers, AZURE_READERS: JSON.stringify({ ...set, openai: { endpoint: "https://purser-test.openai.azure.com", read: m("gpt-5.4-mini", "2026-03-17"), review: m("gpt-6.1-terra", "2026-10-26") } }) }));
+    expect([typeof a.elsewhere().reader, a.elsewhere().reader?.agents, a.elsewhere().ask, a.elsewhere().speaks]).toEqual(["function", undefined, undefined, undefined]);
+    expect(events("azure_readers_off")).toEqual([]);
+    expect([events("azure_scans_off").length, events("azure_ask_off").length, events("azure_speech_off").map((l) => l.why)]).toEqual([1, 1, [expect.stringContaining("the owner has not said yes") as string]]);
+    expect(a.elsewhere().named('"sv_cloudflare":"Runs Purser and keeps your data"')).toContain("and its AI reads the text of what comes in as an invoice at made-up companies");
+  });
+
   it("a model for Ask and a voice that may not be asked yet: code answers, nobody's voice goes anywhere, the log says why, and the screen to ask on is there", async () => {
     const a = only("ask", "speech");
     expect(events("azure_ask_off")).toMatchObject([{ level: "warn", why: expect.stringMatching(/not recorded in full|not evaluated/) as string }]);
-    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("not recorded in full") as string }]);
+    expect(events("azure_speech_off")).toMatchObject([{ level: "warn", why: expect.stringContaining("the owner has not said yes") as string }]);
     const there = a.elsewhere();
     expect([there.ask, there.speaks, there.connect]).toEqual([undefined, undefined, undefined]);
     expect(there.named("If Claude is on for your company, your question and the records needed to answer it go to Claude (Anthropic) in the United States. If it is off, Purser's code answers and nothing is sent.")).toBe("Purser's code answers, and nothing is sent to an AI.");
@@ -221,7 +231,7 @@ describe("as the server runs them", () => {
     keepOnly(env, s);
     expect([env.IDENTITY_ENDPOINT, env.IDENTITY_HEADER]).toEqual([undefined, undefined]);
     vi.stubEnv("IDENTITY_ENDPOINT", "");
-    for (const p of ["mail", "backup", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
+    for (const p of ["mail", "backup", "defence", "auditCopy", "evidence"] as const) expect(() => only(p), p).toThrow(/no managed identity/);
     expect(() => only()).not.toThrow();
   });
 });

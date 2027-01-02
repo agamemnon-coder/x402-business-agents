@@ -22,7 +22,7 @@ import { abaOf, accountKey, chooseRoute, payableCurrency, sameAccount, validateD
 import { assessAgainst, sameName, type Beneficiary, type FraudFinding, type FraudSignal } from "../policy/fraudCore.js";
 import { CANARY_FINDING, canaryIn, canaryInText } from "../policy/canaryCore.js";
 import { dayForms, moneyForPeople, strayIn, type Given } from "./lineFacts.js";
-import { NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
+import { COPY_DAYS, NEAR_TWIN_CENTS, NEAR_TWIN_DAYS, NEAR_TWIN_PERCENT, SAME_DAY_TWIN_CENTS, SPLIT_DAYS, TWIN_DAYS, UNUSUAL_FACTOR, UNUSUAL_FACTOR_ONE, WINDOW_MAX_DAYS, WINDOW_MIN_DAYS } from "../config/checkNumbers.js";
 import { findInjections, findInjectionsInFields, type InjectionKind } from "../policy/injection.js";
 import { accountWithOtherLetters } from "./paperWords.js";
 import { debitDetail, DIRECT_DEBIT, directDebitClaim, type Collects } from "../policy/directDebit.js";
@@ -30,6 +30,8 @@ import { paidClaim } from "../policy/paidClaim.js";
 import { asksToPay, customerNumberBefore, identifierBefore, namesAccount } from "../policy/multilingual.js";
 import { plainDigits } from "../policy/numerals.js";
 import { sentencesOutOfShape, talkLines } from "../policy/paymentTalk.js";
+import { farAboveUsual, nextInSeries, sameLinesAs } from "./patternChecks.js";
+import { vatNotExpected } from "./vatExpected.js";
 import { fraudChecks, type FraudFacts } from "./fraudChecks.js";
 import { wordsDifferFromTotal } from "./amountWords.js";
 import { askedOtherwise } from "./askedOtherwise.js";
@@ -65,6 +67,8 @@ export interface Finding {
   of?: string;
   /** rejected_before only: the invoice a person took in the place of the one they refused, out of their own recorded reason alone: never read back out of `detail`, which holds a supplier's words. */
   replaced_by?: string;
+  /** order_closed only: the purchase order that was closed while this bill waited for it, or, as a remark, that a new bill names (src/ap/purchaseOrders.ts). */
+  po_no?: string;
   /** payees_unreadable only: the payment that was not sent, so what is learned of its payee later is found (src/policy/payeeAtBank.ts). */
   payment?: string;
   /** A hold a person ended with their passkey (src/ap/holdClearance.ts): the clearance's id. The finding is a note while it stands. */
@@ -147,6 +151,8 @@ export interface HistoryInvoice {
   period?: string[] | null;
   /** The lines it billed, as printed (src/ap/period.ts itemLines; [] when it printed none); absent or null: not known. */
   lines?: string[] | null;
+  /** Whether it charged VAT (src/ap/vatExpected.ts vatOf); absent or null: not known. */
+  vat?: "charged" | "none" | null;
   /** A negotiation's agreed invoice: the number of the bill as issued that it replaces (its ap.negotiated record); absent: none. */
   negotiatedFrom?: string | null;
   /** When a person's correction made it another invoice (src/ap/correct.ts): from then on it counts as arrived then, beside the others. */
@@ -204,7 +210,8 @@ export interface InvoiceCase {
     /** What the e-mail it came in says of its payment (src/ap/mailWords.ts mailFindings), and whether that came after a person last released its words. */
     mail?: { says: { code: "bank_change_language" | "instructions_in_document"; detail: string }[]; sinceRelease: boolean };
   };
-  company: { name: string };
+  /** `country`: the one it is taxed in (ISO alpha-2); absent: not known, and no check rests on it. */
+  company: { name: string; country?: string };
   policy: {
     /** The most the agent may pay without the CFO, and in which currency; null: nothing is paid without the CFO. */
     aloneLimit: { currency: string; amount: string } | null;
@@ -732,20 +739,26 @@ function examine(c: InvoiceCase): Examined {
       const since = (x: HistoryInvoice) => (later.includes(x) ? `, came in later and is ${x.state === "paid" ? "already paid" : x.state === "paid_elsewhere" ? "already paid another way" : x.state === "waiting_cfo" ? "waiting for the CFO" : x.state === "ready" ? "ready to pay" : "open too"}` : "");
       // Every one with the same total, not only the first (22 Dec 2026): an undated monthly invoice meets each earlier month,
       // and a person answers for the pairs shown in one step (clearPossibleDuplicate).
-      const twins = candidates.filter((x) => x.total === r.total && near(x, win.twinDays));
+      // 1 January 2027: a fixed amount that comes as regularly as rent is no copy of the one before (./patternChecks.ts nextInSeries):
+      // until then a person answered for the same two invoices every month. A second one inside the same step still is.
+      const fixed = comparable.filter((x) => x.total === r.total && x.currency === r.currency), series = !own && nextInSeries(c, fixed, periods);
+      const twins = candidates.filter((x) => x.total === r.total && near(x, win.twinDays) && !series);
       if (twins.length) {
         for (const twin of twins) {
           f.push({ code: "possible_duplicate", level: "review", twin_of: twin.id, detail: `${twin.id} from the same supplier has the same total ${r.currency} ${r.total} ${when(twin)}${since(twin)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
         }
         phrases.push(`${win.twinDays} days`);
       } else {
-        const close = candidates.find(isClose);
-        const sameDay = close ? undefined : candidates.find(isSameDay);
+        const close = candidates.find((x) => isClose(x) && !(series && x.total === r.total));
+        const sameDay = close ? undefined : candidates.find(isSameDay), again = close || sameDay || series ? null : sameLinesAs(c, candidates, periods);
         if (close) {
           f.push({ code: "possible_duplicate", level: "review", twin_of: close.id, detail: `${close.id} from the same supplier has almost the same total, ${r.currency} ${close.total} against ${r.currency} ${r.total}, ${unread(close) ? `(${unread(close)}, so any day counts)` : `within ${win.nearTwinDays} days`}${since(close)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
           phrases.push(`${win.nearTwinDays} days`);
         } else if (sameDay) {
           f.push({ code: "possible_duplicate", level: "review", twin_of: sameDay.id, detail: `${sameDay.id} from the same supplier has almost the same total, ${r.currency} ${sameDay.total} against ${r.currency} ${r.total}, ${unread(sameDay) ? `(${unread(sameDay)}, so any day counts)` : `on the same invoice date (${theirs(sameDay).read.find((d) => issued.read.includes(d))})`} for the same lines${since(sameDay)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+        } else if (again) {
+          f.push({ code: "possible_duplicate", level: "review", twin_of: again.id, detail: `${again.id} from the same supplier bills the same lines for almost the same total, ${r.currency} ${again.total} against ${r.currency} ${r.total}, within ${COPY_DAYS} days${since(again)}; a person checks it is not the same invoice under another number (once cleared, this pair is not asked again)` });
+          phrases.push(`${COPY_DAYS} days`);
         }
       }
     }
@@ -797,7 +810,10 @@ function examine(c: InvoiceCase): Examined {
     fraud = assessAgainst(comparedWith(c, bank.details), { vendor: r.vendor, iban: key, bic: "" }, read, THIS_ACCOUNT);
     const blocking = fraud.signals.filter((s) => s.blocks && s.code !== "unknown_vendor");
     if (fraud.suspicious) {
-      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${blocking.map((s) => s.detail).join("; ")}. Nothing is paid until a person checks with the supplier on a number already on file`,
+      // 1 Jan 2027: on a scan only models read the name, and two of them read one with a letter changed as the name it copies. Then it
+      // looks like a known supplier with a new account, and is another company altogether: said, so that a person looks at the letters.
+      const seen = c.invoice.scan && fraud.allowlisted && !blocking.some((s) => s.code === "lookalike_vendor") ? `; the name was read from a picture: compare it letter by letter with ${fraud.allowlisted.name}, as it is on file` : "";
+      f.push({ code: "possible_fraud", level: "block", detail: `possible invoice fraud: ${blocking.map((s) => s.detail).join("; ")}${seen}. Nothing is paid until a person checks with the supplier on a number already on file`,
         signals: blocking.map((s) => ({ code: s.code, detail: s.detail, ...(s.asked !== undefined ? { asked: s.asked, on_file: s.on_file } : {}) })) });
     } else if (fraud.signals.some((s) => s.code === "unknown_vendor")) {
       const pending = c.supplierRequest;
@@ -892,6 +908,10 @@ function examine(c: InvoiceCase): Examined {
       }
     }
   }
+
+  // 1 January 2027: what this supplier's earlier invoices say of this one's VAT and amount (./vatExpected.ts, ./patternChecks.ts).
+  const same = priors.filter((x) => r.vendor && sameName(x.vendor, r.vendor));
+  for (const found of [vatNotExpected(c, same), farAboveUsual(c, same)]) if (found) f.push(found);
 
   // 24 Dec 2026: five more signs of fraud, each a hold for a person (fraudChecks.ts); after the duplicate checks.
   f.push(...fraudChecks(c, f, sameParty));
@@ -1152,7 +1172,7 @@ export function codeRequires(c: InvoiceCase, findings: Finding[]): { action: Act
   // 16 Dec 2026: and a page that is a picture with its text in an invisible layer under it (text_under_picture,
   // src/ap/pdfHidden.ts): what was read is the layer, what a person sees is the picture.
   // 22 Dec 2026: and one whose reading a person changed or typed (corrected, src/ap/correct.ts), once a person looked.
-  const cfo = findings.find((f) => f.code === "corrected" || f.code === "opened_again" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
+  const cfo = findings.find((f) => f.code === "corrected" || f.code === "opened_again" || f.code === "possible_split" || f.code === "text_not_read" || f.code === "unusual_amount" || f.code === "vat_not_expected" || f.code === "order_closed" || f.code === "text_under_picture" || f.code === "unusual_for_supplier" || f.code === "text_not_checked" || f.code === "payees_unreadable" || f.code === CLEARED_FINDING) ?? (c.released || c.releasedDebit ? findings.find((f) => (WORDS_FINDINGS as readonly string[]).includes(f.code)) : undefined);
   if (cfo) return { action: "ask_cfo", by: cfo.code, why: cfo.detail };
   return vsExpected ? { action: "ask_cfo", by: "amount_not_expected", why: vsExpected.why } : { action: "pay", by: null, why: alone.why };
 }

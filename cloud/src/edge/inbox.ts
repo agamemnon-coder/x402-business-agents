@@ -23,11 +23,12 @@ import type { Blobs, Sql } from "../store.js";
 import type { EngineApi } from "../engine/api.js";
 import { inboxRefusal } from "../engine/inboxRefusal.js";
 import { slugOf } from "../mail.js";
-import { senderAuthOf, senderAuthWords } from "../mailAuth.js";
+import { senderAddressOf, senderAuthOf, senderAuthWords } from "../mailAuth.js";
 import { TenantDb } from "../tenant.js";
 import { NEW_SENDER_MAIL_NOTE, PilotRefused, QUOTA_MAIL_NOTE, reserveIntake } from "../pilot.js";
 import { isGateRefusal, ownInvoicesRefusal, requireOwnInvoicesOpen } from "../pilotAgreement.js";
 import { requireOpenPilot } from "../pilotWindow.js";
+import { afterFiled } from "../selfPayRun.js";
 import { newSender, nextOfWaiting, type NewSender } from "./newSenders.js";
 
 export interface MailJob { tenant_id: string; mail_id: string }
@@ -99,7 +100,7 @@ export async function requeueWaitingMail(sql: Sql, queue: MailQueue, now: Date, 
 }
 
 /** "waiting": not taken in yet, and the row still waits: the company's agreement is not recorded (../pilotAgreement.ts), the day's places for new senders are used (./newSenders.ts), or the pilot stands still and its sender was told it waits (../pilotWindow.ts). */
-export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string } | { outcome: "retry"; note: string };
+export type Filed = { outcome: "filed" | "refused" | "skipped" | "waiting"; note: string; /** Of a filed one: its new invoices, or the one its document has already (`here`). */ invoices?: string[]; here?: boolean } | { outcome: "retry"; note: string };
 
 /** One queued e-mail into the company's engine; the answer says whether the queue should try it again. */
 /** The most attachments one e-mail files (src/ap/inbox.ts MAX_EMAIL_ATTACHMENTS; test/pilot-sandbox.test.ts keeps them equal). */
@@ -110,7 +111,7 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
   if (!job || typeof job.tenant_id !== "string" || typeof job.mail_id !== "string" || !ID.test(job.tenant_id) || !ID.test(job.mail_id)) return { outcome: "skipped", note: "not a message of this queue" };
   if (job.tenant_id.startsWith("t_try_")) return { outcome: "skipped", note: "a hands-on company takes no mail" };
   const db = new TenantDb(env.sql, job.tenant_id);
-  const row = await db.one<{ status: string; blob_key: string; note: string | null }>("inbound_mail", { id: job.mail_id });
+  const row = await db.one<{ status: string; blob_key: string; note: string | null; received_at: string }>("inbound_mail", { id: job.mail_id });
   if (!row || row.status !== "queued") return { outcome: "skipped", note: row ? `already ${row.status}` : "no such e-mail" };
   const mark = async (status: "done" | "refused", note: string, more: { filed?: number; left_json?: string } = {}): Promise<void> => {
     await db.change(db.update("inbound_mail", { id: job.mail_id!, status: "queued" }, { status, note: note.slice(0, 500), ...more }));
@@ -147,11 +148,11 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
       await mark("refused", `${QUOTA_MAIL_NOTE}${q.message}`);
       return { outcome: "refused", note: q.message };
     }
-    let out: { kind: string; invoice: unknown; mail?: { brought: number; left: { n: number; why: string }[] } };
+    let out: { kind: string; invoice: unknown; filed_ids?: string[]; mail?: { brought: number; left: { n: number; why: string }[]; beside?: number; had?: string[] } };
     try {
       if (fresh && !(await fresh.take())) return await waits(fresh.waits());
       // Who sent it, as Cloudflare Email Routing checked on arrival (../mailAuth.ts): anything but a pass holds its invoices.
-      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth) });
+      out = await env.engine(job.tenant_id).upload({ bytes, filename: `${job.mail_id}.eml`, mime: "message/rfc822", sender_auth: senderAuthWords(auth), arrived_at: row.received_at });
     } catch (x) {
       await intake().catch(() => undefined);
       await fresh?.filed(0).catch(() => undefined);
@@ -179,7 +180,11 @@ export async function fileMail(env: { sql: Sql; blobs: Blobs; engine: (tenantId:
     // 24 Dec 2026: what it brought, in counts and codes, so a mail without an invoice, or with a file left out, waits for a
     // person (../mailLeft.ts) and is not simply done.
     await mark("done", note, out.mail ? { filed: out.mail.brought, ...(out.mail.left.length ? { left_json: JSON.stringify(out.mail.left) } : {}) } : {});
-    return { outcome: "filed", note };
+    // 1 Jan 2027: and where the CFO's own signed rule allows it, its invoice is paid now, with nobody pressing anything
+    // (../selfPayRun.ts). After the row is done, so a mail handed over again never comes here twice; and it never throws: the mail is filed either way.
+    if (out.filed_ids?.length) await afterFiled(env, job.tenant_id, out.filed_ids, "mail", { more: !out.mail || out.mail.brought !== 1 || out.mail.left.length > 0 || !!out.mail.beside, sender: senderAddressOf(bytes) });
+    const had = [...new Set(out.mail?.had ?? [])];
+    return { outcome: "filed", note, ...(out.filed_ids?.length ? { invoices: out.filed_ids } : had.length ? { invoices: had, here: true } : {}) };
   } catch (e) {
     const whole = redact(e instanceof Error ? e.message : String(e)), said = whole.slice(0, 400);
     // Kept encrypted and it does not open now, or its engine has no key to keep it with (../sealedFiles.ts): the e-mail is

@@ -108,7 +108,7 @@ describe("openableCompany", () => {
   }
   it("closed only: opens; purged or swept: refused; a read that fails: refused", async () => {
     const closed = await sqlWith({ closed_at: "2026-12-21T00:00:00.000Z" });
-    expect(await openableCompany(closed, ORD, NOW)).toEqual({ name: "Open Co", language: "en" });
+    expect(await openableCompany(closed, ORD, NOW)).toEqual({ name: "Open Co", language: "en", country: null });
     for (const name of ["[purged]", "[swept]"]) await expect(openableCompany(await sqlWith({ name }), ORD, NOW)).rejects.toBeInstanceOf(EngineClosed);
     await expect(openableCompany(closed, "t_nobodyhere", NOW)).rejects.toThrow("no such company");
     const broken = { ...closed, first: async () => { throw new Error("D1_ERROR: no answer"); } } as unknown as Sql;

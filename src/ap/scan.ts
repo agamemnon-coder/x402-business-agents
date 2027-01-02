@@ -16,7 +16,9 @@ import type { DB } from "../db/open.js";
 import { findInjections } from "../policy/injection.js";
 import { ibansIn, type Finding } from "./checkerCore.js";
 import type { Asker } from "./read.js";
-import { sameName, SECOND_PREFIX, secondRead, type ReadTwice } from "./secondReader.js";
+import { CLOSE_FIELDS, CLOSE_PREFIX, compareClose, withRoom, type CloseField, type Places } from "./closeUp.js";
+import { pdfCrops } from "./pdfText.js";
+import { nameForm, sameName, SECOND_PREFIX, secondRead, UNSURE_PREFIX, type ReadTwice } from "./secondReader.js";
 import { ApReadingSchema, cleanText, ibanValid, type ApReading, realDate } from "./reading.js";
 
 /** The most pages of a scan sent to a model: an invoice has one or two; a longer scan goes to a person. */
@@ -130,6 +132,8 @@ export interface ScanResult {
   readings: number;
   /** What the first and the second model read where they differ (src/ap/secondReader.ts); absent: nothing to show. */
   values?: ReadTwice[];
+  /** The line with the supplier's name, cut out of the page (PNG, base64), where the second reader said where it stands. */
+  name?: string;
   /** The first reading's transcription of the pages, and what only the second one saw of the lines that matter (droppedLines): the text the code's text checks run on. */
   transcription: string;
 }
@@ -138,7 +142,7 @@ const bankOf = (r: ScanReading) => r.iban || `${r.account_number}|${r.routing_va
 
 /** Why a scan is not sent to a model (no reader, over the page or size limit, the daily cap), or null when it may be. */
 export function scanRefusal(db: DB, reader: Asker, pdf: Uint8Array, pages: number, now: Date): string | null {
-  if (!reader.askPdf) return "no model reads scans here";
+  if (!reader.askPdf) return reader.noScans ?? "no model reads scans here";
   if (pages > SCAN_MAX_PAGES) return `a scan of ${pages} pages: only scans of up to ${SCAN_MAX_PAGES} pages are sent to a model`;
   if (pdf.length > SCAN_MAX_BYTES) return `a scan of ${Math.round(pdf.length / 1024 / 1024)} MB: larger than a model is sent`;
   const since = new Date(now.getTime() - 86_400_000).toISOString();
@@ -154,7 +158,7 @@ export function scanRefusal(db: DB, reader: Asker, pdf: Uint8Array, pages: numbe
 export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: string, pages: number, expenseAccounts: Record<string, string>, now: Date, opts: { secondReadTimeoutMs?: number } = {}): Promise<ScanResult | null> {
   if (!reader.askPdf) return null;
   const ask = (order: "forward" | "reverse") => reader.askPdf!(
-    { task: `ap.scan:${order}:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ScanReadingSchema, instruction: instruction(expenseAccounts, order), pdf, pages, effort: "medium" },
+    { turn: order === "forward" ? "first" : "again", task: `ap.scan:${order}:${docSha.slice(0, 16)}`, role: "act", actor: "treasury", schema: ScanReadingSchema, instruction: instruction(expenseAccounts, order), pdf, pages, effort: "medium" },
     empty,
   );
   const first = await ask("forward");
@@ -171,25 +175,103 @@ export async function readScan(db: DB, reader: Asker, pdf: Uint8Array, docSha: s
   const { doc_kind, boxes, transcription: own1, ...reading } = a;
   // Code's text checks run on the first transcription and on what only the second one saw of the lines that matter.
   const missed = b ? droppedLines(own1, b.transcription) : [], transcription = [own1, ...missed].join("\n").slice(0, TRANSCRIPTION_MAX + DROPPED_MAX * DROPPED_LINE);
+  // 1 Jan 2027: a name that one reading gives and the page spells another way, by that very reading's own transcription: repaired.
+  if (b && !differ.includes("vendor") && (spelledOtherwise(a.vendor, own1) || spelledOtherwise(b.vendor, b.transcription) || spelledOtherwise(a.vendor, b.transcription))) differ.push("vendor");
   const own = !!b && differ.length === 0 && complete;
   // 4 Dec: an independent second reading by another model with another prompt (src/ap/secondReader.ts); plain code
   // compares the supplier, account, amount, currency and due date, and any difference or no answer holds the scan.
   // Asked only when the scan could otherwise be ready: one that already goes to a person costs no third call.
   const indep = own ? await secondRead(db, reader, pdf, docSha, a, first.model, now, { pages, ...(opts.secondReadTimeoutMs === undefined ? {} : { timeoutMs: opts.secondReadTimeoutMs }) }) : null;
-  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed, differ: [...differ, ...(indep?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(indep?.values?.length ? { values: indep.values } : {}), transcription };
+  const close = own && indep?.agreed && reader.closeUp ? await closeUp(db, reader.closeUp, pdf, docSha, a, indep.places ?? {}, now) : null;
+  const values = [...(indep?.values ?? []), ...(close?.values ?? [])];
+  // For whoever looks at it when it is held, also where the two of them gave another name than Document Intelligence (./scanName.ts).
+  const at = indep?.places?.supplier, name = close?.name ?? (at ? (await pdfCrops(pdf, [withRoom(at)], { ledger: db }))[0]?.png ?? null : null);
+  return { reading, docKind: doc_kind, agreed: own && !!indep?.agreed && !close?.differ.length, differ: [...differ, ...(indep?.differ ?? []), ...(close?.differ ?? [])], boxes, source: first.source, model: first.model ?? "", readings: b ? 2 : 1, ...(values.length ? { values } : {}), ...(name ? { name } : {}), transcription };
+}
+
+/** The third look (./closeUp.ts): each line that decides who is paid, cut out and read by itself. What cannot be done holds the scan. */
+async function closeUp(db: DB, look: NonNullable<Asker["closeUp"]>, pdf: Uint8Array, docSha: string, first: ScanReading, places: Places, now: Date): Promise<ReturnType<typeof compareClose> & { name: string | null }> {
+  const fields = Object.keys(CLOSE_FIELDS) as CloseField[], cuts = fields.flatMap((f) => (places[f] ? [withRoom(places[f])] : []));
+  const crops = cuts.length === fields.length ? await pdfCrops(pdf, cuts, { ledger: db }) : [], pictures = crops.flatMap((c, i) => (c ? [{ field: fields[i]!, png: c.png }] : []));
+  const read = pictures.length === fields.length ? await look({ task: `ap.scan:close:${docSha.slice(0, 16)}`, pictures }) : null;
+  const out = read ? compareClose(first, fields, read.source === "fallback" ? null : read.value) : { differ: [`${CLOSE_PREFIX}picture`], values: [] };
+  audit(db, "treasury", "ap.scan_close_up", docSha, { model: read?.model ?? null, pictures: pictures.length, differ: out.differ }, now);
+  return { ...out, name: pictures.find((p) => p.field === "supplier")?.png ?? null };
+}
+
+const plainLetters = (s: string) => s.normalize("NFKD").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+/** Whether two words are at most `most` letters apart (a letter more, fewer or another), and not the same. Only what lies that near the diagonal is worked out, and it ends where nothing can match any more. */
+function nearly(a: string, b: string, most: number): boolean {
+  if (a === b || Math.abs(a.length - b.length) > most) return false;
+  const far = most + 1;
+  let row = Array.from({ length: b.length + 1 }, (_, j) => Math.min(j, far));
+  for (let i = 1; i <= a.length; i++) {
+    const next = new Array<number>(b.length + 1).fill(far), from = Math.max(0, i - most), to = Math.min(b.length, i + most);
+    let least = far;
+    for (let j = from; j <= to; j++) {
+      next[j] = j === 0 ? Math.min(i, far) : Math.min(far, row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+      least = Math.min(least, next[j]!);
+    }
+    if (least > most) return false;
+    row = next;
+  }
+  return row[b.length]! <= most;
+}
+/**
+ * What looking for another spelling may take (1 January 2027): this runs in the process that also pays, on words that somebody
+ * sent. A name of more words is no name to look for, more stretches of a page that are nearly it are no page, and letters that a
+ * legal form can add to a name are no more than these. Past the first two the scan is held.
+ */
+const NAME_WORDS = 12, NEAR_PARTS = 1_000, FORM_LETTERS = 45;
+/**
+ * The way a page spells a supplier's name where that is nearly the name that was read and not it, or null: also null where the
+ * name stands there as it was read. A model that repairs a name in its answer can still copy it right in the transcription.
+ */
+export function spelledOtherwise(name: string, transcription: string): string | null {
+  const core = nameForm(name), want = plainLetters(core);
+  if (want.length < 5) return null;
+  const lines = transcription.split("\n").map((l) => l.split(/\s+/).filter((w) => plainLetters(w)));
+  if (lines.some((l) => plainLetters(l.join("")).includes(want)) || plainLetters(transcription).includes(want)) return null;
+  const words = name.split(/\s+/).filter((w) => plainLetters(w)).length, most = want.length >= 8 ? 2 : 1;
+  if (words > NAME_WORDS) return name.slice(0, 120);
+  const has = new Map<string, number>();
+  for (const c of want) has.set(c, (has.get(c) ?? 0) + 1);
+  let parts = 0;
+  for (const l of lines) {
+    const bare = l.map(plainLetters);
+    for (let n = Math.max(1, words - 2); n <= words + 1; n++) for (let i = 0; i + n <= l.length; i++) {
+      // First by its letters alone, which costs next to nothing: most of a page has too many, too few or others.
+      let size = 0;
+      for (let k = i; k < i + n; k++) size += bare[k]!.length;
+      if (size < want.length - most || size > want.length + FORM_LETTERS) continue;
+      const left = new Map(has);
+      let missing = want.length;
+      for (let k = i; k < i + n; k++) for (const c of bare[k]!) { const x = left.get(c); if (x) { left.set(c, x - 1); missing--; } }
+      // A few more than may differ: how a name is compared can write a letter another way.
+      if (missing > most + 3) continue;
+      if (++parts > NEAR_PARTS) return name.slice(0, 120);
+      const part = l.slice(i, i + n).join(" ");
+      if (nearly(plainLetters(nameForm(part)), want, most)) return part.slice(0, 120);
+    }
+  }
+  return null;
 }
 
 /** The finding a scan carries: a warning when both readings agree, a person otherwise (naming what differs). */
 export function scanFinding(s: Pick<ScanResult, "agreed" | "differ" | "readings" | "values">): { code: string; level: "warn" | "review"; detail: string } {
   if (s.agreed) return { code: "read_from_scan", level: "warn", detail: "read from a scan: two independent readings agree on the IBAN, total, currency, invoice number, supplier and reference, and a second model's own reading agrees on the supplier, account, amount, currency and due date; the code's checks ran on them and on the page's transcription as on any invoice" };
-  // The second reader's entries (src/ap/secondReader.ts) are said apart from the two readings'.
-  const own = s.differ.filter((d) => !d.startsWith(SECOND_PREFIX));
-  const indep = s.differ.filter((d) => d.startsWith(SECOND_PREFIX)).map((d) => d.slice(SECOND_PREFIX.length));
+  // The second reader's entries (src/ap/secondReader.ts) and the close-up's (./closeUp.ts) are said apart from the two readings'.
+  const of = (prefix: string) => s.differ.filter((d) => d.startsWith(prefix)).map((d) => d.slice(prefix.length)), say = (all: readonly string[]) => all.map((d) => d.replace(/_/g, " ")).join(", ");
+  const indep = of(SECOND_PREFIX), unsure = of(UNSURE_PREFIX), close = of(CLOSE_PREFIX), own = s.differ.filter((d) => ![SECOND_PREFIX, UNSURE_PREFIX, CLOSE_PREFIX].some((p) => d.startsWith(p)));
+  const third = close.includes("picture") ? "the name, the number and the account could not be cut out of the page to be read once more"
+    : close.includes("answer") ? "nobody read the name, the number and the account once more close up"
+    : `read close up, letter by letter, it says something else for the ${say(close)}`;
   const second = indep.includes("answer") ? "the independent second reader (another model) gave no reading"
     : indep.includes("model") ? "no reading by a second, different model was made"
-    : `the independent second reader (another model) does not agree on ${indep.map((d) => d.replace(/_/g, " ")).join(", ")}`;
-  const ownWhy = s.readings < 2 ? "only one reading came back" : `the two readings differ on ${own.map((d) => d.replace(/_/g, " ")).join(", ")}`;
-  const why = indep.length && s.readings >= 2 && !own.length ? second : indep.length ? `${ownWhy}, and ${second}` : ownWhy;
+    : unsure.length ? `the independent second reader is not sure of each letter of the ${say(unsure)}`
+    : indep.length ? `the independent second reader (another model) does not agree on ${say(indep)}` : third;
+  const ownWhy = s.readings < 2 ? "only one reading came back" : `the two readings differ on ${say(own)}`, more = indep.length + unsure.length + close.length > 0;
+  const why = more && s.readings >= 2 && !own.length ? second : more ? `${ownWhy}, and ${second}` : ownWhy;
   return { code: "read_from_scan", level: "review", detail: `needs a person: read from a scan, and ${why}; a person checks each field against the page before it can be paid${s.values?.length ? `. ${VALUES_SAY}${s.values.map((v) => `${v.field}: read “${v.first}”, the second time “${v.second}”`).join("; ")}` : ""}` };
 }
 const VALUES_SAY = "What was read: ";

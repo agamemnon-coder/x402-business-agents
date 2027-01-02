@@ -10,6 +10,8 @@
 // The bounds are far above an invoice: the longest line of every sample in this repository is under 400 characters, and
 // 100,000 characters is some 35 full pages. test/hostile-long-lines.test.ts times the checks at the bounds.
 
+import { writtenLength } from "../lib/marks.js";
+
 /** The longest line the checks read. */
 export const LINE_MAX = 4_000;
 /** The most characters, and the most lines, the checks read of one document. */
@@ -38,6 +40,8 @@ export const LINE_PAST = `a line of more than ${LINE_MAX} characters`;
 /** Why this text is not read, in words, or null: it is within the bounds. One pass, whatever the text. */
 export function pastBounds(text: string): string | null {
   if (text.length > TEXT_MAX) return `${text.length} characters, more than ${TEXT_MAX}`;
+  // Counted as the checks read it: a sign that stands for many letters is as long as those.
+  if (writtenLength(text) > TEXT_MAX) return `more than ${TEXT_MAX} characters written out`;
   let line = 0, lines = 1, blank = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text.charCodeAt(i);

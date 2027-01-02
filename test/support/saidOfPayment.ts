@@ -41,11 +41,13 @@ const NOTHING = /\bnot paid\b|\bnever paid\b|nothing (?:was|is|of it is) (?:paid
 /** The heading of one that Purser does not pay any more: what will be, and no word about what was. */
 const ENDS = /Not to be paid\.|Wordt niet betaald\./;
 const MAY = /may (?:already )?have been paid|may already be out|kan al betaald zijn|misschien al betaald|unknown|onbekend|not certain|onzeker|look at the bank|kijk (?:eerst )?bij de bank|paid twice|twee keer betaald/i;
+/** That the own bank sent the money back, and to look there first: what is known, also where that bank took it back again and this ledger does not know it. Only of a bill whose record says it came back. */
+const BACK = /your bank sent the money back(?: on [^.]+)?\. Look at your bank before you pay it again|je bank stuurde het geld terug(?: op [^.]+)?\. Kijk bij je bank voordat je hem opnieuw betaalt/i;
 
 /** All of it, of one invoice. `own`: a payment by a file for the company's own bank says its own state (filed, booked), and is no question. */
 export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date): Promise<Says[]> {
   const db = new TenantDb(sql, tenantId), out: Says[] = [], say = (who: string, what: string, is: boolean) => { out.push({ who, what: what.replace(/\s+/g, " ").slice(0, 300), out: is && !NOTHING.test(what.replace(ENDS, "")) }); };
-  const row = (await db.one<{ id: string; status: string; body_json: string; vendor: string }>("invoices", { id }))!, body = JSON.parse(row.body_json) as { proposal_id?: string | null }, item = { id, status: row.status, proposal_id: body.proposal_id ?? null };
+  const row = (await db.one<{ id: string; status: string; body_json: string; vendor: string }>("invoices", { id }))!, body = JSON.parse(row.body_json) as { proposal_id?: string | null; own_bank?: { state?: string } | null }, back = body.own_bank?.state === "returned", sent = (t: string) => back && BACK.test(t), item = { id, status: row.status, proposal_id: body.proposal_id ?? null };
   const [stood] = await withStands(db, [item]), stand = stood!.payment as Stand | undefined, may = stand === "unfinished", way = ["paid", "bank_file"].includes(row.status) && !may || !!stand && ON_ITS_WAY.has(stand);
   // A bill that a person closed as paid another way is in the figures as that, and as no other.
   const counted = way || row.status === "paid_elsewhere";
@@ -57,11 +59,11 @@ export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date):
     for (const q of l === "en" ? ["What waits for me?", "Which invoices are held?", "Which invoices are overdue?"] : ["Wat wacht op mij?", "Welke facturen worden vastgehouden?", "Welke facturen zijn te laat?"]) { const t = line(await ask(q)); if (t) say(`Ask Purser, ${l}: ${q}`, t, MAY.test(t) || way); }
     const to = await ask(l === "en" ? `What did I pay ${row.vendor}?` : `Wat heb ik aan ${row.vendor} betaald?`); say(`Ask Purser, ${l}: what was paid to the supplier`, to, true);
     const all = await ask(l === "en" ? "What did I pay?" : "Wat heb ik betaald?"); if (all) say(`Ask Purser, ${l}: what was paid`, all, true);
-    const today = (await readToday(db, l, now.toISOString().slice(0, 10))).lines.filter((x) => x.item?.id === id); for (const x of today) say(`the voice, ${l}`, `${x.item!.state}: ${x.text}`, x.item!.state === "unsure");
-    const open = (await flowOpen(db, { lang: l, origin: ORIGIN, only: id })).items[0]; if (open) say(`a flow's list, ${l}`, `${open.state}: ${open.says}`, ["unsure", "on_its_way", "to_upload"].includes(open.state));
-    for (const kind of ["waiting", "held"] as const) for (const e of (await flowEvents(db, kind, `0-${"0".repeat(16)}`, { lang: l, origin: ORIGIN })).items) if (e.id === id) say(`a flow's news (${kind}), ${l}`, `${e.state}: ${e.says}`, e.state === "unsure");
-    for (const p of (await paymentsOf(sql, { tenantId, role: "owner" }, now)).items) if (p.id === id) say(`Teams, ${l}`, `${p.state}: ${paymentMessage(p, { now, lang: l, origin: ORIGIN }).says}`, ["unsure", "signed", "paid"].includes(p.state));
-    const office = await officeAnswer(sql, { tenantId, role: "owner" }, id, { now, lang: l, origin: ORIGIN, there: true }); if (office) say(`the pane in Office, ${l}`, `${office.pile}: ${office.head} ${office.say}`, office.pile === "unsure" || way || row.status === "paid_elsewhere" && MAY.test(office.say));
+    const today = (await readToday(db, l, now.toISOString().slice(0, 10))).lines.filter((x) => x.item?.id === id); for (const x of today) say(`the voice, ${l}`, `${x.item!.state}: ${x.text}`, x.item!.state === "unsure" || x.item!.state === "sent_back" && sent(x.text));
+    const open = (await flowOpen(db, { lang: l, origin: ORIGIN, only: id })).items[0]; if (open) say(`a flow's list, ${l}`, `${open.state}: ${open.says}`, ["unsure", "on_its_way", "to_upload"].includes(open.state) || open.state === "sent_back" && sent(open.says));
+    for (const kind of ["waiting", "held"] as const) for (const e of (await flowEvents(db, kind, `0-${"0".repeat(16)}`, { lang: l, origin: ORIGIN })).items) if (e.id === id) say(`a flow's news (${kind}), ${l}`, `${e.state}: ${e.says}`, e.state === "unsure" || e.state === "sent_back" && sent(e.says));
+    for (const p of (await paymentsOf(sql, { tenantId, role: "owner" }, now)).items) if (p.id === id) { const m = paymentMessage(p, { now, lang: l, origin: ORIGIN }).says; say(`Teams, ${l}`, `${p.state}: ${m}`, ["unsure", "signed", "paid"].includes(p.state) || p.state === "sent_back" && sent(m)); }
+    const office = await officeAnswer(sql, { tenantId, role: "owner" }, id, { now, lang: l, origin: ORIGIN, there: true }); if (office) say(`the pane in Office, ${l}`, `${office.pile}: ${office.head} ${office.say}`, office.pile === "unsure" || office.pile === "sent_back" && sent(office.say) || office.pile === "ready" && /paid twice|twee keer betaald/.test(office.say) || way || row.status === "paid_elsewhere" && MAY.test(office.say));
   }
   // The payment day, which reads the company's engine: here the invoice as the copy has it.
   if (row.status === "ready") {
@@ -73,7 +75,7 @@ export async function saysOf(sql: Sql, tenantId: string, id: string, now: Date):
   const tool = async (name: string, args: object) => ((await mcpAnswer({ origin: ORIGIN, company: "N", demo: false, engine: {} as never, now, db, caller: caller as never }, JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }), new Headers({ "mcp-protocol-version": "2025-11-25" }))).body as { result: { content: { text: string }[] } }).result.content.map((x) => x.text).join("\n");
   for (const name of ["get_invoice", "route_money_out"]) { const t = await tool(name, name === "get_invoice" ? { id } : { invoice_id: id }); say(`Copilot: ${name}`, t, MAY.test(t) || way); }
   const p = await pendingApprovals(db, ORIGIN) as { invoices: { id: string }[]; held: { id: string; state: string; reason: string }[] }, held = p.held.find((x) => x.id === id);
-  if (p.invoices.some((x) => x.id === id)) say("what waits for the CFO", "waits for a signature", false); if (held) say("what waits for the CFO", `${held.state}: ${held.reason}`, held.state === "unfinished");
+  if (p.invoices.some((x) => x.id === id)) say("what waits for the CFO", "waits for a signature", false); if (held) say("what waits for the CFO", `${held.state}: ${held.reason}`, held.state === "unfinished" || held.state === "sent_back" && sent(held.reason));
   // The figures and the papers.
   const audit = await readLog(db, PAYMENT_EVENTS), { invoices } = await loadInvoices(db, sql), i = invoices.find((x) => x.row.id === id)!, [kept] = await keepRows(db, invoices, [i], audit);
   say("the monthly report and the accountant's page", `${kept!.how}${kept!.stand ? `, ${kept!.stand}` : ""}`, ["unsure", "way", "bank"].includes(kept!.how) || counted);

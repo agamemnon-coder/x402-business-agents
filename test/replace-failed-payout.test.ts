@@ -6,6 +6,7 @@
 // Against both Airwallex stand-ins: the in-memory one (src/redteam/airwallex.ts) and the REST one behind the real client
 // and adapter (src/chaos/standInAirwallex.ts). Breaks if any path pays the invoice twice.
 import "./support/fixedDay.js";
+import { audit } from "../src/audit/log.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { AirwallexRest } from "../src/airwallex/adapter.js";
 import { Airwallex, AirwallexAmbiguous } from "../src/airwallex/client.js";
@@ -71,7 +72,7 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     const batches = await batchHolding(id);
     expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/is in batch btr_\d+ at Airwallex/) as string });
     nothingSent();
-    expect(batches.calls).toEqual(["listBatches", "listItems"]);
+    expect(batches.calls).toEqual(["listBatches", "getBatch", "listItems"]);
   });
 
   it("found in one once, and that batch is booked and no longer listed: still nothing is sent; cancelled there, it is replaced", async () => {
@@ -80,6 +81,14 @@ describe("the bill is paid another way at Airwallex that this ledger does not kn
     expect(await run()).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringContaining(id) as string });
     expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId)).toMatchObject({ code: "held" }); nothingSent();
     held.batch.status = "CANCELLED"; await run(); expect(rows()).toHaveLength(2);
+  });
+
+  it("a payment that was signed with it was in a batch that is not found any more: that batch may have held this one too, so nothing is sent", async () => {
+    const { proposalId } = await sentThenFailed(), batches = new FakeBatchTransfers(), p = w.db.prepare("SELECT * FROM proposals WHERE proposal_id = ?").get(proposalId) as Record<string, unknown>, other = { ...p, proposal_id: "P-BESIDE", terms_sha256: "b".repeat(64), terms_json: JSON.stringify({ ...(JSON.parse(p.terms_json as string) as object), invoice_no: "another bill", transfer_request_id: "rid-beside" }) };
+    w.db.prepare(`INSERT INTO proposals (${Object.keys(other).join(", ")}) VALUES (${Object.keys(other).map(() => "?").join(", ")})`).run(...Object.values(other));
+    for (const [k, id] of [proposalId, "P-BESIDE"].entries()) w.db.prepare("INSERT INTO batch_lines (batch_id, proposal_id, position, terms_sha256) VALUES ('P-BATCH', ?, ?, 'x')").run(id, k);
+    audit(w.db, "awx-executor", "transfer.in_unknown_batch", "rid-beside", { proposal_id: "P-BESIDE", request_id: "rid-beside", awx_batch_id: "btr_gone", status: "IN_APPROVAL" });
+    expect(await replaceFailedPayout(w.db, w.awx, w.awx, proposalId, undefined, batches)).toMatchObject({ outcome: "stopped", code: "held", reason: expect.stringMatching(/btr_gone, which Airwallex does not find any more/) as string }); nothingSent();
   });
 
   it("the hook asks the batches it was given", async () => {

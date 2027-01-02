@@ -19,7 +19,7 @@
 // whether a deleted batch stays in the list by request id, or whether a look-up finds a booked line's transfer.) A batch past its
 // draft is said once and left to a person: its rows stay under way, so no bill in it is paid again. Nothing is created, added
 // or submitted here.
-import type { AwxBatch, BatchTransferRail } from "../airwallex/batchTransfers.js";
+import { type AwxBatch, type BatchTransferRail, notFoundThere } from "../airwallex/batchTransfers.js";
 import type { AirwallexRail } from "../airwallex/port.js";
 import { audit } from "../audit/log.js";
 import type { DB } from "../db/open.js";
@@ -51,9 +51,6 @@ export function draftsLeft(db: DB): Left[] {
     WHERE ((a.status = 'DELETING' AND a.awx_batch_id IS NOT NULL) OR (a.status IN ('DRAFTING', 'CREATING') AND p.status IN ${ENDED}))
       AND NOT EXISTS (SELECT 1 FROM audit_log l WHERE l.event = '${LEFT}' AND l.subject = COALESCE(a.awx_batch_id, a.request_id)) ORDER BY a.rowid`).all() as Left[];
 }
-
-/** Whether this is Airwallex's own "not found", by its status and its code: no answer, and any other one, says nothing. */
-export const notFoundThere = (e: unknown): boolean => { const x = e as { status?: unknown; code?: unknown } | null; return x?.status === 404 && x.code === "not_found"; };
 
 /**
  * Why a batch that is no draft at Airwallex any more is not known to be a deleted one, or null when it is. `there`: as Airwallex

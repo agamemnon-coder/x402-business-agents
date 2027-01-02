@@ -26,7 +26,7 @@ interface Bill { n: number; day?: string; net?: number; iban?: string; who?: str
 const eur = (cents: number) => `${Math.floor(cents / 100).toLocaleString("en-US")}.${String(cents % 100).padStart(2, "0")}`;
 const bill = ({ n, day = "2 November 2026", net = 40_000, iban = REAL, who = VENDOR, credit = false, says = "" }: Bill): string => {
   const vat = Math.round(net * 0.19);
-  const t = EN.replaceAll("BTX-2026-21", `BTX-2026-${n}`).replace("1,554.62", eur(net)).replace("295.38", eur(vat)).replace("1,850.00", eur(net + vat))
+  const t = EN.replace("DE123456789", "NL123456789B01").replaceAll("BTX-2026-21", `BTX-2026-${n}`).replace("1,554.62", eur(net)).replace("295.38", eur(vat)).replace("1,850.00", eur(net + vat))
     .replace("DE89 3704 0044 0532 0130 00", iban).replaceAll("Bergtex Textil GmbH", who).replace("2 November 2026", day).replace("16 November 2026", "16 January 2027");
   return (credit ? t.replace("INVOICE ", "CREDIT NOTE ") : t) + (says ? `\n${says}` : "");
 };
@@ -272,7 +272,7 @@ describe("which of the company's other bills an own bill is compared with", () =
   });
   it("a supplier's own way of numbering, its usual amount and its earlier account are read from the bills before this one only", () => {
     const many = (at: string, o: Partial<HistoryInvoice> = {}) => [1, 2, 3, 4, 5, 6].map((n) => own({ id: `AP-01${n}0`, invoiceNo: `VD-${n}`, total: `${20 + n}.00`, issueDate: "2026-06-01", receivedAt: `${at}T0${n}:00:00.000Z`, ...o }));
-    expect(found(caseOf(many("2026-06-02"), true))).toEqual(["unusual_amount", "unusual_for_supplier"]);
+    expect(found(caseOf(many("2026-06-02"), true))).toEqual(["far_above_usual", "unusual_amount", "unusual_for_supplier"]);
     expect(found(caseOf(many("2026-11-07", { ownState: "needs_review" }), true))).toEqual([]);
     expect(found(caseOf([own({ total: "440.00", accountKey: OTHER })], true))).toEqual(["bank_details_changed"]);
     expect(found(caseOf([own({ id: "AP-0003", receivedAt: "2026-11-05T09:00:00.000Z", total: "440.00", accountKey: OTHER, ownState: "needs_review" })], true))).toEqual([]);
@@ -374,7 +374,8 @@ describe("the check of an own bill stands only for the bills it was made against
     closePurchaseOrder(db, { po_no: "PO-900", by: "clerk" }, now);
     expect(stands(a)).toBe(false);
     await recheckOwnBills(db, deps, new Map());
-    expect([stands(a), codesOf(a)]).toEqual([true, ["new_supplier", "sandbox_real_iban"]]);
+    // It waited for that order: closing it lets nothing go (1 Jan 2027, src/ap/purchaseOrders.ts closedWhileHeld).
+    expect([stands(a), codesOf(a).sort()]).toEqual([true, ["new_supplier", "order_closed", "sandbox_real_iban"]]);
   });
 
   it("the case tells an own bill from any other, and the hash changes with the pair a person cleared", async () => {

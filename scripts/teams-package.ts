@@ -69,10 +69,14 @@ export function teamsPackage(i: PackageInput): { zip: Buffer; manifest: Record<s
   };
   if (i.manyMails && !i.office) throw new PackageRefused("--many-mails goes with --office");
   if (i.office && i.outlook) throw new PackageRefused("--office has Outlook in it: leave --outlook out");
-  const pane = i.office ? "office" : i.outlook ? "outlook" : null, manifest = { ...filled("manifest.json"), ...(pane ? filled(`${pane}.json`) : {}), version };
+  const pane = i.office ? "office" : i.outlook ? "outlook" : null, base = filled("manifest.json"), more = pane ? filled(`${pane}.json`) : {}, manifest: Record<string, unknown> = { ...base, ...more, version };
+  // Each asks its own rights: the pane's come beside the meeting's, and do not take their place.
+  type Rights = { permissions: { resourceSpecific: object[] } } | undefined;
+  manifest.authorization = { permissions: { resourceSpecific: [base, more].flatMap((m) => (m.authorization as Rights)?.permissions.resourceSpecific ?? []) } };
   if (i.manyMails) manyMails(manifest);
-  if (!messages) delete (manifest as { bots?: unknown }).bots;
-  const nl = { ...filled("nl.json"), ...(pane ? filled(`${pane}.nl.json`) : {}) }, color = file("color.png"), outline = file("outline.png");
+  const nl: Record<string, unknown> = { ...filled("nl.json"), ...(pane ? filled(`${pane}.nl.json`) : {}) };
+  if (!messages) { delete (manifest as { bots?: unknown }).bots; for (const k of Object.keys(nl)) if (k.startsWith("bots[")) delete nl[k]; }
+  const color = file("color.png"), outline = file("outline.png");
   const problems = [...schemaProblems(manifest, "MicrosoftTeams").map((p) => `manifest.json: ${p}`), ...schemaProblems(nl, "MicrosoftTeams.Localization").map((p) => `nl.json: ${p}`)];
   const c = pngOf(color), o = pngOf(outline);
   if (c.width !== 192 || c.height !== 192) problems.push("color.png is not 192 by 192");

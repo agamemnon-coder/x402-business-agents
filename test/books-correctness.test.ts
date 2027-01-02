@@ -112,12 +112,12 @@ describe("another currency in the company's statement", () => {
 });
 
 describe("an invoice waiting for its new supplier to be verified", () => {
-  it("is accrued (owed from the day it came in); one with a finding to review or a block is not", async () => {
+  it("is not booked until then (1 January 2027: 8 of 13 such bills in a made-up month were forged); one that stood in the books before stays, unless there is more to look at", async () => {
     const { bookable } = await import("../src/ap/books.js");
     const wait = { level: "wait", code: "new_supplier", detail: "" } as const;
-    expect(bookable({ status: "needs_vendor", findings: [wait], total: "484.00" } as never)).toBe(true);
-    expect(bookable({ status: "needs_vendor", findings: [wait, { level: "warn", code: "overdue", detail: "" }], total: "484.00" } as never)).toBe(true);
-    expect(bookable({ status: "needs_vendor", findings: [wait, { level: "review", code: "unusual_amount", detail: "" }], total: "484.00" } as never)).toBe(false);
+    expect(bookable({ status: "needs_vendor", findings: [wait], total: "484.00" } as never)).toBe(false);
+    expect(bookable({ status: "needs_vendor", booked_before: 1, findings: [wait, { level: "warn", code: "overdue", detail: "" }], total: "484.00" } as never)).toBe(true);
+    expect(bookable({ status: "needs_vendor", booked_before: 1, findings: [wait, { level: "review", code: "unusual_amount", detail: "" }], total: "484.00" } as never)).toBe(false);
     expect(bookable({ status: "blocked", findings: [{ level: "block", code: "duplicate", detail: "" }], total: "484.00" } as never)).toBe(false);
   });
 });

@@ -36,6 +36,7 @@ const FUNCTIONS: Record<string, (...v: Value[]) => Value> = {
   // Text that is no JSON stays the text it is, and has no fields.
   parse_json: (v = null) => { try { return JSON.parse(str(v)) as Value; } catch { return v; } },
   tostring: (v = null) => str(v),
+  tolower: (v = null) => str(v).toLowerCase(),
   tolong: (v = null) => (v === null || v === "" || !Number.isFinite(Number(v)) ? null : Math.trunc(Number(v))),
   isnull: (v = null) => v === null,
   isnotnull: (v = null) => v !== null,

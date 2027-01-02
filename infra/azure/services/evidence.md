@@ -119,7 +119,7 @@ entry, 5,000 collections; Purser uses one collection for all companies.
 
 ## Switching it on
 
-It is the last of the twenty parts: it costs more than the others together. [What you have without it](../../../docs/azure.md#without-the-ledger-of-proofs).
+It is the last of the twenty-two parts: it costs more than four times any other. [What you have without it](../../../docs/azure.md#without-the-ledger-of-proofs).
 
 1. An owner registers the provider once, `az provider register --namespace Microsoft.ConfidentialLedger`; it is in the one command for all of them ([azure.md](../../../docs/azure.md#to-deploy)).
 2. Add `evidence` to `AZURE_PARTS`, with `"evidence": { "administrator": "<object id>" }` in `AZURE_PARTS_VALUES`: a person or a group in Entra, never the server. The what-if shows the price before you approve.

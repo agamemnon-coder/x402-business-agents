@@ -7,7 +7,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build } from "esbuild";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { PDF_MAX_MS, usePdfReader } from "../src/ap/pdfText.js";
+import type { Evaluated } from "../src/azure/askOnce.js";
 import { claudeAccess, type OtherReader } from "../cloud/src/engine/claudeAccess.js";
 import { tryClaudeAccess } from "../cloud/src/engine/tryClaude.js";
 import { PILOT_CLAUDE_CAPS } from "../cloud/src/pilotReads.js";
@@ -17,11 +19,12 @@ import { parseApFallback, type ApReading } from "../src/ap/reading.js";
 import type { ScanReading } from "../src/ap/scan.js";
 import { apInvoice } from "../src/ap/store.js";
 import { secondOf } from "../src/azure/documentIntelligence.js";
-import { azureAsker, readersFor } from "../src/azure/readers.js";
+import { azureAsker, NO_SCANS, readersFor, scanPlan } from "../src/azure/readers.js";
+import { tooDear } from "../src/azure/openai.js";
 import { azureSettings, roomOf } from "../src/azure/settings.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { actionBudget, type Budget } from "../src/engine/budget.js";
-import { accepted, ALL, analysed, azureFetch, DOCS, FIELDS, gone, json, LARGE, RESULT_ID, running, said, SETTINGS_TEXT, settingsOf, SMALL, tokens, type Answer, type Sent } from "./fakes/azure.js";
+import { accepted, BOTH, CLOSE, DOT, pageOf, PLAN, spelt, analysed, azureFetch, DOCS, FIELDS, gone, json, LARGE, RESULT_ID, running, said, SETTINGS_TEXT, settingsOf, SMALL, tokens, type Answer, type Sent } from "./fakes/azure.js";
 import { NL } from "./fakes/apInvoices.js";
 import { pdfOf, scanPdf } from "./fakes/pdf.js";
 
@@ -38,9 +41,12 @@ beforeEach(() => {
 });
 afterEach(() => { db.close(); rmSync(dir, { recursive: true, force: true }); });
 
-function world(answers: Answer[], o: { usd?: number; budget?: Budget; evaluated?: readonly string[]; timeoutMs?: number; stop?: () => Promise<string | null> } = {}) {
+beforeAll(() => usePdfReader(null, PDF_MAX_MS, { crop: (_bytes, cuts) => Promise.resolve(cuts.map(() => ({ png: DOT, width: 1, height: 1 }))) }));
+afterAll(() => usePdfReader(null));
+
+function world(answers: Answer[], o: { usd?: number; budget?: Budget; evaluated?: Evaluated; timeoutMs?: number; stop?: () => Promise<string | null> } = {}) {
   const f = azureFetch(answers), openai = tokens(), documents = tokens(), budget = o.budget ?? actionBudget((o.usd ?? 1) * 1e6), slept: number[] = [];
-  const reader = azureAsker(db, settingsOf(), { openai, documents }, { budget, evaluated: o.evaluated ?? ALL, fetcher: f.fetcher, sleep: async (ms) => { slept.push(ms); }, timeoutMs: o.timeoutMs ?? 60_000, ...(o.stop ? { stop: o.stop } : {}) });
+  const reader = azureAsker(db, settingsOf(), { openai, documents }, { budget, evaluated: o.evaluated ?? BOTH, fetcher: f.fetcher, sleep: async (ms) => { slept.push(ms); }, timeoutMs: o.timeoutMs ?? 60_000, ...(o.stop ? { stop: o.stop } : {}) });
   return { ...f, reader, openai, documents, budget, slept };
 }
 const rows = (event: string) => (db.prepare("SELECT payload_json FROM audit_log WHERE event = ? ORDER BY seq").all(event) as { payload_json: string }[]).map((r) => JSON.parse(r.payload_json) as Record<string, unknown>);
@@ -52,8 +58,8 @@ const file = async (w: ReturnType<typeof world>, bytes: Buffer) => {
 };
 /** The invoice with its text read by Azure OpenAI, whose reading is `answers`. */
 const fileText = async (answers: Answer[], o: Parameters<typeof world>[1] = {}) => { const w = world([KIND(), ...answers], o); return { w, inv: await file(w, await pdfOf(NL)) }; };
-/** What was asked to read it: not the question for a note on a held invoice (src/ap/review.ts), which comes after. */
-const asked = (w: { sent: Sent[] }) => w.sent.filter((s) => !/"note"/.test(JSON.stringify((s.body?.text as object | undefined) ?? {})));
+/** All that was asked: no note on a held invoice is (test/azure-only-reads.test.ts). */
+const asked = (w: { sent: Sent[] }) => w.sent;
 const codes = (inv: { findings: { code: string; level: string }[] }) => inv.findings.filter((f) => f.level === "review").map((f) => f.code);
 
 describe("Azure OpenAI reads an invoice's text", () => {
@@ -112,7 +118,7 @@ describe("Azure OpenAI reads an invoice's text", () => {
   });
 
   it("a model that was not evaluated is not asked: nothing is sent and nothing spent", async () => {
-    const w = world([], { evaluated: [LARGE, DOCS] }), inv = await file(w, await pdfOf(NL));
+    const w = world([], { evaluated: { text: [LARGE], scan: [] } }), inv = await file(w, await pdfOf(NL));
     expect(inv.read_by).toBe("parser");
     expect(w.sent).toEqual([]);
     expect(w.openai.asked + w.documents.asked).toBe(0);
@@ -144,14 +150,14 @@ describe("Azure OpenAI reads an invoice's text", () => {
 
   it("a source of tokens that hangs is left at the deadline: nothing was sent, nothing is spent", async () => {
     const { ApReadingSchema } = await import("../src/ap/reading.js"), f = azureFetch([]), budget = actionBudget(1e6), hang = { get: () => new Promise<string>(() => undefined), forget: () => undefined };
-    const read = await azureAsker(db, settingsOf(), { openai: hang, documents: hang }, { budget, evaluated: ALL, fetcher: f.fetcher, timeoutMs: 50 }).ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    const read = await azureAsker(db, settingsOf(), { openai: hang, documents: hang }, { budget, evaluated: BOTH, fetcher: f.fetcher, timeoutMs: 50 }).ask({ task: "t", role: "act", actor: "treasury", schema: ApReadingSchema, instruction: "i", document: NL }, () => OWN);
     expect(read).toMatchObject({ source: "fallback", held: "unavailable" });
     expect([f.sent.length, budget.left()]).toEqual([0, 1e6]);
   });
 
   it("a model that thinks has the room Microsoft advises unless the setting says otherwise; another has what Claude has", () => {
     const { openai: { read, review } } = azureSettings({ AZURE_READERS: SETTINGS_TEXT })!;
-    expect([roomOf(read), roomOf(review), roomOf({ ...review, max_output_tokens: 6_000 })]).toEqual([4_000, 25_000, 6_000]);
+    expect([roomOf(read), roomOf(review), roomOf({ ...review, max_output_tokens: 6_000 })]).toEqual([4_000, 10_000, 6_000]);
   });
 
   it("a company that reads without AI meanwhile: nothing is sent, nothing spent, nothing held for it", async () => {
@@ -163,7 +169,7 @@ describe("Azure OpenAI reads an invoice's text", () => {
 
   it("no token: nothing is sent and nothing spent", async () => {
     const f = azureFetch([]), budget = actionBudget(1e6), none = { get: async () => { throw new Error("the identity said SECRET"); }, forget: () => undefined };
-    const read = await azureAsker(db, settingsOf(), { openai: none, documents: none }, { budget, evaluated: ALL, fetcher: f.fetcher }).ask({ task: "t", role: "act", actor: "treasury", schema: (await import("../src/ap/reading.js")).ApReadingSchema, instruction: "i", document: NL }, () => OWN);
+    const read = await azureAsker(db, settingsOf(), { openai: none, documents: none }, { budget, evaluated: BOTH, fetcher: f.fetcher }).ask({ task: "t", role: "act", actor: "treasury", schema: (await import("../src/ap/reading.js")).ApReadingSchema, instruction: "i", document: NL }, () => OWN);
     expect(read).toMatchObject({ source: "fallback", held: "unavailable", note: "call failed: no token for the service" });
     expect([f.sent.length, budget.left()]).toEqual([0, 1e6]);
   });
@@ -208,16 +214,20 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
   const verdict = () => rows("ap.scan_second_read").at(-1)!;
 
   it("agrees: the first reading stands, filed as a scan read by Azure's model", async () => {
-    const { w, inv } = await fileScan([accepted(), running(), analysed(), gone()]);
+    const { w, inv } = await fileScan([accepted(), running(), analysed(), gone(), CLOSE()]);
     expect(inv).toMatchObject({ read_by: `azure-scan:${SMALL}`, status: "ready", total: "484.00" });
     expect(verdict()).toMatchObject({ agreed: true, model: DOCS, differ: [] });
-    const [post, get, , del] = w.sent.slice(2);
+    const [post, get, , del, close] = w.sent.slice(2);
     expect(post).toMatchObject({ method: "POST", url: "https://purser-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice:analyze?_overload=analyzeDocument&api-version=2024-11-30&pages=1-1" });
     expect(Object.keys(post!.body!)).toEqual(["base64Source"]);
     expect(get!.url).toBe(`https://purser-test.cognitiveservices.azure.com/documentintelligence/documentModels/prebuilt-invoice/analyzeResults/${RESULT_ID}?api-version=2024-11-30`);
     // The document and its result are taken away at the service.
     expect(del).toMatchObject({ method: "DELETE", url: get!.url });
-    expect(rows("azure.read").at(-1)).toMatchObject({ model: DOCS, cost_usd_micros: 10_000, usage: { pages: 1 }, deleted_at_service: true });
+    // Then the other model gets the three lines cut out of the page, and nothing of what was read.
+    expect(close!.body).toMatchObject({ model: LARGE, store: false, input: [{ content: [{ type: "input_text" }, ...Array.from({ length: 3 }, () => ({ type: "input_image", detail: "high", image_url: `data:image/png;base64,${DOT}` }))] }] });
+    expect(JSON.stringify(close!.body)).not.toMatch(/Zeeland|4471|0417|input_file/);
+    expect(rows("ap.scan_close_up").at(-1)).toMatchObject({ model: LARGE, pictures: 3, differ: [] });
+    expect(rows("azure.read").filter((r) => r.model === DOCS).at(-1)).toMatchObject({ cost_usd_micros: 10_000, usage: { pages: 1 }, deleted_at_service: true });
     // The pages go to the first reader as a file, twice, with the two questions in another order.
     expect(w.sent[0]!.body!.input).toMatchObject([{ content: [{ type: "input_text" }, { type: "input_file", file_data: expect.stringMatching(/^data:application\/pdf;base64,/) }] }]);
     expect(JSON.stringify(w.sent[0]!.body)).not.toBe(JSON.stringify(w.sent[1]!.body));
@@ -267,10 +277,57 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
     expect(detail).not.toMatch(/“nothing”|INGB|0990/);
   });
 
+  // 1 January 2027: both readers of the first measurement read "Verpakkinqen" as the name it copies.
+  it("all three read the name it copies, and close up, letter by letter, it is another: held, with both names for a person, and never ready", async () => {
+    const { inv } = await fileScan([accepted(), analysed(), gone(), spelt("Zeeland Verpakkinqen B.V.", "ZV-4471", "NL91 ABNA 0417 1643 00")]);
+    expect(inv.status).toBe("needs_review");
+    const f = inv.findings.find((x) => x.code === "read_from_scan")!;
+    expect(f).toMatchObject({ level: "review", detail: expect.stringContaining("read close up, letter by letter, it says something else for the supplier") as string });
+    expect(f.detail).toContain("supplier: read “Zeeland Verpakkingen B.V.”, the second time “Zeeland Verpakkinqen B.V.”");
+  });
+
+  const unsure: [string, Answer[], string | string[]][] = [
+    ["is not sure of one letter of the name", [analysed(), gone(), spelt(["Zeeland Verpakkingen B.V.", true], "ZV-4471", "NL91ABNA0417164300")], "close_up_supplier"],
+    ["reads another number", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-447I", "NL91ABNA0417164300")], "close_up_invoice_no"],
+    ["reads another account", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-4471", "NL91ABNA0417164800")], "close_up_account"],
+    ["says nothing of one picture", [analysed(), gone(), spelt("Zeeland Verpakkingen B.V.", "ZV-4471")], "close_up_account"],
+    ["does not answer", [analysed(), gone(), json({}, 500)], "close_up_answer"],
+    ["cannot be asked, for nobody said where the number stands", [analysed({ ...FIELDS, InvoiceId: undefined }), gone()], "close_up_picture"],
+    ["is not needed: the name stands on two pages, so nobody knows which words of it to go by", [analysed({ ...FIELDS, VendorName: { ...FIELDS.VendorName, boundingRegions: [1, 2].map((pageNumber) => ({ pageNumber, polygon: [1, 1, 4, 1, 4, 1.2, 1, 1.2] })) } }), gone()], "second_unsure_supplier"],
+    // It gives a figure for every word as a rule: none, or one in a wrong form, is no word that it is sure.
+    ["is not needed: no word stands where the name does", [analysed(FIELDS, { pages: [{ ...pageOf(), words: [] }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
+    ["is not needed: a word without a figure", [analysed(FIELDS, { pages: [{ ...pageOf(), words: pageOf().words.map(({ confidence: _c, ...w }, i) => (i === 1 ? w : { ...w, confidence: 0.99 })) }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
+    ["is not needed: a figure that is no number", [analysed(FIELDS, { pages: [{ ...pageOf(), words: pageOf().words.map((w, i) => (i === 0 ? { ...w, confidence: "NaN" } : w)) }] }), gone()], ["second_unsure_supplier", "second_unsure_account"]],
+    ["is not needed: the second reader is not sure of a word of the name", [analysed(FIELDS, { pages: [pageOf(0.5)] }), gone()], "second_unsure_supplier"],
+  ];
+  for (const [what, answers, differ] of unsure) it(`close up, the other model ${what}: held for a person`, async () => {
+    const { w, inv } = await fileScan([accepted(), ...answers]);
+    expect([inv.status, asked(w).length]).toEqual(["needs_review", 3 + answers.length]);
+    expect(JSON.parse((db.prepare("SELECT differ_json AS d FROM ap_scan_readings").get() as { d: string }).d)).toEqual([differ].flat());
+  });
+
+  it("where the page cannot be cut, nobody is asked and it is held", async () => {
+    usePdfReader(null);
+    try { expect((await fileScan([accepted(), analysed(), gone()])).inv.status).toBe("needs_review"); expect(rows("ap.scan_close_up").at(-1)).toMatchObject({ model: null, differ: ["close_up_picture"] }); }
+    finally { usePdfReader(null, PDF_MAX_MS, { crop: (_b, cuts) => Promise.resolve(cuts.map(() => ({ png: DOT, width: 1, height: 1 }))) }); }
+  });
+
+  it("the settings say who reads first and who again, the other looks close up, and a way that was not measured reads no scan: it waits for a person, and says so", async () => {
+    const s = settingsOf(); s.openai.scan = { first: "review", again: "read" };
+    expect(scanPlan(s)).toBe(`scan 2: ${LARGE}, then ${SMALL}, with ${DOCS}, close up by ${SMALL}`);
+    expect(scanPlan(settingsOf())).toBe(PLAN);
+    delete s.openai.scan;
+    expect(scanPlan(s)).toBe(`scan 2: ${LARGE}, then ${LARGE}, with ${DOCS}, close up by ${SMALL}`);
+    const w = world([said({ note: "x" })], { evaluated: { text: [SMALL, LARGE], scan: [scanPlan(s)] } }), inv = await file(w, await scanPdf());
+    expect([asked(w), inv.status]).toEqual([[], "needs_review"]);
+    expect(inv.findings.find((f) => f.code === "no_text")!.detail).toBe(`needs a person: there is no text in this PDF (a scan); ${NO_SCANS}`);
+    expect(readersFor({ AZURE_READERS: SETTINGS_TEXT }, () => tokens(), { actionMicros: 500_000, evaluated: { text: [SMALL, LARGE], scan: [] }, recorded: true })).toMatchObject({ on: true, scans: false });
+  });
+
   it("fewer pages read than the document has (the free tier reads two): held, although every field agrees; the pages it read are what it costs", async () => {
-    const { readScan } = await import("../src/ap/scan.js"), pages = (n: number) => ({ pages: Array.from({ length: n }, (_, k) => ({ pageNumber: k + 1 })) });
+    const { readScan } = await import("../src/ap/scan.js"), pages = (n: number) => ({ pages: Array.from({ length: n }, (_, k) => ({ ...pageOf(), pageNumber: k + 1 })) });
     for (const [read, agreed] of [[2, false], [4, false], [3, true]] as const) {
-      const w = world([said(SCAN), said(SCAN), accepted(), analysed(FIELDS, pages(read)), gone()]);
+      const w = world([said(SCAN), said(SCAN), accepted(), analysed(FIELDS, pages(read)), gone(), ...(agreed ? [CLOSE()] : [])]);
       const out = await readScan(db, w.reader, await scanPdf(), String(read).repeat(64), 3, {}, now);
       expect(out, `${read} of 3`).toMatchObject({ agreed, differ: agreed ? [] : ["second_reader_answer"] });
       expect(w.sent[2]!.url).toMatch(/&pages=1-3$/);
@@ -324,7 +381,7 @@ describe("a scan: read twice by Azure OpenAI, and once more by Document Intellig
   it("a result that never comes is waited for until the deadline and no longer; the document is taken away all the same", async () => {
     let at = 0;
     const f = azureFetch([accepted(), ...Array.from({ length: 30 }, () => running), gone()] as Answer[]), budget = actionBudget(1e6);
-    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget, evaluated: ALL, fetcher: f.fetcher, now: () => at, sleep: async (ms) => { at += ms; }, timeoutMs: 5_000 });
+    const reader = azureAsker(db, settingsOf(), { openai: tokens(), documents: tokens() }, { budget, evaluated: BOTH, fetcher: f.fetcher, now: () => at, sleep: async (ms) => { at += ms; }, timeoutMs: 5_000 });
     const { secondRead } = await import("../src/ap/secondReader.js");
     // The played service has more "running" than fit; the last request has to be the DELETE.
     const v = await secondRead(db, reader, new Uint8Array([37]), "a".repeat(64), { vendor: "x", iban: IBAN, account_number: "", routing_value: "", total: "1.00", currency: "EUR", due_date: "" }, SMALL, now, { pages: 1 });
@@ -363,13 +420,17 @@ describe("off, unless everything that has to be there is", () => {
   });
 
   it("settings under which a question could cost more than an action may spend stop the start: that reader would never be asked, and no screen would say so", () => {
-    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros: number = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: ALL, recorded: true, actionMicros }); };
-    // 25,000 tokens of room at 8 USD a million is 0.20 USD, asked once: fits. At 24 USD it is 0.60: does not.
+    const at = (change: (s: ReturnType<typeof settingsOf>) => void, actionMicros: number = ROOM.actionMicros) => { const s = settingsOf(); change(s); return () => readersFor({ AZURE_READERS: JSON.stringify(s) }, () => tokens(), { evaluated: BOTH, recorded: true, actionMicros }); };
+    // 10,000 tokens of room at 8 USD a million is 0.08 USD, asked once: fits. At 60 USD it is 0.60: does not.
     expect(at(() => undefined)().on).toBe(true);
-    expect(at((s) => { s.openai.review.output_usd_per_million = 24; })).toThrow(new RegExp(`${LARGE}: reading an invoice once more can cost up to 0\\.\\d\\d USD, more than the 0\\.50 USD`));
+    expect(at((s) => { s.openai.review.output_usd_per_million = 60; })).toThrow(new RegExp(`${LARGE}: reading an invoice once more can cost up to 0\\.\\d\\d USD, more than the 0\\.50 USD`));
     // The first model labels and reads at once, so it has to fit twice.
-    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 12 }); })).toThrow(/labelling and reading an invoice, asked at once/);
-    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 12, max_output_tokens: 8_000 }); })().on).toBe(true);
+    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 24 }); })).toThrow(/labelling and reading an invoice, asked at once/);
+    expect(at((s) => { Object.assign(s.openai.read, { reasoning: true, output_usd_per_million: 24, max_output_tokens: 8_000 }); })().on).toBe(true);
+    // The prices of the record, the dearer of the two first: it could not be chosen with room for 25,000, and fits now.
+    const terra = { model: "gpt-6.1-terra", version: "2026-10-26", reasoning: true, input_usd_per_million: 6, output_usd_per_million: 9 };
+    expect(tooDear({ ...settingsOf(), openai: { ...settingsOf().openai, read: terra, scan: { first: "read", again: "read" } } }, ROOM.actionMicros)).toBeNull();
+    expect(tooDear({ ...settingsOf(), openai: { ...settingsOf().openai, read: { ...terra, max_output_tokens: 25_000 } } }, ROOM.actionMicros)).toMatch(/terra.*labelling and reading/);
     expect(at(() => undefined, 100_000)).toThrow(/more than the 0\.10 USD one action may spend/);
     expect(at((s) => { s.document_intelligence.usd_per_1000_pages = 500; })).toThrow(/Document Intelligence/);
     expect(at(() => undefined, NaN)).toThrow(/more than/);
@@ -377,7 +438,7 @@ describe("off, unless everything that has to be there is", () => {
 
   it("a scan is asked about whatever the size of the photo in it: it is counted by its pages", async () => {
     const { readScan } = await import("../src/ap/scan.js"), big = Buffer.concat([await scanPdf(), Buffer.alloc(6_000_000)]);
-    const w = world([said(SCAN), said(SCAN), accepted(), analysed(), gone()], { budget: actionBudget(ROOM.actionMicros) });
+    const w = world([said(SCAN), said(SCAN), accepted(), analysed(), gone(), CLOSE()], { budget: actionBudget(ROOM.actionMicros) });
     expect(await readScan(db, w.reader, big, "d".repeat(64), 1, {}, now)).toMatchObject({ agreed: true });
   });
 
@@ -398,9 +459,9 @@ describe("off, unless everything that has to be there is", () => {
 
   it("named, but Microsoft's row is not recorded in full, or a model was not evaluated: off, and it says so", () => {
     const env = { AZURE_READERS: SETTINGS_TEXT };
-    expect(readersFor(env, noTokens, { ...ROOM, evaluated: ALL, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
-    expect(readersFor(env, noTokens, { ...ROOM, evaluated: [SMALL, DOCS], recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
-    expect(readersFor(env, () => tokens(), { ...ROOM, evaluated: ALL, recorded: true }).on).toBe(true);
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: BOTH, recorded: false })).toMatchObject({ on: false, why: expect.stringMatching(/not recorded in full/) });
+    expect(readersFor(env, noTokens, { ...ROOM, evaluated: { text: [SMALL], scan: [] }, recorded: true })).toMatchObject({ on: false, why: expect.stringMatching(new RegExp(`not evaluated.*${LARGE}$`)) });
+    expect(readersFor(env, () => tokens(), { ...ROOM, evaluated: BOTH, recorded: true }).on).toBe(true);
     // As it stands today: named or not, it is off.
     expect(readersFor(env, noTokens, ROOM).on).toBe(false);
   });

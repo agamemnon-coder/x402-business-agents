@@ -5,10 +5,57 @@ Inbox (for example `northwind@in.purser.example`). `<company>+anything@<mail dom
 files every PDF and every e-invoice (an XML file in UBL, or KSeF's own format) attached to a message sent there (at most 20
 per message; an e-mail inside an e-mail is not opened) and checks each as it does an upload. With a PDF and an e-invoice of
 the same bill in one message there is one invoice, read from the PDF. The same bill means the same number, currency, total,
-supplier and account: when one of them differs, both are filed and the checks compare them. Nothing that arrives by e-mail is paid without the CFO's passkey.
+supplier and account: when one of them differs, both are filed and the checks compare them. Nothing that arrives by e-mail is paid without the
+CFO's passkey: over the payment itself, or over the rule by which the small ones of a known supplier are paid by themselves
+(off until the CFO signs it; [what it refuses](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed)).
+A bill that a colleague forwards from an address of the company is never one of those: then the supplier is not who mailed it.
 
 The address works once the platform has set up the mail domain ([owner-setup.md](owner-setup.md), "E-mail inbox").
 Until then Settings says "not routed" and "Your connections" says "not available yet".
+
+## The short way: Outlook.com to a paid invoice
+
+With an ordinary Outlook.com address, no licence and nobody's permission. In Purser Cloud, **Settings**, **Company**, the card
+**Connect your mailbox** shows your address, these steps, and turns by itself when the first mail is in.
+
+1. Purser: **Settings**, **Company**, **Connect your mailbox**, **Copy**.
+2. outlook.com in the browser: the gear, **Mail**, **Rules**, **Add new rule**. Name: Purser.
+3. Condition: **Subject includes** `invoice`. **Add another condition**: **Has attachment**.
+4. Action: **Redirect to**, the copied address. Not **Forward to**: then you are the sender. **Save**.
+5. Mail an invoice (PDF) to your Outlook address from an address at **another** mail service: one at a domain of its own, or Gmail.
+   Not from another Outlook, Hotmail or Live address, and not from one that somebody signs in to Purser with.
+6. Look at the card. "The mail server confirmed who sent it": go on. "Could not confirm": see below.
+7. Purser: pay this first invoice yourself. From then on this supplier, this account and this address are known.
+8. **Security settings**: set what Purser may pay without a signature. Then **Paid by itself**: the most for one invoice, a day and together. Sign in to Purser with a free mailbox? Then it
+   also asks for your company's own mail domain, such as `northwind.com`: without it a colleague who forwards cannot be told from
+   a supplier, and nothing that comes by mail is paid by itself. Sign it with your passkey.
+9. Mail the next invoice, with another number and amount. Nobody presses anything.
+
+Test money only. What makes an invoice wait all the same: [payment-controls.md](../security/payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed).
+
+**A supplier at the same mail service as your mailbox always waits.** When an Outlook.com mailbox hands on a mail from another Outlook.com
+address, everything that could show the sender (the envelope, the signature) is Outlook's own, for a forged mail just as for an
+honest one. The same goes for Gmail to Gmail, iCloud to iCloud, and your own domain through your own mailbox. Such a supplier mails
+straight to your Purser address. A supplier with a domain of his own is not touched by this.
+
+**When the sender could not be confirmed.** Outlook.com hands the mail on under its own name (SRS), so only the supplier's own
+signature (DKIM) still shows who wrote it. It is missing when the supplier's domain signs nothing, or when the mailbox changed the
+mail on the way. Microsoft's documentation does not say that a rule leaves it whole, and one of its engineers wrote in 2017 that it
+did not; the card shows it for your own mail. Such an invoice waits for a person, every time. Where the domain's own rules ask
+receivers to refuse such mail, Cloudflare turns it away and nothing comes in at all. Then let that supplier mail straight to
+your Purser address, or use Gmail. The card also shows what Microsoft had written of the sender. That is only told, and ends no hold
+([`exchangeSays`](../../src/lib/exchangeSays.ts)).
+
+**The record of a real mail.** All of this is built on what the providers document. What their servers really write is put on record with
+one real mail: on the card, **Save this mail** (the file stays on your own computer), then
+
+```sh
+npx tsx scripts/mail-record.ts mail-as-it-came-in.eml outlook            # shows the record: read it
+npx tsx scripts/mail-record.ts mail-as-it-came-in.eml outlook --write    # adds it to docs/evidence/redirected-mail.json
+```
+
+The record holds which server wrote which line and for which domain it speaks, in placeholders ([`mailShape`](../../src/lib/mailShape.ts)):
+no name, address, subject or word of the mail. None is made yet. Before a real company uses this, one is needed for each mailbox.
 
 What is built and what is not (20 Nov 2026):
 
@@ -28,6 +75,9 @@ What is built and what is not (20 Nov 2026):
   more waits, and is filed on a later day by itself: at the next daily job for a sender that passed the checks, unless
   many other such senders, or many companies' e-mail, wait before it
   ([cloud.md](../cloud.md), "Fair use").
+- **Built, tested with made-up mails as the providers document them (1 Jan 2027):** the whole way of a mail that Outlook.com,
+  Microsoft 365, Gmail or iCloud hands on, from the raw message to a payment by the signed rule
+  ([cloud-mailbox.test.ts](../../test/cloud-mailbox.test.ts)).
 - **Not tested live:** the mail domain is routed since 18 December (`in.purseragent.com`, [cloud.md](../cloud.md)), and no
   invoice forwarded from Gmail or Outlook is on record yet.
 
@@ -35,8 +85,8 @@ What is built and what is not (20 Nov 2026):
 
 1. Gmail, the gear, **See all settings**, **Forwarding and POP/IMAP**, **Add a forwarding address**: enter the
    company's Purser address. Gmail sends a confirmation code to that address.
-2. Purser Cloud, Settings, Company: the code appears there ("Gmail's forwarding confirmation code: 123456789"), within
-   a minute. Only the code and the Gmail address are read from that message; its links are never shown.
+2. Purser Cloud, Settings, Company, **Connect your mailbox**: the code appears there ("Gmail's code for you@gmail.com:
+   123456789"), within a minute. Only the code and the Gmail address are read from that message; its links are never shown.
 3. Back in Gmail, enter the code and **Verify**.
 4. Forward invoices only, not all your mail: Gmail search box, **Show search options**, "Has the words":
    `(filename:pdf OR filename:xml) (invoice OR factuur OR rechnung)`, "Has attachment" ticked, **Create filter**, **Forward it to** the
@@ -58,9 +108,18 @@ another address" (Gmail, End User Access) must be on.
 1. Outlook on the web, the gear, **Mail**, **Rules**, **Add new rule**.
 2. Condition: **Has attachment**, and add **Subject includes** `invoice` (or `factuur`).
 3. Action: **Redirect to** the Purser address (Redirect keeps the supplier as the sender; Forward makes you the sender).
-   **Save**. No confirmation code is sent.
+   **Save**. No confirmation code is sent, as far as Microsoft's pages say.
 
-Or forward everything: the gear, **Mail**, **Forwarding**, **Enable forwarding**, the Purser address, keep a copy.
+Or hand on everything: the gear, **Mail**, **Forwarding and IMAP**, **Enable forwarding**, the Purser address, keep a copy. Not
+both: with forwarding on, a rule that redirects may not work. A rule does not look in **Junk Email**, so look there when nothing comes.
+
+## iCloud Mail
+
+1. icloud.com/mail, **Settings**, **Rules**, the plus. Give the rule a name.
+2. Under **Message**: the subject contains `invoice`. Under **Action**: forward to the Purser address. **Add**.
+
+Apple says a new rule can take 15 minutes. **Mail Forwarding** in the same place hands on everything. Whether Apple keeps the
+supplier's signature whole is not on record; the card shows it.
 
 ## Microsoft 365 (Outlook for work)
 

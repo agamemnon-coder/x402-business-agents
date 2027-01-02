@@ -298,7 +298,7 @@ export function payablesApp(db: DB, opts: PayablesOptions) {
     if (!opts.rail) { res.status(503).json({ error: "Airwallex sandbox keys are not set; the payment cannot be planned" }); return; }
     try {
       const id = String(req.params.id);
-      const out = await payApInvoice(db, opts.rail, id, new Date(), opts.inbox.reader);
+      const out = await payApInvoice(db, opts.rail, id, new Date(), opts.inbox.reader, { pressed: true });
       res.json(out.kind === "proposed" ? { kind: "proposed", proposal_id: out.proposal.proposal_id, invoice: publicInvoice(apInvoice(db, id)!) } : { kind: "escalated", reason: out.reason, invoice: publicInvoice(apInvoice(db, id)!) });
     } catch (e) { fail(res, e); }
   });

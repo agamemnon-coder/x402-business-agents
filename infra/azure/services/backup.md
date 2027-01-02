@@ -123,11 +123,11 @@ With a few small companies it is some cents.
 
 - **What happened since the last night.** Up to a day is lost, and more when nights failed.
 - **The data centre.** The backups are three copies in the same one as the share, and in the same resource group. When it burns down, or the group is deleted, both are gone.
-- **The rule can be taken away.** It is not locked. Whoever manages the resource group can shorten it, remove it, or delete the whole storage account with every set in it. The server and the drill cannot.
+- **The rule can be taken away.** It is not locked. Whoever manages the resource group can shorten it, remove it, or delete the whole storage account with every set in it. The server and the drill cannot. With [`defence`](defence.md) on, nobody deletes that account while its rules stand, and there is [a copy out of reach](defence.md#the-copy-out-of-reach).
 - **A stolen server.** It cannot change or delete a set for 14 days; from then until Azure deletes it, after 35, it can. It can write sets that are not true, and the drill finds them good when they agree with themselves. The head of an audit log can be compared with `auditCopy`, where that is on.
 - **A mistake that goes unseen for more than 35 days** is in every set by then.
 - **The keys.** They have a protection of their own: 30 days in which a deleted one can be brought back. A lost key makes the documents of every backup unreadable.
-- **Erasure.** A company or a person that is erased in Purser stays in the sets that are there, for at most about 50 days.
+- **Erasure.** A company or a person that is erased in Purser stays in the sets that are there, for at most about 50 days; with [`defence`](defence.md#the-copy-out-of-reach) on, 65.
 - **The drill opens nothing that is encrypted**, so it finds a document that is there and whole, not one that no key opens.
 
 ## Switching it on

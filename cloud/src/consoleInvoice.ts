@@ -291,7 +291,8 @@ function payCard(o){
        the other way round. The page is drawn again then; with no answer nothing is asked. */""}
     ${/* With the pilot key alone nothing is sent before there is a passkey: its window opens on the press itself, not after two answers. */""}
     if(b)act(b,async()=>{if(S.via==='starter')await stepUp();engineStale();const now=await engineStatus();if(!now)throw new Error(t('cs.no_answer'));if(asks(now.practice_limit).alone!==why.alone){await route();return}
-      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST'});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
+      ${/* Pressed: said by a button that says Purser pays; one that asks for a signature never does (src/ap/pay.ts `pressed`). */""}
+      const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',why.alone?{method:'POST',body:{pressed:true}}:{method:'POST'});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()});
     ${/* Or as a file for the company's own bank: the same request with from, the same card after it. */""}
     const other=o.write?obOffer(i,act,async()=>{const r=await engineCall('/v1/engine/invoices/'+encodeURIComponent(i.id)+'/pay',{method:'POST',body:{from:'own_bank'}});await filed(r.proposal);await engineCall('/v1/engine/sync',{method:'POST'});await o.moved()}):null;
     draw([el('p','lead',why.why+(why.alone?'':' '+t('cs.eng.ready'))),earlier(null)&&(b||other)?note(bcw().pay_unknown,'warn'):null,b?el('div','acts',[b]):why.alone?null:el('p','note-info',o.approve?t('cs.eng.sent_to_you'):t('cs.eng.owner_sends')),other,said])}

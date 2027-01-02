@@ -24,13 +24,15 @@
 import { z } from "zod";
 import { isEml } from "../../src/lib/mailFile.js";
 import { noFormula } from "../../src/lib/csv.js";
+import { sentBackWords } from "../../src/lib/ownBankWords.js";
 import { plain } from "./alertWords.js";
 import { withinRate, type Caller } from "./auth.js";
-import { ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, ofMany, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
+import { bankSaid, ANOTHER_PAYMENT, BLOCKED_EVENT, bySeq, LOOKUP_CLEAR_EVENT, ofMany, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf } from "./billState.js";
 import { heldReason, TODAY_WORDS, type HeldInvoice } from "./consoleToday.js";
 import { randomToken } from "./crypto.js";
 import { noteEngineCompany } from "./edge/autopilot.js";
 import { ON_ITS_WAY, paymentStands, standsOf, type Standing } from "./portalHome.js";
+import { withBank } from "./stands.js";
 import type { Sql } from "./store.js";
 import type { TenantDb } from "./tenant.js";
 
@@ -50,7 +52,7 @@ export const FLOW_FILES_PER_MINUTE = 20;
 const FILE_BODY_MAX = 22_000_000;
 
 const text = (title: string, description: string) => z.string().meta({ title, description });
-const STATE = z.enum(["waiting", "held", "unsure", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank." });
+const STATE = z.enum(["waiting", "held", "unsure", "sent_back", "ready", "on_its_way", "to_upload"]).meta({ title: "State", description: "waiting: for a signature. held: Purser stopped it for a person. unsure: a payment of it may already be out, so it may have been paid: look at the bank first, and do not pay it again. sent_back: your own bank sent the money back: look there before you pay it again. ready: every check passed, and a person sends it on. on_its_way: decided, and the bank has not confirmed it yet. to_upload: signed, and somebody uploads its file at your own bank." });
 /** One open invoice, as a flow gets it. Its names and descriptions are what the person who builds the flow reads. */
 export const FlowInvoice = z.object({
   id: text("Invoice", "Purser's own number of the invoice, such as AP-1001."),
@@ -103,8 +105,8 @@ const isIn = (kind: FlowKind, status: unknown): boolean => (kind === "held" ? is
 export const outside = (s: unknown, n = 80): string => noFormula(plain(typeof s === "string" ? s : "", n));
 /** An amount, a currency or a day as the record has it; anything of another shape is left empty. */
 const shaped = (s: unknown, re: RegExp): string => (typeof s === "string" && re.test(s) ? s : "");
-/** A credit note a person accepted is booked and waits for nobody, whatever its checks said (./consoleToday.ts cnIn). */
-const settled = (b: Record<string, unknown>): boolean => !!b.credit_accepted_at || !!(b.credit_note && typeof b.credit_note === "object" && (b.credit_note as { accepted?: unknown }).accepted);
+/** A credit note a person accepted is booked and waits for nobody, whatever its checks said (./consoleToday.ts cnIn); and what the company's own bank paid is paid (./billState.ts bankSaid). */
+const settled = (i: Inv, b = obj(i.body_json)): boolean => bankSaid({ ...b, status: i.status }) === "paid" || !!b.credit_accepted_at || !!(b.credit_note && typeof b.credit_note === "object" && (b.credit_note as { accepted?: unknown }).accepted);
 
 const findingsOf = (b: Record<string, unknown>): NonNullable<HeldInvoice["findings"]> =>
   (Array.isArray(b.findings) ? b.findings as unknown[] : []).filter((f): f is { code: string; level?: string } => !!f && typeof f === "object" && typeof (f as { code?: unknown }).code === "string");
@@ -118,8 +120,10 @@ function view(i: Inv, o: { lang: Lang; origin: string; stand?: Standing | undefi
   const b = obj(i.body_json), w = SAYS[o.lang], noted = findingsOf(b).some((f) => f.level !== "info");
   const at = ((): [FlowInvoiceView["state"], string] => {
     if (o.stand?.stand === "unfinished") return ["unsure", w.unsure];
+    if (o.stand?.stand === "sent_back") return ["sent_back", `${sentBackWords(o.stand.on, o.lang)}.`];
     if (o.stand) return ON_ITS_WAY.has(o.stand.stand) ? o.ownBank ? ["to_upload", w.to_upload] : ["on_its_way", w.on_its_way] : ["held", w.after];
-    if (i.status === "bank_file") return ["to_upload", w.to_upload];
+    // On that bank's statement already, and not booked yet: nobody uploads it again.
+    if (i.status === "bank_file") return (b.own_bank as { state?: unknown } | null | undefined)?.state === "pending" ? ["on_its_way", w.on_its_way] : ["to_upload", w.to_upload];
     if (i.status === "waiting_cfo") return ["waiting", `${o.half ? w.second : w.waiting}${noted ? ` ${reason(i, b, o.lang)}` : ""}`];
     if (i.status === "ready") return ["ready", noted ? `${w.ready_noted} ${reason(i, b, o.lang)}` : w.ready];
     return ["held", `${w.held} ${reason(i, b, o.lang)}`];
@@ -169,10 +173,10 @@ async function standing(db: TenantDb, kind: FlowKind, ids: readonly string[], o:
   }
   const inside = (r: LogRow | undefined): boolean => !!r && r.seq > o.from && r.seq <= o.to;
   const rows = (await ofMany(kind === "held" ? ids : ids.filter((id) => inside(began.get(id))), (id) => db.select<Inv>("invoices", { id })))
-    .filter((i) => (isIn(kind, i.status) && is.get(i.id) === state(i.status) || kind === "held" && NO_HOLD.includes(i.status)) && !settled(obj(i.body_json)));
+    .filter((i) => (isIn(kind, i.status) && is.get(i.id) === state(i.status) || kind === "held" && NO_HOLD.includes(i.status)) && !settled(i));
   // Decided on already, by a person or within the limit: it waits for no signature any more, though its status says so until it is paid.
   // One of which a payment may be out is told by the other trigger, once and as what it is, whether the checks hold it or not.
-  const half = new Set<string>(), stands = kind === "waiting" ? await paymentStands(db, rows, half) : await standsOf(db, rows.map((i) => ({ id: i.id, status: i.status, proposal_id: requestOf(i) })));
+  const half = new Set<string>(), stands = kind === "waiting" ? withBank(await paymentStands(db, rows, half), rows.map(factsOf)) : await standsOf(db, rows.map(factsOf));
   const unsure = (i: Inv) => stands.get(i.id)?.stand === "unfinished", told = kind === "held" ? rows.filter((i) => isHeld(i.status) || unsure(i)) : rows.filter((i) => !stands.has(i.id));
   const moments = kind === "held" ? await lostAndKnown(db, told, asked) : new Map<string, LogRow[]>();
   return told.flatMap((i) => {
@@ -189,6 +193,8 @@ async function standing(db: TenantDb, kind: FlowKind, ids: readonly string[], o:
     return r && inside(r) ? [{ seq: r.seq, item: { ...view(i, { ...o, stand: stands.get(i.id), half: half.has(i.id) }), event_id: `${kind}-${i.id}-${r.seq}`, since: r.ts } }] : [];
   }).sort((x, y) => y.seq - x.seq);
 }
+/** What is asked of an invoice to say where its payment stands, with what the own bank said of it. */
+const factsOf = (i: Inv) => { const b = obj(i.body_json); return { id: i.id, status: i.status, proposal_id: requestOf(i), own_bank: b.own_bank, unmatched_lines: b.unmatched_lines }; };
 const requestOf = (i: Inv): string | null => { const p = obj(i.body_json).proposal_id; return typeof p === "string" ? p : null; };
 const word = (raw: string, k: string): string | null => { const v = obj(raw)[k]; return typeof v === "string" && v ? v : null; };
 
@@ -271,9 +277,9 @@ export async function flowEvents(db: TenantDb, kind: FlowKind, after: string | n
 /** Everything that is open now, the first due first. `only`: one invoice, whatever its state. */
 export async function flowOpen(db: TenantDb, o: { lang: Lang; origin: string; only?: string }): Promise<z.infer<typeof FlowOpen>> {
   const { rows, cut } = await db.upTo<Inv>("invoices", o.only ? { id: o.only, status: { in: [...OPEN] } } : { status: { in: [...OPEN] } }, { order: ["due_date", "id"], max: FLOW_OPEN_MAX });
-  const mine = rows.filter((i) => !settled(obj(i.body_json))), half = new Set<string>();
+  const mine = rows.filter((i) => !settled(i)), half = new Set<string>();
   // Where a decided payment stands; and of the others, whether a payment of one may be out all the same (./portalHome.ts).
-  const stands = new Map([...await paymentStands(db, mine.filter((i) => i.status === "waiting_cfo"), half), ...await standsOf(db, mine.filter((i) => i.status !== "waiting_cfo").map((i) => { const p = obj(i.body_json).proposal_id; return { id: i.id, status: i.status, proposal_id: typeof p === "string" ? p : null }; }))]);
+  const wait = mine.filter((i) => i.status === "waiting_cfo"), stands = new Map([...withBank(await paymentStands(db, wait, half), wait.map(factsOf)), ...await standsOf(db, mine.filter((i) => i.status !== "waiting_cfo").map(factsOf))]);
   // Signed, and paid from the company's own bank account: Purser makes a file there and sends nothing, so it is not on its way.
   const pids = new Map(mine.filter((i) => { const s = stands.get(i.id); return !!s && ON_ITS_WAY.has(s.stand); }).map((i) => [String(obj(i.body_json).proposal_id ?? ""), i.id])), ownBank = new Set<string>();
   for (const r of await ofMany([...pids.keys()], (subject) => db.select<LogRow>("audit_rows", { event: "proposal.created", subject }))) if (obj(r.payload_json).kind === "bank_file_payment") ownBank.add(pids.get(r.subject!)!);

@@ -44,6 +44,7 @@ export const SAID: Record<string, readonly [Door, string]> = {
   rejected_renumbered: [BEFORE, "The same bill was turned down before, under another number."],
   credited_by_note: [BEFORE, "The supplier took back this bill, or a part of it. A person checks what is still owed."],
   old_invoice: [BEFORE, "This bill is more than half a year old. It may be paid already."],
+  far_above_usual: [BEFORE, "That’s far above all this supplier asked before. A person asks who ordered it."],
   negotiated_before: [BEFORE, "This bill was already settled for another amount."],
   reminder: [BEFORE, "This is a reminder, not a new bill."],
   sum_mismatch: [AMOUNT, "The lines on the bill don’t add up to its total."],

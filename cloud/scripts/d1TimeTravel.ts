@@ -34,6 +34,8 @@ import { STOPS_TABLE } from "../src/engine/stopsKept.js";
 import { REVOCATIONS_TABLE } from "../src/keylog/revocations.js";
 import { SPEND_TABLE } from "../src/pilot.js";
 import { ENDED_TABLE } from "../src/engine/approvalsKept.js";
+import { SELF_PAY_KEPT_TABLE } from "../src/engine/selfPayKept.js";
+import { SELF_PAY_RUNS_TABLE } from "../src/selfPayRun.js";
 import { ACCESS_KINDS, ACCESS_READS, endAgainSql, type AccessKind, type AccessRow } from "../src/accessKept.js";
 
 export const PRODUCTION = new Set(["purser-cloud", "purser-try"]);
@@ -103,16 +105,16 @@ const PRIMARY: Record<KeyTable, readonly string[]> = { tenant_deks: ["tenant_id"
 
 /**
  * What D1 keeps of each company's payments because an engine that comes back older has forgotten it (24 Dec 2026): the
- * files made for the own bank, what went to Airwallex, the stops, the revoked approval keys, the fingerprint of the
+ * files made for the own bank, which invoices were paid by themselves and by which rule, what went to Airwallex, the stops, the revoked approval keys, the fingerprint of the
  * company's key. A database put back in time forgets it too, and with an engine from the same moment a bill is paid twice.
  * Of a row that is in both, the one of now wins; a row made after the restore stays. The signed anchors of the audit log
  * (engine_checkpoint_anchors) are not carried: an anchor and its signature are two rows that must be of one moment.
  */
-export const PAYMENT_TABLES = ["filed_payouts", "awx_act_spend", "payment_stops", "approval_key_revocations", "approvals_ended", "engine_key_prints"] as const;
+export const PAYMENT_TABLES = ["filed_payouts", "awx_act_spend", "payment_stops", "approval_key_revocations", "approvals_ended", "engine_key_prints", "self_pay_runs", "self_pay_kept"] as const;
 type PaymentTable = (typeof PAYMENT_TABLES)[number];
-const PAYMENT_KEYS: Record<PaymentTable, readonly string[]> = { filed_payouts: ["tenant_id", "request_id"], awx_act_spend: ["key"], payment_stops: ["tenant_id", "stop_id"], approval_key_revocations: ["tenant_id", "credential_id"], approvals_ended: ["tenant_id", "terms_sha256"], engine_key_prints: ["tenant_id"] };
+const PAYMENT_KEYS: Record<PaymentTable, readonly string[]> = { filed_payouts: ["tenant_id", "request_id"], awx_act_spend: ["key"], payment_stops: ["tenant_id", "stop_id"], approval_key_revocations: ["tenant_id", "credential_id"], approvals_ended: ["tenant_id", "terms_sha256"], engine_key_prints: ["tenant_id"], self_pay_runs: ["tenant_id", "invoice_id"], self_pay_kept: ["tenant_id"] };
 /** Made again where the restore point is from before the table (each module makes its own on first use). */
-const PAYMENT_DDL: Record<PaymentTable, string> = { filed_payouts: FILED_TABLE, awx_act_spend: SPEND_TABLE, payment_stops: STOPS_TABLE, approval_key_revocations: REVOCATIONS_TABLE, approvals_ended: ENDED_TABLE, engine_key_prints: KEY_PRINTS_TABLE };
+const PAYMENT_DDL: Record<PaymentTable, string> = { filed_payouts: FILED_TABLE, awx_act_spend: SPEND_TABLE, payment_stops: STOPS_TABLE, approval_key_revocations: REVOCATIONS_TABLE, approvals_ended: ENDED_TABLE, engine_key_prints: KEY_PRINTS_TABLE, self_pay_runs: SELF_PAY_RUNS_TABLE, self_pay_kept: SELF_PAY_KEPT_TABLE };
 
 /** Where the copy goes: a new file, never in a repository (this one, its main checkout seen from a worktree, or another). */
 function checkKeysFile(file: string | undefined): string {

@@ -21,6 +21,7 @@ import { shredFileKeys } from "../cloud/src/sealedFiles.js";
 import { d1Sql, type D1Like, type Sql } from "../cloud/src/store.js";
 import { setCustomerKey, useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { auditKeyAad, DocUnopenable, LEDGER_SEALED, openLedgerText, readTranscription, sealLedgerText, transcriptionAad, useLedgerSeal } from "../src/db/ledgerSeal.js";
+import { boxesJson } from "../src/ap/scanName.js";
 import { openDb } from "../src/db/open.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
 import { EN } from "./fakes/apInvoices.js";
@@ -265,7 +266,7 @@ function part(o: { key?: string | null; tenant?: string; w?: World; production?:
   const w = o.w ?? world(), sql = d1Sql(d1(w.cloud)), tenant = o.tenant ?? TENANT;
   useFieldKey(o.key === undefined ? KEY_A : o.key);
   useTenantKeys(sql);
-  w.storage.sql.exec("CREATE TABLE IF NOT EXISTS ap_scan_readings (invoice_id TEXT PRIMARY KEY, doc_sha256 TEXT NOT NULL, transcription TEXT)");
+  w.storage.sql.exec("CREATE TABLE IF NOT EXISTS ap_scan_readings (invoice_id TEXT PRIMARY KEY, doc_sha256 TEXT NOT NULL, boxes_json TEXT NOT NULL DEFAULT '[]', transcription TEXT)");
   const state = { get: (k: string) => (w.storage.sql.exec("SELECT value FROM do_state WHERE key = ?", k).toArray()[0]?.value as string | undefined) ?? null, set: (k: string, v: string) => { w.storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, v); } };
   return { w, sql, state, files: engineFiles({ storage: w.storage, sql, tenantId: tenant, state, ...(o.production ? { production: true } : {}), ...(o.plainRefused ? { plainRefused: true } : {}) }) };
 }
@@ -295,6 +296,17 @@ describe("the engine's document store", () => {
     expect(() => files.docs.get(pa)).toThrow();
     expect(w.object.prepare("SELECT COUNT(*) AS n FROM do_sealed_docs WHERE sha256 = ?").get(sha(a))).toEqual({ n: 0 });
     expect(files.docs.get(pb).equals(b)).toBe(true);
+    await files.leave();
+  });
+
+  it("the line cut out of a scan goes with its document: the places stay, and another document's cut too", async () => {
+    const { files, w } = part(), db = openDb(":memory:");
+    useLedgerSeal(db, files.seal);
+    await files.enter();
+    const a = Buffer.from("a scan"), pa = files.docs.put(sha(a), a), box = { page: 1 } as never, json = boxesJson(db, sha(a), [box], "iVBORw0KGgoAAAA"), other = boxesJson(db, "d2", [box], "iVBORw0KGgoAAAA");
+    w.storage.sql.exec("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, boxes_json) VALUES ('AP-1', ?, ?), ('AP-2', 'd2', ?)", sha(a), json, other);
+    files.docs.drop!(pa);
+    expect(w.object.prepare("SELECT boxes_json AS b FROM ap_scan_readings ORDER BY invoice_id").all()).toEqual([{ b: JSON.stringify([box]) }, { b: other }]);
     await files.leave();
   });
 

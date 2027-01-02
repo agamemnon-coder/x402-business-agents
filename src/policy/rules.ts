@@ -27,6 +27,8 @@ import { PAYEE_CHECK_AGE_CHOICES, PAYEE_CHECK_AGE_DEFAULT, PAYEE_CHECK_AGE_KEY }
 import { FRAUD_INTEL_CHOICES, FRAUD_INTEL_DEFAULT, FRAUD_INTEL_KEY } from "../fraudintel/rule.js";
 import { SANCTIONS_MAX_AGE_CHOICES, SANCTIONS_MAX_AGE_DEFAULT, SANCTIONS_MAX_AGE_KEY, SANCTIONS_STALE_HOLD_CHOICES, SANCTIONS_STALE_HOLD_DEFAULT, SANCTIONS_STALE_HOLD_KEY, SANCTIONS_THRESHOLD_CHOICES, SANCTIONS_THRESHOLD_DEFAULT, SANCTIONS_THRESHOLD_KEY } from "../compliance/sanctions/rule.js";
 import { aaguidListProblem } from "./deviceBoundWords.js";
+import { SELF_PAY_KEY, SELF_PAY_LABEL, readSelfPay, selfPayProblem } from "./selfPayRule.js";
+import { FREE_MAIL } from "../compliance/freeMail.js";
 import { STRUCTURING_HOURS_CHOICES, STRUCTURING_HOURS_DEFAULT, STRUCTURING_KEY } from "./structuringRule.js";
 import { MANDATE_CHAIN_CHOICES, MANDATE_CHAIN_KEY } from "../ap2/setting.js";
 import { MEASURED_ENGINE_KEY } from "./measuredEngineRule.js";
@@ -50,7 +52,7 @@ export type PolicyKey = "approval.airi_alone" | "approval.airi_alone_per_day" | 
   | typeof MANDATE_CHAIN_KEY | typeof MEASURED_ENGINE_KEY | typeof PQ_REQUIRED_KEY | typeof PQ_LARGE_KEY | typeof PQ_PIN_FALLBACK_KEY | typeof BANK_KEY_QUORUM_KEY
   | typeof CALLBACK_KEY | typeof VOP_KEY | typeof VOP_NOT_POSSIBLE_KEY | typeof ANOMALY_MODEL_KEY | typeof ALARM_PAUSE_KEY | typeof PERSON_STOP_KEY
   | typeof PAYOUT_COUNTRIES_KEY | typeof PAYOUT_CURRENCIES_KEY | typeof PAYOUT_METHODS_KEY
-  | typeof SANCTIONS_THRESHOLD_KEY | typeof SANCTIONS_MAX_AGE_KEY | typeof SANCTIONS_STALE_HOLD_KEY;
+  | typeof SELF_PAY_KEY | typeof SANCTIONS_THRESHOLD_KEY | typeof SANCTIONS_MAX_AGE_KEY | typeof SANCTIONS_STALE_HOLD_KEY;
 
 export interface Rule {
   key: PolicyKey;
@@ -154,6 +156,7 @@ const STATIC: Rule[] = [
 /** Why `to` cannot be the value of a text setting (a card's hours, merchant categories, currencies), or null. */
 function textProblem(r: Rule, to: string): string | null {
   if (r.key === "approval.aaguids") { const p = aaguidListProblem(to); return p ? `${r.label}: ${p}` : null; }
+  if (r.key === SELF_PAY_KEY) { const own = readSelfPay(to)?.own, p = selfPayProblem(to) ?? (own && FREE_MAIL.has(own) ? `${own} is a mail service for everybody, not the company's own domain` : null); return p ? `${r.label}: ${p}` : null; }
   if ((CORRIDOR_KEYS as readonly string[]).includes(r.key)) { const p = corridorListProblem(r.key, to); return p ? `${r.label}: ${p}` : null; }
   const c = cardControlOf(r.key);
   if (!c) return `${r.label}: no rule reads this setting`;
@@ -241,6 +244,12 @@ export const ALONE_CAP_RULES: Rule[] = [
 ];
 
 /**
+ * The CFO's rule for invoices that are paid by themselves (src/policy/selfPayRule.ts): counts only as src/engine/selfPay.ts
+ * reads it, from a change the CFO signed. Shown once set, so a policy that never set it keeps its recorded hash.
+ */
+export const SELF_PAY_RULE: Rule = { key: SELF_PAY_KEY, label: SELF_PAY_LABEL, unit: "", kind: "text", fallback: "", agent: "treasury" };
+
+/**
  * Segregation of duties for the policy itself (src/policy/policySod.ts): loosening the CFO policy above this needs a
  * second person's passkey; tightening stays one person. Off when empty. Shown once set, like the limit to pay alone, so
  * a policy that never set it keeps its recorded hash.
@@ -322,6 +331,7 @@ function ruleIn(db: DB, key: string, all: readonly Rule[] | null): Rule | undefi
   if (key.startsWith("pay_from.")) return payFromRule(db, key) ?? undefined;
   if (key === SOD_RULE.key) return SOD_RULE;
   if (key === ALL_RAILS_KEY) return ALL_RAILS_RULE;
+  if (key === SELF_PAY_KEY) return SELF_PAY_RULE;
   // Sentinel Guard's restrictions (src/policy/guardHold.ts): on (the guard's, a tightening) or off (the CFO's passkey).
   if (key.startsWith(GUARD_PREFIX)) return isGuardKey(key) ? { key: key as PolicyKey, label: `Sentinel Guard: ${key.slice(GUARD_PREFIX.length)}`, unit: "", kind: "choice", choices: ["on", "off"], fallback: "off" } : undefined;
   // The alarm pause's lift (src/policy/alarmPause.ts): to "off" only, with the owner's passkey; never listed with the rules.
@@ -368,8 +378,9 @@ export function rules(db: DB): Rule[] {
   const sod = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SOD_RULE.key) ? [SOD_RULE] : [];
   const allRails = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(ALL_RAILS_KEY) ? [ALL_RAILS_RULE] : [];
   const fx = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(FX_THRESHOLD_RULE.key) ? [FX_THRESHOLD_RULE] : [];
+  const selfPay = db.prepare("SELECT 1 FROM settings WHERE key = ?").get(SELF_PAY_KEY) ? [SELF_PAY_RULE] : [];
   const controls = PAYMENT_CONTROL_RULES.filter((r) => db.prepare("SELECT 1 FROM settings WHERE key = ?").get(r.key));
-  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...allRails, ...fx, ...controls];
+  return [...STATIC, ...payoutRules(db), ...pauseRules(db), ...outside, ...tasks, ...payees, ...airi, ...platform, ...alone, ...payFromRules(db), ...sod, ...allRails, ...fx, ...selfPay, ...controls];
 }
 
 /**
@@ -421,6 +432,7 @@ function display(r: Rule, value: string): string {
   if (r.key === "approval.aaguids") return value === "" ? "any model" : value;
   if (r.key === "approval.four_eyes_eur" && value === "") return "off (one person approves)";
   if (r.key === ALL_RAILS_KEY && value === "") return "off (each way of paying has its own limits only)";
+  if (r.key === SELF_PAY_KEY && value === "") return "off (somebody presses Pay for every invoice)";
   if (r.key === SOD_RULE.key && value === "") return "off (one person approves a policy change)";
   if (r.key === "approval.second_key_eur" && value === "") return "off (Face ID alone)";
   if (r.key === "approval.browser_confirmed_eur" && value === "") return "off (a passkey approves in any browser)";

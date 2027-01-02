@@ -1,7 +1,8 @@
-// Purser in Microsoft Teams (cloud/node-host/azure/teams.ts): the bot that writes the messages, the server's settings, and the right to
-// read one secret. infra/azure/services/teams.md has the steps around it.
+// Purser in Microsoft Teams (cloud/node-host/azure/teams.ts): the bot that writes the messages and answers three questions, the server's
+// settings, and the right to read one secret. infra/azure/services/teams.md has the steps around it.
 //
-// The bot has no address to be written to and no key of its own: it only gives the registration a way into Teams. The registration in
+// Teams brings what somebody asks the bot to one address of the server, /v1/teams/bot, which hears the bot service's own token and nobody else
+// (cloud/node-host/azure/teamsDoor.ts). Nothing said there approves or pays. The bot has no key of its own. The registration in
 // Microsoft Entra is made by hand, as it stands in the directory whose people use it, and a template here reaches no other one.
 
 @description('The directory whose people use the app: its id. PURSER_AZURE_TEAMS_TENANT.')
@@ -21,6 +22,9 @@ param messages bool = true
 @minLength(4)
 @maxLength(42)
 param botName string
+@description('The server\'s name, without https:// and without a path: where Teams brings what the bot is asked.')
+@minLength(4)
+param host string
 @description('Where the bot\'s own data is kept. westeurope keeps it in the EU; global does not promise that.')
 @allowed(['westeurope', 'global'])
 param botLocation string = 'westeurope'
@@ -43,8 +47,8 @@ resource bot 'Microsoft.BotService/botServices@2023-09-15-preview' = if (message
   sku: { name: 'F0' }
   properties: {
     displayName: 'Purser (sandbox)'
-    description: 'Tells an owner what waits in Purser. It reads nothing and approves nothing.'
-    endpoint: ''
+    description: 'Tells an owner what waits in Purser, and answers when it is asked. It approves nothing and pays nothing.'
+    endpoint: 'https://${host}/v1/teams/bot'
     msaAppId: clientId
     msaAppType: 'SingleTenant'
     msaAppTenantId: directory

@@ -15,6 +15,8 @@ import { js, OUTLOOK_FRAMES } from "./teamsTab.js";
 import type { Lang } from "./teamsWords.js";
 
 const OFFICE_HOST = "https://officeapis.public.onecdn.static.microsoft";
+/** Where Excel finds Purser's functions, and the list of them. */
+export const CELLS_JS = "/v1/teams/excel/cells.js", CELLS_JSON = "/v1/teams/excel/cells.json";
 export const OFFICE_JS = `${OFFICE_HOST}/1/office.js`;
 
 /** Which programs may show the page: Outlook, at the addresses Microsoft names; or Word, Excel and PowerPoint. */
@@ -33,11 +35,11 @@ export const paneHeaders = (nonce: string, of: PaneFor = "outlook"): Record<stri
   "permissions-policy": "publickey-credentials-get=(), publickey-credentials-create=(), camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-read=(), clipboard-write=()",
 });
 
-/** `lang`: before the program said its own. */
-export function panePage(o: { origin: string; nonce: string; lang: Lang }): string {
+/** `lang`: before the program said its own. `cells`: the page Excel keeps running for Purser's functions, pane open or not (./officeCellsJs.ts). */
+export function panePage(o: { origin: string; nonce: string; lang: Lang; cells?: boolean }): string {
   const w = PAGE[o.lang];
   return `<!doctype html><html lang="${o.lang}" data-theme="default"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><style nonce="${o.nonce}">${officeTokens()}${OFFICE_CSS}${PANE_CSS}</style>
-<script nonce="${o.nonce}" src="${OFFICE_JS}"></script></head>
+<script nonce="${o.nonce}" src="${OFFICE_JS}"></script>${o.cells ? `\n<script nonce="${o.nonce}" src="${o.origin}${CELLS_JS}"></script>` : ""}</head>
 <body><main id="main" aria-busy="true"><h1 class="of-h">${w.busy}</h1></main><p id="said" class="vh" role="status"></p><p id="over" class="over" hidden></p>
-<script nonce="${o.nonce}">${officeJs(["file-check", "layout-dashboard"])}${PANE_JS.replace("__WORDS__", () => js(PAGE)).replace("__ORIGIN__", () => js(o.origin)).replace("__MOST__", () => String(DOCUMENT_MAX_BYTES))}</script></body></html>`;
+<script nonce="${o.nonce}">${officeJs(["file-check", "layout-dashboard", "receipt"])}${PANE_JS.replace("__WORDS__", () => js(PAGE)).replace("__ORIGIN__", () => js(o.origin)).replace("__MOST__", () => String(DOCUMENT_MAX_BYTES))}</script></body></html>`;
 }

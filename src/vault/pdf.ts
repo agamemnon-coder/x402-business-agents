@@ -34,7 +34,7 @@ export const PDF_STRINGS = {
     suppliers: "Leveranciers", onDay: "Stand op", iban: "IBAN (laatste 4)", bic: "BIC", currency: "Valuta", invoices: "Facturen",
     pack: "Maandpakket", period: "Periode", periodLocked: "Afgesloten: er wordt niets meer in geboekt", lockedBy: "Afgesloten door", lockedAt: "Afgesloten op",
     periodOpen: "Deze periode is nog niet afgesloten: de bedragen kunnen nog veranderen.", preparation: "Voorbereiding, geen aangifte",
-    payables: "Openstaande crediteuren (stand aan het einde van de maand)", party: "Partij", docRef: "Document", bucket: "Ouderdom", quarter: "Kwartaal",
+    payables: "Openstaande crediteuren (stand aan het einde van de maand)", waitSupplier: "Wacht op een leverancier, niet in de boeken", party: "Partij", docRef: "Document", bucket: "Ouderdom", quarter: "Kwartaal",
     statusWord: { ACTIVE: "actief", REPLACED: "vervangen" } as Record<string, string>,
     apStatus: {
       blocked: "geblokkeerd", needs_review: "wacht op een mens", needs_vendor: "wacht op een nieuwe leverancier", ready: "klaar om te betalen",
@@ -62,7 +62,7 @@ export const PDF_STRINGS = {
     suppliers: "Suppliers", onDay: "As of", iban: "IBAN (last 4)", bic: "BIC", currency: "Currency", invoices: "Invoices",
     pack: "Month pack", period: "Period", periodLocked: "Closed: nothing more is posted into it", lockedBy: "Closed by", lockedAt: "Closed on",
     periodOpen: "This period is not closed yet: the numbers can still change.", preparation: "Preparation, not a filing",
-    payables: "Open payables (as at the end of the month)", party: "Party", docRef: "Document", bucket: "Age", quarter: "Quarter",
+    payables: "Open payables (as at the end of the month)", waitSupplier: "Waiting for a supplier, not in the books", party: "Party", docRef: "Document", bucket: "Age", quarter: "Quarter",
     statusWord: { ACTIVE: "active", REPLACED: "replaced" } as Record<string, string>,
     apStatus: {
       blocked: "blocked", needs_review: "needs a person", needs_vendor: "waits for a new supplier", ready: "ready to pay",
@@ -381,6 +381,8 @@ export function monthPackPdf(company: string, p: MonthPack, lang: Lang = "nl"): 
     section(doc, t.payables);
     table(doc, [t.party, t.docRef, t.dueDate, t.bucket, t.amount], p.payables.items.map((o) => [o.party, o.doc_ref, o.due_date ? pdfDate(o.due_date, lang) : t.none, o.bucket, amount(o.currency, o.open_cents)]),
       [130, 140, 75, 60, 90], [4], lang);
+    // Not among them, and said here: bills whose supplier nobody accepted yet (src/accounting/waitingBills.ts).
+    if (p.waiting) kv(doc, [[t.waitSupplier, `${p.waiting.n}: ${Object.entries(p.waiting.sums).map(([c, n]) => amount(c, n)).join(" + ")}`]]);
     footer(doc, lang);
   });
 }

@@ -15,9 +15,11 @@ import { accrualVatCode, AP_ACCOUNTS, bookable, codedAccrual, elsewhereEntries, 
 import { ledgerInvoiceNo } from "../ap/ledgerKey.js";
 import { apInvoices } from "../ap/store.js";
 import { openingLines } from "../accounting/books.js";
+import { claimsOf, isMonthEnd, monthEndPosts } from "../accounting/monthEndPosts.js";
 import type { DB } from "../db/open.js";
 import { toCents } from "../lib/money.js";
-import { postEntry, reverseEntry, type LineInput } from "./core.js";
+import { ACCRUAL, billHistory, carriedVat, copiesToMove, correctionKey, corrections, fits, moveKey, movePair, takenOutTwice, turnedDown, vatFixLines } from "./billHistory.js";
+import { closedThrough, postEntry, reverseEntry, type LineInput } from "./core.js";
 import { signedTermsRefusal } from "./termsLock.js";
 
 export const FEED_ACTOR = "purser-feed";
@@ -44,23 +46,29 @@ const shape = (lines: { account: string; debit: number; credit: number; currency
 const detail = (lines: { account: string; debit: number; credit: number; currency: string; cost_centre?: string | null | undefined; vat_code?: string | null | undefined; vat_cents?: number | null | undefined; own_account?: string | null | undefined }[]) =>
   JSON.stringify(lines.map((l) => [l.account, l.debit, l.credit, l.currency, l.cost_centre ?? null, l.vat_code ?? null, l.vat_code ? l.vat_cents ?? 0 : null, l.own_account ?? null]).sort());
 
-interface Active { entry_id: number; base: string; version: number; shape: string; detail: string }
+interface Active { entry_id: number; base: string; version: number; doc_date: string; shape: string; detail: string }
 
-/** The feed's postings still standing: posted by the feed, not a reversal, and not reversed since. */
+/** The feed's postings still standing: posted by the feed, not a reversal, and not reversed since. And the VAT corrections a person approved, which follow their bill. */
 function activeFeed(db: DB): Active[] {
-  const rows = db.prepare(`SELECT e.entry_id, e.source_key FROM ledger_entries e WHERE e.created_by = ? AND e.reverses IS NULL AND e.source_key IS NOT NULL
-    AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id) ORDER BY e.entry_id`).all(FEED_ACTOR) as { entry_id: number; source_key: string }[];
+  const rows = db.prepare(`SELECT e.entry_id, e.source_key, e.doc_date FROM ledger_entries e WHERE (e.created_by = ? OR e.source_key LIKE 'controller:%') AND e.reverses IS NULL AND e.source_key IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM ledger_entries r WHERE r.reverses = e.entry_id) ORDER BY e.entry_id`).all(FEED_ACTOR) as { entry_id: number; source_key: string; doc_date: string }[];
   const lines = db.prepare("SELECT account, debit_cents AS debit, credit_cents AS credit, currency, cost_centre, vat_code, vat_cents, own_account FROM ledger_lines WHERE entry_id = ?");
   return rows.map((r) => {
     const m = VERSION.exec(r.source_key);
     const posted = lines.all(r.entry_id) as { account: string; debit: number; credit: number; currency: string; cost_centre: string | null; vat_code: string | null; vat_cents: number | null; own_account: string | null }[];
-    return { entry_id: r.entry_id, base: m ? r.source_key.slice(0, m.index) : r.source_key, version: m ? Number(m[1]) : 1, shape: shape(posted), detail: detail(posted) };
+    return { entry_id: r.entry_id, base: m ? r.source_key.slice(0, m.index) : r.source_key, version: m ? Number(m[1]) : 1, doc_date: r.doc_date, shape: shape(posted), detail: detail(posted) };
   });
 }
 
+/**
+ * A bill's own entry, a VAT correction on it and what the month's end rests on it go back on the day they stood on and not today: posted again on that day, its
+ * month counts it once (1 January 2027: a December bill corrected in January stood twice in December). A closed month is never posted into.
+ */
+const onItsOwnDay = (key: string): boolean => key.startsWith(ACCRUAL) || key.startsWith(correctionKey("")) || isMonthEnd(key);
+
 /** The highest version ever posted under a key, reversed ones included, so a new version never reuses a key. */
 function lastVersion(db: DB, base: string): number {
-  const keys = (db.prepare("SELECT source_key FROM ledger_entries WHERE created_by = ? AND source_key >= ? AND source_key < ?").all(FEED_ACTOR, base, `${base}￿`) as { source_key: string }[])
+  const keys = (db.prepare("SELECT source_key FROM ledger_entries WHERE (created_by = ? OR source_key LIKE 'controller:%') AND source_key >= ? AND source_key < ?").all(FEED_ACTOR, base, `${base}￿`) as { source_key: string }[])
     .map((r) => r.source_key).filter((k) => k === base || (k.startsWith(`${base}@v`) && VERSION.test(k.slice(base.length))));
   return keys.reduce((n, k) => Math.max(n, k === base ? 1 : Number(VERSION.exec(k)![1])), 0);
 }
@@ -73,6 +81,21 @@ const hasAp = (db: DB) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type =
 
 const changedByHand = (db: DB): Set<string> => new Set(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'ap_booking_changes'").get()
   ? (db.prepare("SELECT DISTINCT invoice_id AS id FROM ap_booking_changes").all() as { id: string }[]).map((r) => r.id) : []);
+
+/**
+ * The keys a person took out of the books by approving the Controller's proposal that a bill came twice
+ * (src/agents/controllerAgent.ts decideProposal): their source still shows them, and they are not posted again. A person who corrects that
+ * bill or books it otherwise later has the last word, and it is posted as any other.
+ */
+export function takenOut(db: DB): Set<string> {
+  const has = (t: string): boolean => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t);
+  if (!has("controller_proposals")) return new Set();
+  const rows = db.prepare(`SELECT e.source_key, p.decided_at FROM controller_proposals p JOIN ledger_entries e ON e.entry_id = p.entry_id
+    WHERE p.status = 'approved' AND json_extract(p.correction_json, '$.action') = 'reverse_entry' AND e.created_by = ? AND e.source_key IS NOT NULL`).all(FEED_ACTOR) as { source_key: string; decided_at: string }[];
+  const later = [...(has("ap_booking_changes") ? ["SELECT 1 FROM ap_booking_changes WHERE invoice_id = @id AND changed_at > @at"] : []), ...(has("ap_corrections") ? ["SELECT 1 FROM ap_corrections WHERE invoice_id = @id AND at > @at"] : [])];
+  const changed = later.length ? db.prepare(later.join(" UNION ALL ")) : null;
+  return new Set(rows.map((r) => ({ key: r.source_key.replace(VERSION, ""), at: r.decided_at })).filter(({ key, at }) => !changed?.get({ id: key.slice(key.indexOf("|") + 1), at })).map((r) => r.key));
+}
 
 export interface LedgerSync {
   posted: number;
@@ -123,12 +146,13 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
   // A credit note a person accepted is the same posting the other way round, under the same kind of key: one that is refused
   // or corrected afterwards is taken back like any bill.
   const rebooked = changedByHand(db);
-  for (const inv of hasAp(db) ? apInvoices(db).filter(bookable) : []) {
+  const bills = hasAp(db) ? apInvoices(db) : [];
+  for (const inv of bills.filter(bookable)) {
     const key = ledgerInvoiceNo(inv.invoice_no, inv.vendor);
     const locked = inv.proposal_id ? signedTermsRefusal(db, inv.proposal_id, { amount_cents: toCents(inv.total), currency: inv.currency }) : null;
-    if (locked) { refusals.set(inv.proposal_id!, locked); held.add(`ap-accrual|${inv.id}`); continue; }
+    if (locked) { refusals.set(inv.proposal_id!, locked); held.add(`${ACCRUAL}${inv.id}`); continue; }
     // Its reading does not open now, so neither does its supplier's VAT number: what is posted stands, what is not waits.
-    if (inv.unopened) { held.add(`ap-accrual|${inv.id}`).add(`ap-seeded-paid|${inv.id}`); continue; }
+    if (inv.unopened) { held.add(`${ACCRUAL}${inv.id}`).add(`ap-seeded-paid|${inv.id}`); continue; }
     const es = purchaseEntries(inv), note = inv.doc_kind === "credit_note";
     const coded = codedAccrual(inv);
     // Input VAT (1510), or a German supplier's VAT on its own account (1515, src/ap/books.ts accrualEntries).
@@ -145,7 +169,7 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
       if (e.account === "2100") return { ...base, doc_ref: key, ...(inv.due_date && !note ? { due_date: inv.due_date } : {}) };
       return base;
     }).map((l) => (note ? turned(l) : l));
-    want.set(`ap-accrual|${inv.id}`, { date: net.date, description: note ? `${inv.vendor} credit note ${inv.invoice_no} (accepted)` : `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
+    want.set(`${ACCRUAL}${inv.id}`, { date: net.date, description: note ? `${inv.vendor} credit note ${inv.invoice_no} (accepted)` : `${inv.vendor} invoice ${inv.invoice_no} (received)`, doc_ref: key, pair, ...(coded || rebooked.has(inv.id) ? { coded: true } : {}), ...(inv.coding?.changed ? { rebooked: true } : {}) });
     // Seeded as paid with no payout (a test company's history, simulated): settled against equity, so 2100 does not stay open.
     // A bill a person closed as paid another way (src/ap/paidElsewhere.ts) is settled the same way; opening it again reverses it.
     const away = elsewhereEntries(db, inv);
@@ -160,10 +184,32 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     }
   }
 
+  // What a person booked at a month's end, for as long as its reason stands (src/accounting/monthEndPosts.ts).
+  for (const key of takenOut(db)) want.delete(key);
+  const active = activeFeed(db), history = billHistory(db), twice = takenOutTwice(db), down = turnedDown(bills, history, twice, () => now.toISOString().slice(0, 10));
+  // A VAT correction stands for as long as the bill is in the books with the VAT it was made for.
+  const fixes = corrections(db), fixOf = new Map(fixes.map((c) => [c.key, c.bill]));
+  for (const c of fixes) {
+    if (c.bill && held.has(ACCRUAL + c.bill)) { held.add(c.key); continue; }
+    const lines = c.bill ? want.get(ACCRUAL + c.bill)?.pair : db.prepare("SELECT 1 FROM ledger_entries WHERE reverses = ?").get(c.entry_id) ? undefined : c.on.lines;
+    if (!lines || (c.bill && fits(fixes, c.bill, lines) !== c)) continue;
+    // On the account the cost stands on now, when a person chose another one.
+    const account = lines.some((l) => l.account === c.fix.account) ? c.fix.account : lines.find((l) => l.vat_code === c.fix.vat_code)?.account;
+    want.set(c.key, { date: c.date, description: c.description, doc_ref: "", pair: vatFixLines(c.id, c.fix, carriedVat(c.on.lines, c.fix.vat_code), account), coded: c.coded });
+  }
+  // A copy a person took out went back on the day of the approval until 1 January 2027: its own month still has it, unless that one is closed.
+  for (const m of copiesToMove(twice, db)) {
+    const key = moveKey(m.back.entry_id);
+    if (m.entry.posting_date.slice(0, 7) > (closedThrough(db) ?? "") || active.some((a) => a.base.startsWith(`${key}|`))) for (const p of movePair(m)) want.set(key + p.key, { date: p.date, description: `Entry ${m.entry.entry_id} was booked twice: taken back on its own day${p.key === "|day" ? ", and not on the day that was approved" : ""}`, doc_ref: "", pair: p.lines, coded: true });
+  }
+  const claims = claimsOf([...want].flatMap(([key, w]) => (key.startsWith(ACCRUAL) ? [[key.slice(ACCRUAL.length), w.pair] as const] : [])), down, fixes);
+  const monthEnd = monthEndPosts(db, bills, { claims, down, history, twice }, (id) => held.has(ACCRUAL + id));
+  for (const [key, w] of monthEnd.want) want.set(key, { ...w, coded: true });
+
   const standing = new Map<string, Active>();
   const extra: Active[] = [];
-  for (const a of activeFeed(db)) {
-    if (held.has(a.base)) continue;
+  for (const a of active) {
+    if (held.has(a.base) || monthEnd.left.some((k) => a.base === k || a.base.startsWith(`${k}|`))) continue;
     const had = standing.get(a.base);
     if (had) extra.push(had);
     standing.set(a.base, a);
@@ -177,16 +223,20 @@ export function syncLedger(db: DB, now = new Date()): LedgerSync {
     const lines = pair.map((p) => ({ ...p, debit: p.debit ?? 0, credit: p.credit ?? 0 }));
     // A coded accrual is also the same only when its cost centres and VAT codes are: one posted before the coding was
     // stored is reversed and posted again with them.
-    if (a && a.shape === shape(lines) && (!coded || a.detail === detail(lines))) { already += 1; continue; }
-    if (a) { reverseEntry(db, a.entry_id, rebooked ? "a person changed its booking" : "its source changed", FEED_ACTOR, now, rebooked ? date : undefined); reversed += 1; }
+    // The day can move too: a bill's own date was corrected, its last day, or the day it was paid.
+    if (a && a.shape === shape(lines) && (!coded || a.detail === detail(lines)) && (!onItsOwnDay(key) || a.doc_date === date)) { already += 1; continue; }
+    if (a) { reverseEntry(db, a.entry_id, rebooked ? "a person changed its booking" : "its source changed", FEED_ACTOR, now, onItsOwnDay(key) ? a.doc_date : undefined); reversed += 1; }
     const v = lastVersion(db, key) + 1;
     const r = postEntry(db, { date, description, created_by: FEED_ACTOR, source_key: v === 1 ? key : `${key}@v${v}`, doc_ref, lines: pair }, now);
     if (r.duplicate) already += 1;
     else posted += 1;
   }
   // What the records no longer show (a card charge reversed, a duplicate merged away) is reversed, never deleted.
+  // A bill turned down leaves the books today. One that is held or waits again may come back, on its own day: then that month would count it twice.
+  const known = new Set(bills.map((i) => i.id));
   for (const a of [...standing.values(), ...extra]) {
-    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now);
+    const id = a.base.startsWith(ACCRUAL) ? a.base.slice(ACCRUAL.length) : fixOf.get(a.base) ?? null, today = id !== null && (down.has(id) || !known.has(id));
+    reverseEntry(db, a.entry_id, "its source no longer shows this movement", FEED_ACTOR, now, onItsOwnDay(a.base) && !today ? a.doc_date : undefined);
     reversed += 1;
   }
   return { posted, already, reversed, ...(refusals.size ? { refused: [...refusals.values()] } : {}) };

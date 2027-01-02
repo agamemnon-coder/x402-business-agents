@@ -25,6 +25,7 @@ import { sameName } from "../policy/fraudCore.js";
 import { suppliersOnFile } from "./bank.js";
 import { CorrectionSchema, type CorrectionFields } from "../lib/correctionFields.js";
 import { asHeld, endClearance } from "./holdClearance.js";
+import { ORDER_CLOSED } from "./purchaseOrders.js";
 import { accountOfReading, payableAccount, type ApStatus, type Finding } from "./checkerCore.js";
 import { cleanText, ibanValid, realDate, type ApReading } from "./reading.js";
 import { apInvoice, setStatus, type ApInvoiceRow } from "./store.js";
@@ -210,7 +211,7 @@ export function storeCorrection(db: DB, id: string, a: { by: string; actor: stri
       db.prepare("UPDATE payee_adds SET status = 'CLOSED' WHERE add_id = ?").run(add.add_id);
       audit(db, "human", "payee.add_closed", add.add_id, { vendor: add.vendor, was: add.status.toLowerCase(), invoice_id: id, by, reason: "a person corrected the invoice it was asked for from" }, now);
     }
-    audit(db, "human", "ap.corrected", id, { by, ...(a.user ? { user: a.user.slice(0, 100) } : {}), n, fields: changed.map((k) => ({ field: k, from: shown(k, value(was, k)).slice(0, 200), to: shown(k, value(next, k)).slice(0, 200) })), doc_sha256: inv.doc_sha256, ...(was.kind === "unread" ? { typed: true } : {}), ...(pairs.length ? { clearances_ended: pairs } : {}) }, now);
+    audit(db, "human", "ap.corrected", id, { by, ...(a.user ? { user: a.user.slice(0, 100) } : {}), n, fields: changed.map((k) => ({ field: k, from: shown(k, value(was, k)).slice(0, 200), to: shown(k, value(next, k)).slice(0, 200) })), doc_sha256: inv.doc_sha256, ...(was.kind === "unread" ? { typed: true } : {}), ...(asHeld(inv.findings).some((f) => f.level === "review" && (f.code === "amount_not_expected" || f.code === ORDER_CLOSED)) ? { waited_for_order: true } : {}), ...(pairs.length ? { clearances_ended: pairs } : {}) }, now);
     // Before a person from this moment, whatever the checks take: nothing of it is payable meanwhile.
     const c = correctionOf(db, id)!;
     const status: ApStatus = inv.status === "blocked" ? "blocked" : "needs_review";

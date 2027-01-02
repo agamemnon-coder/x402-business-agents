@@ -57,20 +57,26 @@ const MONEY = /^\d+\.\d{2}$/;
 
 /**
  * Whether an invoice belongs in the books: checked clean (ready, waiting or paid), clean but for a currency paid by
- * hand, or clean but waiting for its new supplier to be verified (needs_vendor: the invoice is owed from the day it came
- * in, so it is accrued; paying it still waits for the supplier check and the CFO. The CFO review, 14 Nov: ZV-4471 was
- * open on the payables list but not on the balance sheet). So does one that is held only because its supplier credited it: the
+ * hand. One whose supplier nobody accepted yet is not in the books (1 January 2027): in a made-up month 8 of 13 of those were forged, and a
+ * look-alike's cost and VAT stood there as owed. It is said apart instead, everywhere what is owed is said (waitsForSupplier), so the
+ * payables list and the balance sheet still add up (the CFO review, 14 Nov), and at the year's end a person may book it as an obligation
+ * (src/accounting/monthEnd.ts). One that stood in the books before that rule stays: a bookkeeping package may have it.
+ * In the books too is one that is held only because its supplier credited it: the
  * bill and its credit note stand in the books beside each other, or the credit would be less cost than there ever was. A credit note belongs in them once a person accepted it and
  * for as long as it is not rejected or blocked, whatever its checks say (src/ap/credits.ts creditCounts): its status never
  * becomes one that is paid.
  */
-export function bookable(inv: Pick<ApInvoiceRow, "status" | "findings" | "total"> & Partial<Pick<ApInvoiceRow, "doc_kind" | "currency" | "credit_accepted_at">>): boolean {
+export function bookable(inv: Pick<ApInvoiceRow, "status" | "findings" | "total"> & Partial<Pick<ApInvoiceRow, "doc_kind" | "currency" | "credit_accepted_at" | "booked_before">>): boolean {
   if (inv.doc_kind === "credit_note") return creditCounts({ ...inv, currency: inv.currency ?? "", credit_accepted_at: inv.credit_accepted_at ?? null });
   if (!MONEY.test(inv.total)) return false;
   if (inv.status === "ready" || inv.status === "waiting_cfo" || inv.status === "paid" || inv.status === "paid_elsewhere") return true;
-  if (inv.status === "needs_vendor") return inv.findings.every((f) => f.level === "warn" || f.level === "wait");
+  if (inv.status === "needs_vendor") return !!inv.booked_before && inv.findings.every((f) => f.level === "warn" || f.level === "wait");
   return inv.status === "needs_review" && inv.findings.every((f) => f.level === "warn" || f.code === "currency_not_paid" || f.code === "country_not_paid" || f.code === "credited_by_note");
 }
+
+/** A bill that is right but for one thing: nobody accepted its supplier yet. It is not in the books, and it is said so beside what is owed. */
+export const waitsForSupplier = (inv: Pick<ApInvoiceRow, "status" | "total" | "doc_kind"> & Partial<Pick<ApInvoiceRow, "booked_before">>): boolean =>
+  inv.status === "needs_vendor" && inv.doc_kind === "invoice" && !inv.booked_before && MONEY.test(inv.total);
 
 const line = (inv: ApInvoiceRow, event: ApEntry["event"], date: string, account: string, debitCents: number, creditCents: number, memo: string, currency = inv.currency): ApEntry => ({
   date, invoice_id: inv.id, event, account, account_name: CHART[account] ?? AP_CHART[account] ?? LEDGER_CHART[account] ?? "", debit: debitCents ? fromCents(debitCents) : "", credit: creditCents ? fromCents(creditCents) : "",

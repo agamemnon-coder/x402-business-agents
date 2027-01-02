@@ -40,7 +40,7 @@ export const WORDS_MENTIONED = ["reminder_words", "credit_words", "receipt_words
 /** The reasons a person can answer by looking. Anything not named here is not: ksef_part_paid and ksef_settlement are left out on
  * purpose, as clearing one would pay the whole of an invoice that is partly paid, or set off against other sums.
  */
-export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
+export const CLEARABLE_HOLDS: ReadonlySet<string> = /* @__PURE__ */ (() => new Set([
   "ambiguous_total", "totals_mismatch", "hidden_text", "read_from_scan", "sender_unverified", "instructions_in_document", "pressure_language",
   "bank_change_language", "paid_claim", "possible_duplicate", "rejected_before", CHECKER_HOLD, "ai_unavailable", "ai_reading_refused",
   // 22 Dec 2026: a payment reference that fails its own check, and what may be a BIC beside the IBAN on file. The BIC of
@@ -48,6 +48,10 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   "bic_unclear", "reference_wrong",
   // 24 Dec 2026: five more signs of fraud (src/ap/fraudChecks.ts). A look answers each; the payment then takes a signature.
   "rejected_renumbered", "offer_not_invoice", "credited_by_note", "account_denied_before", "old_invoice",
+  // 1 Jan 2027: what the supplier's earlier invoices say of this one (src/ap/vatExpected.ts, src/ap/patternChecks.ts). The supplier, or whoever ordered, answers it.
+  "vat_not_expected", "far_above_usual",
+  // 1 Jan 2027: its order was closed while it waited for the goods (src/ap/purchaseOrders.ts closedWhileHeld). A person says whether the bill is still right.
+  "order_closed",
   // 24 Dec 2026: the only VAT line names a fee and its rate fits ("Tax insurance 21%"): a person says whether it is VAT.
   "vat_unclear",
   // And what a person corrected or typed (src/ap/correct.ts): each field as it was read and as it is now is in the words
@@ -76,7 +80,7 @@ export const CLEARABLE_HOLDS: ReadonlySet<string> = new Set([
   // 29 Dec 2026: a second check of the text was switched on and gave no answer (src/ap/textOpinion.ts): the person read it themselves.
   "second_look_missing",
   "einvoice_long_line", "peppol_direct_debit", "peppol_not_a_bill", "peppol_not_a_transfer", "peppol_payee_not_seller", "peppol_prepaid", "peppol_rule", "peppol_several_accounts", "ksef_not_a_transfer", "ksef_rule", "ksef_several_accounts", "ksef_third_party",
-]);
+]))();
 /** On a cleared invoice (level "warn"): a person ended the hold, so its payment always takes the approver's signature. */
 export const CLEARED_FINDING = "cleared_by_person";
 /** Blocks a sandbox company's invoice for its real account (src/engine/host.ts): no hold of the checks, and never cleared here. */

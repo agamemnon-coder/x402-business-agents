@@ -73,8 +73,8 @@ describe("who does the books, and what that right never reaches", () => {
     expect(((await c.req("GET", `/v1/engine/invoices/${id}/booking`, { key: t.key })).json.changes as unknown[])).toEqual([]);
   });
 
-  it("opens five routes and no other: an accountant cannot approve, file a payment, upload, or manage", async () => {
-    expect(ROUTES.filter((r) => r.need === "books").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/books/files", "POST /v1/books/files/codes", "POST /v1/engine/invoices/{id}/booking"]);
+  it("opens seven routes and no other: an accountant cannot approve, file a payment, upload, or manage", async () => {
+    expect(ROUTES.filter((r) => r.need === "books").map((r) => `${r.method} ${r.path}`).sort()).toEqual(["POST /v1/books/codes", "POST /v1/books/codes/import", "POST /v1/books/files", "POST /v1/books/files/codes", "POST /v1/engine/invoices/{id}/booking", "POST /v1/month-end/answers", "POST /v1/month-end/look"]);
     const a = await addPerson(c, "acme", t.session, "accountant", "Ada Accountant");
     const id = await upload(t.session, bill("BT-1", "100,00", "21,00", "121,00", "21%"), "a.pdf");
     for (const [m, p, b] of [["POST", `/v1/engine/invoices/${id}/pay`, undefined], ["POST", "/v1/engine/proposals/P-0001/approve", { terms_sha256: "0".repeat(64), credential: {} }], ["POST", "/v1/engine/passkey/start", undefined], ["POST", `/v1/engine/invoices/${id}/notes`, { text: "x" }], ["POST", "/v1/engine/documents", { filename: "a.pdf", base64: "AA==" }], ["POST", "/v1/users", { display_name: "X", role: "viewer" }]] as const) expect((await c.req(m, p, { key: a.session, body: b })).status, p).toBe(403);

@@ -3,10 +3,15 @@
 # word, in the Cloud Shell of the portal (the button >_ at the top; choose Bash):
 #   bash owner.sh look             changes nothing: which kind of subscription it is, and whether it may have what the parts ask for
 #   bash owner.sh ready            the kinds of service, the role that `auditCopy` needs, and the one small right that `mail` needs
+#   bash owner.sh defence          switches on Microsoft's own security for the part `defence`: shows what would change, asks, and makes it. `defence off` takes the
+#                                  rules away again, so that the sandbox can be removed, and the plans that cost money
 #   bash owner.sh values           asks a few things, and prints what goes in AZURE_PARTS_VALUES: what runs now stays as it is
 #   bash owner.sh stage            the two made-up companies for `fraudlab` and `live`: what to press, and the lab's key into the vault
 #   bash owner.sh measure          lets the two readers of `readers` read made-up invoices, for no more than you say, and gives a record to download
 #                                  and the same for the model of `ask`: `measure ask` for that one alone, `measure readers` for the two
+#   bash owner.sh measure scans    the same for pictures: eighty made-up bills as a scanner and a phone make them, half of them never seen before
+#   bash owner.sh measure agents   the same for the three that decide on an invoice: whether it may be paid, in which book it goes, when and how
+#   bash owner.sh count            changes nothing: what each service of Azure cost in the last year, and which of them reached one dollar
 #   bash owner.sh load             hands in invoices by the hundred while this server is started again, counts them, and gives a record to download
 #   bash owner.sh register m365    makes Purser's registration for Outlook, OneDrive and SharePoint, or brings it up to date
 #   bash owner.sh register teams   the same for Purser in Teams
@@ -17,15 +22,15 @@
 #   bash owner.sh package events   puts the code of `events` on its function
 #   bash owner.sh word             makes the word for `events` in the vault, and says that it is there
 #   bash owner.sh secret <name>    puts a secret in the vault; you paste it, and it is not shown
-# Each may be given again: what is there already stays. It deploys nothing and takes nothing away but what it opened itself: the
+# Each may be given again: what is there already stays. But for `defence`, it deploys nothing and takes nothing away but what it opened itself: the
 # vault, and for `measure` the two readers, let this one shell in for as long as the command runs. No secret is printed, and none
 # is given as an argument. `measure` spends money and `load` takes the server away for a minute or two, each only after a typed yes.
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 
 GROUP=purser-azure
 SECRETS=(m365-client-secret teams-client-secret azure-events-state fraud-lab-key load-test-key)
-KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights Security SecurityInsights ServiceBus Storage Web)
+KINDS=(App BotService CognitiveServices ConfidentialLedger Consumption ContainerRegistry ContainerService DBforPostgreSQL DataProtection EventGrid Insights KeyVault LoadTestService ManagedIdentity Network OperationalInsights PolicyInsights ResourceGraph Security SecurityInsights ServiceBus Storage Web)
 # The role for the files of auditCopy, under the number that infra/azure/services/auditCopy-files.bicep has.
 ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 ADDS_NAME="Purser audit copy"
@@ -36,11 +41,19 @@ WORK=$(mktemp -d)
 OPENED="" AT="" VAULT="" RIGHTS=() READERS=() RUNS=""
 
 say() { echo "$*" >&2; }
-stop() { say "STOPPED: $*"; exit 1; }
+# That it said why, also from inside a $( ), where a variable would be lost.
+stop() { say "STOPPED: $*"; : > "$WORK/told"; exit 1; }
+# Where something ended that nobody caught: the line and the name of the program, and none of what it was given.
+WHERE=""
+trap 'WHERE="line $LINENO, ${BASH_COMMAND%%[ (]*}"' ERR
 # Whatever happens, the vault and the readers are shut again and the rights on them go.
 shut() {
   local code=$? r a at
   set +e
+  trap - ERR
+  # No end without a word (1 January 2027: on the real vault one ended just so, where the stand-in was kinder than Azure).
+  if [ "$code" = 130 ]; then say "STOPPED: by you, or because this window was closed."
+  elif [ "$code" != 0 ] && [ ! -e "$WORK/told" ]; then say "STOPPED: something did not work that nobody foresaw here (${WHERE:-the place is not known}). What Azure said of it stands above this line, if it said anything. What was opened is shut again now. Give the same command once more; if it stops in the same place, send these lines to whoever keeps the code."; fi
   # First what goes on costing.
   if [ -n "$RUNS" ]; then
     az load test-run stop --load-test-resource purser-load --resource-group "$GROUP" --test-run-id "$RUNS" --yes -o none 2> /dev/null && say "The load was stopped." || say "LOOK: the load $RUNS may still run. Portal, purser-load, Tests: stop it. It ends by itself within a quarter of an hour."
@@ -94,6 +107,7 @@ look() {
   if ! az role definition list --custom-role-only true --scope "$(group)" --query "[].name" -o tsv > "$WORK/roles" 2> "$WORK/error"; then say "Files for auditCopy: Azure did not say whether their role is there. $(head -c 300 "$WORK/error")"
   elif grep -qxF "$ADDS_ROLE" "$WORK/roles"; then say "Files for auditCopy: their role is there"
   else say "Files for auditCopy: their role is not there yet (bash owner.sh ready)"; fi
+  if grep -qxF 6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04 "$WORK/roles"; then say "Microsoft's own security for defence: you switched it on"; else say "Microsoft's own security for defence: not switched on yet (bash owner.sh defence)"; fi
   # And the one size of database that it asks for instead (infra/azure/services/auditCopy-database.bicep). On the list is not the same as to be had.
   if ! az postgres flexible-server list-skus --location "$region" -o json > "$WORK/sizes" 2> "$WORK/error"; then say "A database for auditCopy, only if you ask for one: Azure did not say. $(head -c 300 "$WORK/error")"
   elif grep -qi '"Standard_B1ms"' "$WORK/sizes"; then say "A database for auditCopy, only if you ask for one: Standard_B1ms is offered in $region. Azure may still have none left when it is to be made, as in Sweden Central on 30 December 2026 (RegionalAllocationFailed)"
@@ -137,6 +151,58 @@ ready() {
   done
   cat "$WORK/error" >&2
   stop "the role \"$role\" could not be given"
+}
+
+# What only the owner may switch on of `defence` (infra/azure/defence/owner.bicep, services/defence.md): the deployment may change none of it. First shown, then
+# asked, then made. The rules begin by saying what breaks them; given again once Azure found nothing, this asks whether they should refuse it from now on.
+DEFENCE=(Arm KeyVaults Containers)
+defence() { # [off]
+  local app region here name at=${PURSER_TOOLS:-$HOME/purser-tools} refuses=Audit now broken mails=false yes k p
+  here=$(group)
+  case ${1:-} in "") ;; off) defence_off "$here"; return 0 ;; *) stop "defence, or: defence off" ;; esac
+  name=$(az account show --query name -o tsv) && [ -n "$name" ] || stop "Azure did not say which subscription this is. Nothing was made"
+  app=$(az ad sp list --display-name purser-github --query "[?displayName=='purser-github'].id" -o tsv)
+  [[ "$app" =~ ^[0-9a-f-]{36}$ ]] || stop "there is not exactly one app called purser-github"
+  region=$(az group show --name "$GROUP" --query location -o tsv)
+  az monitor action-group show --resource-group "$GROUP" --name purser-owner -o none 2> /dev/null || stop "the part \`monitor\` is not there yet: its list of who is told is used here. Switch that on first (docs/azure.md, The parts)"
+  for k in DataProtection PolicyInsights ResourceGraph Security SecurityInsights; do az provider register --namespace "Microsoft.$k" --wait -o none || stop "Azure did not switch on the kind of service $k. Are you the owner of the subscription $name? Nothing was made"; done
+  # The template is in the repository. It needs no package of it, so none is installed.
+  if [ -z "${PURSER_TOOLS:-}" ]; then if [ -d "$at/.git" ]; then git -C "$at" pull -q --ff-only; else git clone -q --depth 1 https://github.com/agamemnon-coder/x402-business-agents.git "$at"; fi || stop "the templates could not be fetched from GitHub into $at. Is that folder another one's, or changed? Take it away and try again. Nothing was made"; fi
+  # A mail of Defender's own that somebody set up already is not written over.
+  az security contact list -o json > "$WORK/contacts" 2> /dev/null && [ "$(jq length "$WORK/contacts")" = 0 ] && mails=true
+  now=$(az policy assignment show --name purser-defence --scope "$here" --query parameters.effect.value -o tsv 2> /dev/null || true)
+  if [ -n "$now" ]; then
+    refuses=$now
+    # Nought counts only when something was looked at.
+    az policy state summarize --resource-group "$GROUP" --policy-assignment purser-defence -o json > "$WORK/rules" 2> "$WORK/error" || stop "Azure did not say what breaks the rules now. $(head -c 300 "$WORK/error")"
+    broken=$(jq -r 'if ((.results.resourceDetails // []) | map(.count) | add // 0) > 0 then .results.nonCompliantResources else "unknown" end' "$WORK/rules")
+    if [ "$now" = Deny ]; then say "The rules refuse what breaks them. Breaking them now: $broken"
+    elif [ "$broken" = 0 ]; then
+      say "The rules say what breaks them, and nothing does. From now on Azure can refuse it: then no run, no person and no thief makes an open store, a key, or an administrator here."
+      say "If a rule ever stands in your way: bash owner.sh defence off takes them all away."
+      read -rp "Refuse from now on? Type yes, or Enter to leave it at saying so: " yes
+      [ "$yes" != yes ] || refuses=Deny
+    else say "The rules only say what breaks them. Breaking them now: $broken (portal, Policy, Compliance). They can refuse it once that is 0. Azure looks once a day, and within half an hour of a change."; fi
+  fi
+  p=(--location "$region" --template-file "$at/infra/azure/defence/owner.bicep" --parameters "deployment=$app" "refuses=$refuses" "mails=$mails")
+  say "What would change in the subscription $name. Until now only five kinds of service were switched on there, which costs nothing, and the templates were fetched to this shell:"
+  az deployment sub what-if "${p[@]}" --exclude-change-types Ignore NoChange >&2 || stop "Azure did not say what would change, so nothing was made"
+  say "What it costs in a month, in euro: 4.75 for the watch on Azure's management, 0.22 for each vault, 0.27 for each image that is scanned; the first 30 days of those are free."
+  say "With the word defence in GitHub, after this, also: about 12 for the copy of the backups at Azure Backup, where the part backup is on, and 0 to 26 for the part sentinel, which comes along (its first 31 days are free). Together at most about 50 euro a month."
+  say "From then on nobody can delete a vault, a store, the logs or the environment, you neither, until: bash owner.sh defence off"
+  read -rp "Make it in $name? Type yes: " yes
+  [ "$yes" = yes ] || stop "nothing was made"
+  az deployment sub create --name purser-defence "${p[@]}" -o none || stop "it was not made, or not whole. What is there stays; give this again. The whole answer: portal, your subscription, Deployments, purser-defence"
+  say "Done. Now add the word defence to AZURE_PARTS in GitHub, and run azure-deploy, new version. Two days later give this once more: then the rules can begin to refuse."
+}
+defence_off() { # <the group>
+  local yes p
+  say "This takes away the rules of Azure Policy on $GROUP, and puts three plans of Defender for Cloud back to free: Azure's management, the vaults and the images. Also where you had those on for something else."
+  read -rp "Take it away? Type yes: " yes
+  [ "$yes" = yes ] || stop "nothing was taken away"
+  az policy assignment delete --name purser-defence --scope "$1" -o none || stop "the rules are still there. Portal, Policy, Assignments, purser-defence: delete it there"
+  for p in "${DEFENCE[@]}"; do az security pricing create --name "$p" --tier free -o none || say "LOOK: the plan $p is still on and costs money. Portal, Microsoft Defender for Cloud, Environment settings: put it off."; done
+  say "The rules are gone within some minutes, and the plans are free. Who did what in Azure is still written down, which costs nothing. Take defence out of AZURE_PARTS and run a new version."
 }
 
 # The vault with the server's secrets. With the part `vault` there are two in the group: the other one holds the key that wraps them,
@@ -360,11 +426,14 @@ prices() { # <region>
   done
   return 1
 }
+# Whether a model may be the first, or read again: the most that a question to it can cost has to fit in the half dollar that one action may spend
+# (src/azure/openai.ts tooDear, src/azure/settings.ts roomOf; test/azure-owner-values.test.ts holds the two to each other).
+ROOM='def answer: .max_output_tokens // (if .reasoning then 10000 else 4000 end); def again: 20000 * .input_usd_per_million + answer * .output_usd_per_million <= 500000; def reads: 2 * (20000 * .input_usd_per_million + answer * .output_usd_per_million) <= 500000 and 33334 * .input_usd_per_million + answer * .output_usd_per_million <= 500000;'
 # Which of them this subscription may have, with the dearest price that applies: also a write to the cache and the tier for long questions. Left out: one
 # that Azure ends within half a year, one with too little room (readers.bicep asks for 30,000 tokens a minute), one without a price, and one of which a question
 # could cost more than half a dollar, since the server would never ask it (src/azure/openai.ts tooDear).
 fitting() {
-  jq -n --argjson fit "$FIT" --slurpfile models "$WORK/models" --slurpfile usage "$WORK/usage" --slurpfile prices "$WORK/prices" --arg by "$(date -u -d '+180 days' +%Y-%m-%dT00:00:00Z)" '
+  jq -n --argjson fit "$FIT" --slurpfile models "$WORK/models" --slurpfile usage "$WORK/usage" --slurpfile prices "$WORK/prices" --arg by "$(date -u -d '+180 days' +%Y-%m-%dT00:00:00Z)" "$ROOM"'
     def usd($key): [$prices[] | (.name | ascii_downcase | gsub("-"; " ") | sub("^gpt "; "")) as $n | (.usd * (if .unit == "1K" then 1000 elif .unit == "1M" then 1 else empty end)) as $p
       | $n | capture("^" + $key + " (?<how>(?:(?:longco|loco|shco|std|cd|cchd|cached|wr|cdwr|cdwr12h|12hr) )*)(?:(?<way>inpt?|opt|outpt?) )?(?:std )?(?:dz|dzone|data ?zone) ")
       | if .way == null then (if (.how | contains("wr")) then { in: $p } else empty end) elif (.way | startswith("in")) then { in: $p } else { out: $p } end] | { in: ([.[].in // empty] | max), out: ([.[].out // empty] | max) };
@@ -372,9 +441,8 @@ fitting() {
     | [$fit[] as $f | $models[0][] | select(.kind == "OpenAI") | .model | select(.name == $f.model and (.version // "" | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")))
         | select((.lifecycleStatus // "") | . == "GenerallyAvailable" or . == "Stable") | select((.deprecation.inference // "9999") > $by)
         | (.skus[]? | select(.name == "DataZoneStandard" and (.deprecationDate // "9999") > $by)) as $sku | select(($room[$sku.usageName // ""] // 0) >= 30)
-        | usd($f.price) as $p | select($p.in != null and $p.out != null) | (if $f.reasoning then 25000 else 4000 end) as $answer
-        | { model: .name, version, reasoning: $f.reasoning, input_usd_per_million: ($p.in * 10000 | ceil / 10000), output_usd_per_million: ($p.out * 10000 | ceil / 10000), order: [$f.first, $f.second],
-            reads: (2 * (20000 * $p.in + $answer * $p.out) <= 500000 and 33334 * $p.in + $answer * $p.out <= 500000), again: (20000 * $p.in + $answer * $p.out <= 500000) }
+        | usd($f.price) as $p | select($p.in != null and $p.out != null)
+        | { model: .name, version, reasoning: $f.reasoning, input_usd_per_million: ($p.in * 10000 | ceil / 10000), output_usd_per_million: ($p.out * 10000 | ceil / 10000), order: [$f.first, $f.second] } | . + { reads: reads, again: again }
         | select(.reads or .again)] | group_by(.model) | map(max_by(.version)) | sort_by(.order[0])' > "$WORK/fit"
 }
 # Two of them, for `readers`, in $WORK/readers; empty where there is no pair.
@@ -397,6 +465,26 @@ pick_readers() { # <region>
     [ -n "$a" ] && [ -n "$b" ] && [ "$a" != "$b" ] || stop "choose two different ones of the list, and as the first not one that is only for the second"
   fi
   jq --arg a "$a" --arg b "$b" --argjson pages "$pages" 'def one($m): .[] | select(.model == $m) | del(.order, .reads, .again); { read: one($a), review: one($b), usdPer1000Pages: $pages }' "$WORK/fit" > "$WORK/readers"
+}
+
+# Who reads a picture: one of the two, and again one of the two with its questions in another order; the other than the first looks at the name, the
+# number and the account once more, cut out and larger (src/ap/closeUp.ts). The dearer model twice where nothing else is said. In $WORK/readers.
+scan_order() {
+  local was n a b
+  was=$(jq -r '.scan // (if .read.output_usd_per_million > .review.output_usd_per_million then "read read" else "review review" end)' "$WORK/readers")
+  name() { jq -r --arg r "$1" '.[$r].model' "$WORK/readers"; }
+  say ""
+  say "A picture of an invoice, a scan or a photo, is read twice, then by Document Intelligence, and the name, the number and the account once more close up."
+  say "  1  $(name read)"
+  say "  2  $(name review)"
+  read -rp "Who reads it, and who again? Two numbers, or Enter for $(name "${was% *}") and $(name "${was#* }"): " n || true
+  if [ -n "$n" ]; then
+    [[ "$n" =~ ^([12])\ +([12])$ ]] || stop "that is not two numbers of the two above with a space between them"
+    a=read b=read; [ "${BASH_REMATCH[1]}" = 1 ] || a=review; [ "${BASH_REMATCH[2]}" = 1 ] || b=review
+    was="$a $b"
+  fi
+  jq --arg s "$was" '. + { scan: $s }' "$WORK/readers" > "$WORK/ordered" && mv "$WORK/ordered" "$WORK/readers"
+  say "No picture is read by an AI before this way of reading was measured: bash owner.sh measure scans"
 }
 
 values() {
@@ -423,9 +511,20 @@ values() {
   if [ -n "$(had AZURE_READERS)" ]; then
     n=$(had AZURE_READERS | jq -r '.openai.endpoint | capture("^https://(?<n>[a-z0-9-]+)\\.").n')
     was=$(az cognitiveservices account deployment list --resource-group "$GROUP" --name "$n" --query "[0].sku.name" -o tsv 2> /dev/null || true)
-    had AZURE_READERS | jq --arg sku "$was" '{ read: .openai.read, review: .openai.review, usdPer1000Pages: .document_intelligence.usd_per_1000_pages } + (if $sku == "Standard" then { deploymentType: $sku } else {} end)' > "$WORK/readers"
-    say "Readers: they stay $(jq -r '"\(.read.model) and \(.review.model)"' "$WORK/readers")"
+    had AZURE_READERS | jq --arg sku "$was" '{ read: .openai.read, review: .openai.review, usdPer1000Pages: .document_intelligence.usd_per_1000_pages } + (if .openai.scan then { scan: "\(.openai.scan.first) \(.openai.scan.again)" } else {} end) + (if $sku == "Standard" then { deploymentType: $sku } else {} end)' > "$WORK/readers"
+    say ""
+    say "Readers: $(jq -r '"\(.read.model) reads each invoice, \(.review.model) only one that the first read badly"' "$WORK/readers")."
+    read -rp "Enter to keep them so, swap to turn them round, or other to choose again: " n || true
+    case $n in
+      "") ;;
+      swap)
+        jq -e "$ROOM .review | reads" "$WORK/readers" > /dev/null || stop "$(jq -r .review.model "$WORK/readers") cannot be the first: a question to it could cost more than half a dollar, and the server would never ask it"
+        jq '{ read: .review, review: .read, usdPer1000Pages } + (if .scan then { scan: (.scan | split(" ") | map(if . == "read" then "review" else "read" end) | join(" ")) } else {} end) + (if .deploymentType then { deploymentType } else {} end)' "$WORK/readers" > "$WORK/turned" && mv "$WORK/turned" "$WORK/readers" ;;
+      other) pick_readers "$region" ;;
+      *) stop "that is none of the three. Nothing was changed" ;;
+    esac
   else pick_readers "$region"; fi
+  if [ -s "$WORK/readers" ]; then scan_order; fi
   # The model of `ask`: the one it has, or else the first reader, which is made for short work. Not one with which a question would cost more
   # than the ten cents that one may (src/azure/ask.ts askTooDear): the server would not start with it. And speech, as it is.
   if [ -n "$(had AZURE_ASK)" ]; then had AZURE_ASK | jq '{ model, dayUsd: .day_usd }' > "$WORK/asks"; else jq '{ model: (.read | del(.max_output_tokens)), dayUsd: 1 }' "$WORK/readers" > "$WORK/asks"; fi
@@ -453,21 +552,30 @@ values() {
   say ""
   say "This goes in the environment secret AZURE_PARTS_VALUES (GitHub, Settings, Environments, azure), all of it:"
   say ""
-  jq -n --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
-    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
+  # The copy of the backups at Azure Backup, where it was left out or ended: a server that has both parts, and no copy of it there. The vault says nothing: empty it stays two weeks.
+  n=""
+  if [ -n "$(had AZURE_DEFENCE_RECORDS)" ] && [ -n "$(had AZURE_BACKUP_SETS)" ]; then
+    there apart.json "$id/providers/Microsoft.DataProtection/backupVaults/purser-outside/backupInstances?api-version=2025-07-01"
+    [ "$(jq '.value // [] | length' "$WORK/apart.json")" != 0 ] || n=inside
+  fi
+  jq -n --arg inside "$n" --arg mail "$mail" --arg companies "$companies" --argjson budget "$budget" --arg from "$from" --arg me "$(me)" --arg digest "$digest" --arg directory "$(az account show --query tenantId -o tsv)" --arg outlook "$outlook" --arg teams "$teams" --arg load "$load" \
+    --arg domain "$(had AZURE_MAIL_DOMAIN)" --arg copy "$(had AZURE_AUDIT_COPY_HOST)" --arg stage "$(had AZURE_LIVE_COMPANY)" --arg day "$(had AZURE_LIVE_DAY)" --arg open "$(had AZURE_OPEN_COMPANY)" --arg openday "$(had AZURE_OPEN_DAY)" --arg bot "$(cat "$WORK/bot")" --slurpfile readers "$WORK/readers" --slurpfile ask "$WORK/ask" --slurpfile speech "$WORK/speech" --slurpfile lab "$WORK/lab.json" --slurpfile drop "$WORK/drop.json" --slurpfile wraps "$WORK/wraps.json" '
     def said($n): [$lab[0].properties.template.containers[0].env[]? | select(.name == $n) | .value // empty][0];
     ($stage | if . == "" then "live-stage" else . end) as $stage | (said("AZURE_FRAUDLAB_COMPANY") // "fraud-lab") as $company | ($readers[0] // null) as $readers
     # An AI reads the invoices of the lab too: without room for that it would send none (fraudLab.md).
     | ((said("AZURE_FRAUDLAB_COST") // "0" | tonumber) | if $readers != null and . <= 50 then 100 else . end) as $cost
-    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage, ($load | select(. != ""))] - $c)),
+    | { companies: (($companies | split(" ") | map(select(. != ""))) as $c | $c + ([$company, $stage, ($open | select(. != "")), ($load | select(. != ""))] - $c)),
       monitor: { tell: $mail, budgetAMonth: $budget, budgetFrom: $from },
       mail: ({ droppers: [$me] } + (if $drop[0] == [] then {} else { dropFrom: $drop[0] } end) + (if $domain == "" or $domain == "mail.invalid" then {} else { domain: $domain } end)),
       fraudlab: ({ company: $company } + (if said("AZURE_FRAUDLAB_INVOICES") == null then {} else { invoices: (said("AZURE_FRAUDLAB_INVOICES") | tonumber) } end) + (if $cost > 0 then { costCents: $cost } else {} end)),
       live: { company: $stage, day: (if $day == "" then 40 else ($day | tonumber) end) },
       evidence: { administrator: $me } }
+    # The open company is made by hand (services/openCompany.md). Once it is there it stays in the list, so these values can replace the old ones whole.
+    + if $open == "" then {} else { openCompany: { company: $open, day: (if $openday == "" then 12 else ($openday | tonumber) end) } } end
     + if $readers == null then {} else { readers: $readers } end
     + if $ask == [] then {} else { ask: $ask[0] } end + { speech: $speech[0] }
     + if $wraps[0] == [] or $wraps[0] == ["settings-1"] then {} else { vault: { keys: $wraps[0] } } end
+    + if $inside == "" then {} else { defence: { outside: false } } end
     + if $copy == "" then {} else { auditCopy: { store: "database" } } end
     + if $digest == "" then {} else { events: { stateDigests: [$digest] } } end
     + if $outlook == "" then {} else { m365: { directory: $directory, clientId: $outlook, proof: "identity" } } end
@@ -573,72 +681,92 @@ both_answer() { # <address of the models> <address of Document Intelligence>
 }
 # The most it may spend and a yes, for either of the two; the amount is in MOST.
 MOST=""
-agreed() { # <what to let it do>
-  local yes
+agreed() { # <what to let it do> [<the most that is proposed>]
+  local yes propose=${2:-}
+  [[ "$propose" =~ ^[1-9][0-9]?$ ]] || propose=5
   say ""
   say "That is your own money, on this subscription. It stops by itself at the most that you say; but then nothing counts as fit, and it has to be done again."
   say "It can take more than half an hour. Keep this window open and press a key now and then: the Cloud Shell closes when it is left alone."
-  read -rp "The most it may spend, in US dollars [5]: " MOST || true
-  MOST=${MOST:-5}
+  read -rp "The most it may spend, in US dollars [$propose]: " MOST || true
+  MOST=${MOST:-$propose}
   [[ "$MOST" =~ ^([1-9][0-9]?|0)(\.[0-9]{1,2})?$ ]] && [[ ! "$MOST" =~ ^0(\.0+)?$ ]] || stop "that is no amount between 0.01 and 99. Nothing was asked and nothing was spent"
   read -rp "Type yes to let $1, for $MOST US dollars at the most: " yes || true
   [ "$yes" = yes ] || stop "that was no yes. Nothing was asked and nothing was spent"
 }
-measure() { # [readers or ask]; neither: each of the two that the server has
+measure() { # [readers, scans, agents or ask]; none: readers and ask, as far as the server has them
   running
   case ${1:-} in
-    readers) measure_readers ;;
+    readers | scans | agents) measure_readers "$1" ;;
     ask) measure_ask ;;
     "")
       [ -n "$(had AZURE_READERS)$(had AZURE_ASK)" ] || stop "the server has no models yet. Put \`readers\` or \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
-      if [ -n "$(had AZURE_READERS)" ]; then measure_readers; fi
+      if [ -n "$(had AZURE_READERS)" ]; then measure_readers readers; fi
       if [ -n "$(had AZURE_ASK)" ]; then measure_ask; fi ;;
-    *) stop "measure what: readers or ask? Nothing was asked and nothing was spent" ;;
+    *) stop "measure what: readers, scans, agents or ask? Nothing was asked and nothing was spent" ;;
   esac
+}
+# One measurement: the program says what it costs, the owner says the most and yes, this shell is let in at the services it needs, and it leaves a record.
+measured() { # <the program> <the name of its setting> <the setting> <the record> <what to let it do> <the address of the models> [<that of Document Intelligence>]
+  local cli=$1 name=$2 set=$3 record=$4 doing=$5 models=$6 documents=${7:-} at n code=0 out=$HOME/$4
+  tools
+  say ""
+  (cd "$TOOLS" && env "$name=$set" npx tsx "src/cli/$cli" > "$WORK/costs") || { cat "$WORK/costs" >&2; stop "what it would cost could not be told. Nothing was asked and nothing was spent"; }
+  cat "$WORK/costs" >&2
+  agreed "$doing" "$(grep -oE 'about [0-9]+\.[0-9]+ USD, and' "$WORK/costs" | grep -oE '[0-9]+\.[0-9]+' | tail -1 | awk '{ n = $1 * 1.3; print (n < 1 ? 1 : (n > int(n) ? int(n) + 1 : n)) }' || true)"
+  my_address
+  at=$AT
+  say "Letting this shell in ($at). A new right takes some minutes to work."
+  n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
+  if [ -n "$documents" ]; then n=${documents#https://}; let_in "${n%%.*}" "Cognitive Services User" "$at"; fi
+  for ((n = 1; n <= TRIES * 3; n++)); do if [ -n "$documents" ]; then both_answer "$models" "$documents" && break; else model_answers "$models" && break; fi; sleep "$POLL"; done
+  [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "Azure did not let this shell in. Nothing was asked of it and nothing was spent. Try it again in a while"; }
+  (cd "$TOOLS" && env "$name=$set" npx tsx "src/cli/$cli" --yes --max-usd "$MOST" >&2) || code=$?
+  [ "$code" = 0 ] || stop "it broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
+  cp "$TOOLS/docs/evals/$record" "$out"
+  made "$out"
+  say "Give that file to whoever keeps the code: what may be used is decided there, by pull request."
 }
 # The model of `ask`: questions about a made-up company, with orders hidden in what its suppliers wrote.
 measure_ask() {
-  local set models at n out=$HOME/azure-ask.json code=0
+  local set
   set=$(had AZURE_ASK)
   jq -e '.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no model for Ask yet. Put \`ask\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
-  models=$(jq -r '.endpoint | rtrimstr("/")' <<< "$set")
-  tools
-  say ""
-  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
-  agreed "it answer"
-  my_address
-  at=$AT
-  say "Letting this shell in ($at). A new right takes some minutes to work."
-  n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
-  for ((n = 1; n <= TRIES * 3; n++)); do model_answers "$models" && break; sleep "$POLL"; done
-  [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the model did not let this shell in. Nothing was asked of it and nothing was spent. Try it again in a while"; }
-  (cd "$TOOLS" && AZURE_ASK=$set npx tsx src/cli/azureAskEval.ts --yes --max-usd "$MOST" >&2) || code=$?
-  [ "$code" = 0 ] || stop "the questions broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
-  cp "$TOOLS/docs/evals/azure-ask.json" "$out"
-  made "$out"
-  say "Give that file to whoever keeps the code: whether it may answer is decided there, by pull request."
+  measured azureAskEval.ts AZURE_ASK "$set" azure-ask.json "it answer" "$(jq -r '.endpoint | rtrimstr("/")' <<< "$set")"
 }
-measure_readers() {
-  local set models documents at n out=$HOME/azure-readers.json code=0
+# The two of `readers`: texts, pictures (with Document Intelligence), or the decisions of the three agents.
+measure_readers() { # <readers, scans or agents>
+  local set
   set=$(had AZURE_READERS)
   jq -e '.openai.endpoint and .document_intelligence.endpoint' <<< "${set:-null}" > /dev/null 2>&1 || stop "the server has no readers yet. Put \`readers\` in AZURE_PARTS, with its values (bash owner.sh values), and run a new version first. Nothing was asked and nothing was spent"
-  models=$(jq -r '.openai.endpoint | rtrimstr("/")' <<< "$set") documents=$(jq -r '.document_intelligence.endpoint | rtrimstr("/")' <<< "$set")
-  tools
+  set -- "$1" "$(jq -r '.openai.endpoint | rtrimstr("/")' <<< "$set")" "$(jq -r '.document_intelligence.endpoint | rtrimstr("/")' <<< "$set")"
+  case $1 in
+    readers) measured azureReadersEval.ts AZURE_READERS "$set" azure-readers.json "them read" "$2" ;;
+    scans) measured azureScansEval.ts AZURE_READERS "$set" azure-scans.json "them read" "$2" "$3" ;;
+    agents) measured azureAgentsEval.ts AZURE_READERS "$set" azure-agents.json "them decide" "$2" ;;
+  esac
+}
+
+# What each service cost here in the last year, before any credit is taken off, and which of them reached one dollar. Asked of Cost Management, which is
+# hours behind, sometimes two days.
+count() {
+  local id ask
+  id=$(group)
+  ask="$ROLES$id/providers/Microsoft.CostManagement/query?api-version=2023-11-01"
+  # In US dollars where this subscription gives them; else in its own currency, and that is said.
+  for money in CostUSD Cost; do
+    jq -n --arg m "$money" --arg from "$(date -u -d '-364 days' +%Y-%m-%dT00:00:00Z)" --arg to "$(date -u +%Y-%m-%dT23:59:59Z)" '{ type: "ActualCost", timeframe: "Custom", timePeriod: { from: $from, to: $to }, dataset: { granularity: "None", aggregation: { sum: { name: $m, function: "Sum" } }, grouping: [{ type: "Dimension", name: "ServiceName" }] } }' > "$WORK/ask.json"
+    if az rest --method post --url "$ask" --headers Content-Type=application/json --body "@$WORK/ask.json" -o json > "$WORK/costs.json" 2> "$WORK/error" && jq -e '.properties.rows | type == "array"' "$WORK/costs.json" > /dev/null 2>&1; then break; fi
+    [ "$money" = CostUSD ] || { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/(an id)/g' "$WORK/error" | head -c 400 >&2; stop "Azure did not say what the services cost. Too many questions in a short time is one reason: try it again in some minutes. Nothing was changed"; }
+  done
+  jq '.properties as $p | [$p.columns[].name] as $c | ($c | index("ServiceName")) as $s | ($c | index("Currency")) as $k | (first($c | to_entries[] | select(.value != "ServiceName" and .value != "Currency")) | .key) as $n | [$p.rows[] | { service: (.[$s] | if . == "" then "not named" else . end), cost: (.[$n] | tonumber), currency: (if $k then .[$k] else "" end) }] | group_by(.service) | map({ service: .[0].service, cost: (map(.cost) | add), currency: .[0].currency }) | sort_by(-.cost)' "$WORK/costs.json" > "$WORK/counted" || stop "what Azure said of the costs could not be read. Nothing was changed"
+  if [ "$(jq length "$WORK/counted")" = 0 ]; then say "Azure knows of no cost here yet. It is hours behind, sometimes two days."; return 0; fi
   say ""
-  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts >&2) || stop "what it would cost could not be told. Nothing was asked and nothing was spent"
-  agreed "them read"
-  my_address
-  at=$AT
-  say "Letting this shell in ($at). A new right takes some minutes to work."
-  n=${models#https://}; let_in "${n%%.*}" "Cognitive Services OpenAI User" "$at"
-  n=${documents#https://}; let_in "${n%%.*}" "Cognitive Services User" "$at"
-  for ((n = 1; n <= TRIES * 3; n++)); do both_answer "$models" "$documents" && break; sleep "$POLL"; done
-  [ "$n" -le $((TRIES * 3)) ] || { cat "$WORK/error" >&2; stop "the readers did not let this shell in. Nothing was asked of them and nothing was spent. Try it again in a while"; }
-  (cd "$TOOLS" && AZURE_READERS=$set npx tsx src/cli/azureReadersEval.ts --yes --max-usd "$MOST" >&2) || code=$?
-  [ "$code" = 0 ] || stop "the reading broke off, and no record was made. What it cost is in the portal, at most $MOST US dollars"
-  cp "$TOOLS/docs/evals/azure-readers.json" "$out"
-  made "$out"
-  say "Give that file to whoever keeps the code: which of the two may read is decided there, by pull request."
+  say "What each service cost here in the last 365 days, before credit is taken off. Azure is hours behind, sometimes two days."
+  [ "$money" = CostUSD ] || say "Azure gave no US dollars, so these are $(jq -r '.[0].currency' "$WORK/counted"): one of those is not one dollar."
+  say ""
+  jq -r 'def two: (. * 100 | floor) as $c | "\($c / 100 | floor).\(($c % 100) + 100 | tostring | .[1:])"; .[] | "\(.cost | two)\t\(if .cost >= 1 then "reached  " else "not yet, \(1 - .cost + 0.0099 | two) to go" end)\t\(.service)"' "$WORK/counted" | while IFS=$'\t' read -r n had_it service; do printf '%10s  %-22s %s\n' "$n" "$had_it" "$service" >&2; done
+  say ""
+  say "$(jq -r '"\(map(select(.cost >= 1)) | length) of \(length) services reached 1.00."' "$WORK/counted")"
 }
 
 # Invoices by the hundred at this server while it is replaced, brought by Azure Load Testing and counted here afterwards. The most it can use is fixed below:
@@ -740,16 +868,17 @@ STEPS
     ($c[0].numbers | map(split("-")[2] | tonumber)) as $has | { schema: "purser.azure-load/v1", at: $at, run: $run, handed_in: $many, there: $c[0].there, twice: $c[0].twice, missing: [range(1; $many + 1) | select(. as $n | $has | index($n) | not)], paid: $c[0].paid, server_replaced: ($back != ""), back_after_seconds: (if $back == "" then null else ($back | tonumber) end), users: $users, load: $state }' > "$out"
   say ""
   if jq -e '.there == .handed_in and .twice == 0 and .paid == 0 and .server_replaced' "$out" > /dev/null; then say "RIGHT: $many handed in, $many there, each once. The server was away for $back seconds meanwhile. Nothing was paid, for nobody signed."
-  else jq -r '"NOT RIGHT, or not known: \(.handed_in) to hand in, \(.there) there, \(.twice) more than once, \(.paid) paid, the server \(if .server_replaced then "was replaced" else "was not seen to go away and come back" end). Missing: \(.missing[:20] | map(tostring) | join(", ")). A number that is missing was lost, or never sent: the log of the load has a line for each that Purser took."' "$out" >&2; made "$out"; return 1; fi
+  else jq -r '"NOT RIGHT, or not known: \(.handed_in) to hand in, \(.there) there, \(.twice) more than once, \(.paid) paid, the server \(if .server_replaced then "was replaced" else "was not seen to go away and come back" end). Missing: \(.missing[:20] | map(tostring) | join(", ")). A number that is missing was lost, or never sent: the log of the load has a line for each that Purser took."' "$out" >&2; made "$out"; : > "$WORK/told"; return 1; fi
   made "$out"
 }
 
 command -v jq > /dev/null || stop "jq is not here; use the Cloud Shell of the portal"
 case ${1:-} in
-  look | ready | values | word | stage | load) "$1" ;;
+  look | ready | values | word | stage | load | count) "$1" ;;
   measure) measure "${2:-}" ;;
+  defence) defence "${2:-}" ;;
   secret) secret "${2:-}" ;;
   register) if [ "${2:-}" = copilot ]; then for_copilot; else register "${2:-}"; fi ;;
   package) package "${2:-}" "${3:-}" ;;
-  *) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,/ secret <name>/p' "$0" | sed 's/^# \{0,1\}//' >&2; : > "$WORK/told"; exit 2 ;;
 esac

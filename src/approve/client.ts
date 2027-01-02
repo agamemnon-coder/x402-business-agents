@@ -605,23 +605,24 @@ function describeKind(t: Obj, names: Record<string, string>): Facts {
 
   if (kind === "policy_change") {
     const changes = arr(t.changes).filter(isObj);
-    const shown = (v: unknown) => str(v) || "no extra limit";
+    // Off is off for the rule by which invoices are paid by themselves (src/policy/selfPayRule.ts), and no "no limit".
+    const shown = (v: unknown, key?: unknown) => str(v) || (key === "ap.self_pay" ? "off" : "no extra limit");
     const one = changes.length === 1 ? changes[0]! : null;
     return {
       approvable: true,
       title: "Policy change",
-      sentence: `${one ? `Change ${str(one.label)} from ${shown(one.from)} to ${shown(one.to)}` : `Change ${changes.length} policy settings`}. Reason: ${str(t.reason)}.`,
-      amount: one ? shown(one.to) : `${changes.length} settings`,
+      sentence: `${one ? `Change ${str(one.label)} from ${shown(one.from, one.key)} to ${shown(one.to, one.key)}` : `Change ${changes.length} policy settings`}. Reason: ${str(t.reason)}.`,
+      amount: one ? shown(one.to, one.key) : `${changes.length} settings`,
       margin: null,
       recipient: "nobody: no money moves",
-      rows: [...changes.map((c) => [str(c.label), `${shown(c.from)} → ${shown(c.to)}`] as [string, string]), ...stopsLifted(t), ...startsRow(t), ["Reason", str(t.reason)]],
+      rows: [...changes.map((c) => [str(c.label), `${shown(c.from, c.key)} → ${shown(c.to, c.key)}`] as [string, string]), ...stopsLifted(t), ...startsRow(t), ["Reason", str(t.reason)]],
       short: "this policy change",
       // Switching segregation of duties off is said in so many words, not as one more setting that loosens.
       warnings: changes.filter((c) => policyLoosens({ key: str(c.key), from: str(c.from), to: str(c.to) })).map((c) => (str(c.key) === "approval.policy_sod_eur" && str(c.to) === ""
         ? "Turns off segregation of duties: one person alone could then loosen the CFO policy" : `This loosens ${str(c.label)}`)),
       amountLabel: "New value",
       label: "Policy change",
-      big: one ? shown(one.to) : String(changes.length),
+      big: one ? shown(one.to, one.key) : String(changes.length),
       unit: one ? str(one.label) : "settings",
     };
   }

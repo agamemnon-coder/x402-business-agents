@@ -18,7 +18,7 @@ import type { Sql } from "../cloud/src/store.js";
 import { rotateTenantDek, SealingKeyMismatch, useDekPqKey, useLostSealingKeys } from "../cloud/src/tenantDek.js";
 import { useTenantKeys } from "../cloud/src/tenantKeys.js";
 import { loadXwing } from "../src/crypto/xwingLean.js";
-import { DocUnopenable } from "../src/db/ledgerSeal.js";
+import { cutAad, DocUnopenable } from "../src/db/ledgerSeal.js";
 import { sqliteDoStorage } from "./support/doStorage.js";
 import { memBlobs } from "./support/memBlobs.js";
 
@@ -52,7 +52,7 @@ afterEach(() => { vi.restoreAllMocks(); useFieldKey(undefined); useDekPqKey(null
 function engineOf(tenantId: string, object = new Database(":memory:")) {
   const storage = { ...sqliteDoStorage(object), deleteAll: async () => undefined };
   storage.sql.exec("CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID");
-  storage.sql.exec("CREATE TABLE IF NOT EXISTS ap_scan_readings (invoice_id TEXT PRIMARY KEY, doc_sha256 TEXT NOT NULL, transcription TEXT)");
+  storage.sql.exec("CREATE TABLE IF NOT EXISTS ap_scan_readings (invoice_id TEXT PRIMARY KEY, doc_sha256 TEXT NOT NULL, boxes_json TEXT NOT NULL DEFAULT '[]', transcription TEXT)");
   const state = { get: (k: string) => (storage.sql.exec("SELECT value FROM do_state WHERE key = ?", k).toArray()[0]?.value as string | undefined) ?? null, set: (k: string, v: string) => { storage.sql.exec("INSERT INTO do_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value", k, v); } };
   const n = (table: string) => (object.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
   return { object, storage, state, n, open: () => engineFiles({ storage: storage as never, sql, tenantId, state }) };
@@ -260,16 +260,23 @@ describe("the ways out", () => {
     for (const b of [INVOICE, OLDER, NEXT]) first.docs.put(sha(b), Buffer.from(b));
     const kept = `\u0001purser-sealed/1:${first.seal.seal("read from a scan", "scan|1")}`;
     e.object.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, transcription) VALUES ('AP-1', 'x', ?)").run(kept);
+    // The name cut out of three scans, which nobody looks at meanwhile; the last one is no cut of ours and stays.
+    const cutOf = (n: number, sealed: string) => JSON.stringify([{ page: n }, { cut: "name", sealed: `\u0001purser-sealed/1:${sealed}` }]), cuts = () => (e.object.prepare("SELECT boxes_json AS b FROM ap_scan_readings WHERE invoice_id LIKE 'AP-C%' ORDER BY invoice_id").all() as { b: string }[]).map((r) => r.b);
+    for (const n of [1, 2]) e.object.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, boxes_json) VALUES (?, ?, ?)").run(`AP-C${n}`, `c${n}`, cutOf(n, first.seal.seal(`picture ${n}`, cutAad(`c${n}`))));
+    e.object.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, boxes_json) VALUES ('AP-C3', 'c3', ?)").run(cutOf(3, "bm90IG91cnM"));
+    const before = cuts();
     await first.leave();
     useFieldKey(K1);
     useLostSealingKeys(await idOf(K0));
     const next = e.open();
     await next.enter();
     await next.leave();
+    expect(cuts()).toEqual(before);
     useFieldKey(K1, K0);
     const found = e.open();
     await found.enter();
-    const text = () => (e.object.prepare("SELECT transcription AS t FROM ap_scan_readings").get() as { t: string }).t.slice("\u0001purser-sealed/1:".length);
+    expect(cuts().map((b, i) => b === before[i])).toEqual([false, false, true]);
+    const text = () => (e.object.prepare("SELECT transcription AS t FROM ap_scan_readings WHERE invoice_id = 'AP-1'").get() as { t: string }).t.slice("\u0001purser-sealed/1:".length);
     // The write refused: the document is still given, and stands as it stood.
     const was = row(INVOICE);
     e.object.exec("CREATE TRIGGER full BEFORE INSERT ON do_sealed_docs BEGIN SELECT RAISE(ABORT, 'full'); END");
@@ -288,6 +295,10 @@ describe("the ways out", () => {
     expect(Buffer.from(later.docs.get(`do:${sha(INVOICE)}`))).toEqual(Buffer.from(INVOICE));
     expect(Buffer.from(later.docs.get(`do:${sha(OLDER)}`))).toEqual(Buffer.from(OLDER));
     expect(later.seal.open(text(), "scan|1")).toBe("read from a scan");
+    for (const n of [1, 2]) {
+      const [box, cut] = JSON.parse(cuts()[n - 1]!) as [unknown, { sealed: string }];
+      expect([box, later.seal.open(cut.sealed.slice("\u0001purser-sealed/1:".length), cutAad(`c${n}`))]).toEqual([{ page: n }, `picture ${n}`]);
+    }
     expect(() => later.docs.get(`do:${sha(NEXT)}`)).toThrow(DocUnopenable);
   });
 

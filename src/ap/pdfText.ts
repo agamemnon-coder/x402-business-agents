@@ -12,6 +12,7 @@ import { Worker } from "node:worker_threads";
 import { constants, inflateRawSync, inflateSync } from "node:zlib";
 import { ledgerKey } from "../db/sameLedger.js";
 import { HIDDEN_SCAN_SOURCE, type HiddenText, type PdfBeside } from "./pdfHidden.js";
+import { CUTS_MAX, type Crop, type Cut } from "./pdfCrop.js";
 import { cutLines } from "./eInvoiceText.js";
 import { pastBounds } from "./textBounds.js";
 import { fewMarks } from "../lib/marks.js";
@@ -425,20 +426,38 @@ const UNPDF = (): string => (unpdfUrl ??= pathToFileURL(createRequire(import.met
 /** `beside`: what the file holds beside its pages' text, only when asked for (src/ap/pdfHidden.ts besidePdfText); a reader that cannot say leaves it out. */
 export interface PdfRead { text: string; pages: number; hidden?: HiddenText[]; layered?: true; unchecked?: true; whole?: string; past?: string; beside?: PdfBeside }
 export type PdfReader = (bytes: Uint8Array, maxPages: number, beside?: boolean) => Promise<PdfRead>;
+/** Cuts parts out of a scan's pages (./pdfCrop.ts); null for a part that cannot be cut. */
+export type PdfCropper = (bytes: Uint8Array, cuts: readonly Cut[]) => Promise<(Crop | null)[]>;
 /** The host's reader did not get to this PDF (no place in time, or with `timedOut` its time ran out): nothing is known against the file, so it may be read again. */
 export class PdfNotRead extends Error {
   constructor(message: string, readonly timedOut: boolean) { super(message); }
 }
 
+let cropper: PdfCropper | null = null, kept = false;
 let reader: PdfReader | null = null;
-let readerMs = PDF_MAX_MS;
+let readerMs = PDF_MAX_MS, atOnce = PDF_READS_AT_ONCE;
 /**
  * A runtime without worker threads (the engine in a Durable Object) sets its own reader once at start
  * (src/ap/pdfTextInline.ts); null puts the worker thread back. The decode budget is checked first either way. A read
  * is waited for at most `maxMs`, and keeps its place among PDF_READS_AT_ONCE no longer; what bounds its CPU time and
  * memory is that runtime's own limit on a request, not PDF_WORKER_HEAP_MB.
+ * `keep` (1 January 2027): this one stays, whoever asks for another later. The Node server runs the engines of Purser Cloud,
+ * and each of those sets the reader of a Worker when it opens, which would bring every stranger's file back beside the keys
+ * (cloud/node-host/main.ts). `crop`: what cuts a line out of a scan there. Only null, which no host gives, ends it: for a test.
  */
-export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS): void { reader = r; readerMs = maxMs; places.clear(); }
+export function usePdfReader(r: PdfReader | null, maxMs = PDF_MAX_MS, o: { keep?: true; crop?: PdfCropper; /** Fewer at once than PDF_READS_AT_ONCE, where each takes more of the machine. */ atOnce?: number } = {}): void {
+  if (kept && r && !o.keep) return;
+  kept = o.keep === true; cropper = o.crop ?? null; reader = r; readerMs = maxMs; atOnce = o.atOnce ?? PDF_READS_AT_ONCE; places.clear(); line.clear(); spent.clear();
+}
+/** Parts of a scan's pages, each as a picture of its own; null for each that could not be cut, and for all where nothing here can. */
+export async function pdfCrops(bytes: Uint8Array, cuts: readonly Cut[], opts: PdfTextOptions = {}): Promise<(Crop | null)[]> {
+  const crop = cropper, none = cuts.map(() => null);
+  if (!crop || !cuts.length || cuts.length > CUTS_MAX || !cuts.every((c) => [c.page, c.x, c.y, c.w, c.h].every(Number.isFinite))) return none;
+  try {
+    const mine = await place(checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES), whoOf(opts));
+    try { const got = await crop(bytes, cuts); return got.length === cuts.length ? got : none; } finally { free(mine); }
+  } catch { return none; }
+}
 
 /**
  * Purser OS (P06-022, docs/security/purser-os-hardening.md 1): an invoice's PDF is read only in the DisposableVM, never
@@ -468,28 +487,61 @@ const queues = new WeakMap<object, Promise<unknown>>();
  * another's promise, which never settles when the request that made it has ended. Each waiter looks again on its own
  * timer, and a place whose time is over is free, whether or not its reader ever comes back.
  */
-const places = new Set<{ until: number; bytes: number }>();
+const places = new Set<Place>();
+interface Place { who: object; from: number; until: number; bytes: number }
+/**
+ * Who waits for one (2 January 2027). The places go round by company: first the one that used them least of late, in steps of half a read's
+ * time, and among those the one that came first. Without it, two companies that each send one slow PDF after another took every place as it came free, by
+ * chance, and honest ones beside them were given up. A waiter that did not look for a second has gone with its request, and holds nobody up.
+ */
+const line = new Set<{ who: object; seen: number }>();
+/** How long each company's reads took, halved every 30 seconds: what is long ago counts no more. */
+const spent = new Map<object, { ms: number; at: number }>();
+/** A read that names no ledger shares one turn with the others that name none. */
+const NOBODY = {};
+const whoOf = (o: PdfTextOptions): object => (o.ledger ? ledgerKey(o.ledger) : NOBODY);
+const GONE_MS = 1_000, HALF_MS = 30_000;
+const faded = (s: { ms: number; at: number } | undefined, now: number): number => (s ? s.ms * 2 ** ((s.at - now) / HALF_MS) : 0);
+/** Ends a read: its place is free, and its time is its company's. One that kept it past its end counts to that end. */
+function free(p: Place): void {
+  if (!places.delete(p)) return;
+  const now = Date.now();
+  spent.set(p.who, { ms: faded(spent.get(p.who), now) + Math.max(0, Math.min(now, p.until) - p.from), at: now });
+  for (const [who, s] of spent) if (faded(s, now) < 1) spent.delete(who);
+}
+/** Whether this one is next. The line is in order of arrival, so of two that used as much the first stays. */
+function next(me: { who: object; seen: number }, now: number): boolean {
+  const used = (who: object) => { let ms = faded(spent.get(who), now); for (const p of places) if (p.who === who) ms += now - p.from; return Math.floor((2 * ms) / readerMs); };
+  let first = me, least = Infinity;
+  for (const w of line) {
+    if (now - w.seen > GONE_MS) { line.delete(w); continue; }
+    const u = used(w.who);
+    if (u < least) { first = w; least = u; }
+  }
+  return first === me;
+}
 
 /** Waits for a place, for at most three reads' time; past it the PDF is not read, and its invoice waits for a person. */
-async function place(bytes: number): Promise<{ until: number; bytes: number }> {
-  const waitMs = 3 * readerMs, giveUp = Date.now() + waitMs;
+async function place(bytes: number, who: object): Promise<Place> {
+  const waitMs = 3 * readerMs, giveUp = Date.now() + waitMs, me = { who, seen: 0 };
   for (;;) {
     const now = Date.now();
+    me.seen = now; line.add(me);
     let held = 0;
-    for (const p of places) { if (p.until <= now) places.delete(p); else held += p.bytes; }
-    if (!places.size || (places.size < PDF_READS_AT_ONCE && held + bytes <= PDF_MAX_DECODED_BYTES)) {
-      const mine = { until: now + readerMs, bytes };
-      places.add(mine);
+    for (const p of places) { if (p.until <= now) free(p); else held += p.bytes; }
+    if ((!places.size || (places.size < atOnce && held + bytes <= PDF_MAX_DECODED_BYTES)) && next(me, now)) {
+      const mine = { who, from: now, until: now + readerMs, bytes };
+      line.delete(me); places.add(mine);
       return mine;
     }
-    if (now >= giveUp) throw new PdfNotRead(`other PDFs were being read for ${waitMs / 1000} s; this one was not read`, false);
+    if (now >= giveUp) { line.delete(me); throw new PdfNotRead(`other PDFs were being read for ${waitMs / 1000} s; this one was not read`, false); }
     await new Promise((r) => setTimeout(r, 25));
   }
 }
 
 /** One PDF through the host's reader: in a place of its own, for at most its time. */
-async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number, beside: boolean): Promise<PdfRead> {
-  const mine = await place(decoded), ms = readerMs;
+async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number, beside: boolean, who: object): Promise<PdfRead> {
+  const mine = await place(decoded, who), ms = readerMs;
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([beside ? read(bytes, PDF_MAX_PAGES, true) : read(bytes, PDF_MAX_PAGES), new Promise<never>((_, reject) => {
@@ -497,7 +549,7 @@ async function readByHost(read: PdfReader, bytes: Uint8Array, decoded: number, b
     })]);
   } finally {
     clearTimeout(timer);
-    places.delete(mine);
+    free(mine);
   }
 }
 
@@ -550,7 +602,7 @@ export function pdfText(bytes: Uint8Array, opts: PdfTextOptions = {}): Promise<P
   const before = read ? (ledger && queues.get(ledger)) ?? Promise.resolve() : threadQueue;
   const run = before.then(() => {
     const decoded = checkDecodedSize(bytes, opts.maxDecodedBytes ?? PDF_MAX_DECODED_BYTES);
-    if (read) return readByHost(read, bytes, decoded, opts.beside === true);
+    if (read) return readByHost(read, bytes, decoded, opts.beside === true, whoOf(opts));
     if (onPurserOs()) throw new Error("on Purser OS a PDF is read only in the DisposableVM, and no DisposableVM reader is installed in this process (src/ap/pdfTextPurserOs.ts); nothing was parsed");
     return readInWorker(bytes, opts.timeoutMs ?? PDF_MAX_MS, opts.beside === true);
   });

@@ -3,7 +3,7 @@
 // when. No service of Azure's: it is a switch in the server, off unless AZURE_ABOUT_PAGE says "on" (./parts.ts).
 //
 //   knows    only this server's own settings, the two rows in which the backup and the monitor keep how they went, the lab's nights
-//            as the lab's own page has them, and when the mail's drop last answered. It asks no table of a company's, and no service
+//            as the lab's own page has them, how many findings Microsoft had at the last look, and when the mail's drop last answered. It asks no table of a company's, and no service
 //   says     nothing of a company, no address, no identifier and no words of an error. A part whose work follows a company's (a mail,
 //            a payment, a question) has no time here, since that time would be the company's. What it cannot find out it calls not known
 //   costs    one look in half a minute, however many ask; the Worker's own limit per address stands before it (../../src/app.ts)
@@ -16,8 +16,11 @@ import type { Sql } from "../../src/store.js";
 import { SHA } from "../../../src/ui/buildStamp.js";
 import { aboutHeaders, aboutPage, type Lang } from "./aboutPage.js";
 import { BACKUP_LATE_MS, DRILL_LATE_MS, keptBackup } from "./backup.js";
+import type { Watched } from "./defence.js";
+import { counted } from "./defenceRecord.js";
 import type { labNights } from "./fraudLab.js";
 import type { LiveOnPage } from "./live.js";
+import type { OpenOnPage } from "./openCompany.js";
 import { count, dueNight, lastNight, mayRun } from "./fraudLabPage.js";
 import { lastShipped } from "./monitorLog.js";
 import type { PartsSettings } from "./parts.js";
@@ -31,7 +34,7 @@ const DRILL_READ_MS = 3 * 3_600_000;
 const MONITOR_LATE_MS = 15 * 60_000, MAIL_LATE_MS = 130 * 60_000;
 
 /** The parts, in the order of infra/azure/parts.json; this page is not among them. */
-export const PART_NAMES = ["vault", "monitor", "sentinel", "backup", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "translate", "fraudlab", "load", "auditCopy", "evidence"] as const;
+export const PART_NAMES = ["vault", "monitor", "sentinel", "backup", "defence", "mail", "m365", "events", "teams", "copilot", "readers", "ask", "speech", "shield", "translate", "fraudlab", "load", "auditCopy", "evidence"] as const;
 export type PartName = (typeof PART_NAMES)[number];
 
 /** The last sign of life of a part that has one. `late`: longer ago than it should be. */
@@ -40,6 +43,8 @@ export type Life =
   | { of: "monitor"; last_round_at: string | null; /** Whether the security log had all been sent then, in part, or could not be sent; null: there was no round yet. */ log_sent: "all" | "in_part" | "failed" | null; last_good_at: string | null; late: boolean }
   | { of: "backup"; last_backup_at: string | null; backup_late: boolean; /** Null: whether there was a drill is not known. */ drill: { last_at: string | null; passed: boolean | null; late: boolean } | null }
   | { of: "mail"; last_look_at: string | null; late: boolean }
+  /** How many findings of Microsoft's security services stood open at the last look, and never which. Null: none of them said. `part`: not all of them did. */
+  | { of: "defence"; last_look_at: string | null; open: number | null; part: boolean; late: boolean }
   | { of: "readers" | "ask" | "speech"; asked: boolean }
   | {
     of: "fraudlab";
@@ -85,8 +90,12 @@ export interface AboutOptions {
   sql: Sql;
   nights: ReturnType<typeof labNights> | null;
   mailLooked: (() => number | null) | null;
+  /** What Microsoft's security services found here, as this server last read it (./defence.ts). */
+  watched?: (() => Watched) | null;
   /** Whether a visitor can send an invoice from the page, and what became of today's (./live.ts); null: that is not on. Its own counts, no company's. */
   live?: (() => Promise<LiveOnPage>) | null;
+  /** The open company at the head of the page (./openCompany.ts), and the one invoice of it that was asked for; null: that is not on. Its own rows, no other company's. */
+  open?: ((l: Lang, asked: string | null) => Promise<OpenOnPage | null>) | null;
   now?: () => Date;
 }
 
@@ -96,7 +105,7 @@ const iso = (ms: number): string => new Date(ms).toISOString();
 export async function aboutState(o: AboutOptions): Promise<AboutState> {
   const t = (o.now ?? (() => new Date()))(), now = t.getTime(), late = (at: string | null, most: number): boolean => now - (at ? Date.parse(at) : o.since) > most;
   const s = o.settings, on: Record<PartName, boolean> = {
-    vault: o.vault, monitor: !!s.monitor, sentinel: s.beside.includes("sentinel"), load: s.beside.includes("load"), backup: !!s.backup, mail: !!s.mail, m365: !!s.m365, events: !!s.events, teams: !!s.teams, copilot: s.copilot,
+    vault: o.vault, monitor: !!s.monitor, sentinel: s.beside.includes("sentinel"), load: s.beside.includes("load"), backup: !!s.backup, defence: !!s.defence, mail: !!s.mail, m365: !!s.m365, events: !!s.events, teams: !!s.teams, copilot: s.copilot,
     readers: !!s.readers, ask: !!s.ask, speech: !!s.speech, shield: !!s.shield, translate: !!s.translate, fraudlab: !!s.fraudlab, auditCopy: !!s.auditCopy, evidence: !!s.evidence,
   };
   const signs: Partial<Record<PartName, () => Promise<Life | null>>> = {
@@ -109,6 +118,12 @@ export async function aboutState(o: AboutOptions): Promise<AboutState> {
     backup: async () => {
       const k = await keptBackup(o.sql), last = k?.last?.at ?? null, old = (at: string | null, most: number): boolean => late(at ?? k?.since ?? null, most);
       return { of: "backup", last_backup_at: last, backup_late: old(last, BACKUP_LATE_MS), drill: k?.drill && now - Date.parse(k.drill.looked_at) < DRILL_READ_MS ? { last_at: k.drill.at, passed: k.drill.passed, late: old(k.drill.at, DRILL_LATE_MS) } : null };
+    },
+    defence: async () => {
+      const w = o.watched?.();
+      if (!w || w.unread) throw new Error("the last look at the findings could not be read");
+      const c = w.look && counted(w.look);
+      return { of: "defence", last_look_at: w.look?.at ?? null, open: c && c.silent.length < 3 ? c.open : null, part: !!c?.silent.length, late: w.late };
     },
     mail: async () => { const at = o.mailLooked?.() ?? null, looked = at === null ? null : iso(at); return { of: "mail", last_look_at: looked, late: late(looked, MAIL_LATE_MS) }; },
     fraudlab: async () => {
@@ -142,8 +157,8 @@ export function aboutRoutes(o: AboutOptions): Route[] {
   return [
     { method: "GET", path: ABOUT_PATH, summary: "What runs in this sandbox on Microsoft Azure, when each part last gave a sign of life, and which commit it is. A page, for everybody, in English and Dutch (?lang=nl); it holds nothing of a company.", need: "public", run: async (c) => {
       const lang: Lang = c.url.searchParams.get("lang") === "nl" ? "nl" : "en", nonce = randomToken(16);
-      const live = await o.live?.() ?? null;
-      return new Response(aboutPage({ state: await state(), lang, nonce, live }), { status: 200, headers: aboutHeaders(nonce, lang, live !== null) });
+      const live = await o.live?.() ?? null, open = await o.open?.(lang, c.url.searchParams.get("invoice")) ?? null;
+      return new Response(aboutPage({ state: await state(), lang, nonce, live, open }), { status: 200, headers: aboutHeaders(nonce, lang, live !== null || open !== null) });
     } },
     { method: "GET", path: STATE_PATH, summary: "The same as data: { looked_at, running_since, commit, on_azure, parts: [{ name, on, started, life, kept_in? }] }. life: the part's last sign of life, not_known when it could not be read, null when this server keeps none.", need: "public", run: async () =>
       new Response(JSON.stringify(await state()), { status: 200, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } }) },

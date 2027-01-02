@@ -38,6 +38,8 @@ describe("every agent in Purser", () => {
     for (const m of [READER_MODELS, PILOT_READER_MODELS]) { expect(paper("reader").model).toBe(m.act); expect(paper("second_reader").model).toBe(m[SECOND_READER_ROLE as keyof typeof m]); }
     expect(paper("reader").model).toBe(MODELS.classify);
     expect(paper("coder").model).toBe(CODER_MODEL);
+    // The Caseworker asks the Checker's model (src/engine/casework.ts).
+    expect(paper("caseworker").model).toBe(CHECKER_MODEL);
   });
   it("points at files that exist, and at switches its code reads", () => {
     for (const r of [...ROSTER, ...PAPER_ROSTER]) {
@@ -77,6 +79,7 @@ describe("whose work a row of the log is", () => {
     for (const t of ["ap.scan:second:ab", "ap.scan:second:ab:again"]) expect(row("claude.read", t)).toBe("second_reader");
     for (const e of ["agent.run", "agent.tool", "claude.asking"]) expect(row(e, "ap.code.AP-1", { agent: "treasury", role: "coder" })).toBe("coder");
     expect([row("ap.coded", "AP-1", { source: "claude" }), row("ap.coded", "AP-1", { source: "fallback", overridden_by: "vat_mismatch" }), row("ap.coded", "AP-1", { source: "fallback" })]).toEqual(["coder", "coder", null]);
+    for (const [e, t] of [["ap.case_made", "AP-1"], ["agent.run", "ap.case.AP-1"], ["claude.asking", "ap.case.AP-1"]] as const) expect(row(e, t, { agent: "caseworker" }), `${e} ${t}`).toBe("caseworker");
     for (const [e, t] of [["claude.read", "ap.review:AP-1"], ["claude.read", "read_task"], ["agent.run", "treasury.plan"], ["proposal.created", "P-1"], ["ap.checker_decided", "AP-1"], ["agent.run", "ap.check.ab"], ["agent.run", "ap.pay.AP-1"]] as const) expect(row(e, t), `${e} ${t}`).toBeNull();
   });
 });

@@ -3,6 +3,13 @@
   "name.short": "Purser (sandbox)",
   "name.full": "Purser, sandbox met testgeld",
   "description.short": "Zie welke facturen op je wachten. Tekenen doe je in Purser.",
-  "description.full": "Purser leest en controleert de facturen van je leveranciers. Deze app laat je in Teams zien wat er op je wacht: de leverancier, het bedrag, de vervaldag, wat de controles zeiden, en of het wacht, is tegengehouden, getekend of betaald. Als je wilt, krijg je ook één bericht per betaling, dat mee verandert, en 's ochtends een kort overzicht.\n\nIn Teams wordt niets goedgekeurd, betaald of veranderd. Elke regel en elk bericht opent de factuur in Purser, in je eigen browser, en daar teken je met je passkey.\n\nVoor je begint: koppel je Teams-account één keer in Purser, bij Koppelingen. Dit is een sandbox: alleen testgeld en verzonnen facturen.",
-  "staticTabs[0].name": "Wat wacht er op mij"
+  "description.full": "Purser leest en controleert de facturen van je leveranciers. Deze app laat je in Teams zien wat er op je wacht: de leverancier, het bedrag, de vervaldag, wat de controles zeiden, en of het wacht, is tegengehouden, getekend of betaald. Als je wilt, krijg je ook één bericht per betaling, dat mee verandert, en 's ochtends een kort overzicht. Vraag wat je moet betalen, wat is tegengehouden of hoe het met één factuur staat: ook in een chat met anderen, en dan zie alleen jij het antwoord.\n\nIn Teams wordt niets goedgekeurd, betaald of veranderd. Elke regel en elk bericht opent de factuur in Purser, in je eigen browser, en daar teken je met je passkey.\n\nVoor je begint: koppel je Teams-account één keer in Purser, bij Koppelingen. Dit is een sandbox: alleen testgeld en verzonnen facturen.",
+  "staticTabs[0].name": "Wat wacht er op mij",
+  "bots[0].commandLists[0].commands[0].description": "Wat je nog moet betalen",
+  "bots[0].commandLists[0].commands[1].description": "Wat is tegengehouden, en waarom",
+  "bots[0].commandLists[0].commands[2].description": "Hoe het met één factuur staat: why en het nummer, zoals why NK-88120",
+  "bots[0].commandLists[1].commands[0].description": "Wat je nog moet betalen. Alleen jij ziet het antwoord",
+  "bots[0].commandLists[1].commands[1].description": "Wat is tegengehouden, en waarom. Alleen jij ziet het antwoord",
+  "bots[0].commandLists[1].commands[2].description": "Hoe het met één factuur staat: why en het nummer, zoals why NK-88120. Alleen jij ziet het antwoord",
+  "staticTabs[1].name": "Vraag om de sleutel"
 }

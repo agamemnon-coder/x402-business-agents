@@ -31,6 +31,9 @@ resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
     // An address of its own: without one Azure's sign-in does not work here, only a key.
     customSubDomainName: name
     disableLocalAuth: true
+    // It calls nobody: an address in what it is asked to read is not fetched.
+    restrictOutboundNetworkAccess: true
+    allowedFqdnList: []
     publicNetworkAccess: 'Enabled' // to the subnet below only, unless openNetwork
     networkAcls: {
       defaultAction: openNetwork ? 'Allow' : 'Deny'

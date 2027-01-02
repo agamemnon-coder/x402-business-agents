@@ -15,6 +15,7 @@
 import { openDb } from "../db/open.js";
 import { fromCents } from "../lib/money.js";
 import { closeAsked } from "../ledger/close.js";
+import { sumsOf } from "../accounting/waitingBills.js";
 import { LedgerRefused, verifyLedger } from "../ledger/core.js";
 import { exportCsv, exportJson } from "../ledger/export.js";
 import { syncLedger } from "../ledger/feed.js";
@@ -86,6 +87,7 @@ switch (cmd) {
         console.error(`not closed: ${e.message}`); process.exitCode = 1; break;
       }
       console.log("locked" in r ? (r.locked ? `${month} is closed` : `${month} was already closed`) : `${year} closed${r.entry_id ? ` (closing entry ${r.entry_id})` : ""}; months locked: ${r.locked_months.join(", ")}`);
+      if (r.waiting.length) console.log(`${r.waiting.length} ${r.waiting.length === 1 ? "bill waits" : "bills wait"} for a supplier, ${Object.entries(sumsOf(r.waiting)).map(([c, n]) => `${c} ${money(n)}`).join(" + ")}, not in the books`);
     }
     else { console.error("close --month YYYY-MM | close --year YYYY [--with-earlier]"); process.exitCode = 2; }
     // A closed period gets its month report, VAT overview or year report in the vault (unless KIT11_VAULT=off).

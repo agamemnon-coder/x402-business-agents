@@ -1070,6 +1070,9 @@ CREATE TABLE IF NOT EXISTS ap_invoices (
   own_issue_date TEXT,
   -- The number of the invoice a credit note credits, as its own lines (or a person) name it; NULL: none, or no credit note.
   credits_no TEXT,
+  -- 1: it stood in the books while its supplier was not accepted yet, from before that rule (1 January 2027), and may have been handed to
+  -- a bookkeeping package, so it stays there; NULL: in the books once the supplier is accepted (src/ap/books.ts bookable).
+  booked_before INTEGER,
   received_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   paid_at TEXT

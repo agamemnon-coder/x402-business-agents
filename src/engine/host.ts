@@ -17,7 +17,7 @@ import { openColumn } from "../db/sealedColumns.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { measuredSwiftFeesCents, seedTreasury, treasuryState } from "../agents/euroBill.js";
 import { cashCheck, type CashView } from "../ap/cashCheck.js";
-import { ledgerHistory, useCompanyName } from "../ap/checks.js";
+import { ledgerHistory, useCompany } from "../ap/checks.js";
 import { isOwnBill, ownCheckStands, ownDebit, recheckOwnBills, type OwnDebit } from "../ap/ownBills.js";
 import { feeReserveCents } from "../policy/treasury.js";
 import { feeReserveFor } from "../payouts/plan.js";
@@ -39,6 +39,7 @@ import { actionsFor } from "../ap/detail.js";
 import { bookable, SEEDED_PAID_REASON, vatIdCountry } from "../ap/books.js";
 import { bookedLines, bookingChanges, changeBooking, firstLines, type BookedLine, type BookingLineInput, type BookingView } from "../ap/changeBooking.js";
 import { docStoreOf, readDoc } from "../ap/docStore.js";
+import { checkedWords } from "../ap/checkedWords.js";
 import { decideQuarantined, mayRelease, purgeQuarantine, quarantinedFiles, released, toRelease, type Carry } from "../ap/fileQuarantine.js";
 import { refusalOf, type FileRefusal } from "../lib/fileRefusal.js";
 import { holdAsked, type HoldAsked } from "../ap/holdClearance.js";
@@ -65,12 +66,21 @@ import type { EarlyPayer } from "../ap/payerAgent.js";
 import type { Asker } from "../ap/read.js";
 import { statementTextView, statementView, type SheetView, type StatementView } from "../statement/ledger.js";
 import { finderRun, type FinderResult } from "../finder/ledger.js";
-import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
+import { endedMonth, monthEndLook, monthEndNow, monthEndPackage, monthEndPress, type MonthEndDesk } from "./monthEnd.js";
+import { MonthEndRefused, type MonthEndView } from "../accounting/monthEnd.js";
+import { caseOf } from "../ap/caseLedger.js";
+import type { CaseView } from "../ap/caseWords.js";
+import { toWorkOut, workOut, type CaseDesk } from "./casework.js";
+import { addPurchaseOrder, closePurchaseOrder, importPurchaseOrdersCsv, linkByPerson, linkedView, unlinkByPerson, orderVendor, ordersMayBeOf, PO_IMPORT_MAX_ROWS, PoRefused, purchaseOrders, recordReceipt, type PurchaseOrderView } from "../ap/purchaseOrders.js";
+import { scanName, type ScanName } from "../ap/scanName.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "../ap/store.js";
 import { NOT_IN_FULL } from "../ap/textBounds.js";
 import { opinionKept, type OpinionKept } from "../ap/textOpinion.js";
 import { invoiceKey } from "../lib/invoiceKey.js";
 import { keptSender } from "../lib/mailAuth.js";
+import { SELF_PAY_KEY, selfPayDutch } from "../policy/selfPayRule.js";
+import { selfPayMark } from "../policy/selfPayInForce.js";
+import { noteSelfPaid, noteSelfWaits, mayStillPay, selfPaidBy, startedItself, selfPaidView, selfPayRefusal, selfPayState, startSelfPay, whyDeclined, type SelfPayAnswer, type SelfPayAsk, type SelfPayState, type SelfPayWhy } from "./selfPay.js";
 import { batchCard, batchFacts, describeTerms, stopsLifted, documentFacts, firstScreenFacts, isPayablesPayment, payablesFacts, type BatchCard } from "../approve/client.js";
 import { nearSuppliers } from "../policy/fraudCore.js";
 import { audit, verifyAuditChain } from "../audit/log.js";
@@ -217,7 +227,7 @@ export interface EngineDeps {
   keep?: () => Promise<void>;
   /** The passkey's relying party: the deployment's host name and origin. */
   rp: { rpId: string; origin: string };
-  company: { name: string; lang: "en" | "nl" };
+  company: { name: string; lang: "en" | "nl"; /** Where it is established, from its identity check; absent: not known. */ country?: string };
   /** Purser Cloud's id of this company: what an owner's passkey proof must name to lift the alarm pause. Absent: nothing is lifted that way. */
   tenantId?: string;
   /** Where the archive is written; null: nothing is archived. */
@@ -234,6 +244,8 @@ export interface EngineDeps {
   others?: (person: string | null) => Promise<string[]>;
   /** Whether this person decides here, with every passkey they have, for a day or longer (cloud/src/deciders.ts askedBefore). Absent: nobody who asks counts as a second person. */
   decidesLong?: (person: string) => Promise<boolean>;
+  /** Keeps, outside this ledger, which rule pays invoices by themselves now (src/policy/selfPayInForce.ts selfPayMark): a ledger put back from a backup never brings an older one back. Throws when it could not be kept. */
+  keepSelfPay?: (mark: string) => Promise<void>;
   /** The bank a payment to this payee is planned at now (cloud/src/engine/awxWire.ts); absent: nobody knows, so no practice payment goes out at once. */
   planBank?: (beneficiaryId: string) => "simulated" | "airwallex";
   /** The bank the company is on now. */
@@ -262,6 +274,8 @@ export interface EngineDeps {
    * uses that answer when its plan is the same case (startEarlyPayer). Default false; the cloud's Worker turns it on.
    */
   earlyPayer?: boolean;
+  /** 1 Jan 2027: held invoices are worked out beside everything else (./casework.ts). Absent: nobody does. */
+  casework?: boolean;
   /** How long Pay waits for an early Payer that is under way on this very invoice before it runs its own (takeEarlyPayer). Default: EARLY_PAYER_WAIT_MS. */
   earlyPayerWaitMs?: number;
   /**
@@ -356,8 +370,11 @@ export interface UploadResult {
   kind: string; sha256: string; invoice: InvoiceView | null;
   /** How many invoices the upload filed (an e-mail's attachments each); absent on an older engine: one at most. */
   filed?: number;
+  /** 1 Jan 2027: those invoices, by their id; a copy of one that was here already is not among them. */
+  filed_ids?: string[];
   /** 24 Dec 2026, an e-mail only: how many of its files are invoices here (one filed before counts), and which were not filed, each with a code. */
-  mail?: { brought: number; left: LeftOut[] };
+  /** beside (1 Jan 2027): how many other files were attached that are never opened, such as a Word file. */
+  mail?: { brought: number; left: LeftOut[]; beside?: number; /** Its files that were here already: the invoice each has. */ had?: string[] };
   /**
    * 17 Nov: an invoice ready to pay inside the agent's limit: its financial context and code's cash check (src/ap/cashCheck.ts),
    * read from the company's ledger and bank now. outcome hold: the agent does not pay it alone, and nothing is sent.
@@ -511,8 +528,10 @@ export interface OrdersView { orders: PurchaseOrderView[]; total: number }
 /** What a person records about a purchase order (EngineHost.recordOrder): amounts as text, checked in src/ap/purchaseOrders.ts. */
 export type OrderRecord = { person: string } & (
   | { do: "add"; po_no: string; vendor: string; currency: string; amount: string }
-  | { do: "receive"; po_no: string; amount: string }
+  | { do: "receive"; po_no: string; amount: string; seen?: string }
   | { do: "close"; po_no: string }
+  | { do: "link"; po_no: string; invoice_id: string }
+  | { do: "unlink"; invoice_id: string }
   | { do: "import"; csv: string });
 /** A difference between the books and the bank that nobody closed yet, for the people who deal with it. */
 export interface ReconExceptionView {
@@ -550,6 +569,12 @@ export interface InvoiceView {
    */
   checks_passed?: ("not_paid_before" | "bank_on_file" | "known_supplier")[];
   doc_sha256: string;
+  /** 1 Jan 2027: nobody pressed Pay: it was paid by the CFO's own rule (./selfPay.ts). When it was started, and when that rule was signed. */
+  self_paid?: { at: string; signed_at: string };
+  /** 1 Jan 2027: what the Caseworker worked out of a held invoice (./casework.ts): one step, its facts and its sentence. Absent: nothing, or it is another case by now. */
+  case?: CaseView;
+  /** 1 Jan 2027: the order a person said this invoice is for, and who; can: whether that can still be taken back (src/ap/purchaseOrders.ts). */
+  linked_order?: { po_no: string; by: string; can: boolean };
   /** 30 Dec 2026: what a second opinion on its words came to (src/ap/textOpinion.ts). Absent where nobody is asked, so always on the live product. It is only told: what it holds stands in findings. */
   text_opinion?: OpinionKept;
   proposal: ProposalView | null;
@@ -776,7 +801,7 @@ function otherFacts(terms: Record<string, unknown>, lang: "en" | "nl"): { facts:
   if (terms.kind === "policy_change") {
     if (lang === "en") return { facts: f.rows, warnings: f.warnings };
     const lifted = stopsLifted(terms).map(([, v]) => v), nl = stopsLifted(terms, "nl");
-    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? r), warnings: f.warnings.map(LOOSENS_NL) };
+    return { facts: f.rows.map((r) => nl[lifted.indexOf(r[1])] ?? [selfPayDutch(r[0]), selfPayDutch(r[1])]), warnings: f.warnings.map((w) => selfPayDutch(LOOSENS_NL(w))) };
   }
   if (terms.kind === "dev_test") return { facts: f.rows, warnings: [] };
   // Agents' new budgets: what the CFO signs as money is their total, as the terms bind it, not the price of one query.
@@ -898,6 +923,9 @@ const allInvoices = (r: IngestResult): ApInvoiceRow[] =>
 interface Beside { start: Promise<unknown>; open: number; end: () => void; ready: string[] }
 
 
+/** Said where a rule for paying by itself changed and could not be noted outside the engine. */
+export const NOT_KEPT = "The rule changed here and holds now, but Purser could not note it outside this company's engine yet. Press it again in a moment, so that it also holds after a restore";
+
 /** How long Pay waits for an early Payer under way: about one run of it (each turn some seconds); after that it asks itself. */
 const EARLY_PAYER_WAIT_MS = 15_000;
 /** One early Payer: the invoice's row as it began (of), whether Claude was asked, and its answer once it is done. */
@@ -921,7 +949,7 @@ export class EngineHost {
     markSecureTimeUnavailable(deps.db, SECURE_TIME_UNAVAILABLE_IN_ENGINE);
     // Note on finding 1 (4 Dec review): this company's notary genesis pins, or none; never PURSER_NOTARY_GENESIS.
     useNotaryGenesis(deps.db, deps.notaryGenesis ?? null);
-    useCompanyName(deps.db, deps.company.name);
+    useCompany(deps.db, deps.company);
     useNotaryLinkFromEnv(deps.db, deps.notaryLinkEnv ?? (typeof process === "undefined" ? {} : process.env));
     if (deps.demoCompany === true) markDemoLedger(deps.db);
     this.deps = deps;
@@ -956,11 +984,56 @@ export class EngineHost {
   private act<T>(fn: () => Promise<T>): Promise<T> {
     // Practice invoices filed after this one wait behind it (beside, below).
     this.group = null;
-    const run = this.tail.then(async () => { try { return await fn(); } finally { await this.ownAgain(true); } });
+    const run = this.tail.then(async () => { this.ruleKept ??= selfPayMark(this.deps.db); try { return await fn(); } finally { await this.keepRule(); await this.ownAgain(true); } });
     this.tail = run.catch(() => undefined);
+    void this.tail.then(() => this.caseworkSoon());
     return run;
   }
 
+  private caseworking = false;
+  /**
+   * The Caseworker, after an action and beside the next (./casework.ts): held invoices that stand otherwise than when they were last
+   * worked out. Nobody waits for it, and nothing of it is in an action but its one row in the log. What it may spend is reserved
+   * as the early Payer's is, only with room to spare; with no model, code's own part is done all the same.
+   */
+  private caseworkSoon(): void {
+    const { db, claude } = this.deps;
+    if (!this.deps.casework || this.caseworking) return;
+    let ids: string[] = [];
+    try { ids = toWorkOut(db, this.now()); } catch { return; /* the ledger is closed, or cannot be read now */ }
+    if (!ids.length) return;
+    this.caseworking = true;
+    const desk: CaseDesk = { db, now: () => this.now(), company: this.deps.company.name, write: (fn) => this.act(async () => fn()),
+      ask: async (id) => {
+        const got = claude?.agents ? await claude.reserve({ spare: true }) : null;
+        if (!got?.ok) return null;
+        const { micros, settle } = got.reservation, budget = actionBudget(micros);
+        return { client: claude!.agents!(budget, this.aboutOf(id)), done: (cost) => settle(Math.max(cost, micros - budget.left())) };
+      } };
+    const work = (async () => {
+      let some = false;
+      for (const id of ids) try { if (await workOut(desk, id)) some = true; } catch { /* this one stands as it stood */ }
+      if (some && this.deps.feed) await this.act(() => this.tell());
+    })().catch(() => undefined).then(() => { this.caseworking = false; });
+    this.notes = Promise.all([this.notes, work]);
+  }
+
+  /** After a person's press on an order: what is worked out of the invoices it touched is there when the page is read again. Code's own part takes a moment; a model is never waited for long. */
+  private async workedOutSoon(): Promise<void> {
+    await new Promise((r) => setTimeout(r, 0));
+    await Promise.race([this.notes.catch(() => undefined), new Promise((r) => setTimeout(r, 1_500))]);
+  }
+
+  private ruleKept: string | null = null;
+  /** The rule as it stands now, kept outside the ledger once it changed. One that could not be kept is tried again after the next action; until then a restart leaves it off. */
+  private async keepRule(): Promise<boolean> {
+    if (!this.deps.keepSelfPay) return true;
+    try {
+      const mark = selfPayMark(this.deps.db);
+      if (mark !== this.ruleKept) { await this.deps.keepSelfPay(mark); this.ruleKept = mark; }
+      return true;
+    } catch { return false; /* tried again after the next action */ }
+  }
   /** What could not be checked again, and against which bills (src/ap/ownBills.ts). */
   private readonly ownTried = new Map<string, string>();
   /** An own bill was checked again since the read model was fed. */
@@ -1311,10 +1384,12 @@ export class EngineHost {
    * anything but a pass holds its invoices for a person (src/ap/inbox.ts, finding sender_unverified).
    * `came_by`: "flow" for a file that a flow in another program handed in, "unseen" for one that was handed in without a look at who sent
    * it (one of a pile): each is held for a person too (came_by_flow, came_unseen).
+   * `arrived_at`: when the mail came to the company's own address, said by the mail's own way in alone (cloud/src/edge/inbox.ts
+   * fileMail). A mail somebody saved and handed in has none, whatever it says of itself.
    * One whose first filing was cut off after its file was kept and before its invoice was, is read now: it was answered as a copy
    * of nothing, and stood on no list (30 Dec 2026, found by npm run azure:exercise).
    */
-  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen" }): Promise<UploadResult> {
+  upload(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; arrived_at?: string }): Promise<UploadResult> {
     return this.act(() => this.ingest(doc, { resumeUnread: true }));
   }
 
@@ -1327,7 +1402,7 @@ export class EngineHost {
   // `source`: where a document filed before came from (filedDoc): an e-mail's PDF is no .eml.
   // `readKey`: the reservation it was first filed under, when that is not its own hash (an e-mail's: its PDFs share the
   // .eml's, kept with each as read_key), so a second reading is the same read of the allowance, not another one.
-  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
+  private async ingest(doc: { bytes: Uint8Array; filename: string; mime?: string; sender_auth?: string; came_by?: "flow" | "unseen"; arrived_at?: string; seen_on_device?: string; source?: IncomingDocument["source"] }, opts: IngestOptions & { practice?: boolean; /** Which practice invoice it is, so a page finds it in the events (ap.filed). */ practiceKey?: string; task?: string; readKey?: string; group?: Beside; carry?: Carry } = {}): Promise<UploadResult> {
     const { db } = this.deps;
     const bytes = Buffer.isBuffer(doc.bytes) ? doc.bytes : Buffer.from(doc.bytes.buffer, doc.bytes.byteOffset, doc.bytes.byteLength);
     this.pdfOnly(bytes, doc.filename);
@@ -1340,7 +1415,7 @@ export class EngineHost {
     const eml = isEml(doc);
     const out = await this.withClaude(`${task}:${key}`, (reader, agents, notes) =>
       // Task A6: the Checker decides on the invoice as it is read, and the Coder codes it before its accrual is booked.
-      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by ? { came_by: doc.came_by } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
+      ingestDocument(db, { dir: NO_FOLDER, companyName: this.deps.company.name, reader, now: () => this.now(), agents: agents.on, claude: agents.client, coder: agents.client, readInParallel: true, readsAgain: true, newId, ...(notes ? { notes } : {}), ...(this.deps.maxDocuments === undefined ? {} : { keepsRefused: false as const }), ...(this.deps.keep ? { keep: this.deps.keep } : {}) }, { bytes, filename: doc.filename, ...(doc.mime ? { mime: doc.mime } : {}), source: doc.source ?? (eml ? "email" : "upload"), ...(carry?.mail ? { mail: carry.mail } : {}), ...(carry?.message ? { message: carry.message } : {}), ...(carry?.collects ? { collects: carry.collects } : {}), meta: { ...carry?.meta, ...(typeof doc.sender_auth === "string" ? { sender_auth: doc.sender_auth.slice(0, 200) } : {}), ...(doc.came_by ? { came_by: doc.came_by } : {}), ...(doc.arrived_at ? { arrived_at: doc.arrived_at } : {}), ...(typeof doc.seen_on_device === "string" ? { seen_on_device: doc.seen_on_device.slice(0, 200) } : {}), ...(task === "engine.upload" ? {} : { read_task: task }), ...(practice ? { practice: "yes" } : {}), ...(practice && practiceKey ? { practice_key: practiceKey.slice(0, 120) } : {}), ...(eml ? { read_key: key } : {}) } }, 0, inbox), !!group).finally(() => { for (const id of ids) this.heldIds.delete(id); });
     if (out.kind === "duplicate_document") {
       // The same file again: its invoice as it stands, with its cash check while the agent could still pay it (a second filing of the cash sample).
       const was = out.invoice_id ? this.invoice(out.invoice_id) : null;
@@ -1359,7 +1434,7 @@ export class EngineHost {
     const cash = view ? await this.cashOf(view) : null;
     // 18 Dec 2026 (red team): how many invoices this one upload filed (an e-mail's attachments each), so a quota that
     // counts invoices counts each of them, not the e-mail once.
-    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [] } } : {}), ...(cash ? { cash } : {}) };
+    return { kind: out.kind, sha256: out.kind === "invoice" ? out.invoice.doc_sha256 : sha256(bytes), invoice: view, filed: allInvoices(out).length, filed_ids: allInvoices(out).map((i) => i.id), ...(out.kind === "email" ? { mail: { brought: out.results.filter((r) => r.kind === "invoice" || (r.kind === "duplicate_document" && !!r.invoice_id)).length, left: out.left ?? [], ...(out.beside ? { beside: out.beside } : {}), had: out.results.flatMap((r) => (r.kind === "duplicate_document" && r.invoice_id ? [r.invoice_id] : [])) } } : {}), ...(cash ? { cash } : {}) };
   }
 
   /**
@@ -1454,9 +1529,43 @@ export class EngineHost {
     return () => (named ??= creditNamed(this.deps.db));
   }
 
+  /** The supplier's name as it stands on a held scan, beside the one on file (../ap/scanName.ts). It reads. */
+  scanName(invoiceId: string): ScanName | null { return scanName(this.deps.db, invoiceId); }
+
   /** The Finder (src/finder/): what these invoices say together. It reads, and changes nothing but its own notes. */
   finder(paid: readonly string[], refused: readonly string[] = []): Promise<FinderResult> {
     return finderRun(this.deps.db, this.now(), { paid, refused, own: this.deps.company.name, mayPay: (i) => this.mayPay(i) });
+  }
+
+  private monthDesk(): MonthEndDesk { return { db: this.deps.db, now: () => this.now(), company: this.deps.company.name, finder: () => this.finder([]) }; }
+  private looking: Promise<unknown> = Promise.resolve();
+  private looksAt = new Map<string, Promise<void>>();
+  /** The month-end clerk (./monthEnd.ts): what is missing, odd or open in a month that is over. It reads. Null: the month is not over. */
+  async monthEnd(month: string): Promise<MonthEndView | null> { return endedMonth(month, this.now()) ? monthEndNow(this.monthDesk(), month) : null; }
+  /** A person's press on one line; then the books follow. */
+  async monthEndPress(p: { month: string; id: string; about: string; answer: "book" | "leave" | "open"; invoices?: string[]; person: string }): Promise<{ ok: true; view: MonthEndView } | { ok: false; code: string; reason: string }> {
+    if (!endedMonth(p.month, this.now())) return { ok: false, code: "not_over", reason: "this month is not over yet" };
+    const { person, ...rest } = p;
+    try { return { ok: true, view: await monthEndPress(this.monthDesk(), { ...rest, by: person }, (press) => this.act(async () => { press(); await this.settle(null); })) }; }
+    catch (e) { if (e instanceof MonthEndRefused) return { ok: false, code: e.code, reason: e.message }; throw e; }
+  }
+  /** The Controller agent looks at the month, beside everything else and on the company's own budget; code's list stands without it. One look at a time. */
+  async monthEndLook(month: string): Promise<MonthEndView | null> {
+    if (!endedMonth(month, this.now())) return null;
+    // Asked twice for one month: one look. Another month waits for its turn and is looked at then.
+    let look = this.looksAt.get(month);
+    if (!look) {
+      look = this.looking.then(() => this.withClaude(`engine.month_end:${month}`, async (_reader, agents) => monthEndLook(this.monthDesk(), month, agents.client), true)).finally(() => { this.looksAt.delete(month); });
+      this.looksAt.set(month, look); this.looking = look.catch(() => undefined);
+    }
+    await look;
+    // What it said stands in the audit log: the read model follows.
+    if (this.deps.feed) await this.act(() => this.tell());
+    return monthEndNow(this.monthDesk(), month);
+  }
+  /** The month for the accountant, as one ZIP. */
+  async monthEndPackage(month: string, names: Record<string, string> = {}, lang?: "en" | "nl"): Promise<{ name: string; bytes: Uint8Array } | null> {
+    return endedMonth(month, this.now()) ? monthEndPackage(this.monthDesk(), month, lang ?? this.deps.company.lang, names) : null;
   }
 
   /** A supplier's statement of account beside its invoices here (src/statement/): it reads, and writes nothing. Null: no such document. */
@@ -1538,6 +1647,9 @@ export class EngineHost {
       ...((o) => (o ? { text_opinion: o } : {}))(opinionKept(this.deps.db, inv.doc_sha256)),
       proposal: inv.proposal_id ? this.proposal(inv.proposal_id, held, named) : null,
       alone_limit: this.aloneLimitOf(inv),
+      ...((s) => (s ? { self_paid: s } : {}))(selfPaidView(this.deps.db, inv)),
+      ...((c) => (c ? { case: c } : {}))(caseOf(this.deps.db, inv, this.deps.company.name)),
+      ...((l) => (l ? { linked_order: l } : {}))(linkedView(this.deps.db, inv)),
       ...(same ? { same_invoice: same } : {}),
       ...((o) => (o ? { outside: o } : {}))(outsideView(this.deps.db, inv, this.now())),
       ...(HELD.has(inv.status) && !inv.unopened ? { hold: ((r) => ({ ...holdAsked(inv), clear: r === null, refusal: r }))(holdClearRefusal(this.deps.db, inv)) } : {}),
@@ -1714,14 +1826,20 @@ export class EngineHost {
    * `via`: an outside agent's channel and key id (src/engine/requestedBy.ts), checked first, recorded with the proposal;
    * with it the payment is never paid alone, always filed for the CFO's Face ID.
    * `personFirst`: why a person looks at it whatever the limit; it only ever makes this stricter.
+   * `by` "pressed": a person pressed Pay, which the cloud's route says for somebody signed in and nobody else; without it code pays alone only
+   * what its own rules read the same (src/ap/pay.ts `pressed`).
+   * `by` "self": nobody pressed Pay, it is started by the CFO's signed rule (selfPay below); every condition of that rule is asked
+   * once more here, before anything is planned. It too only makes this stricter.
    * `from` "own_bank": as a file for the company's own bank (src/payouts/ownBank.ts); never paid alone, and no agent plans it.
    */
-  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
+  propose(invoiceId: string, via?: ProposeVia, from?: "own_bank", personFirst?: string, by?: "pressed" | "self"): Promise<{ ok: true; proposal: ProposalView; alone?: PaidAlone; settled?: Settled; alone_declined?: AloneDeclined } | { ok: false; reason: string }> {
     // 2 Dec (should-fix 6): an outside agent's key id is checked before anything is planned or filed.
     const refused = proposeViaRefusal(via);
     if (refused) return Promise.resolve({ ok: false, reason: refused });
     return this.act(async () => {
       const { db, rails } = this.deps;
+      const self = by === "self", no = self ? selfPayRefusal(this.selfPayAsk(), invoiceId, true) : null;
+      if (no) return { ok: false, reason: `it is not paid by itself any more: ${no}` };
       try {
         // Task A6: the Payer proposes the rail, the day and the currency on the engine's plan when the CFO opens Pay. It may
         // only propose within that plan: held or off the plan, code's plan stands and is filed for Face ID, labelled.
@@ -1729,7 +1847,7 @@ export class EngineHost {
         this.settleAgreed(); // Negotiated terms cut off half way are finished, or taken back, before anything is paid.
         const early = from ? null : await this.takeEarlyPayer(invoiceId);
         // Who asked (via) is written by createProposal in the proposal's own transaction (src/engine/requestedBy.ts).
-        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : {}), ...(personFirst ? { personFirst } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
+        const out = await withRequester(via, invoiceId, () => this.withClaude(`engine.propose:${invoiceId}`, (reader, agents, notes) => payApInvoice(db, rails.rail, invoiceId, this.now(), this.deps.reviewNoteOnPay === false ? undefined : reader, { on: agents.on, claude: agents.client, planStands: true, ...(notes ? { notes } : {}), ...(early ? { early } : {}), ...(from ? { from } : {}), ...(via ? { neverAlone: true } : by === "pressed" ? { pressed: true } : {}), ...(personFirst ? { personFirst } : {}), ...(self ? { startedItself: (pid: string) => noteSelfPaid(db, invoiceId, pid, this.now()) } : {}), ...(this.deps.sandbox ? { practiceBank: (terms: string) => this.planBankOf(terms) } : {}), ...this.vopAgent() })));
         if (out.kind !== "proposed") return { ok: false, reason: out.reason };
         // A pilot's practice payment, planned at the made-up bank: written down with its terms (src/policy/practiceNow.ts).
         if (!from && !out.alone && this.deps.sandbox) {
@@ -1750,6 +1868,42 @@ export class EngineHost {
         // Planning a payment locks a quote at the bank: the stand-in must still know it when the approval comes.
         this.deps.afterMoney?.();
       }
+    });
+  }
+
+  private selfPayAsk(): SelfPayAsk {
+    return { db: this.deps.db, now: this.now(), sandbox: !!this.deps.sandbox, mayPay: (inv) => this.mayPay(inv), maybeTwice: (inv) => { const v = this.view(inv); return !!v.same_invoice || !!v.unmatched_lines?.length; } };
+  }
+  /** Where the CFO's rule for invoices that are paid by themselves stands, and how much of today is used. `of`: with why this invoice would not be paid by it now (null: nothing speaks against it). Reads only. */
+  selfPayState(of?: string): Promise<SelfPayState> { return this.act(async () => ({ ...selfPayState(this.deps.db, this.now()), ...(of === undefined ? {} : { refused: selfPayRefusal(this.selfPayAsk(), of) }) })); }
+
+  /**
+   * An invoice that came in with the mail, paid without anybody pressing anything (./selfPay.ts): when the CFO's own signed
+   * rule allows it and nothing questions it, `pay` files its payment as a person's "Pay" does. One try in the life of an
+   * invoice, written down before it begins. `pay` is propose() with `self`, at the bank the cloud chooses, and nothing else.
+   */
+  async selfPay(invoiceId: string, pay: () => Promise<{ ok: true; proposal: { id: string }; alone_declined?: AloneDeclined } | { ok: false; reason: string }>): Promise<SelfPayAnswer> {
+    const { db } = this.deps;
+    const no = await this.act(async () => { const why = selfPayRefusal(this.selfPayAsk(), invoiceId); if (!why) startSelfPay(db, invoiceId, this.now()); return why; });
+    if (no) return { outcome: "waits", why: no };
+    const out = await pay().catch((e: unknown) => ({ ok: false as const, reason: message(e) }));
+    return this.act(async (): Promise<SelfPayAnswer> => {
+      const now = this.now(), inv = apInvoice(db, invoiceId), id = selfPaidBy(db, invoiceId) ?? (inv?.proposal_id && mayStillPay(db, inv.proposal_id) ? inv.proposal_id : null);
+      if (id) {
+        // Code approved it, whatever went wrong since. Where it stands is the bank's to say, never this answer's. While it may still
+        // be paid it keeps its place in the day. One that the execution guard declined can not: it is a person's, as any that waits.
+        if (inv?.status === "paid" && inv.proposal_id === id) return { outcome: "paid", proposal_id: id };
+        if (payoutUnderWay(db, id)) return { outcome: "sent", proposal_id: id };
+        if (mayStillPay(db, id)) return { outcome: "waits", why: "stopped", proposal_id: id, may_still_pay: true };
+        noteSelfWaits(db, invoiceId, "stopped", id, now);
+        await this.tell();
+        return { outcome: "waits", why: "stopped", proposal_id: id };
+      }
+      const proposal = out.ok ? out.proposal.id : inv?.proposal_id ?? null, again = selfPayRefusal(this.selfPayAsk(), invoiceId, true);
+      const why: SelfPayWhy = out.ok ? whyDeclined(out.alone_declined?.by) : again ?? "not_payable";
+      noteSelfWaits(db, invoiceId, why, proposal, now);
+      await this.tell();
+      return { outcome: "waits", why, ...(proposal ? { proposal_id: proposal } : {}) };
     });
   }
 
@@ -2005,8 +2159,8 @@ export class EngineHost {
   }
 
   /** The company's Security settings area (src/policy/securitySettings.ts): existing policy keys, as they stand. */
-  securitySettings(): Promise<SecurityArea> {
-    return this.act(async () => securityArea(this.deps.db, this.now()));
+  securitySettings(): Promise<SecurityArea & { self_pay?: SelfPayState }> {
+    return this.act(async () => ({ ...securityArea(this.deps.db, this.now()), self_pay: selfPayState(this.deps.db, this.now()) }));
   }
 
   /**
@@ -2026,11 +2180,16 @@ export class EngineHost {
    * audited; what loosens is refused without `freshPasskey`, and with it goes as a policy change the CFO signs with the
    * passkey (a second person above approval.policy_sod_eur). `by`, `byId` as for proposeSecondKey.
    */
-  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null } | { ok: false; code: string; reason: string }> {
+  changeSecurity(changes: { key: string; to: string }[], a: { by: string; byId?: string; freshPasskey: boolean }): Promise<{ ok: true; applied: SecurityChange[]; proposed: SecurityChange[]; proposal: ProposalView | null; /** The rule for paying by itself changed here too and was not noted outside the engine: said of that rule alone. */ not_kept?: string } | { ok: false; code: string; reason: string }> {
     return this.act(async () => {
       const out = changeSecuritySettings(this.deps.db, changes, { ...a, ...(await this.waitFor(a.by, a.byId)) }, this.now());
+      // Taken back or made stricter, and not written down outside this ledger: it holds here, and "done" would promise that it also
+      // holds after a restore. So that is said, also where it was asked for again and nothing is left to change.
+      const unkept = changes.some((c) => c.key === SELF_PAY_KEY) && !(await this.keepRule());
+      if (unkept && changes.every((c) => c.key === SELF_PAY_KEY)) return { ok: false as const, code: "not_kept", reason: NOT_KEPT };
       if (!out.ok) return out;
-      return { ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
+      // With other settings in the same request it speaks for that rule alone: those are answered as they went.
+      return { ...(unkept ? { not_kept: NOT_KEPT } : {}), ok: true as const, applied: out.applied, proposed: out.proposed, proposal: out.proposal ? this.proposal(out.proposal.proposal_id) : null };
     });
   }
 
@@ -3637,6 +3796,8 @@ export class EngineHost {
     const { db } = this.deps;
     if (this.heldForPay(proposalId)) return { why: "held for its Pay step: the one pay route runs it" };
     if (this.confirmationLost(proposalId)) return { why: CONFIRMATION_LOST, lost: true };
+    // 1 Jan 2027: one that was started by the CFO's rule and cut off before it began is not caught up by a restart: a person does.
+    if (startedItself(db, proposalId)) return { why: "started by the CFO's rule and cut off before it began: a person pays it" };
     const batch = signedBatchOf(db, proposalId);
     if (batch) return { why: `a line of batch ${batch}: it runs with its batch` };
     if (isBlocked(db, proposalId, now)) return { why: "blocked: a person decides" };
@@ -3904,16 +4065,18 @@ export class EngineHost {
     return this.act(async () => {
       const { db } = this.deps, now = this.now(), by = a.person.trim().slice(0, 80);
       if (!by) return { ok: false as const, reason: "only a signed-in person records a purchase order" };
-      let counts: { added?: number; received?: number } = {}, vendors: string[];
+      let counts: { added?: number; received?: number } = {}, vendors: string[], of = "";
       try {
         const known = new Set((db.prepare("SELECT po_no FROM purchase_orders").all() as { po_no: string }[]).map((r) => r.po_no));
         if (known.size + (a.do === "add" ? 1 : a.do === "import" ? PO_IMPORT_MAX_ROWS : 0) > PO_MAX && (a.do === "add" || a.do === "import")) throw new PoRefused(`Purser keeps at most ${PO_MAX} purchase orders for a company`);
         if (a.do === "add") addPurchaseOrder(db, { po_no: a.po_no, vendor: a.vendor, currency: a.currency, amount: a.amount, by }, now);
-        else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, by }, now);
+        else if (a.do === "receive") recordReceipt(db, { po_no: a.po_no, amount: a.amount, ...(a.seen === undefined ? {} : { seen: a.seen }), by }, now);
         else if (a.do === "close") closePurchaseOrder(db, { po_no: a.po_no, by }, now);
+        else if (a.do === "link") linkByPerson(db, { invoice_id: a.invoice_id, po_no: a.po_no, by }, await checkedWords(db, a.invoice_id), now);
+        else if (a.do === "unlink") of = unlinkByPerson(db, { invoice_id: a.invoice_id, by }, now);
         else counts = importPurchaseOrdersCsv(db, a.csv, { by, source: "portal" }, now);
         vendors = a.do === "import" ? (db.prepare("SELECT po_no, vendor FROM purchase_orders").all() as { po_no: string; vendor: string }[]).filter((r) => !known.has(r.po_no)).map((r) => r.vendor)
-          : [orderVendor(db, a.po_no) ?? ""];
+          : [orderVendor(db, a.do === "unlink" ? of : a.po_no) ?? ""];
       } catch (e) {
         if (e instanceof PoRefused) return { ok: false as const, reason: e.message };
         throw e;
@@ -3922,7 +4085,7 @@ export class EngineHost {
       for (const i of apInvoices(db)) if (["needs_vendor", "needs_review", "blocked", "ready"].includes(i.status) && theirs(i.vendor)) before.set(i.id, i.status);
       const after = before.size ? await recheckUnsent(db, { now: () => this.now(), reader: parserOnly, agents: false }, [...before.keys()]) : [];
       return { ok: true as const, checked_again: after.filter((i) => before.get(i.id) !== i.status).map((i) => ({ id: i.id, status: i.status })), ...counts };
-    });
+    }).then(async (r) => { if (this.deps.casework) await this.workedOutSoon(); return r; });
   }
 
   /**

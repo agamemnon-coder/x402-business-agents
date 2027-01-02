@@ -103,7 +103,7 @@ async function world(modelDate: string | null, agents: boolean) {
   const pay = async (printed: string | null) => {
     const up = (await host.upload({ bytes: await pdfOf(bill(printed)), filename: "a.pdf" })).invoice!;
     expect(up, JSON.stringify(up.findings)).toMatchObject({ status: "ready", total: "185.00" });
-    const p = await host.propose(up.id);
+    const p = await host.propose(up.id, undefined, undefined, undefined, "pressed"); // A person pressed Pay, so the mandate is what is left to ask.
     if (!p.ok) throw new Error(p.reason);
     const refused = db.prepare("SELECT payload_json FROM audit_log WHERE event = 'task_mandate.refused' AND subject = ?").all(p.proposal.id) as { payload_json: string }[];
     return { status: p.proposal.status, alone: p.alone, codes: refused.map((r) => (JSON.parse(r.payload_json) as { code: string }).code), why: refused.map((r) => (JSON.parse(r.payload_json) as { reason: string }).reason).join(" "), db, id: up.id };

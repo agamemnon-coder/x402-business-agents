@@ -6,12 +6,12 @@
 // with what the parser reads there: a model that followed a planted line, or invented a number, is not used.
 
 import { accountToPay, bare } from "./accountPrinted.js";
-import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NO_DAYS, strokeOrder, TOTAL_AMOUNT } from "./labels.js";
+import { BARE_DAY, BILL_NUMBER, DUE_AMOUNT, DUE_DAY, ISSUE_DAY, MONTHS, NO_DAYS, strokeOrder, TITLES, TOTAL_AMOUNT } from "./labels.js";
 import { bicIn } from "./bic.js";
-import { headingRows } from "./headingRows.js";
+import { besideTheCustomer, headingRows, repeatsTotal, twoParties } from "./headingRows.js";
 import { referenceIn } from "./paymentRef.js";
 import { z } from "zod";
-import { namesACompany, skeleton } from "../policy/fraudCore.js";
+import { legalTokens, namesACompany, skeleton } from "../policy/fraudCore.js";
 import { asksToPay, isInformation } from "../policy/multilingual.js";
 import { plainDigits, plainNumerals } from "../policy/numerals.js";
 import { oneEncoding } from "../policy/scripts.js";
@@ -350,8 +350,9 @@ export type LineKind = "subtotal" | "tax" | "total";
 export interface Labelled { kind: LineKind; tier: number; amount: string; line: string; rest: string; amounts: Found[] }
 
 const NOT_LETTER = "(?![\\p{L}])";
-const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|netto\\s*(?:factuur)?bedrag|bedrag\\s+(?:excl\\.?|exclusief|zonder)(?:\\s+(?:btw|b\\.t\\.w\\.))?|maatstaf(?:\\s+van\\s+heffing)?|zwischensumme|netto|summe\\s+netto|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|(?:totaal|bedrag)\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
-const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
+/** "Total HT" too (1 Jan 2027), but not where its line goes on to what is to be paid: that line names a total, and is judged as one. */
+const SUBTOTAL = new RegExp(`^(?:sub-?total|subtotaal|net\\s+amount|nettobetrag|netto\\s*(?:factuur)?bedrag|bedrag\\s+(?:excl\\.?|exclusief|zonder)(?:\\s+(?:btw|b\\.t\\.w\\.))?|maatstaf(?:\\s+van\\s+heffing)?|zwischensumme|netto|summe\\s+netto|(?:total|montant)\\s+(?:ht|h\\.t\\.|hors\\s+taxes?)(?!.*(?:ttc|payer))|sous-total(?:\\s+ht)?|net\\s+total|total\\s+(?:excl\\.?|excluding|ex\\.?|exkl\\.?|before\\s+(?:vat|tax)|net)|(?:totaal|bedrag)\\s+(?:excl\\.?|exclusief))${NOT_LETTER}`, "iu");
+const TAX = new RegExp(`^(?:vat|btw|mwst\\.?|ust\\.?|tva|(?:total|montant)\\s+tva|tax|sales\\s+tax|umsatzsteuer|total\\s+(?:vat|tax|btw|mwst|ust)|totaal\\s+btw)${NOT_LETTER}`, "iu");
 /** The tax label after a subtotal on the same line ("subtotaal € 87,50 · btw 9% € 7,88"), as a word of its own. */
 const TAX_INSIDE = new RegExp(`(?<![\\p{L}\\p{N}])(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)${NOT_LETTER}`, "iu");
 /**
@@ -421,7 +422,7 @@ function labelColonTotal(ls: string[]): Labelled | null {
 }
 
 /** The words a VAT line is made of, beside its rate, its amounts, a currency and a country's or a rate's code ("NL", "S"). */
-const VAT_WORDS = new Set("vat btw mwst ust gst tax sales umsatzsteuer total totaal bedrag amount betrag hoog laag high low standard standaard normaal regulier reduced verminderd tarief rate satz steuersatz regelsteuersatz ermäßigt payable due plus zzgl over op on of at auf aus von van grondslag basis base net netto excl exclusief taxable the het de den percent procent prozent percentage value added subtotal subtotaal zwischensumme nettobetrag nettobedrag nettosumme maatstaf heffing domestic binnenland inland eur euro kr zł nederland netherlands deutschland duitsland germany belgië belgium belgien belgique ireland ierland irland france frankrijk frankreich luxembourg luxemburg austria oostenrijk österreich spain spanje spanien italy italië italien denmark denemarken dänemark sweden zweden schweden finland finnland poland polen portugal greece griekenland griechenland norway noorwegen norwegen switzerland zwitserland schweiz uk".split(" "));
+const VAT_WORDS = new Set("vat btw tva mwst ust gst tax sales umsatzsteuer total totaal bedrag amount betrag hoog laag high low standard standaard normaal regulier reduced verminderd tarief rate satz steuersatz regelsteuersatz ermäßigt payable due plus zzgl over op on of at auf aus von van grondslag basis base net netto excl exclusief taxable the het de den percent procent prozent percentage value added subtotal subtotaal zwischensumme nettobetrag nettobedrag nettosumme maatstaf heffing domestic binnenland inland eur euro kr zł nederland netherlands deutschland duitsland germany belgië belgium belgien belgique ireland ierland irland france frankrijk frankreich luxembourg luxemburg austria oostenrijk österreich spain spanje spanien italy italië italien denmark denemarken dänemark sweden zweden schweden finland finnland poland polen portugal greece griekenland griechenland norway noorwegen norwegen switzerland zwitserland schweiz uk".split(" "));
 /** What says that no VAT is charged, whatever rate stands beside it. */
 const NO_VAT = /(?<!\p{L})(?:\p{L}*(?:vrij|frei)(?:e[rnms]?|gesteld\p{L}*)?|\p{L}*befreit\p{L}*|exempt\p{L}*|exon[ée]r\p{L}*|exent\p{L}*|esente|free|verlegd|reverse)(?!\p{L})/iu;
 /** Something else that is asked for: "Tax handling 21%". Not where the VAT is over it: "VAT @ 20% on our fees", "BTW 21% op advies" (24 Dec 2026, a review). */
@@ -729,6 +730,29 @@ function leftBelow(ls: string[]): { total: string; line: string; amount: string 
 const openTax = (ls: string[], own: readonly string[]): Labelled | null =>
   ls.map(labelled).find((x) => x?.kind === "tax" && whole(x.amounts.at(-1)!, own).others.length) ?? null;
 
+/** Whether the lines above the total, its net and its VAT come to it with every blank between figures read as grouping thousands: each line counted, and none of them left out. */
+function allOfItAddsUp(ls: string[], due: string, total: number): boolean {
+  const last = (l: string): number => { const f = amountsOn(l).at(-1)!; return toCentsPlain(readingsOf(f)[0]!); };
+  let items = 0, vat = 0, net: number | null = null;
+  for (const [i, l] of ls.slice(0, ls.lastIndexOf(due)).entries()) {
+    if (!amountsOn(l).length || (i && repeatsTotal(ls[i - 1]!, l, total))) continue;
+    const kind = labelled(l)?.kind;
+    if (kind === "total") { if (last(l) !== total) return false; } else if (kind === "subtotal") net = last(l); else if (VAT_LINE.test(l)) vat += last(l); else items += last(l);
+  }
+  return (items === 0 ? net !== null : net === null || net === items) && (net ?? items) + vat === total;
+}
+/** The 40 euros for paying late that the law has every French bill between companies print (Code de commerce, D. 441-5): these words and that sum, and nothing else of their line. */
+const LATE_40 = /indemnit[ée][^\d;,]{0,60}recouvrement[^\d;,]{0,20}40(?:[.,]00)?(?![\d.,]*\d)\s*(?:€|eur(?:os?)?(?!\p{L}))?|indemnit[ée][^\d;,]{0,40}40(?:[.,]00)?(?![\d.,]*\d)\s*(?:€|eur(?:os?)?(?!\p{L}))?[^\d;,]{0,30}recouvrement/giu;
+/** The line without them. */
+export const withoutLate40 = (l: string): string => (/recouvrement/i.test(l) ? l.replace(LATE_40, " ") : l);
+/** French words for what is still to be paid: a number that ends their line is a sum, also without its cents. */
+const STILL_ASKED = /(?<!\p{L})(?:r[ée]gle[rz]|paye[rz]|verse[rz]|vire[rz]|d[ûu]e?|restant|reste|solde)(?!\p{L})/iu;
+/** Whether a line below the total names another amount than it. */
+const namesAnotherSum = (ls: string[], due: string, total: number): boolean => ls.slice(ls.lastIndexOf(due) + 1).map(withoutLate40).some((l) => amountsOn(l).some((f) => !readingsOf(f).map(toCentsPlain).includes(total))
+  || bareOn(l).some((b) => (b.marked || (b.last && STILL_ASKED.test(l))) && !b.cents.includes(total)));
+/** "Total TTC 1 890,38 EUR", "Net à payer : 11 218,74 €": the French label, one amount grouped by blanks with its cents behind a comma, the currency, and no more. */
+const FRENCH_TOTAL = /^(?:total\s+ttc|montant\s+(?:total\s+)?(?:ttc|d[ûu]|[àa]\s+payer)|(?:net|total|reste)\s+[àa]\s+payer|total\s+ht)\s*:?\s*(?:€\s*|EUR\s+)?[1-9]\d{0,2}(?:[\s\u00a0\u202f\u2009]\d{3})+,\d{2}\s*(?:€|EUR|euros?)?\.?$/iu;
+
 /** The amounts the reading rests on, each as code reads it, and the lines of them that can be read more than one way. */
 interface Settled { total: Labelled | null; amounts: Record<LineKind, string>; unsure: Partial<Record<LineKind, { line: Labelled; readings: string[] }>> }
 
@@ -761,12 +785,15 @@ function settled(ls: string[]): Settled {
       return c === (k === "subtotal" ? p.net : p.vat) && readingsOf(fig.total).some((t) => toCentsPlain(t) === p.net + p.vat || by.has(toCentsPlain(t)));
     }));
     const byLines = (k: LineKind) => (k === "tax" || (k === "total" && !provenBy.lines) ? [] : linesSay(ls, line[k]!.line, readingsOf(fig[k]), own));
+    // 1 January 2027: on a French bill "Total TTC 1 890,38 EUR" is one amount. Its label is the word for what is paid with tax, which no row with a count beside it has; the cents
+    // stand behind a comma; nothing is taken off or was paid before; and with every blank read so the whole bill adds up, though a smaller figure may too. A bare "Total" stays open.
+    const french = (k: LineKind, largest: string): boolean => k === "total" && provenBy.lines && FRENCH_TOTAL.test(due!.line) && !namesAnotherSum(ls, due!.line, toCentsPlain(largest)) && allOfItAddsUp(ls, due!.line, toCentsPlain(largest));
     // One proven amount can prove the next: the total its subtotal, by the sum.
     for (let before = 4; before > open().length;) {
       before = open().length;
       for (const k of open()) {
         const [largest, ...smaller] = readingsOf(fig[k]);
-        if ((k === "total" && written.has(largest!) && !smaller.some((x) => written.has(x))) || adds(k).join() === largest || byLines(k).join() === largest) fig[k] = { amount: largest!, others: [] };
+        if ((k === "total" && written.has(largest!) && !smaller.some((x) => written.has(x))) || adds(k).join() === largest || byLines(k).join() === largest || french(k, largest!)) fig[k] = { amount: largest!, others: [] };
       }
     }
     // The better guess, for the person who looks: the largest figure the sums give, else the one its row gives.
@@ -884,7 +911,7 @@ const TAKEN_OFF = starts("(?:\\d{1,2}(?:[.,]\\d{1,2})?\\s*%\\s*)?(?:(?:klant|kwa
 const ROUNDED = starts("afronding(?:sverschil)?|rounding|rundung(?:sdifferenz)?", "plus|minus");
 /** The most a rounding line may add or take off, in cents: cash is rounded to five cents. */
 const MOST_ROUNDED = 5;
-const TAX_WORDS = "(?:vat|btw|mwst\\.?|ust\\.?|tax|umsatzsteuer)";
+const TAX_WORDS = "(?:vat|btw|tva|mwst\\.?|ust\\.?|tax|umsatzsteuer)";
 /** "21% btw € 21,00": the rate before the word. And the line that says what all rates come to. */
 const RATE_FIRST = new RegExp(`^\\d{1,2}(?:[.,]\\d{1,2})?\\s*${PER_CENT}\\s*${TAX_WORDS}${NOT_LETTER}`, "iu");
 const TAX_IN_ALL = new RegExp(`^(?:tota(?:al|l)\\s+${TAX_WORDS}|${TAX_WORDS}\\s+tota(?:al|l))${NOT_LETTER}`, "iu");
@@ -1029,17 +1056,44 @@ function accountOf(text: string, iban: string, bic: string): Pick<ApReading, "ac
   return { account_number: iban ? "" : other, ...routing, bank_country: country };
 }
 
+/** What a paper calls itself, in any language: "Factuur", "Tax invoice", "Facture". */
+const TITLE = `(?:tax\\s+)?invoice|factuur|rechnung|credit\\s*note|creditnota|gutschrift|${label(TITLES)}`;
+/** Such a title by itself, or one that says for whom it is ("Facture à", "Rechnung an", "Aan ... Factuur"): never who sent it. */
+const TITLE_ONLY = new RegExp(`^(?:${TITLE})(?:\\s*$|\\s+(?:aan|an|to|for|für|voor|à|pour|a|para)\\s)`, "iu"), FOR_SOMEONE = /^(?:aan|an|to|for|für|voor|à|pour|para|bill(?:ed)?\s+to|klant|kunde|customer|client)\s*:?\s/iu;
+/** A title behind the name on its line, in a column of its own on the paper, with or without the bill's number. */
+const TITLE_BEHIND = new RegExp(`\\s+(?:${TITLE})(?:\\s+(?:(?:n[°ºro]|nummer|number|num[ée]ro)\\.?\\s*[:#]?\\s*)?[\\p{L}\\d][\\p{L}\\d./-]*\\d[\\p{L}\\d./-]*)?\\s*$`, "iu");
+/** "Onderdeel van Acme Holding B.V.", "A member of the Acme Group": a line about another company. */
+const PART_OF = /^(?:(?:een|a|an|ein|eine|une?)\s+)?(?:onderdeel|lid|dealer|dochter\p{L}*|member|part|subsidiary|division|teil|mitglied|tochter\p{L}*|membre|filiale)\s+(?:van|of|der|des|von|du|de)\s/iu;
+/** A name that has its legal form at its end. */
+const endsAsCompany = (name: string): boolean => { const w = name.split(" "); return [1, 2, 3].some((n) => w.length > n && legalTokens(`xx ${w.slice(-n).join(" ")}`).length === 1) || (/[^ -\u024F]/.test(w.at(-1)!) && namesACompany(`x ${w.at(-1)!}`)); };
+/** A sentence with a legal form somewhere in it ("De B.V. waar u op kunt bouwen"): five words or more in small letters, and the form is not where a name has it. */
+const slogan = (l: string): boolean => l.split(" ").filter((w) => /^[a-z\u00DF-\u00FF]+$/.test(w)).length > 4 && namesACompany(l) && !endsAsCompany(l);
+
+/** Whether a line says this name as a whole, and is not addressed to it. */
+const saysName = (line: string, name: string): boolean => { const at = line.toLowerCase().indexOf(name.toLowerCase()); return at >= 0 && !FOR_SOMEONE.test(line) && !TITLE_ONLY.test(line) && !/[\p{L}\d]/u.test((line[at - 1] ?? "") + (line[at + name.length] ?? "")); };
+
 /**
  * The issuer's name among the document's first lines. 21 Nov (after the held-out eval v15, v15-clean-hearadh-tagline: a
  * tagline above the name, "Handwoven in the Outer Hebrides since 1921", was read as the supplier and the invoice held as
  * another holder): before the invoice's heading, the first line that names a company (a legal form, in any script) and
  * is neither a field nor an address (no colon, no figure); else, as before, the first line with letters that is no heading.
+ * 1 Jan 2027: a paper in two columns has its title behind the name on one line ("Bergtex Textil GmbH Rechnung", 81 of 81 such honest
+ * invoices were held). Where what stands before a title ends as a company's name does, that is the name.
  */
 function vendorLine(ls: readonly string[]): string {
+  const beside = besideTheCustomer(ls.slice(0, 16).map((l) => cleanText(l)), endsAsCompany);
+  if (beside) return beside;
   const head = ls.findIndex((l) => HEADING.test(cleanText(l)));
-  const named = ls.slice(0, head >= 0 ? head : Math.min(ls.length, 6))
-    .find((l) => /\p{L}/u.test(l) && !/[:：\p{Nd}]/u.test(l) && namesACompany(cleanText(l)));
-  return (named ?? ls.find((l) => /\p{L}/u.test(l) && !HEADING.test(cleanText(l))) ?? "").replace(SENDER, "");
+  /** The line without a title behind a company's name; null: a line that says who it is for, what it is, or something about another company. */
+  const sender = (l: string): string | null => {
+    const c = cleanText(l), name = c.replace(TITLE_BEHIND, ""), titled = name !== c;
+    if (TITLE_ONLY.test(c) || twoParties(c) || PART_OF.test(c) || slogan(name) || (titled && FOR_SOMEONE.test(c))) return null;
+    // A name with no legal form is one where the paper says it again, as whose account it is or under its letters.
+    return titled && (endsAsCompany(name) || (name.length > 3 && ls.some((o) => o !== l && saysName(cleanText(o), name)))) ? name : l;
+  };
+  const first = (among: readonly string[], ok: (l: string) => boolean): string | undefined => { for (const l of among) { if (!/\p{L}/u.test(l)) continue; const s = sender(l); if (s !== null && ok(s)) return s; } return undefined; };
+  const named = first(ls.slice(0, head >= 0 ? head : Math.min(ls.length, 6)), (l) => !/[:：\p{Nd}]/u.test(l) && namesACompany(cleanText(l)));
+  return (named ?? first(ls, (l) => !HEADING.test(cleanText(l))) ?? "").replace(SENDER, "");
 }
 /** A firm's name that is drawn twice, a hair apart (a shadow, or bold as some programs make it), comes as "X B.V.X B.V.": read once. */
 const once = (name: string): string => { const m = /^(.{6,}?) ?\1$/u.exec(name); return m && namesACompany(m[1]!) ? m[1]! : name; };
@@ -1079,7 +1133,7 @@ function numberIn(text: string): string {
     spacedNumber(text, 1) ||
     firstMatch(text, /(?<!\btota(?:al|l)[ \t]{1,9})\b(?:invoice|factuur|rechnung)(?:\s+#?|[ \t]*:|[ \t]*#)\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im) ||
     // 18 Dec 2026 (live bench): a small business's "Nr. 2026/118" at the start of a line, with no word before it.
-    firstMatch(text, /^[^\S\r\n]*(?:nr|no|nummer)\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
+    firstMatch(text, /^[^\S\r\n]*(?:nr|no|nummer)(?![A-Z\u00C0-\u024F])\.?\s*[:#]?\s*([A-Z0-9\u00C0-\u024F][A-Z0-9\u00C0-\u024F\-/.]*\d[A-Z0-9\u00C0-\u024F\-/.]*)(?=[\s,;)]|$)/im);
 }
 
 /** Everything the document's own lines say, without a model. Never throws. */
@@ -1119,7 +1173,7 @@ export function parseApFallback(text: string): ApReading {
   return {
     vendor: once(cleanText(vendorLine(ls))),
     // "Btw-id: NL001234567B01" in small letters too; the number itself carries six digits in a row at least, so no word is one.
-    vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:[-\s]*(?:nummer|nr\.?|id))?|USt-?IdNr\.?|UID)\s*:?\s*((?=[A-Z0-9]*\d{6})[A-Z]{2}[A-Z0-9]{8,12})\b/i).toUpperCase(),
+    vat_id: firstMatch(text, /\b(?:VAT(?:\s*(?:ID|number|no\.?|reg\.?\s*no\.?))?|BTW(?:[-\s]*(?:nummer|nr\.?|id))?|USt-?IdNr\.?|UID|TVA(?:\s*intracom[a-z]*\.?)?)\s*:?\s*((?=[A-Z0-9]*\d{6})[A-Z]{2}[A-Z0-9]{8,12})\b/i).toUpperCase(),
     invoice_no: invoiceNo,
     issue_date: issued,
     due_date: due,

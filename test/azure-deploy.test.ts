@@ -622,7 +622,8 @@ describe("the templates", () => {
     const f = of("foundation");
     expect(f.match(/allowSharedKeyAccess: false/g)).toHaveLength(2);
     expect(f.match(/minimumTlsVersion: 'TLS1_2'/g)).toHaveLength(2);
-    expect(f.match(/networkAcls: onlyApps\n/g)).toHaveLength(2);
+    // The second one lets in one vault of Azure Backup as well, by its id, and only while the part `defence` copies the backups there.
+    expect([f.match(/networkAcls: onlyApps\n/g)?.length, f.match(/networkAcls: union\(\n {6}onlyApps,\n {6}outsideCopy \? \{ resourceAccessRules: \[\{ tenantId: tenant\(\)\.tenantId, resourceId: outside\.id \}\] \} : \{\}\n/g)?.length]).toEqual([1, 1]);
     // The vault lets Azure's own management in as well, which makes and lists what is in it; the two storage accounts nobody else.
     expect(f.match(/networkAcls: onlyAppsAndAzure\n/g)).toHaveLength(1);
     expect(f).toContain("var onlyAppsAndAzure = union(onlyApps, { bypass: 'AzureServices' })");

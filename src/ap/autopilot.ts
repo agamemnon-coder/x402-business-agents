@@ -8,7 +8,10 @@
 // each item one step. Each step is safe to run twice (the document hash, pushOnce, the ledger's source keys, the
 // executor's approval check, the vault's index) and one process per ledger runs it (a lease). People keep exactly
 // their own acts: a person verifies a new supplier's account, the CFO signs each payment with Face ID. A payment runs
-// without the CFO only through an AloneGate, and only within its limit; the CLI passes none, so every payment waits.
+// without the CFO in two cases, and in both only where Purser's own rules, without a model, read the same as what was filed
+// (./ownReading.ts), because nobody looks here: within the limit to pay alone that is in force in this ledger
+// (../policy/aloneLimit.ts), approved by code when it is planned (./pay.ts payAlone), with no gate needed; or through an
+// AloneGate and within its limit. The CLI passes no gate. With neither, every payment waits.
 
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -35,6 +38,7 @@ import { accrualEntries, accrualPushed, bookable, paymentEntries, pushOnce, reve
 import { apAgentsOn, ensureCoded } from "./coderAgent.js";
 import { purgeQuarantine } from "./fileQuarantine.js";
 import { bookAccrual, ingestDocument, MAX_DOCUMENT_BYTES, recheck, type InboxDeps, type IngestResult, type Source } from "./inbox.js";
+import { readByCodeToo } from "./ownReading.js";
 import { payApInvoice, syncPayments } from "./pay.js";
 import { apInvoice, apInvoices, type ApInvoiceRow } from "./store.js";
 import { checkThenProposePayeeAdd, requestPayeeAddForInvoice } from "./vendors.js";
@@ -44,8 +48,7 @@ import { PayeeNameRefused, type PayeeNameVerifier } from "../airwallex/payeeName
  * What lets a payment run without the CFO's signature. limit: the most one payment may be, in one currency, or null
  * (none: every payment waits for the CFO). approve: records the approval of exactly this proposal's terms. The
  * autopilot, not the gate, decides whether a payment is within the limit; the executor still checks that the terms it
- * runs are the approved ones. This runner's policy has no limit for paying supplier invoices alone, so the CLI passes
- * no gate.
+ * runs are the approved ones. The CLI passes no gate: what it pays alone is within the ledger's own limit (payAlone).
  */
 export interface AloneGate {
   readonly name: string;
@@ -498,6 +501,9 @@ async function proposals(ctx: Ctx): Promise<number> {
       if (failedBefore(db, p.proposal_id, terms)) continue;
       // So does one whose bill a credit note names (src/policy/creditHold.ts).
       if (creditedAloneRefusal(db, p.proposal_id)) continue;
+      // And one that only a model reads as it was filed, or whose invoice is not known here (./ownReading.ts).
+      const bill = db.prepare("SELECT id FROM ap_invoices WHERE proposal_id = ?").get(p.proposal_id) as { id: string } | undefined, inv = bill && apInvoice(db, bill.id);
+      if (!inv || !readByCodeToo(db, inv.doc_sha256, inv)) continue;
       moved += await step(ctx, p.proposal_id, "approve within the limit", async () => {
         gate.approve(db, p.proposal_id, ctx.now());
         return { outcome: "done", detail: `${p.proposal_id} is within ${limit!.currency} ${limit!.amount}, approved by ${gate.name}` };

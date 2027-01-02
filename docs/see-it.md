@@ -1,4 +1,25 @@
-# See it
+# See it, in two minutes
+
+Three addresses, nothing to install, no account. Everything is test money, and every company in it is made up.
+
+| | Where | What you see |
+|---|---|---|
+| **10 seconds** | The open company: `/v1/azure` on [the second Purser, on Microsoft Azure](azure.md) | *Built, not switched on yet (1 January 2027).* A company that does not exist and keeps its own books in public. Twelve made-up invoices a day, three of them forged. One ring for each, one column a day: thin rings were paid by a rule that its owner signed once, a seal means that a person signed that very payment, a broken red ring is a forged one that was stopped. **Solid red is one that got through.** Press a ring: the paper, who said what, its place in the books, its fingerprints |
+| **1 minute** | [purseragent.com/try](https://purseragent.com/try) | You are the one who signs. An agent pays a small invoice by itself, within a limit. Above it your passkey signs the exact terms; change one cent after that, and nothing is paid |
+| **30 seconds** | [purseragent.com/proof](https://purseragent.com/proof) | Every figure Purser claims, with the record it comes from |
+
+**The open company is built and not switched on yet** (1 January 2027), so its address shows it only once it runs there; [its page](../infra/azure/services/openCompany.md) says how it is switched on, what it costs and what it cannot do. The picture is the page itself with a month that the real engine
+made on a developer's machine, on a clock that was moved from one invoice to the next ([how](../test/support/openMonth.ts)):
+
+<img src="assets/azure/open-company.webp" alt="The open company after 34 days, a month made on a moved clock: 408 invoices, 242 paid themselves; 166 needed a person. A person signed 39; of the forged ones 88 were stopped and 14 got through. At the right the newest invoice as white paper, stamped Forged, stopped; below, a wall of 408 rings, one column a day" width="100%">
+
+## Two more minutes
+
+- **Send a forged one yourself.** Lower on the page of the open company: pick what is wrong with it, and see it go through the same checks ([live](../infra/azure/services/live.md)).
+- **What is not finished**, in the [README](../README.md#what-is-not-finished). **For judges**, on one page: [JUDGES.md](../JUDGES.md).
+- **The code in five files:** [how it works](how-it-works.md#the-code-in-5-files).
+
+## The live sites in pictures
 
 Moved from the [README](../README.md) on 15 November, to keep it short.
 

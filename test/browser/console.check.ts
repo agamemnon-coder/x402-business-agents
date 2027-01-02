@@ -1280,7 +1280,7 @@ async function guestPass() {
     ok((await p.locator(".rg-cards .rg-sp").count()) === 3 && await p.locator(".rg-cards .rg-open").count() === 0 && !(await p.isVisible("#foot")) && /above its limit/.test(await p.locator(".rg-head p").innerText()), `${tag}: under each card what it spent and no second way in, above them that no agent spends above its limit, no line at the foot`);
     if (shots) await p.screenshot({ path: join(shots, `agents-${tag.replace(/[^a-z0-9]+/gi, "-")}.png`), fullPage: true });
     await p.locator(".rg-page > details.rg-fold > summary").last().click();
-    ok(await regRows.count() === 12 && (await p.locator(".rg-page [id^=roster-]").count()) === 12, `${tag}: behind the line, the register of every agent (12 rows, the three that read and book among them); each agent has one way in`);
+    ok(await regRows.count() === 13 && (await p.locator(".rg-page [id^=roster-]").count()) === 13, `${tag}: behind the line, the register of every agent (13 rows, the four that hold no card among them); each agent has one way in`);
     // A phone shows the registry as a list without column headers; the headers sort from a tablet up.
     if (await p.locator("table.rg-table thead").isVisible()) {
       await p.locator("table.rg-table th button.gt-s").nth(3).click();

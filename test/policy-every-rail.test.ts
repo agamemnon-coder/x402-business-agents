@@ -37,6 +37,7 @@ const CASES: Case[] = [
   { key: /^limits\.all_rails_day$/, test: "all-rails-limit.test.ts", else: all("signed", "one_key", "one_key") },
   { key: /^ap\.alone_eur$/, test: "formal-policy-conformance.test.ts", named: "aloneLimit", same: ["gateway"], else: { card: "other_rail", alta: "other_rail" } },
   { key: /^ap\.alone_(hour_eur|day_eur|hour_count)$/, test: "alone-company-cap.test.ts", else: PAYOUT },
+  { key: /^ap\.self_pay$/, test: "self-pay.test.ts", named: "KEY", else: PAYOUT },
   { key: /^ap\.structuring_hours$/, test: "structuring.test.ts", else: PAYOUT },
   { key: /^freeze$/, test: "agent-cards-refusals.test.ts", else: AGENTS_STOP },
   { key: /^(stop|pause)\.x$/, test: "holds-card.test.ts", named: "stop.", else: AGENTS_STOP },

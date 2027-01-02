@@ -52,6 +52,9 @@ const PUBLIC: Record<string, string> = {
   "GET /v1/connections": "the catalogue of connections: no company's data",
   "POST /v1/auth/cfo-stop/challenge": "a one-time challenge for the page /cfo-stop, bound to nobody, stored nowhere; under the sign-in limit per address",
   "POST /v1/auth/cfo-stop": "a CFO an owner shut out has no session: their own passkey over that challenge is the authority, and it only ever stops something (cloud/src/cfoStop.ts); every refusal is a sign-in's 401",
+  "GET /v1/its-me/stage/{id}": "the page for the meeting of \"Ask for the key\": its address (192 random bits, given to the asker) is the credential; a first name, the two digits and how it ended, no company and no amount (cloud/src/askKey.ts)",
+  "GET /v1/its-me/answer/{id}": "the page of whoever is asked for their key: its address (192 random bits, sent to that person alone) is the credential; who asks and until when, never the digits",
+  "POST /v1/its-me/answer/{id}": "that person's own passkey over a statement of this one question is the authority; it signs nobody in, and approves and pays nothing",
   "POST /v1/auth/challenge": "the passkey sign-in's first step (rate limited per address)",
   "POST /v1/auth/login": "the passkey sign-in (rate limited per address)",
   "POST /v1/auth/enrol": "a passkey enrolment: its single-use secret is the credential",
@@ -164,8 +167,8 @@ describe("sensitive settings are step-up routes", () => {
     // a difference with the bank, an owner's, the CFO's or the clerk's (test/cloud-recon-exceptions.test.ts),
     // a waiting change (test/loosening-waits.test.ts), and what a person says they read (test/ai-told.test.ts).
     // 29 Dec: the tick that Purser may read an uploaded invoice is an owner's, in person (test/own-read-consent.test.ts "who may tick it").
-    // 31 Dec: so is the payment day (test/team-base-routes.test.ts).
-    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k.startsWith("POST /v1/company/own-read") || k === "POST /v1/payday" ? "admin" : k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/engine/reconciliation/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/books\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
+    // 31 Dec: so is the payment day (test/team-base-routes.test.ts). 1 Jan: and the last mail as it came in, whole (test/cloud-mailbox.test.ts); a question for a key is anybody's who signed in (test/ask-key.test.ts).
+    for (const k of SESSION_WRITE_ROUTES) { expect(table.get(k)?.need, k).toBe(k.startsWith("POST /v1/company/own-read") || k === "POST /v1/payday" || k === "GET /v1/mail/mailbox/{id}" ? "admin" : k === "POST /v1/engine/payment-stop" || k === "POST /v1/engine/person-search" || k === "POST /v1/me/ai-told" || / \/v1\/its-me(?:\/\{id\})?$/.test(k) || k.startsWith("POST /v1/waiting/") || k.startsWith("POST /v1/engine/reconciliation/") || k.startsWith("POST /v1/incidents") ? "read" : /^POST \/v1\/(?:books|month-end)\/|\/booking$/.test(k) ? "books" : "ap"); expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || SESSION_ONLY_ROUTES.has(k), k).toBe(false); }
     // Round 7: the routes that end a hold take a bound one-time passkey confirmation in the route instead of a step-up
     // (cloud/src/holdActions.ts; test/cloud-clone-routes.test.ts): session-only, an owner's, never on a step-up list.
     for (const k of SESSION_ONLY_ROUTES) expect(STEP_UP_ROUTES.has(k) || ALWAYS_STEP_UP_ROUTES.has(k) || BOUND_ACTION_ROUTES.has(k), k).toBe(true);

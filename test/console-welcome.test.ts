@@ -130,7 +130,7 @@ describe("the first steps of a sandbox company", () => {
     expect(why(small, pl)).toEqual({ alone: true, why: "n_alone EUR500" });
     // It may be the same bill as another one (1 Jan 2027, cloud/src/sameBill.ts): never said to be paid alone, unless a person said that it is another bill.
     const two = (other_bill: boolean) => lim(true, { total: "20.00", double: { id: "AP-0001", answered: other_bill ? "other_bill" : null } }); expect([why(two(false)), why(two(true)).alone, why({ ...small, double: { id: "AP-0001", answered: null } }, pl).alone]).toEqual([{ alone: false, why: "n_check w_two AP-0001" }, true, false]);
-    expect(asks.length).toBe(10);
+    expect(asks.length).toBe(12); // 1 Jan 2027: and VAT where none is expected, and a bill that names a closed order
     // And the one rule beside that list: text that tries to steer its reader is never paid without a person (src/ap/pay.ts).
     expect(readFileSync("src/ap/pay.ts", "utf8")).toContain('if (inv.findings.some((f) => f.code === "instructions_in_document")) return { by: "code"');
     // Nor one the Checker held or refused before (24 Dec 2026).

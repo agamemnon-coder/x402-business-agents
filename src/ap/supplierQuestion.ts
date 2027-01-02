@@ -51,8 +51,8 @@ export const NEVER_ASK: ReadonlySet<string> = new Set([
 ]);
 /** Everything else the checks can find: as a stop there is no mail, as a note it says nothing about one. */
 export const OTHER_CODES: ReadonlySet<string> = new Set([
-  "duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "opened_again", "credited_by_note", "old_invoice",
-  "ambiguous_total", "vat_unclear", "reference_wrong", "corrected", "cleared_by_person", "amount_not_expected", "unusual_amount", "unusual_for_supplier",
+  "duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "opened_again", "credited_by_note", "old_invoice", "vat_not_expected", "far_above_usual",
+  "ambiguous_total", "vat_unclear", "reference_wrong", "corrected", "cleared_by_person", "amount_not_expected", "order_closed", "unusual_amount", "unusual_for_supplier",
   "no_text", "not_read_in_full", "text_not_read", "read_from_scan", "einvoice_long_line", "ai_unavailable", "ai_reading_refused",
   "not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "reminder_words", "credit_words", "receipt_words", "direct_debit", "overdue",
   "country_not_paid", "currency_not_paid", "payment_not_planned", "payment_planned_later", "conversion_unanswered", "bank_file_given_back",

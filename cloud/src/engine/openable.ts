@@ -13,6 +13,7 @@
 //     its row in one transaction (../try/start.ts, ../try/pilotFive.ts) and the row is never deleted (a sweep marks it),
 //     so a missing row is only a company the platform or a test made by hand, which the swept mark still covers.
 // A row that cannot be read refuses as well (fail closed). Reads only; every query names the company.
+import { kybOf } from "../pilotKyb.js";
 import type { Sql } from "../store.js";
 
 export class EngineClosed extends Error {
@@ -22,8 +23,13 @@ export class EngineClosed extends Error {
 export const ERASED_WORDS = "this company was erased: its engine does not open again";
 const TRY_ID = /^t_try_[0-9a-f]{16}$/;
 
-/** The company's name and language when its engine may open; throws EngineClosed (or the read's own error) otherwise. */
-export async function openableCompany(sql: Sql, tenantId: string, now: Date): Promise<{ name: string; language: string }> {
+/** Where its identity check says the company is established (two letters), or null: none was made, or it cannot be read. Only a note depends on it. */
+async function establishedIn(sql: Sql, tenantId: string): Promise<string | null> {
+  try { const country = (await kybOf(sql, tenantId))?.country ?? ""; return /^[A-Z]{2}$/.test(country) ? country : null; } catch { return null; }
+}
+
+/** The company's name and language, and its country where that is known, when its engine may open; throws EngineClosed (or the read's own error) otherwise. */
+export async function openableCompany(sql: Sql, tenantId: string, now: Date): Promise<{ name: string; language: string; country: string | null }> {
   const company = await sql.first<{ name: string; language: string }>("SELECT name, language FROM tenants WHERE id = ?", [tenantId]);
   if (!company) throw new Error("no such company");
   if (company.name === "[purged]" || company.name === "[swept]") throw new EngineClosed(ERASED_WORDS);
@@ -31,5 +37,5 @@ export async function openableCompany(sql: Sql, tenantId: string, now: Date): Pr
     const t = await sql.first<{ expires_at: string; wiped_at: string | null }>("SELECT expires_at, wiped_at FROM try_companies WHERE tenant_id = ?", [tenantId]);
     if (t && (t.wiped_at || t.expires_at <= now.toISOString())) throw new EngineClosed("this test company is gone: its engine does not open again");
   }
-  return { name: company.name, language: company.language };
+  return { name: company.name, language: company.language, country: await establishedIn(sql, tenantId) };
 }

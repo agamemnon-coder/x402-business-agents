@@ -1,7 +1,7 @@
 // Where the payment of an invoice stands, from the company's own copy of the record: the one rule that the first screen (./portalHome.ts),
 // Ask Purser, the AI clients, Teams, a flow and every paper read, so that no two of them say different things of one payment. In a file of
 // its own, as those that count invoices (./pilotFigures.ts) and that show them both need it. It only reads.
-import { bySeq, hasBankLine, leftOpen, ofMany as ofSubjects, openRequests, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf, type Bill } from "./billState.js";
+import { bankSaid, bySeq, hasBankLine, leftOpen, ofMany as ofSubjects, openRequests, OUT_BEFORE_RESTORE, SENT_BEFORE_RESTORE, unsettledOf, type Bill } from "./billState.js";
 import type { TenantDb } from "./tenant.js";
 
 export { ofMany as ofSubjects } from "./billState.js";
@@ -22,10 +22,12 @@ const sub = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
  *                request of the invoice may have paid it (./billState.ts)
  *   nothing_out  decided, it did not go through, and the record PROVES that nothing of it is out (./billState.ts nothingOut): its payout
  *                ended at the bank, or it is a line of a batch that stopped before this one began. Not paid; a person looks at it
+ *   sent_back    the company's own bank sent the money back, on the day `on`. That is all that is known: that bank can take it back again, so it is
+ *                never called not paid, and never said to have nothing out. A person looks at the bank
  *   refused_there  rejected, recalled or blocked in Airwallex's own approval workflow: not paid; a person cancels or resubmits it there
  */
-export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "nothing_out" | "refused_there";
-export interface Standing { stand: Stand; check?: string }
+export type Stand = "signed" | "alone" | "running" | "no_channel" | "guard" | "blocked" | "unfinished" | "nothing_out" | "sent_back" | "refused_there";
+export interface Standing { stand: Stand; check?: string; on?: string | null }
 /** On its way: nothing more is asked of anybody. The other stands wait for a person. */
 export const ON_ITS_WAY: ReadonlySet<Stand> = new Set(["signed", "alone", "running"]);
 const STAND_EVENTS = ["proposal.cosigned", "proposal.approved", "proposal.within_limit", "proposal.executing", "proposal.executed", "proposal.failed", "proposal.needs_reapproval", "proposal.cancelled", "proposal.expired", "proposal.rejected",
@@ -91,13 +93,25 @@ export async function paymentStands(db: TenantDb, waiting: readonly { id: string
 
 /** The same for invoices of any status, as every answer in words needs it: one that is not paid, and does not wait for a
  *  signature, is `unfinished` when a payment of it may be out. A file for the company's own bank says its own state. One that a person
- *  closed as paid another way is paid, here as in every figure; that Purser may have paid it as well is said beside that (paidTwice). */
-export async function standsOf(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null }[]): Promise<Map<string, Standing>> {
+ *  closed as paid another way is paid, here as in every figure; that Purser may have paid it as well is said beside that (paidTwice).
+ *  Whoever gives `own_bank` and `unmatched_lines` with them, as the invoice has them, gets what the own bank said as well (./billState.ts bankSaid): one that bank
+ *  paid is not in the answer, as any other that is paid. */
+export async function standsOf(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null; own_bank?: unknown; unmatched_lines?: unknown }[]): Promise<Map<string, Standing>> {
   const out = await paymentStands(db, items.filter((i) => i.status === "waiting_cfo").map((i) => ({ id: i.id, body_json: JSON.stringify({ proposal_id: i.proposal_id ?? null }) })));
   const rest = items.filter((i) => i.status !== "waiting_cfo" && i.status !== "paid" && i.status !== "paid_elsewhere"), at = new Map(rest.map((i) => [i.id, i]));
   for (const [id, u] of await unsettledOf(db, rest.map((i) => ({ id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null })))) {
     if (leftOpen(at.get(id)!, u)) out.set(id, { stand: "unfinished" });
   }
+  return withBank(out, items);
+}
+/** The day the own bank gave for a return, if it gave one. */
+export const sentBackOn = (i: { own_bank?: unknown }): string | null => { const on = sub(i.own_bank).on; return typeof on === "string" && /^\d{4}-\d{2}-\d{2}/.test(on) ? on.slice(0, 10) : null; };
+/**
+ * What the company's own bank said goes before what Purser's own log says of a payment: one it paid stands nowhere any more, as any other that is paid.
+ * That money came back is said of one payment only: another one of the same bill that may be out (a file that was thrown away and carried out all the same) stays so.
+ */
+export function withBank(out: Map<string, Standing>, items: readonly { id: string; status?: string; own_bank?: unknown; unmatched_lines?: unknown }[]): Map<string, Standing> {
+  for (const i of items) { const s = bankSaid(i); if (s === "paid") out.delete(i.id); else if (s === "unsure") out.set(i.id, { stand: "unfinished" }); else if (s && out.get(i.id)?.stand !== "unfinished") out.set(i.id, { stand: "sent_back", on: sentBackOn(i) }); }
   return out;
 }
 
@@ -105,6 +119,12 @@ export async function standsOf(db: TenantDb, items: readonly { id: string; statu
 export async function paidTwice(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null }[]): Promise<Set<string>> {
   const open = await unsettledOf(db, items.filter((i) => i.status === "paid_elsewhere").map((i) => ({ id: i.id, status: "paid_elsewhere", proposal_id: i.proposal_id ?? null })));
   return new Set([...open].filter(([, u]) => u.some((x) => x.why !== "unread")).map(([id]) => id));
+}
+
+/** Of these invoices those that the company's own bank paid, and of which another payment, by Purser, may be out as well: paid, and somebody looks at the bank whether twice. */
+export async function paidByBankToo(db: TenantDb, items: readonly { id: string; status?: string; proposal_id?: string | null; own_bank?: unknown; unmatched_lines?: unknown }[]): Promise<Set<string>> {
+  const at = new Map(items.filter((i) => bankSaid(i) === "paid").map((i) => [i.id, { id: i.id, status: i.status ?? "", proposal_id: i.proposal_id ?? null }])); if (!at.size) return new Set();
+  return new Set([...await unsettledOf(db, [...at.values()])].filter(([id, u]) => leftOpen(at.get(id)!, u.filter((x) => x.why !== "unread"))).map(([id]) => id));
 }
 
 /** Of these invoices those of which a payment may be out, and nobody knows (`unfinished`): never to be said to wait, to be stopped, or not to be paid. */

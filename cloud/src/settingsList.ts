@@ -12,6 +12,7 @@ import { t as tr, type Key } from "../../src/ui/i18n.js";
 import { CO_WORDS } from "./consoleCompany.js";
 import { EVENTS_CARD_WORDS } from "./consoleEvents.js";
 import { ENCRYPTED_WORDS } from "./consoleEncrypted.js";
+import { MAILBOX_WORDS } from "./mailboxCard.js";
 import { LAPTOP_WORDS } from "./consoleLaptops.js";
 import { OWN_BANK_PAGE_WORDS } from "./consoleOwnBank.js";
 import { SHADOW_WORDS } from "./consoleShadow.js";
@@ -53,6 +54,7 @@ export const SETTINGS: readonly SettingsGroup[] = [
   { key: "company", group: "company", icon: "landmark", h: k("cs.set.s.company"), sub: ["Name, invoice address and language", "Naam, factuuradres en taal"], cards: [
     { id: "company-details", h: k("cs.set.s.company"), see: "all", find: "name address naam adres" },
     { id: "invoice-address", h: k("cs.inbox"), see: "all", row: true, find: "invoice e-mail address forward factuur e-mailadres doorsturen" },
+    { id: "mailbox", h: [MAILBOX_WORDS.en.h, MAILBOX_WORDS.nl.h], see: "ownerReal", find: "outlook gmail icloud redirect omleiden" },
     { id: "company-language", h: k("cs.language_company"), see: "owner", row: true, find: "language taal english dutch engels nederlands" },
   ] },
   { key: "ownbank", group: "company", icon: "wallet", h: from(OWN_BANK_PAGE_WORDS, "set_h"), sub: ["The account a bank file pays from", "De rekening waar een bankbestand van betaalt"], cards: [

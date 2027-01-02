@@ -3,6 +3,7 @@
 // audit log; the supplier's own total line from the stored document; and which actions the page may offer, with the
 // reason when one is closed. The reading's account is masked as on the list (publicInvoice).
 
+import { boxesIn } from "./scanName.js";
 import { batchesOf } from "../policy/batchLines.js";
 import { readTranscription } from "../db/ledgerSeal.js";
 import type { DB } from "../db/open.js";
@@ -21,12 +22,12 @@ import { apInvoice, type ApStatus, type Finding } from "./store.js";
 /** The checks, in the order the page lists them, and the finding codes that mean each one did not pass. */
 export const CHECKS: readonly { key: string; title: string; codes: readonly string[] }[] = [
   { key: "document", title: "A supplier invoice, readable", codes: ["not_an_invoice", "maybe_a_bill", "receipt", "credit_note", "reminder", "reminder_words", "credit_words", "receipt_words", "no_text", "not_read_in_full", "read_from_scan"] },
-  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "vat_unclear", "reference_wrong", "corrected"] },
+  { key: "fields", title: "Every field read, and the amounts add up", codes: ["missing_fields", "sum_mismatch", "totals_mismatch", "ambiguous_total", "vat_unclear", "vat_not_expected", "reference_wrong", "corrected"] },
   { key: "duplicate", title: "Not paid or filed before", codes: ["duplicate", "possible_duplicate", "rejected_before", "negotiated_before", "paid_claim", "ksef_part_paid", "ksef_settlement", "peppol_prepaid", "direct_debit"] },
   { key: "supplier", title: "A supplier on file", codes: ["new_supplier", "unknown_vendor", "lookalike_vendor", "mixed_scripts", "payee_blocked"] },
   { key: "bank", title: "Bank details valid and as on file", codes: ["no_bank_details", "iban_invalid", "bank_details_invalid", "bank_details_changed", "account_name_mismatch", "account_currency", "bic_unclear", "earlier_account_unread"] },
   { key: "fraud", title: "No signs of invoice fraud", codes: ["possible_fraud", "pressure_language", "bank_change_language", "sender_unverified", "came_by_flow", "came_unseen", "hidden_text", "released_file"] },
-  { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["unusual_amount"] },
+  { key: "amount", title: "Not far above this supplier's earlier invoices, if there are any", codes: ["far_above_usual", "unusual_amount"] },
   { key: "route", title: "A currency and country Purser pays", codes: ["currency_not_paid", "country_not_paid", "payment_not_planned"] },
   { key: "due", title: "Not past its due date", codes: ["overdue"] },
 ];
@@ -74,7 +75,7 @@ export interface ScanView { agreed: boolean; differ: string[]; readings: number;
 export function scanView(db: DB, id: string): ScanView | null {
   const r = db.prepare("SELECT agreed, differ_json, boxes_json, readings, model FROM ap_scan_readings WHERE invoice_id = ?").get(id) as
     { agreed: number; differ_json: string; boxes_json: string; readings: number; model: string } | undefined;
-  return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: JSON.parse(r.boxes_json) as Box[] } : null;
+  return r ? { agreed: r.agreed === 1, differ: JSON.parse(r.differ_json) as string[], readings: r.readings, model: r.model, boxes: boxesIn(r.boxes_json) } : null;
 }
 
 /** The words of a scan's pages as they were read, or null (none kept, or no scan). Throws where they are kept encrypted and do not open. */

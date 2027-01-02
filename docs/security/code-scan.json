@@ -1,9 +1,9 @@
 {
  "note": "npm run code-scan -- --write (scripts/code-scan.ts); each change is reviewed with the code that makes it",
  "totals": {
-  "network": 261,
+  "network": 263,
   "process": 160,
-  "file-write": 545,
+  "file-write": 550,
   "dynamic-code": 19,
   "time-literal": 58,
   "opaque-blob": 1,
@@ -74,7 +74,8 @@
    "process": 2
   },
   "src/ap/pdfTextProcess.ts": {
-   "process": 2
+   "process": 2,
+   "file-write": 1
   },
   "src/ap/pdfTextPurserOs.ts": {
    "process": 2,
@@ -100,6 +101,9 @@
   },
   "src/autonomy/teamProfiles.ts": {
    "process": 2
+  },
+  "src/azure/agents.ts": {
+   "network": 1
   },
   "src/azure/ask.ts": {
    "network": 1
@@ -239,6 +243,9 @@
   "src/cli/awxSwitchOn.ts": {
    "file-write": 2
   },
+  "src/cli/azureAgentsEval.ts": {
+   "file-write": 1
+  },
   "src/cli/azureAskEval.ts": {
    "file-write": 1
   },
@@ -246,6 +253,9 @@
    "process": 3
   },
   "src/cli/azureReadersEval.ts": {
+   "file-write": 1
+  },
+  "src/cli/azureScansEval.ts": {
    "file-write": 1
   },
   "src/cli/backupDrill.ts": {
@@ -753,6 +763,9 @@
    "dynamic-code": 1,
    "time-literal": 1
   },
+  "src/evals/azureAgents.ts": {
+   "file-write": 2
+  },
   "src/evals/chainSoak.ts": {
    "file-write": 2
   },
@@ -1166,6 +1179,9 @@
   },
   "cloud/src/ask/page.ts": {
    "network": 2
+  },
+  "cloud/src/askKeyPage.ts": {
+   "network": 1
   },
   "cloud/src/auth.ts": {
    "credential": 1

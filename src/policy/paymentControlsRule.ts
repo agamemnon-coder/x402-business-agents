@@ -16,6 +16,19 @@ export const COOLING_HOURS_KEY = "payee.cooling_hours";
 export const COOLING_SMALL_KEY = "payee.cooling_small_eur";
 export const MICRO_VERIFY_KEY = "payee.micro_verify";
 
+/**
+ * Why a control nobody can complete is not switched on, or made to hold more (1 Jan 2027): it is built and tested, and no
+ * page or command reaches its second half, so every payment it holds would wait for ever. Null for any other change. Who
+ * has one on keeps it, and may loosen it or switch it off as before.
+ */
+export function neverCompleted(c: { key: string; from: string; to: string }): string | null {
+  if (c.key !== SECOND_CHANNEL_KEY && c.key !== MICRO_VERIFY_KEY) return null;
+  if (c.to === "" || c.to === "off" || paymentControlLoosens(c.key, c.from, c.to) !== false) return null;
+  return c.key === SECOND_CHANNEL_KEY
+    ? "no page or command registers a second device or takes the second confirmation yet, so every payment from this amount up would wait for ever"
+    : "no page or command sends the one cent or takes its code yet, so a new or changed account could never be paid";
+}
+
 /** The cooling-off periods the CFO may choose, in hours; "0" is off. */
 export const COOLING_HOURS_CHOICES = ["0", "24", "48", "72", "120", "168"] as const;
 /** The maximum ages of a secure-time measurement the CFO may choose, in seconds. */

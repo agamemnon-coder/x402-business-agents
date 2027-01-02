@@ -170,6 +170,8 @@ const EN = {
   "finding.credited_by_note": "a credit note names this bill; carrying on pays the full amount",
   "finding.account_denied_before": "another supplier told you this bank account is not theirs",
   "finding.old_invoice": "a bill more than half a year old; it may have been paid before",
+  "finding.vat_not_expected": "VAT that was not expected from this supplier; ask why before you pay",
+  "finding.far_above_usual": "far above all this supplier asked before; check what was ordered",
   "finding.earlier_account_unread": "an earlier invoice of this supplier cannot be opened now, so its account was not compared with this one; ask the supplier whether it ever was another one",
   "finding.no_bank_details": "no bank details on the invoice",
   "finding.no_text": "Purser could not read this. Type the amounts yourself, or upload the PDF your supplier sent.",
@@ -205,6 +207,7 @@ const EN = {
   "finding.unknown_vendor": "the supplier is not known",
   "finding.unusual_amount": "an amount unusual for this supplier",
   "finding.amount_not_expected": "not the amount that was expected",
+  "finding.order_closed": "its order is closed",
   "finding.canary_account": "it asks to be paid to an account planted to catch fraud; nothing is paid",
   "finding.ksef_rule": "this Polish e-invoice breaks a rule of its format; a person checks it with the supplier",
   "finding.ksef_several_accounts": "the e-invoice names more than one account to pay; a person picks the one on file",
@@ -851,7 +854,7 @@ const EN = {
   "cs.quota.waiting_typed": "These did not pass the sender checks, so the name can be anyone's: {who}. Expect an invoice from one of them? Ask them for it at an address you know, and upload it.",
   "cs.quota.ask": "To go on sooner, ask Purser to raise your quota in the Feedback box below.",
   "cs.quota.near": "{used} of this month's {quota} invoices used. At {quota}, nothing more is filed until {reset}; if you need more, ask Purser in the Feedback box below.",
-  "cs.mp.lede": "The pages outside accounts payable: Receivables, Agents and Tokenisation. Hiding them changes only the menu; a link to one still opens it.",
+  "cs.mp.lede": "The pages outside accounts payable: Receivables and Tokenisation. Hiding them changes only the menu; a link to one still opens it.",
   "cs.mp.show": "Show them in the menu",
   "cs.mp.saved": "Saved: the menu follows it for everyone in the company.",
   "cs.sel.select": "Select {id}",
@@ -977,8 +980,7 @@ const EN = {
   "cs.oidc.st.not_linked": "not linked",
   "cs.oidc.link": "Link (Face ID)",
   "cs.oidc.unlink": "Unlink",
-  "cs.inbox.forward": "Forward supplier invoices from Gmail or Outlook to this address; Purser files each PDF. How: docs/integrations/email-forwarding.md.",
-  "cs.inbox.gmail_code": "Gmail's forwarding confirmation code: {code} (for {gmail}). Enter it in Gmail, Settings, Forwarding.",
+  "cs.inbox.forward": "Suppliers can mail here. Your own mailbox can hand their invoices on too.",
   "cs.chat.title": "Slack and Teams",
   "cs.chat.lede": "Paste your own Slack incoming webhook or Teams Workflow URL. Purser then posts there when a payment waits for the CFO, when an invoice is paid and when the books are closed. A message links to Purser Cloud; it never approves anything.",
   "cs.chat.name.slack": "Slack",
@@ -3173,6 +3175,8 @@ const NL: { readonly [K in Key]: string } = {
   "finding.offer_line": "Er staat",
   "finding.credited_by_note": "een creditnota noemt deze factuur; ga je door, dan betaal je het volle bedrag",
   "finding.account_denied_before": "een andere leverancier zei dat dit rekeningnummer niet van hen is",
+  "finding.vat_not_expected": "btw die van deze leverancier niet verwacht was; vraag waarom voordat je betaalt",
+  "finding.far_above_usual": "veel meer dan deze leverancier ooit vroeg; controleer wat er besteld is",
   "finding.old_invoice": "een factuur van meer dan een half jaar oud; misschien is hij al betaald",
   "finding.earlier_account_unread": "een eerdere factuur van deze leverancier is nu niet te openen, dus de rekening daarop is niet vergeleken met deze; vraag de leverancier of het ooit een andere was",
   "finding.no_bank_details": "geen bankgegevens op de factuur",
@@ -3209,6 +3213,7 @@ const NL: { readonly [K in Key]: string } = {
   "finding.unknown_vendor": "de leverancier is niet bekend",
   "finding.unusual_amount": "een ongewoon bedrag voor deze leverancier",
   "finding.amount_not_expected": "niet het bedrag dat verwacht werd",
+  "finding.order_closed": "de order is gesloten",
   "finding.canary_account": "hij vraagt om betaling op een rekening die is neergezet om fraude te vangen; er wordt niets betaald",
   "finding.ksef_rule": "deze Poolse e-factuur klopt niet met de regels van zijn formaat; een mens controleert hem bij de leverancier",
   "finding.ksef_several_accounts": "de e-factuur noemt meer dan een rekening; een mens kiest de rekening die al bekend is",
@@ -3838,7 +3843,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.quota.waiting_typed": "Deze e-mails kwamen niet door de afzendercontrole; de naam kan dus door iedereen zijn getypt: {who}. Verwacht je een factuur van een van hen? Vraag erom op een adres dat je kent en upload hem.",
   "cs.quota.ask": "Wil je eerder verder, vraag Purser dan in het feedbackvak hieronder je maximum te verhogen.",
   "cs.quota.near": "{used} van de {quota} facturen van deze maand gebruikt. Bij {quota} neemt Purser tot {reset} geen nieuwe facturen meer aan; heb je meer nodig, vraag het Purser in het feedbackvak hieronder.",
-  "cs.mp.lede": "De pagina's buiten crediteuren: Debiteuren, Agents en Tokenisatie. Verbergen verandert alleen het menu; een link naar zo'n pagina opent die nog steeds.",
+  "cs.mp.lede": "De pagina's buiten crediteuren: Debiteuren en Tokenisatie. Verbergen verandert alleen het menu; een link naar zo'n pagina opent die nog steeds.",
   "cs.mp.show": "Toon ze in het menu",
   "cs.mp.saved": "Opgeslagen: het menu volgt dit voor iedereen in het bedrijf.",
   "cs.sel.select": "{id} selecteren",
@@ -3964,8 +3969,7 @@ const NL: { readonly [K in Key]: string } = {
   "cs.oidc.st.not_linked": "niet gekoppeld",
   "cs.oidc.link": "Koppelen (Face ID)",
   "cs.oidc.unlink": "Ontkoppelen",
-  "cs.inbox.forward": "Stuur leveranciersfacturen vanuit Gmail of Outlook door naar dit adres; Purser verwerkt elke pdf. Hoe: docs/integrations/email-forwarding.md.",
-  "cs.inbox.gmail_code": "Bevestigingscode van Gmail voor doorsturen: {code} (voor {gmail}). Vul hem in bij Gmail, Instellingen, Doorsturen.",
+  "cs.inbox.forward": "Leveranciers kunnen hierheen mailen. Je eigen mailbox kan hun facturen ook doorgeven.",
   "cs.chat.title": "Slack en Teams",
   "cs.chat.lede": "Plak je eigen Slack-webhook of Teams-workflow-URL. Purser plaatst daar een bericht als een betaling op de CFO wacht, als een factuur betaald is en als de boeken zijn afgesloten. Een bericht linkt naar Purser Cloud; het keurt nooit iets goed.",
   "cs.chat.name.slack": "Slack",
@@ -6056,6 +6060,12 @@ export const DATA_NL: { readonly [field: string]: readonly (readonly [string, st
     `^([\\s\\S]+) is not on file as a supplier yet: a person verifies its bank details with the supplier, then the CFO approves it with Face ID${request}$`,
     `$1 is nog geen bekende leverancier: iemand controleert de bankgegevens bij de leverancier, daarna keurt de CFO hem goed met Face ID${nl}`]),
   "finding.amount_not_expected": ORDER_NL,
+  "finding.order_closed": [
+    ["^It names order (.+?), which is closed\\.$", "Er staat order $1 op, en die is gesloten."],
+    ["^order (.+?) is closed; (\\S+ \\S+) of this bill never came in$", "order $1 is gesloten; voor $2 van deze factuur is nooit iets binnengekomen"],
+    ["^order (.+?) is closed; a person looks whether this bill is still right$", "order $1 is gesloten; iemand kijkt of deze factuur nog klopt"],
+    ["^order (.+?) is closed, and nobody said which order this bill is for$", "order $1 is gesloten, en niemand zei bij welke order deze factuur hoort"],
+  ],
   // 25 Dec 2026: what the e-mail a bill came in says (src/ap/mailWords.ts), and a bill asked in another way than its total (src/ap/askedOtherwise.ts).
   "finding.bank_change_language": [
     ["^the e-mail it came in announces a change of bank: (.+)$", "de e-mail bij deze factuur meldt een andere bankrekening: $1"],
@@ -6263,7 +6273,7 @@ export function findingNl(f: { code: string; detail: string }): string | null {
   return said === f.detail ? findingSentence(f.code, f.detail) : said;
 }
 /** The findings whose recorded text gives a figure, a name or a reason that the catalogue's words do not. */
-const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier"];
+const FACTS_IN_DETAIL: readonly string[] = ["checker_word_ended", "possible_split", "checker_hold", "checker_reject", "instructions_in_document", "text_not_read", "unusual_amount", "unusual_for_supplier", "vat_not_expected", "far_above_usual"];
 /**
  * Two findings about an invoice's own words that an honest invoice meets too, in plain English: why it waits, and what to do
  * (29 Dec 2026). Only while it waits for a reader; what is recorded stays the engine's sentence, which a page that asks for a

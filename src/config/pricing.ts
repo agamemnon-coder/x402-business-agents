@@ -36,4 +36,4 @@ export const PRICING_LABEL = "Price";
 /** The one sentence about the price. Said word for word wherever the price comes up; it holds no figure. */
 export const PRICING_LINE = "not set yet. The first pilots are free, with test money, and show what fits: a price per job, a subscription or a small fee per payout.";
 /** The sentence with its label, as docs/business/model.md and docs/after-the-kit.md state it. */
-export const PRICING_STATEMENT = `${PRICING_LABEL}: ${PRICING_LINE}`;
+export const PRICING_STATEMENT = /* @__PURE__ */ (() => `${PRICING_LABEL}: ${PRICING_LINE}` as const)();

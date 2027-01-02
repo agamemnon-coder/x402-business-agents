@@ -6,7 +6,7 @@
 
 **Every table Purser creates, by protection level, with the requirements each level carries and where they apply.**
 
-[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![519 tables, each once, by protection level](../assets/badges/tables-519_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 37 tables](../assets/badges/Secret-37_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 283 tables](../assets/badges/Restricted-283_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 199 tables](../assets/badges/Internal-199_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
+[![CI](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/agamemnon-coder/x402-business-agents/actions/workflows/ci.yml?query=branch%3Amain)&nbsp;[![524 tables, each once, by protection level](../assets/badges/tables-524_~C2~B7_each_once~2C_by_level-007f78.svg)](#inventory)&nbsp;[![Secret: 37 tables](../assets/badges/Secret-37_tables-46596a.svg)](#secret)&nbsp;[![Restricted: 286 tables](../assets/badges/Restricted-286_tables-46596a.svg)](#restricted)&nbsp;[![Internal: 201 tables](../assets/badges/Internal-201_tables-007f78.svg)](#internal)&nbsp;[![Test money only](../assets/badges/money-test_only-46596a.svg)](../../README.md#built-with)
 
 [Levels](#levels-and-their-requirements) · [Secret](#secret) · [Restricted](#restricted) · [Internal](#internal) · [Public](#public) · [Inventory](#inventory) · [Key management](key-management.md)
 
@@ -20,12 +20,12 @@ Every table Purser creates, by protection level, with the requirements each leve
 %%{init: {"themeVariables": {"pie1": "#f59e0b", "pie2": "#0ea5e9", "pie3": "#f43f5e"}}}%%
 pie showData
   title The tables by protection level
-  "Restricted" : 283
-  "Internal" : 199
+  "Restricted" : 286
+  "Internal" : 201
   "Secret" : 37
 ```
 
-<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 519 tables, each named once; Restricted 283, Internal 199, Secret 37; none Public.</sub>
+<sub>Record: [the inventory below](data-classification.md#inventory), counted by `test/docs-charts.test.ts`: 524 tables, each named once; Restricted 286, Internal 201, Secret 37; none Public.</sub>
 
 ### Secret
 
@@ -168,11 +168,14 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `bank_statement_clears` | Restricted | `reason`, `cleared_by` | A bank statement line an owner checked with the bank: which line and payment, what the bank said (paid or not; a "not paid" put right with "paid" keeps both rows), why, who and when (src/payouts/ownBank.ts); engine |
 | `bank_statements`, `bank_statement_entries` | Restricted | `iban_last4`, `iban_sha256`, `amount_cents`, `expected_amount_cents`, `remittance` | camt.053 reconciliation (src/payouts/statementRecon.ts): a bank statement imported (its hash, message id, the own account's last four, who imported it: a user or key id) and each of its lines matched to a bank file payout or flagged (the EndToEndId, the amount booked and the amount signed, the counterparty's last four and the SHA-256 of its account, the remittance text as the bank gave it, the outcome); no full IBAN; runner SQLite, engine DO, kept with the books |
 | `ap_booking_changes` | Restricted | `before_json`, `coding_json`, `changed_by`, `reason` | Each change of how a bill is booked (src/ap/changeBooking.ts): the lines before and after, who, when and why; append-only; runner SQLite, engine DO, kept with the books |
+| `month_end_answers` | Restricted | `booking_json`, `by_person` | Since 1 January 2027: what a person answered to a line of the month's end (src/accounting/monthEnd.ts): what is booked with the supplier's name, who (an id) and when; runner SQLite, engine DO, kept with the books |
+| `month_end_waiting` | Restricted | `vendor`, `invoice_no`, `total_cents` | The bills that waited for their supplier when a month was closed (src/accounting/waitingBills.ts); append-only; runner SQLite, engine DO, kept with the books |
 | `book_codes` | Internal | `name` | The company's own ledger accounts, cost centres and VAT codes, their names, and which of Purser's codes each stands for (cloud/src/bookCodes.ts), and who last changed them (an id); D1 (cloud) |
 | `book_export_codes` | Internal | `name` | The code of a journal and of each supplier in the company's own bookkeeping package (cloud/src/bookFiles.ts), with the supplier's name, and who last changed it (an id); D1 (cloud) |
 | `book_exports` | Internal | `by_user` | The files made for the bookkeeping package (cloud/src/bookFiles.ts): who, when, which package and period, the ids of what was in it and the file's SHA-256, never the file; D1 (cloud) |
 | `supplier_questions` | Restricted | `asked_by`, `closed_by`, `no_other_by` | Since 31 December: that a person asked a supplier for a better invoice (cloud/src/questions.ts): the invoice's id, for which findings, who asked and who closed it (ids), when and when to ask again, and which later invoices are not the corrected one (ids) and who said that no other is coming; no text of the mail, no supplier's name and no amount; no check reads it; D1 (cloud) |
 | `payday_settings` | Internal | `set_by` | Since 31 December: the company's payment day, the hour of its message, who set it (an id) and when (cloud/src/payday.ts); D1 (cloud) |
+| `key_checks` | Restricted | `amount`, `asked_by`, `asked_of` | Since 1 January 2027: who asked which colleague for their key in a call, an amount if one was named, the two digits of that call, how it ended and what the passkey signed, 30 days (cloud/src/askKey.ts); D1 (cloud) |
 | `told_messages` | Internal | none | Since 31 December: which message a company was already sent (a day, or a proposal's id) and when, so that two clocks never send it twice; D1 (cloud) |
 | `card_designs` | Internal | `logo` | A company's card design for its agents' cards: colour, initials, preset per agent and an optional small raster logo (no personal data, no card numbers, nothing that moves money); written by an owner or admin, purged with a closed company; D1 (cloud) |
 | `try_metrics`, `try_model`, `try_resv`, `try_spend`, `try_stage`, `try_status`, `try_switches`, `try_tally`, `try_admin_log`, `ts_spend`, `ts_talk`, `ts_chain`, `ts_policy`, `ts_proposals`, `ts_agent_runs`, `ts_tricks` | Internal | `amount`, `data` | The hands-on demo's metrics, switches, spend and stage (made-up companies, no visitor data); D1 (purser-try), relay DO |
@@ -261,6 +264,8 @@ Each table once. Columns: those that hold personal or financial data or a creden
 | `key_renewals` | Secret | `secret_sha256` | Since 26 December: the hash of the next secret of a runner's own sync key, until that secret is used for the first time (cloud/src/keyRenewal.ts); D1 (cloud) |
 | `runner_ended` | Internal | none | Since 26 December: what was ended on a company's own runner (a removed passkey's or agent's id, the SHA-256 of a taken-back payment's terms, a time), each line with the hash of the one before (cloud/src/runnerEnded.ts); D1 (cloud) |
 | `runner_ended_sent` | Internal | none | Since 26 December: how far a runner's list of what was ended reached Purser Cloud: a number, a hash and a time (src/cloudsync/ended.ts); the runner's ledger |
+| `self_pay_runs` | Internal | `cents` | Since 1 January 2027: for each invoice that came in while the CFO's rule for paying by itself was on, whether it was paid or why it waits: ids, a SHA-256, an amount, a time and one word (cloud/src/selfPayRun.ts); D1 (cloud) |
+| `self_pay_kept` | Internal | none | Since 1 January 2027: one hash of that rule, kept outside the engine so a restore brings no older one back (cloud/src/engine/selfPayKept.ts); D1 (cloud) |
 | `approvals_ended` | Internal | none | Since 25 December: each signed payment that was taken back, kept outside the engine so a restore does not run it again: the SHA-256 of its terms and a time; and of the number of each bill a person said no to (cloud/src/engine/approvalsKept.ts); D1 (cloud) |
 | `announced_told` | Internal |  | Since 24 December: which announced change (a new service, a new model: src/lib/announced.ts) the company was told of, when, and the ids of the owners who have the e-mail (cloud/src/announcedTold.ts); no name, address or document; purged with the company; D1 (cloud) |
 | `mail_ends` | Internal |  | Since 24 December: the id of an e-mail that is no bookkeeping, when the owners were asked about it and when its stored message was deleted (cloud/src/mailEnds.ts); nothing of what the mail said; purged with the company; D1 (cloud) |

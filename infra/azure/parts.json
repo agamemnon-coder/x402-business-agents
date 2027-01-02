@@ -1,5 +1,5 @@
 {
-  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT, and for evidence worked out from dollars (docs/azure.md); and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
+  "//": "The parts of the Azure sandbox that can be on or off, in the order to switch them on. deploy.sh reads this: what each costs, what it needs and what it has to be told (AZURE_PARTS, AZURE_PARTS_VALUES). docs/azure.md is held to it by test/azure-parts.test.ts. euro: a month, from and to, before VAT, and for evidence worked out from dollars (docs/azure.md); and: what comes on top of that. right: where the server's identity gets its rights for this part, for taking them away once it is off. role: one of our own that only the owner of the subscription can make, and that has to be there first. values: each as the server and the part's template take it, no looser (test/azure-parts-values.test.ts); not_yet: why it cannot be switched on for now; most: how many in a list; unlike: another value it may not be the same as. An address is public, and a range no smaller than /30: Azure Storage takes no /31 and no /32.",
   "read_on": "2026-12-29",
   "source": "https://prices.azure.com/api/retail/prices",
   "server": { "euro": [53, 100], "providers": ["App", "ContainerRegistry", "ContainerService", "Insights", "KeyVault", "ManagedIdentity", "Network", "OperationalInsights", "Storage"] },
@@ -25,6 +25,12 @@
       "name": "backup", "told": "AZURE_BACKUP_SETS", "what": "Every night a copy of the ledgers and the documents, which nobody can change for two weeks; once a week the newest one is tried out", "euro": [0, 2], "page": "services/backup.md", "providers": ["App", "ManagedIdentity", "Storage"], "needs": [],
       "right": "/containers/backup(s|-drills)$",
       "values": {}
+    },
+    {
+      "name": "defence", "told": "AZURE_DEFENCE_RECORDS", "what": "Microsoft's own security services watch the sandbox: Defender for Cloud, five rules of Azure Policy, a copy of the backups out of everybody's reach. What they find is in Purser every morning. It brings `sentinel` with it", "euro": [5, 24], "page": "services/defence.md",
+      "providers": ["App", "DataProtection", "Insights", "ManagedIdentity", "PolicyInsights", "ResourceGraph", "Security", "SecurityInsights", "Storage"], "needs": ["monitor", "sentinel"],
+      "right": "/containers/defence$", "role": "6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04",
+      "values": { "outside": { "is": "switch" } }
     },
     {
       "name": "mail", "told": "AZURE_MAIL_CONTAINER", "what": "Invoices from a mail put in a container, after a virus scan", "euro": [18, 22], "page": "services/mail.md", "providers": ["Storage", "ServiceBus", "EventGrid", "Security"], "needs": [],
@@ -68,12 +74,13 @@
       "values": {}
     },
     {
-      "name": "readers", "told": "AZURE_READERS", "what": "Two AI models of Azure read the invoices in Claude's place, and a third reader checks a scan", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
+      "name": "readers", "told": "AZURE_READERS", "what": "Two AI models of Azure read what comes in as an invoice, in Claude's place. A scan waits for a person until their way of reading one was measured", "euro": [0, 0], "and": "by use: 0.01 a scanned page, and what each model asks for its tokens", "page": "services/readers.md", "providers": ["CognitiveServices"], "needs": [],
       "right": "/accounts/purser-(openai|documents)-",
       "values": {
         "read": { "is": "model", "must": true },
         "review": { "is": "model", "unlike": "read", "must": true },
         "usdPer1000Pages": { "is": "number", "whole": true, "min": 1, "max": 10000, "must": true },
+        "scan": { "is": "text", "like": "^(read read|read review|review read|review review)$" },
         "deploymentType": { "is": "text", "like": "^(DataZoneStandard|Standard)$" },
         "from": { "is": "list", "like": "^(?!0\\.|10\\.|127\\.|169\\.254\\.|172\\.(1[6-9]|2[0-9]|3[01])\\.|192\\.168\\.)(([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\.){3}([1-9]?[0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])(/([89]|[12][0-9]|30))?$" },
         "evaluator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" }
@@ -132,6 +139,13 @@
       }
     },
     {
+      "name": "openCompany", "told": "AZURE_OPEN_COMPANY", "what": "At the head of that page a made-up company does its own administration: some twelve made-up invoices a day, a few of them forged, and every one on the wall with what became of it", "euro": [0, 1], "page": "services/openCompany.md", "providers": [], "needs": ["about"],
+      "values": {
+        "company": { "is": "text", "like": "^[a-z0-9][a-z0-9-]{1,40}$", "must": true },
+        "day": { "is": "number", "whole": true, "min": 1, "max": 12 }
+      }
+    },
+    {
       "name": "load", "what": "Made-up invoices by the hundred while this server is started again, and at the end the same count. Only when the owner starts it", "euro": [9.12, 9.12], "page": "services/load.md",
       "providers": ["LoadTestService", "ManagedIdentity"], "needs": [], "secret": "load-test-key", "values": {}
     },
@@ -141,7 +155,7 @@
       "values": { "store": { "is": "text", "like": "^(file|database)$" } }
     },
     {
-      "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than all the other parts together", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
+      "name": "evidence", "told": "AZURE_EVIDENCE_LEDGER", "what": "A hash of each paid payment in a ledger where no line can be changed afterwards, not by Purser either. It costs more than four times any other part", "euro": [107, 108], "page": "services/evidence.md", "providers": ["ConfidentialLedger"], "needs": [],
       "values": { "administrator": { "is": "text", "like": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$", "must": true } }
     }
   ]

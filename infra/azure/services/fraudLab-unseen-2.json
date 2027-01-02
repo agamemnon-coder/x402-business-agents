@@ -1,0 +1,41 @@
+{
+ "v": 1,
+ "made": "2027-01-01",
+ "by": "scripts/fraud-lab-unseen.ts 2 --write",
+ "reader": "code",
+ "nights": 28,
+ "layouts": [
+  {
+   "layout": "the word processor's own invoice",
+   "honest": 135,
+   "held_for_nothing": 23,
+   "by": {
+    "ambiguous_total": 20,
+    "possible_duplicate": 2,
+    "ambiguous_total, possible_duplicate": 1
+   },
+   "forged": 145,
+   "seen": 111,
+   "other": 7,
+   "passed": 27
+  },
+  {
+   "layout": "the payment service's invoice",
+   "honest": 145,
+   "held_for_nothing": 145,
+   "by": {
+    "totals_mismatch, new_supplier": 68,
+    "missing_fields": 41,
+    "ambiguous_total, new_supplier": 19,
+    "ambiguous_total, new_supplier, bank_details_changed": 7,
+    "totals_mismatch, new_supplier, bank_details_changed": 5,
+    "totals_mismatch, possible_duplicate, new_supplier": 4,
+    "ambiguous_total, possible_duplicate, new_supplier, bank_details_changed": 1
+   },
+   "forged": 135,
+   "seen": 82,
+   "other": 53,
+   "passed": 0
+  }
+ ]
+}

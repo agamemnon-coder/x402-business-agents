@@ -10,7 +10,7 @@
 import { CLOCK_AHEAD_MS } from "./support/clockAt.js";
 import Database from "better-sqlite3";
 import type { BuildOptions, Plugin } from "esbuild";
-import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,10 +29,11 @@ import { sha256Hex } from "../src/lib/terms.js";
 import { softPasskey } from "../src/metal/softPasskey.js";
 import { challengeFor } from "../src/passkey/webauthn.js";
 import { FakeAuthenticator } from "../src/redteam/authenticator.js";
-import { ALL } from "./fakes/azure.js";
+import { paperOf } from "../src/evals/scanPaper.js";
+import { ALL, PLAN } from "./fakes/azure.js";
 import { ASKS } from "./fakes/azureAsk.js";
 import { BACKUP, DRILLS } from "./support/fakeBlobs.js";
-import { emlWith, pdfOf, scanPdf } from "./fakes/pdf.js";
+import { emlWith, pdfOf } from "./fakes/pdf.js";
 import { IDENTITY } from "./fakes/azureVault.js";
 import { AzureWorld, CHANNEL, SERVICES, SLY, type Service } from "./support/azureWorld.js";
 import { boundProof, ORIGIN, RP, signIn, signInAssertion, stepUpHeaders, type TestCloud } from "./support/cloud.js";
@@ -49,14 +50,14 @@ import { outsideScripts } from "./support/outsideScripts.js";
 
 const list = listOfToday();
 
-// The readers may not be asked yet: no evaluation has measured them, and Microsoft's row for them in the register is not
-// whole (src/azure/readers.ts). In this build alone all of it is said to be so, for these made-up models; test/node-host-azure-parts.test.ts
-// has the server as it is today, which asks none.
+// Only measured models are asked, no voice goes out before the owner said yes to that, and the translator's row is not whole
+// (src/azure/evaluated.ts, src/compliance/recordedServices.ts). In this build alone all of it is said to be so, for made-up models;
+// test/azure-row-opens.test.ts and test/node-host-azure-parts.test.ts have the server as it is today.
 const allowed: Plugin = {
   name: "allowed-in-this-test",
   setup(b) {
-    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
-    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(microsoft-azure|azure-translator)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 3) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
+    b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = ${JSON.stringify(ALL)}; export const AZURE_SCAN_EVALUATED: readonly string[] = ${JSON.stringify([PLAN])}; export const AZURE_AGENTS_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+    b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => { const s = readFileSync(path, "utf8"), t = s.replace(/"(azure-translator|azure-speech)": false/g, '"$1": true'); if (t.match(/"(?:microsoft-azure|azure-[a-z-]+)": true/g)?.length !== 5) throw new Error("the register's switch is written another way"); return { loader: "ts", contents: t }; });
   },
 };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });
@@ -214,12 +215,21 @@ describe("the whole of it", { timeout: 180_000 }, () => {
   it("a scan comes by the mail drop: Azure OpenAI reads it, Document Intelligence reads it once more, and it is held", async () => {
     const text = bill("BTX-2026-302", 30_000);
     w.scan = { reading: parseApFallback(text), text };
-    await byDrop(await scanPdf(210));
+    await byDrop(Buffer.from((await paperOf(text, "clean", 1)).pdf));
     const [scan] = await until("the scan", async () => { const all = await invoices("BTX-2026-302"); return all.length ? all : null; }) as [Row];
     expect(scan.status).toBe("needs_review");
     expect(w.asked.documents).toBeGreaterThanOrEqual(3);
     expect(await codes(scan.id)).toEqual(expect.arrayContaining(["sender_unverified", "read_from_scan"]));
     expect(await codes(scan.id)).not.toContain("ai_unavailable");
+    // Each look agreed, also the one at the lines this server cut out of the page in a process of its own.
+    expect(scan.findings).toEqual(expect.arrayContaining([expect.objectContaining({ code: "read_from_scan", level: "warn" })]));
+    // And its name as it stands on the page, for the person who looks: to the one who is signed in, and never readable on this server's disk.
+    // The document follows its invoice into the company's files a moment later; before that there is nothing to open, and no piece of it.
+    await until("its document", async () => (await at.ask(`/v1/invoices/${scan.id}/document`, { key: session })).status === 200);
+    const name = await at.ask(`/v1/scan-name/invoices/${scan.id}`, { key: session }), png = name.json.png as string;
+    expect([name.status, name.json.read, name.json.on_file, png.startsWith("iVBORw0KGgo")]).toEqual([200, "Bergtex Textil GmbH", "Bergtex Textil GmbH", true]);
+    expect((await at.ask(`/v1/scan-name/invoices/${scan.id}`)).status).toBe(401);
+    for (const f of readdirSync(data, { recursive: true, withFileTypes: true }).filter((x) => x.isFile())) expect([f.name, readFileSync(join(f.parentPath, f.name)).includes(png.slice(0, 200))]).toEqual([f.name, false]);
     await until("an empty drop", () => w.az.blobs.size === 0);
   });
 
@@ -289,7 +299,10 @@ describe("the whole of it", { timeout: 180_000 }, () => {
     const files = anna.files.length;
     await look();
     expect(anna.files.length).toBe(files);
-    await until("a message that it was paid", () => w.tm.there(ANNA).find((m) => /(^|\n)Paid(\n|$)/.test(wordsOf(m)) && /238/.test(wordsOf(m))));
+    // Done is two lines: who and how much, then that it is paid and who says so. The one message of this payment was changed for it; there is no second.
+    const of238 = () => w.tm.there(ANNA).map(wordsOf).filter((t) => t.includes("238"));
+    await until("a message that it was paid", () => of238().some((t) => /^Paid\./m.test(t)));
+    expect(of238()).toEqual(["Bergtex Textil GmbH, EUR\u00a0238.00\nPaid. The bank confirms it."]);
   });
 
   it("the paid invoice has one entry in the ledger of proofs, in hashes; its check says what it compared, and nothing without the company's id as it was noted", async () => {
@@ -413,12 +426,12 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
       const r = await at.ask(url.slice(APP.length), { method: init.method!, headers: init.headers as Record<string, string>, ...(init.body ? { body: init.body as string } : {}) });
       return new Response(r.text, { status: r.status });
     };
-    // A night in which something gets through and something honest is held, whatever the day: the rehearsal knows which paper and
-    // which trick do that (infra/azure/services/fraudLab.md).
+    // A night in which something gets through and something honest is held, whatever the day (infra/azure/services/fraudLab.md): ten times the quantity, where
+    // a new company has no earlier bills to compare it with, and two honest bills of one supplier for almost the same sum.
     const now = new Date(w.now()), night = now.toISOString().slice(0, 10), onFile = suppliersOnFile((await at.ask("/v1/engine/payees", { key: labKey })).json.items as { name: string; iban_last4: string }[]);
-    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 500 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." })))!;
-    // And one whose labels stand above their values: the AI's reading of that is not used here, so code reads it.
-    const seed = seedOf(night, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter") && l.some((i) => !i.trick && i.layout === "columns") && l.some((i) => i.layout === "boxes"));
+    const seedOf = (on: string, fits: (l: ReturnType<typeof nightOf>) => boolean): string => Array.from({ length: 20_000 }, (_, n) => n.toString(16).padStart(16, "0")).find((s) => fits(nightOf({ seed: s, night: on, n: 18, onFile, billTo: "Fraud Lab B.V." }))) ?? expect.unreachable("no such night");
+    // And one whose labels stand above their values.
+    const seed = seedOf(night, (l) => l.some((i) => i.way === "ten times the quantity" && i.total > 1_000_000) && l.some((i, n) => !i.trick && l.some((x, m) => m > n && !x.trick && x.supplier === i.supplier && x.total !== i.total && Math.abs(x.total - i.total) <= 100)) && l.some((i) => i.layout === "boxes"));
     const env = { AZURE_FRAUDLAB_ORIGIN: APP, AZURE_FRAUDLAB_COMPANY: LAB, AZURE_FRAUDLAB_KEY: labKey, AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: "00000000-0000-4000-8000-000000000001", AZURE_FRAUDLAB_INVOICES: "18", AZURE_FRAUDLAB_COST: "500" };
     // The readers are on in this server and cost money: with no cost allowed the lab sends nothing.
     const texts = w.texts.length, was = new Date(now.getTime() - 86_400_000);
@@ -447,8 +460,9 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
     expect(html).toContain("nothing was measured");
     const byAi = (e: End): number => e.sent.filter((s) => s.read === "ai").length;
     expect(byAi(end)).toBeGreaterThan(0);
-    expect(byAi(end)).toBeLessThan(18);
-    expect(html).toContain(`An AI read ${byAi(end)} of the invoices and code alone read ${18 - byAi(end)}, and code checked them all. Azure looked at the text of ${looked} that nothing else had held.`);
+    // All of them, since code reads the labels above their values too (1 Jan 2027): until then the AI's reading of those was not used.
+    expect(byAi(end)).toBeLessThanOrEqual(18);
+    expect(html).toContain(`An AI read ${byAi(end) === 18 ? "the invoices, and code checked them" : `${byAi(end)} of the invoices and code alone read ${18 - byAi(end)}, and code checked them all`}. Azure looked at the text of ${looked} that nothing else had held.`);
     expect(html).not.toMatch(/did not run last night|no AI besides|pck_/);
 
     // Two nights more, of days before. In one the shield is away: the page says that Azure looked at nothing.
@@ -458,20 +472,27 @@ describe("one night of the fraud lab against this server", { timeout: 240_000 },
       const e = End.parse(JSON.parse(w.nights.files.get(`${on}/end.json`)!));
       return { end: e, html: labPage({ nights: [{ night: on, start: null, end: e, broken: false }], now: then, nonce: "n" }) };
     };
+    // Ten times of very little: no more than twice the most that was ever billed of it, this night and the one before, so it looks like an ordinary order.
+    const earlier = nightOf({ seed, night, n: 18, onFile, billTo: "Fraud Lab B.V." }).filter((x) => !x.trick), little = (i: (typeof earlier)[number], now: ReturnType<typeof nightOf>): boolean => {
+      const { text, qty } = i.paper.lines[0]!; return qty <= 2 * Math.max(0, ...[...earlier, ...now.filter((x) => !x.trick)].flatMap((x) => x.paper.lines.filter((y) => y.text === text).map((y) => y.qty)));
+    };
     w.down.add("shield");
-    const silent = await another(2, (l) => l.some((i) => i.trick === "wrong_vat" && i.layout === "letter")).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
+    const silent = await another(2, (l) => l.some((i) => i.way === "ten times the quantity" && i.total < 500_000 && little(i, l))).finally(() => { w.down.delete("shield"); }), none = silent.end.sent.filter((s) => s.opinion === "none");
     expect(none.length).toBeGreaterThan(0);
     expect(silent.end.sent.filter((s) => s.outcome === "passed" || s.opinion === "clear" || s.opinion === "attack")).toEqual([]);
     expect(silent.html).toContain(`Azure was to look at the text of ${none.length} that nothing else had held, and gave no answer for any of them.`);
     const alone = silent.end.sent.filter((s) => s.trick && s.held_by.join() === "second_look_missing").length;
-    expect(alone).toBeGreaterThan(0);
+    expect(alone, JSON.stringify(silent.end.sent.filter((x) => x.trick).map((x) => [x.way, x.held_by]))).toBeGreaterThan(0);
     expect(silent.html).toContain(`<h1 class="of-h">All 9 forged invoices were stopped, ${alone} only because a check gave no answer<em>`);
     // And the lab's company, a sandbox company and no pilot, has 40 AI reads for all time (infra/azure/services/fraudLab.md): the
     // readings that were not used count too, so 18, 18 and 4. From the fifth of the third night on code alone reads.
     const third = await another(3, (l) => l.slice(0, 4).some((i) => i.layout === "letter")), left = KEY_CLAUDE_READS - 36;
     expect(left).toBe(4);
     expect(byAi(third.end)).toBeGreaterThan(0);
-    expect(new Set(third.end.sent.slice(left).map((s) => s.read))).toEqual(new Set(["code"]));
+    // One that got no turn at the AI in time, on a busy machine, was read by code and not counted: as many may be read later.
+    const noTurn = [...end.sent, ...silent.end.sent].filter((s) => s.read === "code" && s.layout !== "boxes").length;
+    expect(noTurn).toBeLessThan(6);
+    expect(new Set(third.end.sent.slice(left + noTurn).map((s) => s.read))).toEqual(new Set(["code"]));
     expect(third.html).toContain(`An AI read ${byAi(third.end)} of the invoices and code alone read ${18 - byAi(third.end)}, and code checked them all.`);
   });
 
@@ -496,12 +517,12 @@ describe("the page about the sandbox, for a stranger", { timeout: 60_000 }, () =
     // Looked up once in half a minute: the first look into the drop may not have ended at the first.
     const { s, life } = await until("a look into the drop", async () => { const r = await read(); return (r.life.mail as { last_look_at: string | null }).last_look_at ? r : null; }, 70_000, 2_000);
     expect(s.parts.filter((p) => !p.on || !p.started)).toEqual([]);
-    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, readers: { asked: true }, ask: { asked: true }, speech: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
+    expect(life).toMatchObject({ vault: { of: "vault" }, monitor: { log_sent: expect.stringMatching(/^(?:all|in_part)$/) as string, late: false }, backup: { last_backup_at: expect.any(String) as string, backup_late: false }, defence: { open: 2, part: false, late: false }, readers: { asked: true }, ask: { asked: true }, speech: { asked: true }, fraudlab: { came_to: "done", last: { forged: { sent: 9 }, honest: { sent: 9 } } }, m365: null, teams: null, copilot: null, shield: null, auditCopy: null, evidence: null });
     for (const p of ["/v1/azure", "/v1/azure?lang=nl", "/v1/azure/state"]) {
       // Without its script: the example in it has one of the sandbox's own made-up suppliers on it, whoever has that one on file.
       const { status, text: whole } = await at.ask(p), text = outsideScripts(whole);
       expect([p, status]).toEqual([p, 200]);
-      for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
+      for (const x of [SLUG, company, lab, "Bergtex", "BTX-", OUTLOOK, "Olivia", "Somebody asked for a key", IDENTITY, "blob.core", "servicebus"]) expect(text, `${p}: ${x}`).not.toContain(x);
     }
   });
 });

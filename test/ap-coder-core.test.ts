@@ -66,7 +66,7 @@ const netOf = (c: CodingCase) => c.invoice.lines.map((l) => l.net);
 describe("invoiceLines: the lines code reads from the document", () => {
   it("reads the four item lines of the messy Bergtex invoice; they add up to its net 1,554.62", () => {
     const r = parseApFallback(MESSY);
-    expect([r.subtotal, r.tax, r.total]).toEqual(["", "295.38", "1850.00"]);
+    expect([r.subtotal, r.tax, r.total]).toEqual(["1554.62", "295.38", "1850.00"]);
     expect(invoiceLines(r, MESSY)).toEqual([
       { line_no: 1, description: 'Down jacket "Ridge", lot 12/2026', net: "860.00", vat_rate: null },
       { line_no: 2, description: 'Down jacket "Ridge", lot 12/2026 (XL)', net: "276.00", vat_rate: null },
@@ -245,7 +245,7 @@ describe("the case", () => {
   it("is plain data with the lines and the regime filled in", () => {
     const c = caseOf(MESSY, { country: "DE" });
     expect(JSON.parse(JSON.stringify(c))).toEqual(c);
-    expect(c.invoice).toMatchObject({ id: "inv_7", currency: "EUR", subtotal: "", tax: "295.38", total: "1850.00" });
+    expect(c.invoice).toMatchObject({ id: "inv_7", currency: "EUR", subtotal: "1554.62", tax: "295.38", total: "1850.00" });
     expect(netOf(c)).toEqual(["860.00", "276.00", "18.62", "400.00"]);
     expect(c.regime).toEqual({ reverse_charge: "none", states_reverse_charge: false, charges_vat: true, supplier_country: "DE" });
     expect(caseOf(REVERSE_EU).regime).toEqual({ reverse_charge: "eu", states_reverse_charge: true, charges_vat: false, supplier_country: "DE" });

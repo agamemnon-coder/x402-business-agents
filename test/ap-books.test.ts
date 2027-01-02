@@ -11,7 +11,10 @@ import { ingestDocument, type InboxDeps } from "../src/ap/inbox.js";
 import { insights } from "../src/ap/insights.js";
 import { payApInvoice, syncPayments } from "../src/ap/pay.js";
 import type { Asker } from "../src/ap/read.js";
-import { apInvoice, apInvoices } from "../src/ap/store.js";
+import { syncLedger } from "../src/ledger/feed.js";
+import { monthEnd } from "../src/accounting/monthEnd.js";
+import { waitingBills } from "../src/accounting/waitingBills.js";
+import { apInvoice, apInvoices, setStatus } from "../src/ap/store.js";
 import { openDb, type DB } from "../src/db/open.js";
 import { permitTypedApprovals } from "../src/policy/typedApproval.js";
 import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
@@ -75,14 +78,20 @@ describe("the books", () => {
       ["2100", "1850.00", ""], ["1200", "", "1850.00"], ["6800", "13.40", ""], ["1200", "", "13.40"],
     ]);
     expect(sum(apJournal(db), "debit")).toBe(sum(apJournal(db), "credit"));
+    // A bill that was really paid is settled in the books: the month's end has nothing to say of it.
+    syncLedger(db);
+    expect(monthEnd(db, apInvoice(db, id)!.paid_at!.slice(0, 7), []).lines.filter((l) => l.kind === "paid_open" || l.kind === "owed_back")).toEqual([]);
   });
 
-  it("leaves blocked invoices out of the books; one waiting for its new supplier is owed already, so it is accrued", async () => {
+  it("leaves blocked invoices out of the books, and one waiting for its new supplier until somebody accepts it", async () => {
     const waiting = await add(NL, "nl.pdf");
     const bad = await add(EN.replace("VAT 19% EUR 295.38", "VAT 19% EUR 295.00"), "bad.pdf");
     expect(apInvoice(db, waiting)!.status).toBe("needs_vendor");
     expect(apJournal(db).some((e) => e.invoice_id === bad)).toBe(false);
-    // The CFO review, 14 Nov: owed from the day it came in (on the payables list), so on the balance sheet too.
+    expect(apJournal(db).some((e) => e.invoice_id === waiting)).toBe(false);
+    // Said apart beside what is owed until then (src/accounting/waitingBills.ts), so the payables list and the balance sheet add up (the CFO review, 14 Nov).
+    expect(waitingBills(db, apInvoices(db), "2026-12-31").map((w) => w.id)).toEqual([waiting]);
+    setStatus(db, waiting, "ready", "human", { findings: [] });
     expect(apJournal(db).filter((e) => e.invoice_id === waiting).map((e) => e.event)).toEqual(["accrual", "accrual", "accrual"]);
   });
 

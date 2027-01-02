@@ -23,8 +23,9 @@ import type { Caller } from "../auth.js";
 import { iconsOf } from "../brand.js";
 import { dashboard, decisionLog } from "../dashboard.js";
 import { BadRequest, insights, listInvoices, listTransactions, oneInvoice, report } from "../read.js";
-import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, PAID_TWICE, pendingApprovals, quarterOf, spendBy, standWords, whoSigns, withStands } from "./insight.js";
-import { paidTwice, standsOf } from "../portalHome.js";
+import { auditTrail, cashPosition, cfoPolicy, explain, findPayment, PAID_BY_BANK_TOO, PAID_TWICE, pendingApprovals, quarterOf, spendBy, standWords, whoSigns, withStands } from "./insight.js";
+import { bankSaid } from "../billState.js";
+import { paidByBankToo, paidTwice, standsOf } from "../portalHome.js";
 import type { TenantDb } from "../tenant.js";
 import type { EngineApi } from "../engine/api.js";
 import { RAIL_LABELS } from "../../../src/money/registerShape.js";
@@ -341,11 +342,12 @@ export const READ_TOOLS: Tool[] = [
     args: z.object({}).strict(),
     readOnly: true,
     run: async (c) => {
-      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; blocked_by_reason: Record<string, number>; may_be_paid?: { count: number; cents: Record<string, number>; say: string }; maybe_paid_twice?: { count: number; cents: Record<string, number>; say: string } };
+      const n = (await insights(c.db, c.now)) as { as_of: string; open_cents: Record<string, number>; due_7_days_cents: Record<string, number>; due_30_days_cents: Record<string, number>; overdue_cents: Record<string, number>; waiting: { for_cfo: number; for_supplier_check: number; for_a_person: number }; not_in_books?: { count: number; cents: Record<string, number>; say: string }; blocked_by_reason: Record<string, number>; may_be_paid?: { count: number; cents: Record<string, number>; say: string }; maybe_paid_twice?: { count: number; cents: Record<string, number>; say: string } };
       const blocked = Object.values(n.blocked_by_reason ?? {}).reduce((k, x) => k + x, 0);
       const lines = [
         `Open ${centsMap(n.open_cents)} · due within 7 days ${centsMap(n.due_7_days_cents)} · within 30 days ${centsMap(n.due_30_days_cents)} · overdue ${centsMap(n.overdue_cents)}.`,
         `Waiting: ${n.waiting.for_cfo} for the CFO's Face ID, ${n.waiting.for_supplier_check} for a new supplier's check, ${n.waiting.for_a_person} for a person. Blocked: ${blocked}.`,
+        ...(n.not_in_books ? [`Waiting for a supplier, not in the books: ${plural(n.not_in_books.count, "invoice")}, ${centsMap(n.not_in_books.cents)}. ${n.not_in_books.say}`] : []),
         ...(n.may_be_paid ? [`May have been paid already: ${plural(n.may_be_paid.count, "invoice")}, ${centsMap(n.may_be_paid.cents)}. ${n.may_be_paid.say}`] : []),
         ...(n.maybe_paid_twice ? [`Maybe paid twice: ${plural(n.maybe_paid_twice.count, "invoice")}, ${centsMap(n.maybe_paid_twice.cents)}. ${n.maybe_paid_twice.say}`] : []),
       ];
@@ -527,8 +529,8 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
     && (a.currency === undefined || i.currency === a.currency));
   const first = fits.slice(0, 10);
   // One a payment of which may be out is never sent to the tool that files a payment (../billState.ts).
-  const stands = await standsOf(c.db, first), twice = await paidTwice(c.db, first), matches = first.map((i) => {
-    const route = stands.get(i.id)?.stand === "unfinished" ? "held" : ROUTE_OF[i.status] ?? "held";
+  const stands = await standsOf(c.db, first), twice = await paidTwice(c.db, first), too = await paidByBankToo(c.db, first), matches = first.map((i) => {
+    const route = bankSaid(i) === "paid" ? "paid" : bankSaid(i) || stands.get(i.id)?.stand === "unfinished" ? "held" : ROUTE_OF[i.status] ?? "held";
     const next = route === "propose" ? (canPropose ? "propose_invoice_payment" : null)
       : route === "waiting_cfo" ? (canPropose && i.proposal_id ? "payment_proposal" : "pending_approvals")
       : route === "paid" ? "explain_payment" : route === "new_supplier" ? null : "get_invoice";
@@ -547,9 +549,9 @@ async function routeMoneyOut(c: McpCtx, a: MoneyAsk): Promise<ToolResult> {
       : `${what(one)} is ready to pay, but nothing can be filed from here: ${whyNot}. Tell your user it needs the CFO's Face ID in Purser Cloud.${fx}`),
     waiting_cfo: one && at ? `${what(one)} is already filed; do not file it again. ${standWords(at)}.` : one && `${what(one)} is already filed and waits for the CFO's Face ID in Purser Cloud; do not file it again.`,
     new_supplier: one && `${what(one)} is from a new supplier: Purser checks the payee's bank details and the CFO approves the supplier with Face ID in Purser Cloud before it can be paid. Nothing can be filed yet.`,
-    held: one && at?.stand === "unfinished" ? `${what(one)} cannot be filed. ${standWords(at)}.` : one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
+    held: one && (at?.stand === "unfinished" || at?.stand === "nothing_out" || at?.stand === "sent_back") ? `${what(one)} cannot be filed. ${standWords(at)}.` : one && `${what(one)} is held for a person (${one.status.replace(/_/g, " ")}): read why with get_invoice; nothing can be filed until a person clears it in Purser Cloud.`,
     bank_file: one && `${what(one)} is signed and its file for the company's own bank is made: do not file it again. A file is not a payment: only the bank's statement says it was booked.`,
-    paid: one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
+    paid: one && too.has(one.invoice_id) ? `${what(one)}: do not pay it again. ${PAID_BY_BANK_TOO}.` : one && `${what(one)} is paid already: do not pay it again. explain_payment shows who approved it and the proof.`,
     paid_elsewhere: one && twice.has(one.invoice_id) ? `${what(one)}: do not pay it. ${PAID_TWICE}.` : one && `${what(one)} was already paid another way, a person said (not by Purser): do not pay it.`,
     rejected: one && `${what(one)} was rejected; nothing will be paid for it.`,
     choose: `${plural(fits.length, "invoice")} fit${fits.length === 1 ? "s" : ""}${asked ? ` ${asked}` : ""}${fits.length > matches.length ? ` (the first ${matches.length} are listed)` : ""}: ask your user which, then call route_money_out again with its invoice_id.`,

@@ -60,6 +60,22 @@ export const REGISTRY_WORDS = {
   },
 } as const;
 
+/** The team's words: apart, for other pages use a word or two of the ones above. */
+const TEAM_WORDS = {
+  en: {
+    did: { reader: ["read 1 document", "read {n} documents"], second_reader: ["read 1 scan again", "read {n} scans again"], checker: ["checked 1 invoice", "checked {n} invoices"], coder: ["booked 1 invoice", "booked {n} invoices"], payer: ["planned 1 payment", "planned {n} payments"], caseworker: ["worked out 1 invoice that waited", "worked out {n} invoices that waited"], controller: ["looked over 1 month", "looked over {n} months"] } as Record<string, readonly [string, string]>,
+    never: { reader: "It may not decide, and not pay.", second_reader: "It may not say which reading is right: a person looks at the page.", checker: "It may be stricter than Purser's rules, never milder. It may not pay.", coder: "It may not book what does not add up to the cent. It may not pay.", payer: "It may not pay. That takes your signature, or the limit you signed.", caseworker: "It may not press its own button: a person does. It never looks at fraud or a changed account. It may not pay.", controller: "It may not post anything. A person does." } as Record<string, string>,
+    t_did: "In the last 30 days it {did}.", t_0: "Nothing in the last 30 days.", t_you1: "A person decided otherwise once:", t_you: "A person decided otherwise {n} times:", t_you0: "Nobody decided otherwise.", t_code1: "Purser's own rules overruled it once.", t_code: "Purser's own rules overruled it {n} times.",
+    t_lede: "They read, check, book, plan and work out what waits. None of them can pay.", t_lede1: "It cannot pay.", t_rules: "For {n} of them Purser's own rules were enough.", t_rules_all: "Purser's own rules were enough: no AI was asked.", t_none_h: "No agent works here yet", t_none: "Until then Purser's own rules read and check your invoices.", t_last: "Last on {d}", rest_h: "Nothing to do here yet ({n})", demo_h: "From the demo ({n})", demo_p: "These agents belong to Purser's demo company. They do nothing in yours.",
+  },
+  nl: {
+    did: { reader: ["las hij 1 document", "las hij {n} documenten"], second_reader: ["las hij 1 scan opnieuw", "las hij {n} scans opnieuw"], checker: ["controleerde hij 1 factuur", "controleerde hij {n} facturen"], coder: ["boekte hij 1 factuur", "boekte hij {n} facturen"], payer: ["plande hij 1 betaling", "plande hij {n} betalingen"], caseworker: ["zocht hij 1 factuur uit die wachtte", "zocht hij {n} facturen uit die wachtten"], controller: ["keek hij 1 maand na", "keek hij {n} maanden na"] } as Record<string, readonly [string, string]>,
+    never: { reader: "Hij mag niets beslissen en niets betalen.", second_reader: "Hij mag niet zeggen welke lezing klopt: een mens kijkt naar de pagina.", checker: "Hij mag strenger zijn dan de regels van Purser, nooit milder. Hij mag niet betalen.", coder: "Hij mag niets boeken wat niet op de cent klopt. Hij mag niet betalen.", payer: "Hij mag niet betalen. Daar is jouw handtekening voor nodig, of de limiet die je tekende.", caseworker: "Hij mag niet op zijn eigen knop drukken: dat doet een mens. Naar fraude of een andere rekening kijkt hij nooit. Hij mag niet betalen.", controller: "Hij mag niets boeken. Dat doet een mens." } as Record<string, string>,
+    t_did: "In de laatste 30 dagen {did}.", t_0: "Niets in de laatste 30 dagen.", t_you1: "Een mens besliste één keer anders:", t_you: "Een mens besliste {n} keer anders:", t_you0: "Niemand besliste anders.", t_code1: "De regels van Purser gingen één keer voor.", t_code: "De regels van Purser gingen {n} keer voor.",
+    t_lede: "Ze lezen, controleren, boeken, plannen en zoeken uit wat wacht. Geen van allen kan betalen.", t_lede1: "Hij kan niet betalen.", t_rules: "Voor {n} daarvan waren de eigen regels van Purser genoeg.", t_rules_all: "De eigen regels van Purser waren genoeg: er is geen AI gevraagd.", t_none_h: "Hier werkt nog geen agent", t_none: "Tot die tijd lezen en controleren de eigen regels van Purser je facturen.", t_last: "Laatst op {d}", rest_h: "Hier nog niets te doen ({n})", demo_h: "Uit de demo ({n})", demo_p: "Deze agents horen bij het demobedrijf van Purser. In het jouwe doen ze niets.",
+  },
+} as const;
+
 export const REGISTRY_JS = String.raw`
 ${/* --- The agent registry (cloud/src/consoleRegistry.ts) ----------------------------------------------------------------- */""}
 const RG_W=` + json(REGISTRY_WORDS) + String.raw`;
@@ -99,6 +115,8 @@ function rgMonth(M,now){if(!M)return null;const K=['again','differed','stricter'
   const s=K.map((k)=>agrw(k,{n:agrw(['','once','twice'][M[k].n]||'times',{n:rgNum(M[k].n).toLowerCase()})})).join(', '),here=new Date(now).toISOString().slice(0,7)===M.month;
   return el('details','rg-fold rg-mo',[el('summary','',[agrw(here?'mo':'mo_in',{s,m:MONTHS[Number(M.month.slice(5))-1]+' '+M.month.slice(0,4)}),ic('chevron-down')]),el('div','rg-fb',K.map((k)=>el('section','',[el('h3','',agrw(k+'_h')),
     el('ul','',M[k].invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)})),M[k].n>M[k].invoices.length&&M[k].invoices.length>9?el('p','sub',agrw('mo_ten')):null])))])}
+const RG_T=` + json(TEAM_WORDS) + String.raw`;
+const agtw=(k,v)=>{let s=RG_T[NL?'nl':'en'][k];for(const [a,b] of Object.entries(v||{}))s=s.split('{'+a+'}').join(String(b));return s};
 async function agentsView(q){const onPage=running();
   title(t('cs.nav.agents'));
   const soft=(p)=>api(p).catch((e)=>{if(e instanceof Expired)throw e;return null});
@@ -108,7 +126,10 @@ async function agentsView(q){const onPage=running();
   const ctx={demo:!!m.demo,CV,P,pass:(id)=>rgPassport(PS,id,now),passBlock:rgPassBlock};
   const deck=await agentDeck(r.agents||[],ctx);shell();
   const items=deck.items;
-  const withCard=items.filter((x)=>x.face.last4),plain=items.filter((x)=>!x.face.last4&&x.at),idle=items.filter((x)=>!x.face.last4&&!x.at);
+  ${/* Who works for this company, from its own log (./agentTeam.ts). In a company of its own the demo's agents are no team: they wait, said
+     as such, behind the last closed line, whatever name the engine writes in a log. */""}
+  const team=(r.team||[]).map((w)=>({w,x:items.find((i)=>i.r.id===w.id)})).filter((y)=>y.x),inTeam=(x)=>team.some((y)=>y.x===x),own=!m.demo;
+  const withCard=own?[]:items.filter((x)=>x.face.last4),plain=own?[]:items.filter((x)=>!x.face.last4&&x.at&&!inTeam(x)),crewIds=Object.keys(RG_T.en.never),rest=own?items.filter((x)=>!inTeam(x)&&crewIds.includes(x.r.id)):[],idle=items.filter((x)=>!inTeam(x)&&!rest.includes(x)&&(own||(!x.face.last4&&!x.at)));
   ${/* One way in, said once: the whole card, or the whole line, opens the agent; its button is what a keyboard reaches. */""}
   const opens=(b,x)=>{b.classList.add('wmore');b.setAttribute('aria-label',agrw('open',{name:x.face.name}));b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.onclick=()=>openDrawer(x,ctx);return b};
   const whole=(li,b)=>{li.onclick=(e)=>{if(!e.target.closest('button,a'))b.click()};return li};
@@ -124,6 +145,13 @@ async function agentsView(q){const onPage=running();
     const sp=x.face.own!==false&&x.face.spent!==null?el('span','num',x.face.spent>0?agrw('spent',{amt:rgMoney(x.face.spent,x.face.currency)}):agrw('spent_0')):null;
     const li=el('li','rg-card',[card,el('div','rg-say',[el('p','',rgJob(x)),sp?el('p','rg-sp',sp):null,state(x)])]);li.id='roster-'+x.r.id;return whole(li,b)}));list.hidden=!list.firstChild};drawCards();
   const line=(x)=>{const b=opener(x),li=el('li','',[el('div','',[el('b','',x.face.name),el('p','',rgJob(x)),x.at?state(x):null]),b]);li.id='roster-'+x.r.id;return whole(li,b)};
+  ${/* One of the team: what it does, what it did, where a person decided otherwise, and what it may not do. */""}
+  const mate=({w,x})=>{const T=RG_T[NL?'nl':'en'],b=opener(x),no=w.overruled;
+    const li=el('li','rg-mate',[el('div','rg-mh',[el('h2','',x.face.name),b]),el('p','rg-mj',rgJob(x)),
+      el('p','rg-md',w.did?agtw('t_did',{did:T.did[w.id][w.did===1?0:1].replace('{n}',w.did)}):agtw('t_0')+' '+agtw('t_last',{d:dday(w.last_at)})+'.'),w.did&&w.by_rules?el('p','rg-ms',w.by_rules>=w.did?agtw('t_rules_all'):agtw('t_rules',{n:w.by_rules})):null,
+      el('div','rg-mo2',no.n?[el('p','',agtw(no.n===1?'t_you1':'t_you',{n:no.n})),el('ul','',no.invoices.map((i)=>{const a=el('a','',i.id+(i.vendor?', '+i.vendor:''));a.href='#/invoices/'+encodeURIComponent(i.id);return el('li','',a)}))]:[el('p','rg-ms',agtw('t_you0'))]),
+      w.by_code?el('p','rg-ms',agtw(w.by_code===1?'t_code1':'t_code',{n:w.by_code})):null,el('p','rg-mn',[ic('ban'),T.never[w.id]])]);li.id='roster-'+w.id;return li};
+  const crew=team.length?el('ul','rg-team',team.map(mate)):null;
   const lines=(xs)=>xs.length?el('ul','rg-lines',xs.map(line)):null;
   const fold=(h,kids)=>el('details','rg-fold',[el('summary','',[h,ic('chevron-down')]),el('div','rg-fb',kids)]);
   ${/* The register, for a specialist: every agent's model, status, spending, passport and newest decision; a column nobody has
@@ -142,12 +170,12 @@ async function agentsView(q){const onPage=running();
   const sbx=tk0&&tk0.agent_cards&&!inSandbox(ME)?el('section','dk-sandbox',[sandboxCards(tk0)]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   ${/* Only an agent that can work now is counted. */""}
-  const working=items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
-  const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):agrw('h_0');
-  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',agrw('lede'))]),withCard.length?deck.designBtn:null]),
-    list,lines(plain),rgMonth(r.month,now),items.length?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
-    idle.length?fold(idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),lines(idle)):null,
-    items.length?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));
+  const working=own?team.length:items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
+  const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):own?agtw('t_none_h'):agrw('h_0');
+  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',own?agtw(team.length>1?'t_lede':team.length?'t_lede1':'t_none'):agrw('lede'))]),withCard.length?deck.designBtn:null]),
+    list,crew,lines(plain),rgMonth(r.month,now),items.length||own?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
+    own&&rest.length?fold(agtw('rest_h',{n:rest.length}),lines(rest)):null,idle.length?fold(own?agtw('demo_h',{n:idle.length}):idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),own?[el('p','rg-ms',agtw('demo_p')),lines(idle)]:lines(idle)):null,
+    items.length&&!own?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));
   DECK_REDRAW=()=>{draw();drawCards()};
   requestAnimationFrame(()=>{for(const n of view().querySelectorAll('.rise'))n.classList.add('in')});
   ${/* A card action (liveCardPanel) redraws the page: its agent's drawer opens again, with the result. */""}
@@ -168,6 +196,9 @@ ${/* The Agents page (cloud/src/consoleRegistry.ts): the cards, a sentence each,
 .rg-no { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; } .rg-no .ic { flex: none; display: grid; align-content: center; height: 1.45em; } .rg-no .ic svg { width: 17px; height: 17px; }
 .rg-open { appearance: none; border: 0; background: none; padding: 0; width: 44px; height: 44px; margin-right: -12px; display: grid; place-items: center; color: inherit; cursor: pointer; } .rg-open .ic svg { width: 18px; height: 18px; }
 .rg-lines { list-style: none; margin: 0; padding: 0; } .rg-lines li { display: flex; gap: 4px 24px; align-items: center; justify-content: space-between; padding: 14px 0; } .rg-lines li + li { border-top: 1px solid var(--border); } .rg-lines b { font-size: 17px; font-weight: 600; } .rg-lines p { margin: 2px 0 0; font-size: 16px; color: var(--muted); }
+.rg-team { list-style: none; margin: 0 0 40px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 clamp(32px, 5vw, 72px); } .rg-mate { min-width: 0; display: flex; flex-direction: column; padding: 24px 0 28px; border-top: 2px solid var(--text); } .rg-mate :is(p, h2, ul) { margin: 0; } .rg-mh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.signed-in #view .rg-page .rg-team .rg-mate h2 { font-size: 1.5rem; line-height: 1.15; font-weight: 690 !important; letter-spacing: -.025em; } .rg-mj { font-size: 17px; color: var(--muted); } .rg-md { padding: 14px 0 2px; font-size: 18px; font-weight: 640; text-wrap: pretty; } .rg-ms { color: var(--muted); font-size: 16px; } .rg-mo2 { font-size: 16px; } .rg-mo2 ul { padding: 2px 0 4px; list-style: none; } .rg-mo2 a { display: inline-flex; align-items: center; min-height: 44px; color: inherit; font-weight: 560; text-underline-offset: 4px; text-decoration-color: var(--muted); overflow-wrap: anywhere; }
+.rg-mn { margin-top: auto !important; display: flex; gap: 10px; padding-top: 14px; font-size: 16px; line-height: 1.45; } .rg-mn .ic { flex: none; display: grid; align-content: center; height: 1.45em; } .rg-mn .ic svg { width: 17px; height: 17px; }
 .rg-fold { border-top: 1px solid var(--border); } .rg-fold:last-child { border-bottom: 1px solid var(--border); }
 .rg-fold > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; min-height: 60px; font-size: 17px; font-weight: 600; } .rg-fold > summary::-webkit-details-marker { display: none; } .rg-fold > summary .ic svg { width: 18px; height: 18px; transition: transform .2s; } .rg-fold[open] > summary .ic svg { transform: rotate(180deg); }
 .rg-fb { display: grid; gap: 20px; padding: 4px 0 24px; min-width: 0; } .rg-box { overflow-x: auto; }

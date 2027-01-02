@@ -154,6 +154,7 @@ import { finishLink, finishVisitor, identitiesOf, isIdp, offered as idpsOffered,
 import { pushBillsToXero, XERO_AFTER_ALL_MAX } from "./books/xero.js";
 import { yourConnections } from "./yourConnections.js";
 import { forwardingConfirmations } from "./mail.js";
+import { mailboxState } from "./mailboxState.js";
 import { ChatHookRefused, chatHooks, isChatProduct, postEvent, removeChatHook, setChatHook, SetChatHook, testChatHook, type ChatProduct } from "./chatHooks.js";
 import { mailsLeft, mailSummary, SETTLED_AS, settleMail } from "./mailLeft.js";
 import { withOwn } from "./ownInvoice.js";
@@ -179,7 +180,9 @@ import { statementRoutes } from "./statement.js";
 import { FINDER_BODIES, finderRoutes } from "./finder.js";
 import { QUESTION_BODIES, questionRoutes, withAsked } from "./questions.js";
 import { withDoubles } from "./sameBill.js";
+import { KEY_CHECK_BODIES, keyRoutes } from "./askKey.js";
 import { PAYDAY_BODIES, paydayRoutes } from "./payday.js";
+import { MONTH_END_BODIES, monthEndRoutes } from "./monthEnd.js";
 import { whoSaidRoutes } from "./whoSaid.js";
 import { INCIDENT_BODIES, incidentRoutes, readsRecord } from "./incidents.js";
 import { VALUE_BODIES, valueRoutes } from "./valueRoutes.js";
@@ -588,7 +591,7 @@ const KeyBody = z.object({ name: z.string().min(1).max(80), scopes: z.array(z.en
 const OffboardBody = z.object({ confirm: z.string().min(1).max(80), export_id: z.string().min(1).max(80), archive_years: z.literal(7).optional() }).strict();
 /** Routes that answer without a body too (cloud/src/engine/routes.ts): the API description says so, so no program that sends none is told it is wrong. */
 const OPTIONAL_BODY = new Set(["POST /v1/engine/proposals/{id}/retry", "POST /v1/engine/invoices/{id}/pay"]);
-const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...INCIDENT_BODIES, ...FINDER_BODIES, ...QUESTION_BODIES, ...PAYDAY_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...FLOW_BODIES, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
+const BODIES: Record<string, z.ZodType> = { "POST /v1/keys": KeyBody, "POST /v1/company/pages": PagesBody, "POST /v1/users/{id}/role": RoleBody, "POST /v1/offboarding": OffboardBody, ...ENGINE_BODIES, ...VALUE_BODIES, ...INCIDENT_BODIES, ...FINDER_BODIES, ...QUESTION_BODIES, ...PAYDAY_BODIES, ...MONTH_END_BODIES, ...KEY_CHECK_BODIES, ...BOOK_BODIES, ...AGENT_PASS_BODIES, "POST /v1/a2a": CounterpartyBody, "POST /v1/a2a/counterparties": CounterpartyKeyBody, ...FLOW_BODIES, ...TRY_AGENT_BODIES, ...HEADLESS_BODIES, ...BREACH_BODIES };
 /** A key's row without the hash of its secret: secrets never leave, not even hashed. */
 export function withoutSecret(r: Record<string, unknown>): Record<string, unknown> {
   const copy = { ...r };
@@ -2229,7 +2232,7 @@ export const ROUTES: Route[] = [
     await withdrawConsent(c.env.sql, c.caller!.tenantId, c.caller!, c.now);
     return json(200, { own_read: await ownReadState(c.env.sql, c.caller!.tenantId, c.caller!, c.now) });
   } },
-  { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
+  { method: "GET", path: "/v1/company/pages", summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays.", need: "read", run: async (c) =>
     json(200, await consolePages(c.env.sql, c.caller!.tenantId)) },
   { method: "POST", path: "/v1/company/pages", summary: "Show or hide the pages outside accounts payable in the console's menu (an owner, or a key with admin): { non_ap: boolean }. Only the menu changes: their routes stay, and a link to one still opens it. A security event.", need: "admin", run: async (c) => {
     const b = await body(c, PagesBody, 200);
@@ -2288,7 +2291,7 @@ export const ROUTES: Route[] = [
   { method: "GET", path: "/v1/ledger/entries", summary: "Ledger entries with their lines; filter by from, to; paginated.", need: "read", run: async (c) => json(200, await ledgerEntries(db(c), c.url.searchParams)) },
   { method: "GET", path: "/v1/reports/{name}", summary: "trial, pnl, balance, vat (?quarter=2026Q4), payables, receivables: computed from the ledger.", need: "read", run: async (c) => json(200, await report(db(c), c.params[0]!, c.url.searchParams, c.now)) },
   { method: "GET", path: "/v1/agents/models", summary: "Which model each of the company's agents ran and when that changed, from its own audit rows (agent.run, claude.read): per agent the model now, since when, and each earlier model with its first and last run; and a new model announced before it starts (coming). Read only.", need: "read", run: async (c) => json(200, { ...await agentModels(c.env.sql, c.caller!.tenantId), coming: comingWords(c.now, c.url.searchParams.get("lang") === "nl").filter((a) => a.what === "model") }) },
-  { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c))) },
+  { method: "GET", path: "/v1/agents", summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided; `team`: who works for this company, from its own log: what each did in the last 30 days (`did`), where a person decided otherwise (`overruled`) and where Purser's own rules did (`by_code`). Read only.", need: "read", run: async (c) => json(200, await agentsOf(db(c), isDemoTenant(c.caller!.tenantId) ? new Date(demoEnd(wallClock(c))) : c.now)) },
   { method: "GET", path: "/v1/authority-map", summary: "Who may pay what, per agent, as the runner last pushed it (null before the first push). Read only.", need: "read", run: async (c) => json(200, await readAuthorityMap(db(c))) },
   { method: "GET", path: "/v1/treasury", summary: "Cash & FX as the runner last pushed it (null before the first push): cash per currency against the CFO's floors, the 13-week forecast (a forecast, not a promise of cash), the FX exposure with the advisor's decision and the conversions it filed for the CFO's passkey. Test money. Read only: nothing here approves or converts.", need: "read", run: async (c) => {
     const out = await treasuryOf(db(c), isDemoTenant(c.caller!.tenantId));
@@ -2459,6 +2462,18 @@ export const ROUTES: Route[] = [
     return engine ? json(200, await engine.notaryTakenBack()) : err(404, "the engine is not switched on for this cloud");
   } },
   { method: "GET", path: "/v1/mail/forwarding-confirmations", summary: "Gmail's forwarding confirmation codes that reached the company's Purser address in the last seven days (code and Gmail address only), for the owner who is setting up forwarding from Gmail.", need: "admin", run: async (c) => json(200, { items: await forwardingConfirmations(db(c), c.now) }) },
+  // 1 Jan 2027 (./mailboxState.ts): the card "Connect your mailbox", which turns by itself when the first mail comes in.
+  { method: "GET", path: "/v1/mail/mailbox", summary: "Whether the company's own mailbox hands its invoices on yet: the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown, and, where a Microsoft mailbox handed it on, what Microsoft had written of the sender (told, never gone by). No sender, no subject.", need: "admin", run: async (c) => {
+    const t = await c.env.sql.first<{ slug: string }>("SELECT slug FROM tenants WHERE id = ? AND closed_at IS NULL", [c.caller!.tenantId]);
+    if (!t || !c.env.mailDomain || isDemoTenant(c.caller!.tenantId)) return err(404, "this company has no invoice address");
+    return json(200, await mailboxState(c.env.sql, c.env.blobs, c.caller!.tenantId, `${t.slug}@${c.env.mailDomain}`, c.now));
+  } },
+  { method: "GET", path: "/v1/mail/mailbox/{id}", summary: "The e-mail that the card \"Connect your mailbox\" shows, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key.", need: "admin", run: async (c) => {
+    if (c.caller!.kind !== "session" || !c.caller!.user) return err(403, "only a signed-in owner saves an e-mail");
+    await requireOwnInvoicesOpen(c.env.sql, c.caller!.tenantId, c.now);
+    const m = await db(c).one<{ blob_key: string }>("inbound_mail", { id: c.params[0]! }), bytes = m && await c.env.blobs.get(m.blob_key);
+    return bytes ? new Response(new Uint8Array(bytes), { status: 200, headers: { "content-type": "message/rfc822", "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": 'attachment; filename="mail-as-it-came-in.eml"' } }) : notFound("mail");
+  } },
   // 24 Dec 2026 (./mailLeft.ts): e-mails that became no invoice, for the people who handle invoices; never for a key or an agent.
   { method: "GET", path: "/v1/mail/no-invoice", summary: "E-mails sent to the company's address that brought no invoice, or left a file out, until a person says what they were (a signed-in owner or AP clerk; never a key): the state, a code for the reason and how many files were left. What a mail says is not here.", need: "ap", run: async (c) => {
     await mailPerson(c);
@@ -3118,9 +3133,11 @@ export const ROUTES: Route[] = [
 
   // The Finder (cloud/src/finder.ts): money and missing paper in the company's own invoices, and what a person answered.
   ...finderRoutes<Ctx>({ json, body }),
+  // The month-end clerk (./monthEnd.ts): what is missing, odd or open in the month before, and the package for the accountant.
+  ...monthEndRoutes<Ctx>({ json, err, body }),
   // A question to a supplier about a stopped invoice (./questions.ts), the payment day (./payday.ts), and what each agent said of
   // an invoice (./whoSaid.ts). None of them files, approves, releases or pays.
-  ...questionRoutes<Ctx>({ json, body }), ...paydayRoutes<Ctx>({ json, body }), ...whoSaidRoutes<Ctx>({ json }),
+  ...questionRoutes<Ctx>({ json, body }), ...paydayRoutes<Ctx>({ json, body }), ...keyRoutes<Ctx>({ json, body }), ...whoSaidRoutes<Ctx>({ json }),
   // A supplier's statement of account beside the company's own invoices (cloud/src/statement.ts): a read, and nothing else.
   ...statementRoutes<Ctx>({ json }),
   // Shadow mode, the approvals register and the suppliers (cloud/src/valueRoutes.ts): reads of the company's own records,

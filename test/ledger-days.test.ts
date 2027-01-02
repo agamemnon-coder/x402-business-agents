@@ -37,9 +37,9 @@ describe("closing a period", () => {
     bill(db, "2026-09-05", "2026-10-04", now); bill(db, "2026-10-06", "2026-11-04", now); bill(db, "2026-11-05", "2026-12-04", now);
     expect(() => closeAsked(db, { month: "2026-11" }, false, "t", now)).toThrow(/^2026-09, 2026-10 are still open/);
     expect(closedThrough(db)).toBeNull();
-    expect(closeAsked(db, { month: "2026-09" }, false, "t", now)).toEqual({ month: "2026-09", locked: true });
+    expect(closeAsked(db, { month: "2026-09" }, false, "t", now)).toEqual({ month: "2026-09", locked: true, waiting: [] });
     expect(() => closeAsked(db, { month: "2026-11" }, false, "t", now)).toThrow(/^2026-10 is still open/);
-    expect(closeAsked(db, { month: "2026-11" }, true, "t", now)).toEqual({ month: "2026-11", locked: true });
+    expect(closeAsked(db, { month: "2026-11" }, true, "t", now)).toEqual({ month: "2026-11", locked: true, waiting: [] });
     // A year closes its own months; one that skips the year before it is refused.
     const two = openDb(":memory:"), later = at("2028-01-05T10:00:00Z");
     bill(two, "2026-11-05", "2026-12-04", later);

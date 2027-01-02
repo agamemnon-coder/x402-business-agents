@@ -617,8 +617,9 @@ describe("signing and paying, in the page's own script", () => {
     expect(Object.keys(body)).toEqual(["terms", "credential"]);
     expect(body).toEqual({ terms: { ...terms, amount: "1850.01" }, credential: cred });
     expect(terms.amount).toBe("1850.00");
-    // The page's one pay request is built by payBody, from the fields, with the kept credential.
-    expect([...script.matchAll(/'\/pay',(.*?)\);/g)].map((m) => m[1])).toEqual(["withPq(body)"]); // 21 Dec 2026: with the approval's post-quantum half, when there is one
+    // The page's one request that carries a signature is built by payBody, from the fields, with the kept credential. The other one files
+    // the payment, from the button that says the agent pays it (test/pay-press-pages.test.ts).
+    expect([...script.matchAll(/'\/pay',(.*?)\);/g)].map((m) => m[1])).toEqual(["{pressed:true}", "withPq(body)"]); // 21 Dec 2026: with the approval's post-quantum half, when there is one
     expect(script).toContain("const v=values();");
     expect(script).toContain("const body=payBody(T.terms,v,cred);");
     // The credential goes to approve and to pay only (the new passkey's registration goes to finish), and, round 7, the

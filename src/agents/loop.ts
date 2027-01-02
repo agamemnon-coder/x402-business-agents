@@ -11,7 +11,7 @@ import { audit, type Actor } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
 import { callCostMicros, costMicrosAtWorst, PRICES, type Usage } from "../claude/pricing.js";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { EVALUATED_MODELS, isStandIn, modelRefused, modelsFor, unexpectedModel } from "../claude/models.js";
+import { EVALUATED_MODELS, isStandIn, modelRefused, modelsFor, ownModelOf, unexpectedModel } from "../claude/models.js";
 import { requestFingerprint, runningCommit, type RequestFingerprint } from "../claude/fingerprint.js";
 import "../lib/codeCommit.js";
 import { sha256Hex } from "../lib/terms.js";
@@ -224,7 +224,9 @@ export function observeAgentRequests(f: (r: ObservedRequest) => void): () => voi
 
 const short = (s: string, n = 600) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null = claudeClient(), clock: () => number = Date.now): Promise<AgentRun> {
+export async function runAgent(db: DB, given: AgentSpec, client: Anthropic | null = claudeClient(), clock: () => number = Date.now): Promise<AgentRun> {
+  // A model in Claude's place (src/azure/agents.ts) is asked for by its own name, and held to its own list.
+  const own = ownModelOf(client), spec: AgentSpec = own ? { ...given, model: own.id, evaluatedModels: own.evaluated } : given;
   const started = clock();
   // The trace (src/dashboard/trace.ts) shows every audit row after this one that the agent's run caused.
   const fromSeq = (db.prepare("SELECT COALESCE(MAX(seq), 0) AS n FROM audit_log").get() as { n: number }).n;
@@ -326,7 +328,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
       // dearest model's price.
       const bytes = Buffer.byteLength(JSON.stringify([spec.system, tools, messages]), "utf8") + 2000;
       const models = spec.model.startsWith("claude-haiku") ? [spec.model] : [spec.model, ...Object.keys(PRICES)];
-      const ceiling = Math.max(...models.map((m) => callCostMicros(m, { input: 0, output: maxTokens, cache_read: 0, cache_write: bytes }) ?? Number.POSITIVE_INFINITY));
+      const ceiling = own ? own.worst(maxTokens, 3 * bytes) : Math.max(...models.map((m) => callCostMicros(m, { input: 0, output: maxTokens, cache_read: 0, cache_write: bytes }) ?? Number.POSITIVE_INFINITY));
       if (costMicros + ceiling > spec.runCapMicros) return finish("unavailable", `run cap: ${(costMicros / 1e6).toFixed(4)} USD spent, the next turn could cost up to ${(ceiling / 1e6).toFixed(4)}, over this run's cap of ${(spec.runCapMicros / 1e6).toFixed(4)}`);
     }
     const timeLeft = () => timeoutMs - (clock() - started);
@@ -375,7 +377,7 @@ export async function runAgent(db: DB, spec: AgentSpec, client: Anthropic | null
     const usage: Usage = { input: u.input_tokens, output: u.output_tokens, cache_read: u.cache_read_input_tokens ?? 0, cache_write: u.cache_creation_input_tokens ?? 0 };
     tokens.input += usage.input; tokens.output += usage.output; tokens.cache_read += usage.cache_read; tokens.cache_write += usage.cache_write;
     // A model without a known price is priced at the dearest one, never at 0 (src/claude/pricing.ts costMicrosAtWorst).
-    const callCost = costMicrosAtWorst(res.model, usage);
+    const callCost = own ? own.cost(usage) : costMicrosAtWorst(res.model, usage);
     costMicros += callCost;
     // Proof per call (D19): the API's request id, tokens, cache hits, latency and cost, in the run's audit row.
     const requestId = (res as { _request_id?: string | null })._request_id ?? null;

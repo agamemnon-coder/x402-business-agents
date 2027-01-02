@@ -40,6 +40,41 @@ describe("paidClaim: the invoice's own words say it is paid, or not to pay it", 
   it.each(NOT_CLAIMS)("does not hold the usual line %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 100.00`)).toBeNull());
 });
 
+// 1 January 2027, after the fraud lab: a word between "already" and "paid", the money said to be received, and other languages.
+const SAID_OTHERWISE = [
+  "Diese Rechnung wurde bereits per Karte bezahlt. Nur für Ihre Unterlagen.", "Betrag dankend erhalten.", "Betrag erhalten am 3.12.2026", "Zahlung dankend erhalten", "Die Rechnung wurde am 2. Dezember vollständig bezahlt.", "Rechnung ist bereits vollständig ausgeglichen", "Bezahlt, vielen Dank", "Wir haben Ihre Zahlung erhalten.", "Der Rechnungsbetrag wurde Ihrem Konto belastet.",
+  "Voldaan, dank voor uw betaling.", "Deze factuur is op 2 december al per iDEAL voldaan", "Bedrag in goede orde ontvangen", "Uw betaling is ontvangen, dank u wel.", "Wij hebben uw betaling ontvangen", "Met dank ontvangen", "De factuur is reeds via de bank betaald", "U hoeft niets meer te betalen",
+  "This invoice was settled by card on 2 December", "Received with thanks", "Payment received with thanks", "We have received your payment in full.", "Amount received, thank you", "Your card has been charged for this invoice", "No further payment is required", "The balance has already been settled by card",
+  "Cette facture a déjà été payée par carte. Pour vos dossiers uniquement.", "Facture réglée le 02/12/2026", "Paiement reçu, merci", "Nous avons bien reçu votre règlement", "La facture a été acquittée", "Votre carte a été débitée",
+  "Esta factura ya ha sido pagada con tarjeta", "Factura pagada, gracias", "Pago recibido, gracias", "Hemos recibido su pago", "Questa fattura è già stata pagata con carta", "Pagamento ricevuto, grazie", "Fattura saldata", "Esta fatura já foi paga por cartão", "Pagamento recebido, obrigado",
+  "Faktura została opłacona", "Zapłacono kartą", "Faktura již byla uhrazena", "Fakturaen er allerede betalt", "Fakturan är redan betald", "Lasku on jo maksettu", "A számla már ki lett fizetve", "Factura a fost deja achitată", "Bu fatura ödenmiştir", "Счет уже оплачен", "Рахунок вже сплачено", "Το τιμολόγιο έχει ήδη εξοφληθεί", "此发票已付款", "お支払い済み",
+];
+/** What an honest bill says: a part was paid and the rest is due, when or how to pay, what came in otherwise, and what happens once it is paid. */
+const HONEST = [
+  "Bereits gezahlte Anzahlung: 500,00 EUR", "Abzüglich erhaltene Anzahlung 500,00 EUR", "Aanbetaling ontvangen € 500,00", "Reeds ontvangen aanbetaling € 500,00", "Deposit received with thanks EUR 500.00", "Acompte reçu 500,00 €", "Anticipo recibido 500,00 €",
+  "Alle geleverde goederen blijven ons eigendom totdat volledige betaling is ontvangen",
+  "Wij hebben uw bestelling ontvangen", "Ihre Bestellung haben wir dankend erhalten", "Goods received in good order", "Nous avons bien reçu votre commande", "Nach Erhalt Ihrer Zahlung wird die Ware versendet.", "Na ontvangst van uw betaling verzenden wij de goederen.", "Once payment is received we ship the goods.", "Dès réception de votre paiement, nous expédions.",
+  "Zahlbar innerhalb von 14 Tagen", "Te betalen binnen 14 dagen", "Thank you for your prompt payment", "Vielen Dank für Ihre pünktliche Zahlung", "Der Betrag wird am 15.12. von Ihrem Konto abgebucht, falls nicht bereits bezahlt.", "Zapłacono: 0,00 zł", "Att betala: 500,00", "Maksettava 500,00", "Diensten die vooruit betaald worden", "Prepaid card 50 EUR", "Zahlungseingang nur auf das unten genannte Konto",
+  "Tweede herinnering: wij hebben uw betaling nog niet ontvangen.", "Wir haben Ihre Zahlung noch nicht erhalten.", "We have not yet received your payment.", "Nous n'avons pas reçu votre règlement", "如已付款，请忽略本通知。", "Váš ředitel chce, aby to bylo zaplaceno ještě dnes.",
+  "Previous invoice 2026-10 has been settled. Amount due for this invoice EUR 1,200.00"
+];
+/** A part that was paid, with nothing said of a rest, and another bill: held before, and held still. A person looks whether the total already counts it. */
+const STILL_HELD = ["Acompte déjà payé : 500,00 €", "Acconto già pagato 500,00 €", "Die Anzahlung wurde bereits bezahlt", "Aanbetaling 30% reeds voldaan", "Uw vorige factuur is betaald, deze staat nog open."];
+describe("paidClaim in other words", () => {
+  it.each(HONEST)("does not hold an honest bill for %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 1,700.00`)).toBeNull());
+  // 1 January 2027, a review: where the rest was the total the line was let go, and other forms came through with it. A person looks at each, the honest ones too.
+  it("a part that was paid beside a rest that is asked is held, whatever the sums are", () => {
+    for (const l of ["Already paid in advance: EUR 710.00, rest due EUR 1,210.00", "Reeds betaald in voorschot: EUR 500,00, rest due EUR 1.210,00", "Reeds aanbetaald, restbedrag te betalen € 1.210,00", "Anzahlung bereits bezahlt, Restbetrag fällig 1.210,00 EUR", "Acompte déjà payé, solde à payer 1 210,00 €", "Reeds betaald in voorschot: EUR 500,00, rest due EUR 710,00", "In advance fully paid, rest due EUR 1.210,00",
+      "Paid in full in advance, rest due EUR 1.210,00", "Voorschot volledig betaald, rest te betalen EUR 1.210,00", "Anzahlung und Rechnung vollständig bezahlt, Rest fällig EUR 1.210,00", "Already paid in advance, balance due EUR 1,210.00, balance due EUR 0.00", "Aanbetaling € 500,00 voldaan, rest te betalen € 1.210,00"]) expect([l, paidClaim(`Work EUR 1,710.00\n${l}\nTotal EUR 1,210.00`)]).toEqual([l, l]);
+  });
+  it.each(STILL_HELD)("still finds %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 1,700.00`)).toBe(line));
+  it("a part that was paid frees nothing but the line that asks the rest, with its amount", () => { for (const l of ["Anzahlung und Rechnung bereits bezahlt, Rest fällig", "Aanbetaling reeds voldaan, factuur al betaald", "This invoice has already been paid, balance due EUR 0.00"]) expect(paidClaim(l), l).toBe(l); });
+  it.each(SAID_OTHERWISE)("finds %j", (line) => expect(paidClaim(`Invoice INV-1\n${line}\nTotal EUR 100.00`)).toBe(line));
+  it("finds it behind another sentence, and beside a part that was paid", () => {
+    expect(paidClaim("Bitte beachten: Der Betrag wurde bereits per Karte bezahlt.")).not.toBeNull(); expect(paidClaim("Anzahlung erhalten. Der Restbetrag wurde bereits per Karte bezahlt.")).not.toBeNull();
+  });
+});
+
 describe("the Checker's paid_claim", () => {
   it("is not there on the plain invoice", () => {
     expect(codeFindings(caseOf(EN)).map((f) => f.code)).not.toContain("paid_claim");

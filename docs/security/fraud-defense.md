@@ -368,6 +368,16 @@ They only hold (`review`): none approves, pays or changes an amount.
 | A bill its supplier credited (`credited_by_note`) | a credit note of the same supplier and currency names this bill's number, as it was first read or as it was corrected. The note first or the bill first, also while the bill's own PDF does not open. A person who refuses the note, takes it out of the books or corrects it does not end this: only an owner's passkey over this very reason does. The bill's page says what became of the note and when. A note that was blocked from the start counts too when that was only for its number or because its amounts do not add up: the supplier still says that the bill is credited. A second copy adds nothing to the first, where the first counts itself. A note blocked for anything else, such as a suspected fraud, does not count; nor does one the sandbox's reset archived | the first credit note that names a bill |
 | An account another supplier denied (`account_denied_before`) | a call-back about this account ended as "denied" for another supplier. Not once the account is on file for this supplier. Found also while the PDF does not open | the first denied call-back |
 | A very old bill (`old_invoice`) | dated more than 180 days before the day it came in; never measured from today | the first bill |
+| VAT that was not expected (`vat_not_expected`, `src/ap/vatExpected.ts`) | the bill charges VAT and this supplier charged none on its earlier bills: held. A first bill with VAT from a supplier with a VAT number of another EU country: not held, but never paid without a signature, since a supplier can have delivered here. That second half is for Dutch companies: only where the company's identity check says NL (`cloud/src/engine/openable.ts`). Elsewhere, or where its country is not known, a first bill gets no note. Not for a hotel, a meal, a fair or what else is taxed where it happens | the first bill |
+| Its order was closed while it waited (`order_closed`, `src/ap/purchaseOrders.ts`) | the order check held the bill, and an order of that supplier that it may have waited for was closed since it came in: held, so closing an order never lets a bill go. A correction of the bill does not end it. A new bill that names a closed order is not held: it gets a remark and is never paid without a signature, unless goods that came in on that order cover it and no other bill asked for them. An owner says with their passkey that the bill is right, and its payment then asks a signature | the first bill |
+| Far above all before (`far_above_usual`, `src/ap/patternChecks.ts`) | at least five earlier bills that were taken, and the total is more than five times the usual and twice the largest; or one line is more than three times the largest it ever was, in sum and in number (1.75 times after twenty earlier lines). Where five or more were paid, those alone are the measure: one that only came in may be forged | the sixth bill |
+| Another sum than the total (`ambiguous_total`, `src/ap/askedOtherwise.ts`) | a line of its own that asks for a sum ("À régler 600,00", "Openstaand bedrag", "Offener Betrag") other than the total, in the languages bills come in | the first bill |
+
+The same lines again for almost the same sum (`possible_duplicate`) are looked for 120 days back. A fixed amount that
+comes at one distance, with a number that goes on, is a series and no copy from the third bill on: rent, a telephone, a
+subscription. A second one inside the same period waits all the same.
+
+A bill that says that a part was paid and asks a rest goes to a person, also where the sums are right. So does a French bill that prints only "Total HT": code reads no sum to pay from it.
 
 **The way out** is section 8's: "Do not pay this", or an owner's "I checked it, carry on" with their passkey. The payment
 then takes the approver's signature, and a supplier not on file still needs its own step. Carrying on with a credited
@@ -383,7 +393,7 @@ new. Once the request ends without a payment (it ran out, was cancelled, replace
 reason from that moment. The last look before any payment is planned (`payApInvoice`), one bill, a batch or the
 autopilot, finds the note again whatever the bill's row says.
 
-**Honest bills that now wait: 1 of 1,400.** It is a corrected bill, sent again with a new number after the first was
+**Honest bills that now wait for one of the first five: 1 of 1,400.** It is a corrected bill, sent again with a new number after the first was
 rejected (v5-dup-valsesia-corrected-after-reject). All 1,400 are made up, not a customer's bills, and were checked with
 no credit note and no denied call-back beside them, so they say nothing about those two signs. The 1,461 attack samples
 in the same sets hold none of these patterns: only the new tests show that the checks work.
@@ -391,6 +401,7 @@ in the same sets hold none of these patterns: only the new tests show that the c
 **What they do not see:**
 
 - A rejected bill sent again one cent apart, or with a date more than 45 days away.
+- VAT charged by a supplier that prints no VAT number, where it never billed before: no check asks whether it may charge VAT at all.
 - An offer without the small print, or with it in a picture, or a pro forma that prints a real invoice's title above its own.
 - A payment a person signed before the credit note came in: it is not stopped.
 - A renumbered bill an owner had already let through when the first one was rejected: it is held at its next check, not at once.
@@ -722,6 +733,14 @@ not made against the bills of now says so, and never that it is to be paid.
 Tests, refusals first: [paid-elsewhere.test.ts](../../test/paid-elsewhere.test.ts),
 [cloud-paid-elsewhere.test.ts](../../test/cloud-paid-elsewhere.test.ts), [own-invoice.test.ts](../../test/own-invoice.test.ts)
 and [own-invoice-twins.test.ts](../../test/own-invoice-twins.test.ts).
+
+## 10. What is paid by itself
+
+Since 1 January 2027 a rule that the CFO signed can have the small invoices of a known supplier paid by themselves when they come
+by mail ([payment-controls.md](payment-controls.md#5-paid-by-itself-by-a-rule-the-cfo-signed)). Every defence on this page stays in
+front of it, and any one of them that says a word, also a warning, keeps the invoice waiting: what a person may weigh, the rule
+does not. It also asks what no other payment asks: that this very address sent an invoice of this supplier, for this account,
+that was paid before.
 
 ## What is not done
 

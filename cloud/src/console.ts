@@ -90,9 +90,11 @@ import { OUTSIDE_CSS, OUTSIDE_JS } from "./consolePaidElsewhere.js";
 import { OWN_BANK_CSS, OWN_BANK_JS } from "./consoleOwnBank.js";
 import { PEOPLE_JS } from "./consolePeople.js";
 import { WAYS_CSS, WAYS_JS } from "./consoleWays.js";
+import { CASE_CSS, CASE_JS } from "./consoleCase.js";
 import { BILL_CALL_CSS, BILL_CALL_JS } from "./consoleBillCall.js";
 import { FINDER_CSS, FINDER_JS } from "./consoleFinder.js";
 import { PAYDAY_CSS, PAYDAY_JS } from "./consolePayday.js";
+import { MONTH_END_CSS, MONTH_END_JS } from "./consoleMonthEnd.js";
 import { STATEMENT_CSS, STATEMENT_JS } from "./consoleStatement.js";
 import { SUPPLIERS_CSS, SUPPLIERS_JS } from "./consoleSuppliers.js";
 import { ORDERS_JS } from "./consoleOrders.js";
@@ -158,6 +160,7 @@ import { approveViewCsp, approveViewId, approveViewPage } from "./approveView.js
 import { INCIDENT_BAR, INCIDENT_CSS, INCIDENT_JS } from "./breach/consoleIncident.js";
 import { BREACH_DESK_PATH, breachDeskCsp, breachDeskPage } from "./breach/page.js";
 import { BREACH_CARD_PATH, breachCard, breachCardCsp } from "./breach/card.js";
+import { keyPage, keyPageCsp, keyPageOf } from "./askKeyPage.js";
 import { CFO_STOP_PATH, cfoStopCsp, cfoStopPage } from "./cfoStop.js";
 import { ADMIN_PASSKEY_PATH, adminPasskeyCsp, adminPasskeyPage } from "./adminPasskeyPage.js";
 import { SESSION_JS } from "./sessionWarn.js";
@@ -386,10 +389,10 @@ function shell(){
   navSync();
 }
 ${/* The menu for this company (12 Dec 2026; cloud/src/consolePages.ts): a pilot company's own pages (Your pilot and its
-   tabs; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Agents, Tokenisation) only
+   tabs; Sandbox for any sandbox company), and the pages outside accounts payable (Receivables, Tokenisation) only
    while the company shows them (GET /v1/me pages.non_ap: hidden by default for a pilot company). Only the menu: a hidden
    page's route stays, the search finds it, and a link to it still opens it. */""}
-const NON_AP_TABS=['receivables','agents','tokenisation'];
+const NON_AP_TABS=['receivables','tokenisation'];
 function menuTabs(){if(!ME)return;const sb=ME.sandbox||null,pilot=!!(sb&&sb.pilot),nonAp=!(ME.pages&&ME.pages.non_ap===false);
   const show=(k,on)=>{const a=document.querySelector('#tabs a[data-tab='+k+']');if(a)a.hidden=!on};
   show('pilot',!!sb&&!!CFG.engine);show('sandbox',!!sb&&!!CFG.engine);show('airwallex',!sb||ME.demo);show('onboarding',pilot);show('exit',pilot);
@@ -875,7 +878,7 @@ async function route(anew){
     ${/* The stage where Purser is seen at work (./consoleLive.ts): there before somebody presses. */""}
     if(['/fool','/sandbox','/own'].includes(path)&&inSandbox(ME))pwFilm('liveView').catch(()=>{});
     ${/* What stands on an invoice's page after it is there: who said what, and with a link to its card the question to its supplier too. */""}
-    if(/^\/invoices\/[^/]/.test(path))for(const v of ['saidView',...q.has('at')?['askView']:[]])pwFilm(v).catch(()=>{});
+    if(/^\/invoices\/[^/]/.test(path))for(const v of ['saidView',...q.has('at')?['askView']:[],...q.has('case')?['caseView']:[]])pwFilm(v).catch(()=>{});
     const stm=/^\/invoices\/([^/]+)\/statement$/.exec(path);
     if(stm){await statementView(decodeURIComponent(stm[1]));return navCountOnce()}
     const m=/^\/invoices\/([^/]+)(?:\/([a-z]{1,12}))?$/.exec(path);
@@ -894,7 +897,7 @@ async function route(anew){
       ${/* The line on top names the tab in words, not its address. */""}
       if(rcf[1])crumbSay(run);return}
     ${/* 14 Nov: Invoices has its tab back (the invoices only); Books holds the ledger, the VAT overview and the exports. */""}
-    const pages={'/welcome':welcomeView,'/fool':foolView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/report':reportView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,...(CFG.engine?{'/payday':paydayView,'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/own':ownView,'/pilot':pilotView}:{})};
+    const pages={'/welcome':welcomeView,'/fool':foolView,'/company':companyView,'/claude':claudeView,'/overview':overviewView,'/agents':agentsView,'/invoices':invoicesView,'/books':booksView,'/transactions':transactionsView,'/cash':cashView,'/receivables':receivablesView,'/tokenisation':tokensView,'/airwallex':airwallexView,'/connections':connectionsView,'/settings':settingsView,'/security':securityView,'/security-settings':securitySettingsView,'/encrypted':encryptedView,'/laptops':laptopsView,'/shadow':shadowView,'/passports':passportsView,'/register':registerView,'/approval-log':logsView,'/pq':pqView,'/suppliers':suppliersView,'/finder':finderView,'/exit':exitView,'/closing':closingView,'/report':reportView,'/incident':incidentView,'/onboarding':onboardingView,'/more':moreView,'/whats-new':newsView,'/key':async()=>{location.replace('/key')},...(CFG.engine?{'/month-end':monthEndView,'/payday':paydayView,'/orders':ordersView,'/stopped':stoppedView,'/archive':archiveView,'/callbacks':callbacksView,'/sandbox':sandboxView,'/own':ownView,'/pilot':pilotView}:{})};
     ${/* An address the console has no page for: its own title (the top bar read the last page's: production walkthrough, 3 Dec). */""}
     if(!pages[path]){title(t('cs.not_here'));view().replaceChildren(el('div','expired',[el('h1','',t('cs.not_here')),(()=>{const a=el('a','btn',t('cs.back_overview'));a.href='#/overview';return a})()]));shell();return}
     if(S.via==='starter'&&KEY_PAGES.includes(path)){view().replaceChildren(keyCard());shell();return}
@@ -977,11 +980,11 @@ const nonce = () => {
 const T0_CLOSE = t0CloseLine();
 
 /** The keys the console's script and HTML ask for by name: always in its catalogue, whatever the prefix rules say. */
-const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + FOOL_JS + REPORT_JS + FOUNDER_JS + OWN_INVOICE_JS + OPENING_JS + LIVE_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
+const USED = keysUsedIn(SCRIPT + SIGNIN_JS + TODAY_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + EVENTS_JS + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + CLOSING_JS + FOOL_JS + REPORT_JS + FOUNDER_JS + OWN_INVOICE_JS + OPENING_JS + LIVE_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + CASE_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + MONTH_END_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + SPC_JS + DOSSIER_JS + RECORDS_JS + PEOPLE_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + PRINT_CHECKS_JS + BODY);
 
 /** The page's one stylesheet: each view's own rules on the look's scale (consoleLook.ts flatten), then the look. Made once per isolate. */
 let css = "";
-const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + STATEMENT_CSS + INCIDENT_CSS + BOOK_CODES_CSS + BOOK_FILES_CSS + CREDIT_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + PAYDAY_CSS + OWN_INVOICE_CSS + FAST_CSS + HUB_CSS + CLOSING_CSS + FOOL_CSS + REPORT_CSS + FOUNDER_CSS + OPENING_CSS + LIVE_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
+const pageCss = (): string => (css ||= flatten(PAYABLES_CSS + EXTRA_CSS + BATCH_CARD_CSS + CLOUD_CSS + UI_CSS + CHARTS_CSS + COMPANY_CSS + WALLET_CSS + REGISTRY_CSS + TABLE_CSS + TOKEN_LIFE_CSS + AWX_UI_CSS + AWX_CSS + PROPOSED_CHANGE_CSS + PARTNER_VIEW_CSS + SHELL_CSS + VOICE_CSS + OVERVIEW_PLUS_CSS + COLOR_CSS + MONEY_CSS + PILOT_CSS + VALUE_CSS + EXIT_CSS + SUPPLIERS_CSS + FINDER_CSS + STATEMENT_CSS + INCIDENT_CSS + BOOK_CODES_CSS + BOOK_FILES_CSS + CREDIT_CSS + ONBOARD_CSS + SECURITY_CENTRE_CSS + KYB_CSS + AGREEMENT_CSS + EVENTS_CSS + OPS_CSS + PILOT_KEYS_CSS + PILOT_ASKS_CSS + HOLDS_CSS + OUTSIDE_CSS + MAIL_LEFT_CSS + RECON_CSS + WAYS_CSS + BILL_CALL_CSS + OWN_BANK_CSS + FIX_CSS + SECURITY_SETTINGS_CSS + ENCRYPTED_CSS + SETTINGS_CSS + READING_CSS + SANDBOX_MORE_CSS) + CONSOLE_LOOK + RECORDS_CSS + GOV_CSS + WAIT_CSS + LAPTOPS_CSS + MAY_CSS + PROOF_CSS + NEWS_CSS + START_CSS + WELCOME_CSS + STAGE_CSS + PAYDAY_CSS + MONTH_END_CSS + CASE_CSS + OWN_INVOICE_CSS + FAST_CSS + HUB_CSS + CLOSING_CSS + FOOL_CSS + REPORT_CSS + FOUNDER_CSS + OPENING_CSS + LIVE_CSS + TRACE_CSS + FAQ_CSS + SEAL_CSS + EVERYONE_CONSOLE_CSS + PRINT_CHECKS_CSS + CARD_LIVE_CSS + STILL_CSS + DOOR_CSS);
 
 /**
  * What the page is told about this cloud, in its config tag: which accounts one may log in with, whether it holds the
@@ -993,7 +996,7 @@ export interface ConsoleConfig { /** The version this page came with: a tab left
  * What a host of its own puts under the Connections page: the script of a function moreConnections(m,q) that gives one card
  * (cloud/node-host/azure/m365Card.ts). Set before the first page is asked for. The Worker sets none, and its page is as it was.
  */
-export const MORE_IN_CONSOLE: { connections: string; /** On an invoice's page: the script of a function moreInvoice(i,at), given the invoice and the card its paper stands in. */ invoice: string; /** What those parts want in the page's stylesheet. */ css: string; /** The words of what those parts write among the security events. */ events: EventWords } = { connections: "", invoice: "", css: "", events: {} };
+export const MORE_IN_CONSOLE: { connections: string; /** On an invoice's page: the script of a function moreInvoice(i,at), given the invoice and the card its paper stands in. */ invoice: string; /** On the platform's page: the script of a function moreWatch(ask) that gives one card for under the alarms, given how that page asks (cloud/node-host/azure/defenceCard.ts). */ watch: string; /** What those parts want in the page's stylesheet. */ css: string; /** The words of what those parts write among the security events. */ events: EventWords } = { connections: "", invoice: "", watch: "", css: "", events: {} };
 
 /** The console's page: one document, its config in a meta tag (the origin, the passkey RP id, the mail domain, whether the cloud runs an engine). */
 export function consolePage(n: string, cfg: ConsoleConfig): string {
@@ -1003,8 +1006,8 @@ export function consolePage(n: string, cfg: ConsoleConfig): string {
   const catalogues = JSON.stringify({ nl: cat("nl"), en: cat("en") }).replace(/</g, "\\u003c");
   const names = (lang: "nl" | "en") => Object.fromEntries(Object.entries(LEDGER_ACCOUNTS).map(([k, v]) => [k, (lang === "nl" ? ACCOUNT_NAMES_NL[k] ?? v : v).replace(/\s*\(.*\)$/, "")]));
   const accounts = JSON.stringify({ en: names("en"), nl: names("nl") }).replace(/</g, "\\u003c");
-  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__CONNECT_CARD__", () => connectPiece("card")).replace("__CONNECT_TOKEN__", () => connectPiece("token")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + eventsJs(MORE_IN_CONSOLE.events) + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + MORE_IN_CONSOLE.invoice + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
-    .replace("__MORE_INVOICE__", () => (MORE_IN_CONSOLE.invoice ? "moreInvoice(i,doc,split);" : ""))
+  const script = SCRIPT.replace("__SESSION__", () => SESSION_JS).replace("__CATALOGUES__", () => catalogues).replace("__ACCOUNTS__", () => accounts).replace("__I18N__", () => I18N_JS + NL_JS + SAY_JS + EASY_JS + KEEPER_JS + READ_JS + SIGN_SAY_JS).replace("__EVENT_LINE__", () => EVENT_LINE_JS).replace("__NL_PATHS__", () => NL_DATA_PATHS.toString()).replace("__ICONS__", ICON_SET(ICONS)).replace("__MORE_CONNECTIONS__", () => (MORE_IN_CONSOLE.connections ? "{const more=await moreConnections(m,q);if(!onPage())return;view().append(more)}" : "")).replace("__CONNECT_CARD__", () => connectPiece("card")).replace("__CONNECT_TOKEN__", () => connectPiece("token")).replace("__UI__", () => FAST_JS + SEAL_JS + SIGNIN_JS + TODAY_JS + NEWS_JS + SECURITY_TOP_JS + NOTE_JS + PAYMENT_JS + HELD_JS + SIGN_CARD_JS + KYB_JS + AGREEMENT_JS + eventsJs(MORE_IN_CONSOLE.events) + OPS_JS + PILOT_KEYS_JS + PILOT_ASKS_JS + START_JS + WELCOME_JS + FOUNDER_JS + OPENING_JS + LIVE_JS + CLOSING_JS + FOOL_JS + REPORT_JS + TRACE_JS + HOLDS_JS + OUTSIDE_JS + MAIL_LEFT_JS + RECON_JS + WAYS_JS + CASE_JS + BILL_CALL_JS + OWN_BANK_JS + FIX_JS + SHELL_JS + FAQ_JS + TABLE_JS + RATIONALE_WORDS_JS + "\n" + INVOICE_LIST_JS + "\n" + UI_JS + CHARTS_JS + OVERVIEW_PLUS_JS + COMPANY_JS + MONEY_JS + PILOT_JS + SHADOW_JS + STILL_JS + PASSPORTS_JS + EXIT_JS + REGISTER_JS + PQ_JS + SUPPLIERS_JS + ORDERS_JS + FINDER_JS + PAYDAY_JS + MONTH_END_JS + STATEMENT_JS + INCIDENT_JS + BOOK_CODES_JS + BOOK_FILES_JS + CREDIT_JS + STOPPED_JS + BATCH_OUT_JS + STOPPED_LINE_JS + WALLET_JS + REGISTRY_JS + TOKEN_LIFE_JS + AWX_UI_JS + AWX_JS + BATCH_STEP_JS + CHANGE_STEP_JS + PROPOSED_CHANGE_JS + CONNECTIONS_LOGOS_JS + CONNECTIONS_VIEW_JS + MORE_IN_CONSOLE.connections + MORE_IN_CONSOLE.invoice + MORE_IN_CONSOLE.watch + DOSSIER_JS + RECORDS_JS + GOV_JS + WAIT_JS + LAPTOPS_JS + MAY_JS + PROOF_JS + OFFBOARDING_VIEW_JS + CONTINUITY_VIEW_JS + PQ_HYBRID_JS + KEYLOG_VIEW_JS + APPROVAL_LOG_VIEW_JS + APPROVAL_ANSWER_JS + PARTNER_VIEW_JS + SPC_JS + SECURITY_CENTRE_JS + SECURITY_SETTINGS_JS + ENCRYPTED_JS + SETTINGS_JS + READING_JS + COMPANY_MARK_JS + STAGE_JS + HUB_JS + SANDBOX_MORE_JS + OWN_INVOICE_JS + GUARD_VIEW_JS + VOICE_JS + PRINT_CHECKS_JS + PEOPLE_JS)
+    .replace("__MORE_INVOICE__", () => (MORE_IN_CONSOLE.invoice ? "moreInvoice(i,doc,split);" : "")).replace("__MORE_WATCH__", () => (MORE_IN_CONSOLE.watch ? "moreWatch(opsCall)," : ""))
     // The tables of words of the first file that say Face ID go through fid() above, each right after it stands. One's own invoice loads later and asks for itself (./consoleOwn.ts owi).
     .replace(/^const (WL_W|WLP_W|SI_W|SG_W|TD_W|PP_W|HU_W|HO_W|BLC_W|BO_W)=.*$/gm, "$&\nfid($1[L.lang]);").replace(/^const aw=/m, "fid(AWX_W[L.lang]);\n$&");
   return `<!doctype html>
@@ -1153,6 +1156,12 @@ export async function consoleResponse(req: Request, url: URL, env: CloudEnv): Pr
   if (url.pathname === CFO_STOP_PATH || url.pathname === `${CFO_STOP_PATH}/`) {
     const n = nonce(), nl = /^nl\b/i.test(req.headers.get("accept-language") ?? "");
     return new Response(cfoStopPage(n, { rpId: env.rpId, nl }), { status: 200, headers: { ...PAGE_HEADERS, vary: "accept-language", "content-security-policy": cfoStopCsp(n) } });
+  }
+  // "Ask for the key" (./askKeyPage.ts): whoever asks, whoever is asked, and the page for the meeting; each its own strict CSP.
+  const key = keyPageOf(url.pathname);
+  if (key) {
+    const n = nonce(), nl = /^nl\b/i.test(req.headers.get("accept-language") ?? "");
+    return new Response(keyPage(n, { rpId: env.rpId, nl, ...key }), { status: 200, headers: { ...PAGE_HEADERS, vary: "accept-language", "content-security-policy": keyPageCsp(n) } });
   }
   // The CFO's dedicated approval screen (./approveView.ts): a page of its own, nothing else on it, its own strict CSP.
   const approveId = env.engine ? approveViewId(url.pathname) : null;

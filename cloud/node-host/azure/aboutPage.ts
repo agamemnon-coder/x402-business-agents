@@ -1,5 +1,6 @@
 // The page of ./about.ts: for somebody who has never seen Purser and has a minute. English, and Dutch at ?lang=nl. No script, but
-// where a visitor can send an invoice (./livePage.ts): then one, under the page's own nonce, that asks this address and no other. No
+// where a visitor can send an invoice (./livePage.ts) or the open company stands at its head (./openCompanyPage.ts): then one for each,
+// under the page's own nonce, that asks this address and no other. No
 // file of anybody else's; Purser's flat colours by day and by night, from a phone's width up. Every figure has its time beside it,
 // and what is not known is said in words. "Built on Microsoft Azure" and no more than that: no logo, and no word of a tie with Microsoft.
 import { COMMIT_URL } from "../../../src/ui/buildStamp.js";
@@ -10,7 +11,11 @@ import { MAP_CSS, mapOf } from "./aboutMap.js";
 import type { LiveOnPage } from "./live.js";
 import { LIVE_CSS, liveStage, liveUnder, LOOK_CSS, NIGHT } from "./livePage.js";
 import { liveScript } from "./liveScript.js";
+import type { OpenOnPage } from "./openCompany.js";
+import { openCss, openTop } from "./openCompanyPage.js";
+import { openScript } from "./openCompanyScript.js";
 import type { AboutState, Life, PartName, PartState, Tally } from "./about.js";
+import { AZURE_SCAN_EVALUATED } from "../../../src/azure/evaluated.js";
 
 export type Lang = "en" | "nl";
 
@@ -36,17 +41,21 @@ function forHowLong(l: Lang, from: string, to: string): string {
   return (l === "en" ? "for " : "al ") + (days ? say(days, ["day", "days"], ["dag", "dagen"]) : hours ? say(hours, ["hour", "hours"], ["uur", "uur"]) : say(minutes, ["minute", "minutes"], ["minuut", "minuten"]));
 }
 
+/** Whether any way of reading a scan passed its measurement: the page says no more than that. */
+const SCANS = AZURE_SCAN_EVALUATED.length > 0;
+
 /** Each part in one sentence, and whose service it uses, as Microsoft calls it. */
 export const PARTS: Record<PartName, { uses: readonly string[] } & Record<Lang, { name: string; what: string }>> = {
   vault: { uses: ["Azure Key Vault"], en: { name: "Keys in a vault", what: "This server's own keys are locked by a key in special hardware at Azure, and that one never leaves it." }, nl: { name: "Sleutels in een kluis", what: "De eigen sleutels van deze server zitten op slot met een sleutel in speciale hardware bij Azure, en die komt daar nooit uit." } },
   monitor: { uses: ["Azure Monitor"], en: { name: "The alarm", what: "Sends an e-mail when a payment hangs or the server is down, and keeps the security log outside this server." }, nl: { name: "Het alarm", what: "Stuurt een e-mail als een betaling blijft hangen of de server stil ligt, en bewaart het beveiligingslogboek buiten deze server." } },
   backup: { uses: ["Azure Blob Storage"], en: { name: "A copy every night", what: "All books and documents are copied to a place where this server cannot change them for two weeks. Once a week the newest copy is tried out." }, nl: { name: "Elke nacht een kopie", what: "Alle boeken en documenten gaan naar een plek waar deze server ze twee weken lang niet kan veranderen. Eens per week wordt de nieuwste kopie uitgeprobeerd." } },
+  defence: { uses: ["Microsoft Defender for Cloud", "Azure Policy"], en: { name: "Microsoft looks along", what: "Microsoft's security services watch this sandbox from outside: what is not set as it should be, what breaks its own rules, and what looks like a break-in. A finding stops nothing. It is for a person." }, nl: { name: "Microsoft kijkt mee", what: "De beveiliging van Microsoft let van buiten op deze proefomgeving: wat niet goed staat, wat tegen de eigen regels is, en wat op een inbraak lijkt. Een bevinding houdt niets tegen. Ze is voor een mens." } },
   mail: { uses: ["Azure Blob Storage", "Microsoft Defender for Storage", "Azure Service Bus"], en: { name: "Invoices by mail", what: "A mail with an invoice is put in a drop box, scanned for viruses, and only then read by Purser." }, nl: { name: "Facturen per mail", what: "Een mail met een factuur komt in een brievenbus, wordt op virussen gescand, en wordt dan pas door Purser gelezen." } },
   m365: { uses: ["Microsoft 365"], en: { name: "Outlook, Excel and SharePoint", what: "Takes invoices from one folder in Outlook. Puts paid ones back with their proof, and the month in Excel." }, nl: { name: "Outlook, Excel en SharePoint", what: "Haalt facturen uit één map in Outlook. Zet betaalde terug met hun bewijs, en de maand in Excel." } },
   events: { uses: ["Azure Functions", "Azure Service Bus"], en: { name: "Notice of new mail", what: "Microsoft says within minutes that a new mail is in Outlook, so Purser does not have to keep asking." }, nl: { name: "Een seintje bij nieuwe mail", what: "Microsoft meldt binnen een paar minuten dat er nieuwe mail in Outlook is, zodat Purser niet hoeft te blijven vragen." } },
   teams: { uses: ["Azure Bot Service", "Microsoft Teams"], en: { name: "In Teams and Outlook", what: "Shows people what waits for them. Nothing can be approved there." }, nl: { name: "In Teams en Outlook", what: "Laat mensen zien wat er op hen wacht. Goedkeuren kan daar niet." } },
   copilot: { uses: ["Microsoft 365 Copilot"], en: { name: "Questions in Copilot", what: "Ask Copilot how the invoices stand. It only reads." }, nl: { name: "Vragen in Copilot", what: "Vraag Copilot hoe het met de facturen staat. Het leest alleen." } },
-  readers: { uses: ["Azure OpenAI", "Azure AI Document Intelligence"], en: { name: "AI that reads invoices", what: "Two AI models at Azure read the invoices, and a third reader checks a scan. What they say is checked by code." }, nl: { name: "AI die facturen leest", what: "Twee AI-modellen bij Azure lezen de facturen, en een derde lezer controleert een scan. Wat ze zeggen, controleert code." } },
+  readers: { uses: ["Azure OpenAI", "Azure AI Document Intelligence"], en: { name: "AI that reads invoices", what: `Two AI models at Azure read what comes in as an invoice. ${SCANS ? "A third reader checks a scan." : "A scan or a photo waits for a person."} What they say is checked by code.` }, nl: { name: "AI die facturen leest", what: `Twee AI-modellen bij Azure lezen wat als factuur binnenkomt. ${SCANS ? "Een derde lezer controleert een scan." : "Een scan of een foto wacht op een mens."} Wat ze zeggen, controleert code.` } },
   ask: { uses: ["Azure OpenAI"], en: { name: "Ask your books", what: "Ask a question, and an AI model at Azure looks up the answer in the books. It can read, and nothing else." }, nl: { name: "Vraag het je boeken", what: "Stel een vraag, en een AI-model bij Azure zoekt het antwoord op in de boeken. Het kan lezen, en verder niets." } },
   speech: { uses: ["Azure AI Speech"], en: { name: "Out loud", what: "Hold a button and talk, or have today's invoices read to you. No voice can approve a payment." }, nl: { name: "Hardop", what: "Houd een knop in en praat, of laat de facturen van vandaag voorlezen. Geen stem kan een betaling goedkeuren." } },
   shield: { uses: ["Azure AI Content Safety"], en: { name: "A second look at the text", what: "Looks for hidden orders to the software that reads an invoice. It can only stop an invoice, never let one through." }, nl: { name: "Een tweede blik op de tekst", what: "Zoekt naar verborgen opdrachten aan de software die een factuur leest. Het kan een factuur alleen tegenhouden, nooit doorlaten." } },
@@ -123,6 +132,11 @@ function lifeSaid(l: Lang, x: Life): Said {
         : (!d.last_at ? (en ? "None was tried out yet." : "Er is er nog geen uitgeprobeerd.") : d.passed ? (en ? `Last tried out, and it was whole: ${at(d.last_at)}.` : `Laatst uitgeprobeerd, en hij was heel: ${at(d.last_at)}.`) : en ? `Last tried out: ${at(d.last_at)}. It did not pass.` : `Laatst uitgeprobeerd: ${at(d.last_at)}. Dat ging niet goed.`) + (d.late ? long : "");
       return { bad: x.backup_late || !!d?.late || d?.passed === false, text: `${copy}<br>${tried}` };
     }
+    case "defence": {
+      if (!x.last_look_at) return { bad: x.late, text: (en ? "No look yet. It looks every morning at 06:00." : "Er is nog niet gekeken. Dat gebeurt elke ochtend om 06:00.") + (x.late ? long : "") };
+      const seen = x.open === null ? (en ? "What Microsoft sees is not known" : "Wat Microsoft ziet, is niet bekend") : en ? `Microsoft sees <b>${x.open}</b> open ${x.open === 1 ? "finding" : "findings"}` : `Microsoft ziet <b>${x.open}</b> open ${x.open === 1 ? "bevinding" : "bevindingen"}`;
+      return { bad: x.late || x.part, text: `${seen}, ${en ? "looked at" : "gekeken op"} ${at(x.last_look_at)}.${x.part && x.open !== null ? (en ? " Not every service answered, so it can be more." : " Niet elke dienst gaf antwoord, dus het kunnen er meer zijn.") : ""}${x.late ? long : ""}` };
+    }
     case "mail": return { bad: x.late, text: (x.last_look_at ? (en ? `Last look into the drop box: ${at(x.last_look_at)}.` : `Laatste blik in de brievenbus: ${at(x.last_look_at)}.`) : en ? "No look into the drop box has worked yet since this server started." : "Sinds deze server draait, is er nog geen blik in de brievenbus gelukt.") + (x.late ? long : "") };
     case "fraudlab": {
       const n = x.last, figures = n ? `${en ? `Night of ${day(l, n.night)}, done at ${hour(n.finished_at)}` : `Nacht van ${day(l, n.night)}, klaar om ${hour(n.finished_at)}`}: ${wrong(l, "forged", n.forged)}, ${en ? "and" : "en"} ${wrong(l, "honest", n.honest)}.` : en ? "No night with figures yet." : "Nog geen nacht met cijfers.";
@@ -190,24 +204,23 @@ p{margin:0;max-width:64ch}.lead{font-size:20px;line-height:1.5;color:var(--ink-2
 .list>li{grid-template-columns:minmax(0,1fr);padding:18px 0;gap:8px}.list>li>div{grid-row:auto}.list .life{grid-column:1}.off{grid-template-columns:minmax(0,1fr)}.links a{line-height:1.35;padding:6px 0}}
 @media(forced-colors:active){.dot svg{stroke:CanvasText}}${MAP_CSS}`;
 
-export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string; live?: LiveOnPage | null }): string {
-  const { live } = o, about = (n: PartName): { name: string; uses: readonly string[]; bad: boolean } => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; };
+export function aboutPage(o: { state: AboutState; lang: Lang; nonce: string; live?: LiveOnPage | null; /** The open company, which then is the head of the page (./openCompany.ts). */ open?: OpenOnPage | null }): string {
+  const { live, open } = o, full = !!live || !!open, night = full, about = (n: PartName): { name: string; uses: readonly string[]; bad: boolean } => { const p = s.parts.find((x) => x.name === n)!; return { name: PARTS[n][l].name, uses: usesOf(p), bad: p.on && !!said(l, p)?.bad }; };
   const { state: s, lang: l, nonce } = o, w = W[l], other: Lang = l === "en" ? "nl" : "en", on = s.parts.filter((p) => p.on), off = s.parts.filter((p) => !p.on), short = s.commit?.slice(0, 7);
   const lab = s.parts.find((p) => p.name === "fraudlab")!, links = [[`${REPO}blob/main/JUDGES.md`, w.links.judges], [`${REPO}blob/main/docs/azure.md`, w.links.guide], ...(lab.started ? [["/v1/fraud-lab", w.links.lab]] : []), ["/v1/azure/state", w.links.state]] as [string, string][];
   return `<!doctype html><html lang="${l}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${w.title}</title><meta name="robots" content="noindex">
-<meta name="theme-color" media="(prefers-color-scheme:light)" content="${live ? NIGHT : FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${live ? NIGHT : FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${live ? LOOK_CSS : ""}${CSS}${live ? LIVE_CSS : ""}</style></head>
-<body><main${live ? ` class="full"><div class="of-band band" data-theme="dark"><div class="col"` : ""}><div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>
-${live ? `</div>
-${liveStage(l, s, live, about)}</div>
-<div class="col">${liveUnder(l, s, live, about)}
+<meta name="theme-color" media="(prefers-color-scheme:light)" content="${night ? NIGHT : FAMILY.light.ground}"><meta name="theme-color" media="(prefers-color-scheme:dark)" content="${night ? NIGHT : FAMILY.dark.ground}">${ICON_LINKS}<style nonce="${esc(nonce)}">${full ? LOOK_CSS : ""}${CSS}${full ? LIVE_CSS : ""}${open ? openCss(open.view.cols) : ""}</style></head>
+<body><main${full ? ` class="full${open ? " open" : ""}"` : ""}>${open ? openTop(l, open.view, open.at) : ""}${live ? `<div class="of-band band" data-theme="dark">` : ""}${open ? "" : `${live ? `<div class="col">` : ""}<div class="top"><b>Purser</b><span class="test">${w.test}</span><a href="/v1/azure${other === "nl" ? "?lang=nl" : ""}" lang="${other}" hreflang="${other}">${w.other}</a></div>${live ? "</div>" : ""}`}
+${live ? `${liveStage(l, s, live, about, !!open)}</div>
+` : ""}${full ? `<div class="col">${live ? liveUnder(l, s, live, about) : ""}
 <h2 class="big">${w.h1}</h2>` : `<h1>${w.h1}</h1>`}<p class="lead">${w.lead}</p>
 <dl class="facts"><div><dt>${w.runs}</dt><dd>${moment(l, s.running_since)}<span>${forHowLong(l, s.running_since, s.looked_at)}</span></dd></div><div><dt>${w.looked}</dt><dd>${moment(l, s.looked_at)}</dd></div><div><dt>${w.version}</dt><dd>${s.commit ? `<a href="${COMMIT_URL}${esc(s.commit)}">${esc(short!)}</a><span>${w.behind}</span>` : w.no_version}</dd></div><div><dt>${w.parts}</dt><dd>${on.length} ${w.are_on}<span>${off.length} ${w.are_off}</span></dd></div></dl>
 <p class="utc">${w.utc}</p>
-${live ? "" : mapOf(l, s, about)}
+${live || open ? "" : mapOf(l, s, about)}
 <h2>${w.way}</h2><p class="under">${w.way_p}</p>${way(l, s)}
 <h2>${w.on}</h2>${on.length ? `<p class="under">${w.on_p}</p><ul class="list">${on.map((p) => { const t = PARTS[p.name], life = said(l, p); return `<li><div><h3>${t[l].name}</h3><p class="svc">${usesOf(p).join(", ")}</p></div><p>${t[l].what}</p>${life ? `<p class="life${life.bad ? " bad" : ""}">${life.text}</p>` : ""}</li>`; }).join("")}</ul>` : `<p class="empty">${w.none_on}</p>`}
 <h2>${w.off}</h2>${off.length ? `<p class="under">${w.off_p}</p><ul class="off">${off.map((p) => `<li><h3>${PARTS[p.name][l].name}</h3><p>${PARTS[p.name][l].what}</p></li>`).join("")}</ul>` : `<p class="empty">${w.none_off}</p>`}
 <h2>${w.limits}</h2><ul class="not">${w.not.map((x) => `<li>${x}</li>`).join("")}</ul>
 <h2>${w.more}</h2><ul class="links">${links.map(([to, text]) => `<li><a href="${esc(to)}">${text}</a></li>`).join("")}</ul>
-${live ? "</div>" : ""}</main>${live ? `<script nonce="${esc(nonce)}">${liveScript(l)}</script>` : ""}</body></html>`;
+${full ? "</div>" : ""}</main>${open ? `<script nonce="${esc(nonce)}">${openScript(l, open.view)}</script>` : ""}${live ? `<script nonce="${esc(nonce)}">${liveScript(l)}</script>` : ""}</body></html>`;
 }

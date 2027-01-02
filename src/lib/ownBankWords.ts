@@ -34,6 +34,16 @@ export const OWN_BANK_WORDS: Record<"en" | "nl", Record<OwnBankStateName | "book
   },
 };
 
+/**
+ * What is known of a payment that the company's own bank sent back, and what to do: no more than that. It never says "not paid" or that nothing is out: that
+ * bank can take a return back again, and a ledger that was put back to an older copy knows only of the return. `on`: that day, as YYYY-MM-DD.
+ */
+export function sentBackWords(on: string | null | undefined, lang: "en" | "nl"): string {
+  const w = OWN_BANK_WORDS[lang], at = on && /^\d{4}-\d{2}-\d{2}/.test(on) ? new Date(`${on.slice(0, 10)}T12:00:00Z`) : null;
+  const day = at && !Number.isNaN(at.getTime()) ? `${at.getUTCDate()} ${(lang === "nl" ? "jan feb mrt apr mei jun jul aug sep okt nov dec" : "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec").split(" ")[at.getUTCMonth()]} ${at.getUTCFullYear()}` : "";
+  return `${day ? w.returned_on.replace("{day}", day) : w.returned}. ${lang === "nl" ? "Kijk bij je bank voordat je hem opnieuw betaalt" : "Look at your bank before you pay it again"}`;
+}
+
 /** A payment on the bank's statement without Purser's reference, beside a bill it could be of (src/payouts/unmatchedLines.ts). */
 export const UNMATCHED_WORDS: Record<"en" | "nl", Record<"line" | "line_on" | "why" | "why_file", string>> = {
   en: {

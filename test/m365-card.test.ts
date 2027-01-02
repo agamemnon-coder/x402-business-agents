@@ -54,6 +54,28 @@ describe("the hook", () => {
   }, 60_000);
 });
 
+describe("an awake mailbox, and the label on the mail", () => {
+  const button = (el: FakeElement, name: string) => tags(el, "button").find((b) => b.textContent === name);
+  const live = (mail: object, parts = ["mail"]) => ({ ...ON, connection: { ...ON.connection, parts }, mail: { ...ON.mail, folder: "Invoices", labels: false, recent: [{ at: "2026-11-08T12:00:05Z", state: "filed", sender: "passed", sender_why: null, invoices: ["AP-7"] }, { at: "2026-11-08T11:00:05Z", state: "filed", sender: "unclear", sender_why: "place", invoices: [] }], ...mail } });
+  it("says what Microsoft wrote of each mail's sender, and that Purser does not go by it", async () => {
+    const { card: el } = await card(() => live({}));
+    expect(el.textContent).toMatch(/Microsoft confirmed the sender/); expect(el.textContent).toMatch(/Microsoft does not say clearly who sent it/);
+    expect(el.textContent).toMatch(/does not go by it yet/);
+    expect(tags(el, "a").map((a) => String(a.href))).toContain("#/invoices/AP-7");
+  });
+  it("the label: Microsoft is asked apart, then a tick says what the mailbox is for; switched on it can be switched off at once", async () => {
+    const a = await card(() => live({}), { answers: { "POST /v1/m365/connect": () => ok({ url: "https://login.example.invalid/" }) } });
+    expect(a.card.textContent).toMatch(/only allows this for the whole mailbox/);
+    await press(button(a.card, "Allow the label")); expect(a.asked).toContain('POST /v1/m365/connect {"parts":["labels"]}');
+    const b = await card(() => live({}, ["mail", "labels"]), { answers: { "POST /v1/m365/labels": () => ok({ labels: true }) } });
+    await press(button(b.card, "Switch the label on")); expect(b.asked.filter((x) => x.includes("labels"))).toEqual([]); expect(b.card.textContent).toMatch(/Tick it first/);
+    (byId(b.card, "m365-only") as unknown as { checked: boolean }).checked = true; await press(button(b.card, "Switch the label on"));
+    expect(b.asked).toContain('POST /v1/m365/labels {"on":true,"only_invoices":true}');
+    const d = await card(() => live({ labels: true }, ["mail", "labels"]), { answers: { "POST /v1/m365/labels": () => ok({ labels: false }) } });
+    await press(button(d.card, "Switch the label off")); expect(d.asked).toContain('POST /v1/m365/labels {"on":false}');
+  });
+});
+
 describe("the card", () => {
   it("off: says what each part does and asks for one right at a time; nothing is switched on", async () => {
     const { card: el, asked } = await card(() => OFF);

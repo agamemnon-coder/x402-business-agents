@@ -6,7 +6,7 @@ import { closedFormat, type ClosedFormat } from "./closedFormats.js";
 import { fewMarks } from "./marks.js";
 
 export interface EmlAttachment { filename: string; mime: string; bytes: Buffer }
-export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached, MAX_XML at most: an e-invoice among them is filed by the inbox (src/ap/inbox.ts ingestEmail), and each is looked at for one payment code (src/policy/directDebit.ts attachedDebit). */ xml: EmlAttachment[]; /** Attached files of a kind that is never opened (./closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true; /** Names of the files attached that are no PDF and no photo: not filed. */ other: string[]; /** Web links in it, http and https only: shown to a person as text, never opened. */ links: string[] }
+export interface ParsedEml { from: string; to: string; subject: string; date: string; message_id: string; /** What the mail itself says, its plain and HTML parts as text: data, never instructions. */ text: string; attachments: EmlAttachment[]; /** XML files attached, MAX_XML at most: an e-invoice among them is filed by the inbox (src/ap/inbox.ts ingestEmail), and each is looked at for one payment code (src/policy/directDebit.ts attachedDebit). */ xml: EmlAttachment[]; /** Attached files of a kind that is never opened (./closedFormats.ts): an Office file, an archive, a program. At most MAX_CLOSED. */ closed: (EmlAttachment & { format: ClosedFormat })[]; /** It held more parts than are read (MAX_MIME_PARTS): what stood after them is not here. */ cut?: true; /** Names of the files attached that are no PDF and no photo: not filed. */ other: string[]; /** How many parts it holds that are none of these: not read, with a name or without one. An e-invoice is not among them, nor a picture that is only shown. */ beside: number; /** Web links in it, http and https only: shown to a person as text, never opened. */ links: string[] }
 
 interface Part { headers: Map<string, string>; body: Buffer }
 
@@ -161,17 +161,17 @@ function blank(b: Uint8Array): boolean {
   for (const x of b) if (x > 32 && x !== 160) return false;
   return true;
 }
-function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, seen: { other: string[]; links: Set<string> }, depth = 0): void {
-  if (depth > 8) return;
+function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["xml"], closed: ParsedEml["closed"], budget: { html: number; parts?: number }, seen: { other: string[]; links: Set<string>; beside: number }, depth = 0): void {
+  if (depth > 8) { seen.beside++; return; }
   // A mail of a few MB can hold a million empty parts: the first ones are read, and the mail says it was cut.
-  if (budget.parts !== undefined && budget.parts-- <= 0) return;
+  if (budget.parts !== undefined && budget.parts-- <= 0) { seen.beside++; return; }
   const type = part.headers.get("content-type") ?? "text/plain";
   const mime = type.split(";")[0]!.trim().toLowerCase();
   if (mime.startsWith("multipart/")) {
     const boundary = param(type, "boundary");
     // RFC 2046 allows 70 characters. A body that almost repeats a boundary may cost its length times the boundary's, at each
     // depth: 1,000 characters took 26 seconds for 15 MB. One of 100,000 made the runtime throw.
-    if (!boundary || boundary.length > MAX_BOUNDARY) return;
+    if (!boundary || boundary.length > MAX_BOUNDARY) { seen.beside++; return; }
     // One character for each byte, so a place in the text is a place in the body.
     const pieces = dividedAt(part.body.toString("latin1"), `--${boundary}`).slice(1).map(([from, to]) => part.body.subarray(from, to));
     for (const piece of pieces) {
@@ -187,7 +187,7 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   // said to be: one named invoice.pdf too.
   if (filename || mime === "application/pdf" || disposition.startsWith("attachment")) {
     const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit"), format = closedFormat(bytes);
-    if (format) { other(); if (closed.length < MAX_CLOSED) closed.push({ filename: filename || "attachment", mime, bytes, format }); return; }
+    if (format) { other(); seen.beside++; if (closed.length < MAX_CLOSED) closed.push({ filename: filename || "attachment", mime, bytes, format }); return; }
   }
   if (mime === "application/pdf" || /\.pdf$/i.test(filename) || (mime === "application/octet-stream" && /\.pdf$/i.test(filename))) {
     out.push({ filename: filename || "attachment.pdf", mime: "application/pdf", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
@@ -195,7 +195,8 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   }
   if (/^(?:application|text)\/(?:[\w.-]+\+)?xml$/.test(mime) || /\.xml$/i.test(filename)) {
     other();
-    if (xml.length < MAX_XML) xml.push({ filename: filename || "attachment.xml", mime: "application/xml", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
+    if (xml.length >= MAX_XML) seen.beside++;
+    else xml.push({ filename: filename || "attachment.xml", mime: "application/xml", bytes: decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit") });
     return;
   }
   // The mail's own words. A text file attached to it is no part of what it says.
@@ -209,7 +210,12 @@ function walk(part: Part, out: EmlAttachment[], said: string[], xml: ParsedEml["
   if (image && disposition.startsWith("attachment") && !part.headers.get("content-id")) {
     const bytes = decode(part.body, part.headers.get("content-transfer-encoding") ?? "7bit");
     if (bytes.length >= EML_MIN_IMAGE_BYTES) out.push({ filename: filename || "attachment.jpg", mime: /\.png$/i.test(filename) || mime === "image/png" ? "image/png" : "image/jpeg", bytes });
-  } else if (!image && disposition.startsWith("attachment")) other();
+    return;
+  }
+  // Anything else it brought that is not read, with a name or without one. A picture that is only shown in the mail is none.
+  const attached = disposition.startsWith("attachment");
+  if (!image && (attached || !mime.startsWith("image/"))) seen.beside++;
+  if (!image && attached) other();
 }
 
 /** A picture smaller than this in an e-mail is a logo or an icon, not a photo of an invoice. */
@@ -221,10 +227,10 @@ export function parseEml(raw: Buffer): ParsedEml {
   const attachments: EmlAttachment[] = [];
   const said: string[] = [];
   const xml: ParsedEml["xml"] = [];
-  const seen = { other: [] as string[], links: new Set<string>() };
+  const seen = { other: [] as string[], links: new Set<string>(), beside: 0 };
   const budget = { html: MAX_MAIL_HTML, parts: MAX_MIME_PARTS };
   const closed: ParsedEml["closed"] = [];
   walk(top, attachments, said, xml, closed, budget, seen);
   const h = (k: string) => fewMarks(top.headers.get(k) ?? "");
-  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, closed, other: seen.other, links: [...seen.links], ...(budget.parts < 0 ? { cut: true as const } : {}) };
+  return { from: h("from"), to: h("to"), subject: h("subject"), date: h("date"), message_id: h("message-id"), text: said.join("\n\n"), attachments, xml, closed, other: seen.other, beside: seen.beside, links: [...seen.links], ...(budget.parts < 0 ? { cut: true as const } : {}) };
 }

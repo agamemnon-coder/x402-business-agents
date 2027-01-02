@@ -7,6 +7,7 @@
 //
 // Which rows are about an invoice: those with its own id; those with its document's SHA-256 (or with the first 16 of it,
 // behind the reader's task), which is taken from the invoice's own ap.received row; and those of its payment's proposal.
+import { bankSaid } from "./billState.js";
 import { publicEvent, type EventRow } from "../../src/engine/events.js";
 import { whoSaid, type Lang, type SaidOptions, type Signer, type WhoSaid } from "../../src/ui/whoSaid.js";
 import { companyHasCfo, type Caller } from "./auth.js";
@@ -73,6 +74,9 @@ function nowOf(i: { status: string; body: Record<string, unknown> }, found: Foun
 async function ballOf(c: WhoSaidCtx, i: { id: string; status: string; body: Record<string, unknown> }): Promise<Ball> {
   const db = c.db!, credit = i.body["credit_note"], pid = i.body["proposal_id"];
   if (DONE.has(i.status) || i.body["credit_accepted_at"] || (credit && typeof credit === "object" && (credit as { accepted?: unknown }).accepted)) return { who: "nobody" };
+  // What the company's own bank paid is paid, whatever the checks say of the invoice (./billState.ts bankSaid).
+  const { own_bank, unmatched_lines } = i.body;
+  if (bankSaid({ status: i.status, own_bank, unmatched_lines }) === "paid") return { who: "nobody" };
   const signs = async (): Promise<Ball> => ({ who: "person", role: await companyHasCfo(c.env.sql, c.caller!.tenantId) ? "cfo" : "owner" });
   if (HELD.has(i.status)) {
     const asked = (await askedTurns(db, c.now, { ids: [i.id] })).get(i.id);
@@ -83,10 +87,9 @@ async function ballOf(c: WhoSaidCtx, i: { id: string; status: string; body: Reco
   // Paid from the company's own bank (src/payouts/ownBank.ts): the read model says bank_file until the invoice is paid, whatever
   // became of the file. A person uploads it, and never once more while that bank has it or booked it.
   const own = i.body["own_bank"] && typeof i.body["own_bank"] === "object" ? (i.body["own_bank"] as { state?: unknown }).state : null;
-  if (own === "booked" || own === "confirmed") return { who: "nobody" };
   if (own === "pending") return { who: "nobody", at: "bank" };
   if (i.status !== "waiting_cfo") return { who: "person" };
-  const stand = (await standsOf(db, [{ id: i.id, status: i.status, proposal_id: typeof pid === "string" ? pid : null }])).get(i.id);
+  const stand = (await standsOf(db, [{ id: i.id, status: i.status, proposal_id: typeof pid === "string" ? pid : null, own_bank, unmatched_lines }])).get(i.id);
   // Decided on: on its way it is Purser's; stopped after that a person looks. The Sentinel's stop is an owner's to end.
   if (stand && ON_ITS_WAY.has(stand.stand)) {
     // Signed for such a file: Purser makes it and sends nothing (./flow.ts, ./portalHome.ts).

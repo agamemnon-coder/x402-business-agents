@@ -4,7 +4,7 @@
 // that is lost ends the process, and a migration that fails or a secret that is missing keeps it from starting.
 // Made-up invoices on the simulated bank, made-up keys, no network.
 import Database from "better-sqlite3";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -68,7 +68,7 @@ beforeAll(async () => {
   ({ app, inputs } = await built(root));
   adminKeys = await people.adminKeys;
   expect(await init(app, join(root, "data"))).toMatchObject({ code: 0, said: expect.stringContaining("migrations_ran") as string });
-  at = await up(join(root, "data"));
+  at = await up(join(root, "data"), { preload: [resolve("test/support/spawn-log.cjs")] });
 }, 120_000);
 afterAll(() => { for (const s of started) s.child.kill("SIGKILL"); rmSync(root, { recursive: true, force: true }); });
 
@@ -95,6 +95,13 @@ describe("a company on the server", { timeout: 120_000 }, () => {
     expect((await items("/v1/payments")).map((x) => x.status)).toEqual(["PAID"]);
     const doc = await at.ask(`/v1/invoices/${invoice}/document`, { key: session });
     expect([doc.status, doc.text.slice(0, 5)]).toEqual([200, "%PDF-"]);
+  });
+
+  it("each PDF was read in a process of its own: no setting handed on, nothing to read but the library, nothing to write or start", () => {
+    const pdfs = at.events("test_spawned");
+    expect(pdfs.length).toBeGreaterThan(0);
+    for (const p of pdfs) expect(p).toMatchObject({ env: 0, args: expect.arrayContaining(["--permission", `--allow-fs-read=${realpathSync(join(app, "node_modules/unpdf"))}`, "--max-old-space-size=256", "--disallow-code-generation-from-strings"]) as unknown });
+    expect(JSON.stringify(pdfs)).not.toMatch(/--allow-(?:fs-write|child|worker|addons|wasi)/);
   });
 
   it("its documents are on the disk encrypted, in folders and files of their owner alone", () => {
@@ -287,7 +294,7 @@ describe("what ends it, and what keeps it from starting", { timeout: 120_000 }, 
     expect(await init(bad, data)).toMatchObject({ code: 1, said: expect.stringContaining("the migration 0100_bad.sql failed") as string });
     expect((await init(app, data)).code).toBe(1);
     const s = await up(data);
-    expect(s.events("migrations_ran")).toMatchObject([{ last: "0166_payday.sql" }]);
+    expect(s.events("migrations_ran")).toMatchObject([{ last: "0171_key_checks.sql" }]);
     s.child.kill("SIGTERM");
     expect((await s.gone).code).toBe(0);
   });

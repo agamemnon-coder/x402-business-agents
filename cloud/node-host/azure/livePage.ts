@@ -17,13 +17,14 @@ const icon = (name: string): string => `<svg class="of-i" viewBox="0 0 24 24" ar
 const works = (s: AboutState, n: PartName): boolean => { const p = s.parts.find((x) => x.name === n)!; return p.on && !!p.started; };
 const ON_THE_WAY: readonly PartName[] = ["readers", "shield", "auditCopy"];
 
-export function liveStage(l: Lang, s: AboutState, live: LiveOnPage, about: About): string {
+/** `under`: another part stands at the head of the page (./openCompanyPage.ts), so this is not its first heading. */
+export function liveStage(l: Lang, s: AboutState, live: LiveOnPage, about: About, under = false): string {
   const w = LIVE[l], uses = (n: PartName): string => about(n).uses.join(", ");
   const step = (k: string, name: string, title: string, by: string, more = ""): string => `<li data-s="${k}"${more} hidden><span class="of-d">${icon(name)}</span><div><b>${title}</b><p><em>${by}</em> <span class="res"></span></p></div><time></time></li>`;
   const steps = [step("in", "receipt", w.steps.in, s.on_azure ? "Azure Container Apps" : w.here, s.on_azure ? ' data-az="1"' : ""), step("read", "sparkles", w.steps.read, w.code, works(s, "readers") ? ` data-ai="${about("readers").uses[0]!}"` : ""), step("checks", "file-check", w.steps.checks, w.code),
     ...(works(s, "shield") ? [step("shield", "shield-check", w.steps.shield, uses("shield"))] : []), ...(works(s, "auditCopy") ? [step("copy", "file-lock-2", w.steps.copy, uses("auditCopy"))] : [])];
   return `<section class="lv" id="live" aria-labelledby="lv-h" data-now="idle"${live.no ? ` data-no="${live.no}"` : ""}>
-<div class="lv-t"><h1 class="of-h" id="lv-h" tabindex="-1">${w.h}</h1><p class="of-p">${w.p}</p><p class="vh" role="status"></p><noscript><p class="lv-no">${w.no_script}</p></noscript><p class="lv-no" role="alert"${live.no ? `>${w.no[live.no]}` : " hidden>"}</p>
+<div class="lv-t"><${under ? "h2" : "h1"} class="of-h" id="lv-h" tabindex="-1">${w.h}</${under ? "h2" : "h1"}><p class="of-p">${w.p}</p><p class="vh" role="status"></p><noscript><p class="lv-no">${w.no_script}</p></noscript><p class="lv-no" role="alert"${live.no ? `>${w.no[live.no]}` : " hidden>"}</p>
 <div class="lv-c"></div><div class="lv-x"></div><ol class="lv-l">${steps.join("")}</ol><div class="lv-e"><p class="lv-m" hidden><b></b> <span></span></p><div class="lv-go"></div></div></div>
 <div class="lv-w"><div class="lv-d"></div></div></section>`;
 }

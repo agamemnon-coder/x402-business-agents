@@ -26,10 +26,18 @@
 import { ENGINE_MS, within } from "../within.js";
 import type { EngineApi, EngineStatus, InvoiceView, Settled } from "../engine/api.js";
 import { logEvent, redact } from "../log.js";
+import { localDay } from "../localDay.js";
+import { addBankDays } from "../../../src/lib/bankDays.js";
 import { closeEnded } from "../questions.js";
 import { recordFinding } from "../securityLog.js";
 import type { Sql } from "../store.js";
 import { edgeSql } from "./schema.js";
+
+/** The month to close on this day, from its third bank day on; null before that. */
+export function monthToClose(now: Date): string | null {
+  const today = localDay(now.toISOString()), last = new Date(Date.parse(`${today.slice(0, 7)}-01T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  return today >= addBankDays(last, 3) ? last.slice(0, 7) : null;
+}
 
 /** An invoice past its due date and not paid (nor rejected). */
 export interface OverdueLine { id: string; vendor: string; invoice_no: string; currency: string; total: string; due_date: string; days_overdue: number; status: string }
@@ -55,6 +63,8 @@ export interface Digest {
   chains: { audit: boolean; ledger: boolean };
   /** The money SLIs measured tonight (checkMoneySlo): all met or not; null when they could not be measured, absent before 26 Dec 2026. */
   money_ok?: boolean | null;
+  /** From the third bank day of a month: what the month-end clerk found in the month before, by code (src/accounting/monthEnd.ts). Absent before that day, and when there is nothing. */
+  month_end?: { month: string; open: number; worked_out: number };
 }
 
 export const OVERDUE_LISTED = 20;
@@ -209,6 +219,9 @@ export async function runAutopilot(sql: Sql, engine: (tenantId: string) => Engin
         // A measurement that could not be made is said, and does not cost the company its digest.
         d.money_ok = null;
         try { d.money_ok = (await checkMoneySlo(sql, tenant_id, e, o.now)).length === 0; } catch (x) { logEvent("error", "money_slo_not_measured", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
+        // The month-end clerk's list, by code alone: it asks no model and posts nothing.
+        const month = monthToClose(o.now);
+        if (month) try { const v = await e.monthEnd(month); if (v?.open) d.month_end = { month, open: v.open, worked_out: v.worked_out }; } catch (x) { logEvent("error", "month_end_not_looked", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
         try { await checkOverdue(sql, tenant_id, e, o.now); } catch (x) { logEvent("error", "bank_difference_not_told", { tenant: tenant_id, error: redact(x instanceof Error ? x.message : "unknown").slice(0, 200) }, o.now); }
         return d;
       });

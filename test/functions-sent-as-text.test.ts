@@ -21,9 +21,9 @@ import { uncheckedLine, verdictWords } from "../src/proof/verifyPage.js";
 import { annexMarkdown } from "../src/redesign/pilotScope.js";
 
 type Fn = (...a: never[]) => unknown;
-/** Where each text goes to: a Worker's page, or a page of the site. The walk for hidden text has a test of its own. */
+/** Where each text goes to: a Worker's page, or a page of the site. The walk for hidden text has a test of its own, and so has the cut out of a scan's page (test/azure-whole-walk.test.ts, in the built server). */
 const WORKER = ["linkAllowed", "normaliseAmount", "nothingToSign", "payResult", "oneCentResult", "callSaid", "claudeCall", "readerOf", "pausedNotice", "claudeMeter", "stepNote"], SITE = ["adminKeyEntry", "adminKeyOf", "verdictWords", "uncheckedLine", "annexMarkdown"];
-const ELSEWHERE = ["scanPdfText", "besidePdfText", "named"];
+const ELSEWHERE = ["scanPdfText", "besidePdfText", "named", "cropPages"];
 
 const files = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === "node_modules" ? [] : e.isDirectory() ? files(join(d, e.name)) : /(?<!\.d|\.gen)\.ts$/.test(e.name) ? [join(d, e.name)] : []));
 /** Every name whose own text the source takes: a function of this file, or one it imports. */

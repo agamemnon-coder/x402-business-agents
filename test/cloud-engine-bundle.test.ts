@@ -22,7 +22,7 @@ const ENGINE = /^src\/(ap|executors|vault|passkey|engine|db|agents|claude|clouds
  * The policy's vocabulary, pure rules without a store (about 40 KB of source): Sentinel reads there whether a change of a
  * setting loosens it (src/guard/events.ts, 24 Dec 2026), in the engine's own words.
  */
-const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
+const CLOUD_POLICY = ["cardHours", "cooldownRule", "corridorRule", "deviceBoundWords", "fraudDefenseRule", "loosens", "measuredEngineRule", "payeeCheckRule", "paymentControlsRule", "pqPolicyRule", "selfPayRule", "structuringRule"].map((f) => `src/policy/${f}.ts`);
 /** 28 Dec 2026: two small modules without imports of their own: how text can be hidden in a PDF (the device's scan of one's own invoice is served from it), and Claude's list prices for the end report. 29 Dec: and how a paper writes its fields, for the same device. 31 Dec: and the
  * one list of what an audit row may show (pure; it imports two small modules of src/lib), so "who said what" lets nothing else out (cloud/src/whoSaid.ts); and the question to a supplier (cloud/src/questions.ts), which imports from src/lib/ alone. */
 const CLOUD_SMALL = ["src/ap/labels.ts", "src/ap/pdfHidden.ts", "src/ap/supplierQuestion.ts", "src/claude/pricing.ts", "src/engine/events.ts"];
@@ -92,7 +92,8 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
       // The daily reading of the FIDO Alliance's list of unsafe kinds of key (26 Dec): its certificate reader, only then.
       "cloud/src/keyModels.ts -> cloud/src/keyModelsFetch.ts",
       // Whether two names are one supplier's (31 Dec): the policy's own rule, pure, loaded on a company's first question to a supplier.
-      "cloud/src/sameBill.ts -> src/policy/fraudCore.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
+      // And whether two colleagues have names that a reader takes for one (1 Jan): the same rule, loaded when somebody asks for a key.
+      "cloud/src/askKey.ts -> src/policy/fraudCore.ts", "cloud/src/sameBill.ts -> src/policy/fraudCore.ts", "cloud/src/endReport.ts -> cloud/src/endReportPdf.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/keepsFile.ts", "cloud/src/sandboxRoutes.ts -> cloud/src/savingsPdf.ts"].sort());
     const engine = [...reach(HOST, true)];
     for (const part of ["src/engine/host.ts", "src/ap/inbox.ts", "src/executors/index.ts", "src/ledger/core.ts", "src/ledger/feed.ts", "src/vault/build.ts", "src/passkey/process.ts", "src/db/doSql.ts", "src/db/migrate.ts", "src/db/ledgerSchema.ts"]) expect(engine, part).toContain(part);
     // A package by its node_modules path wherever node_modules is (a symbolic link to another checkout's included).
@@ -184,9 +185,24 @@ describe("the cloud Worker's bundle with the engine's Durable Object", () => {
   // The same day: 14.42 MB and 4.72 MiB. The question to a supplier, who said what of an invoice, the payment day, and that two invoices may be one
   // bill, each with its page and its words in two languages: 15,096,761 bytes, 4,934,591 gzipped.
   // And with the payment repairs of that day joined (a batch at the bank is over only by its own word, a bill it may have paid has a way out): 15,123,179 bytes, 3 KB over 14.42. 14.5 MB; the gzipped limit stays.
-  it("stays under 14.5 MB, and under 4.72 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
+  // 1 January 2027: 14.55 MB and 4.75 MiB, were 14.5 and 4.72. The month-end clerk, its page in two languages and the Controller agent, which was in no build before: 15,212,379 bytes, 8 KB over, and 4,970,985 gzipped, 21 KB over.
+  // The same day: 4.73 MiB. An invoice that comes by mail is paid by a rule the CFO signed, with its refusals, its row and its sentences in two
+  // languages (src/engine/selfPay.ts, cloud/src/selfPayRun.ts, selfPayView.ts): 4,956,265 bytes gzipped, 7 KB over 4.72. The limit in MB stays.
+  // And 4.74 MiB: the card "Connect your mailbox" with the steps for three mailboxes, and what Microsoft wrote of a sender (cloud/src/mailboxCard.ts,
+  // mailboxState.ts, src/lib/exchangeSays.ts): 4,963,205 bytes gzipped, 3.4 KB over 4.73.
+  // And 4.73 MiB: a batch at the bank that could not be read in full says which, why and what then, in two languages (src/payouts/openBatches.ts, cloud/src/afterSign.ts):
+  // 4,949,660 bytes gzipped, 382 over 4.72.
+  // And 4.75 MiB: whose proof a passed check is, the words by which a bill takes another's place in seven languages, and a text's length as it is
+  // written out (src/lib/mailAuth.ts, replacesWords.ts, marks.ts): 4,971,955 bytes gzipped, 1.7 KB over 4.74.
+  // The same day, 4.77 MiB (was 4.75): what an earlier ledger counted twice in a month is found, named and put right, and a VAT correction follows
+  // its bill: 4,985,560 gzipped, 5 KB over. The other limit stays.
+  // With all of it joined, the question for a key, the Caseworker and the readers on Azure too: 14.8 MB and 4.85 MiB (15,430,823 bytes, 5,051,480 gzipped).
+  // And 14.64 MB: the Caseworker, its sentences and mails in two languages and its place on the invoice's page (src/ap/caseCore.ts, caseWords.ts,
+  // src/engine/casework.ts, cloud/src/consoleCase.ts): 15,333,216 bytes, 24 KB over 14.6. The gzipped limit stays.
+  // And what a supplier's earlier bills say of this one (src/ap/patternChecks.ts, vatExpected.ts), two more layouts read and more ways to say "already paid", within both limits.
+  it("stays under 14.8 MB, and under 4.85 MiB gzipped (as wrangler uploads it; the paid plan allows 10 MiB)", () => {
     expect(bytes).toBeGreaterThan(1_000_000);
-    expect(bytes).toBeLessThan(14.5 * 1024 * 1024);
-    expect(gzipped).toBeLessThan(4.72 * 1024 * 1024);
+    expect(bytes).toBeLessThan(14.8 * 1024 * 1024);
+    expect(gzipped).toBeLessThan(4.85 * 1024 * 1024);
   });
 });

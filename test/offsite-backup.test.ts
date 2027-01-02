@@ -11,6 +11,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { bookmarkOf, checkPoint, drill, PayoutsStillOn, restore, TimeTravelRefused, PAYMENT_TABLES, type Exec } from "../cloud/scripts/d1TimeTravel.js";
 import { KEY_PRINTS_TABLE } from "../cloud/src/engine/companyKeyKept.js";
 import { FILED_TABLE } from "../cloud/src/engine/filedPayouts.js";
+import { SELF_PAY_KEPT_TABLE } from "../cloud/src/engine/selfPayKept.js";
+import { SELF_PAY_RUNS_TABLE } from "../cloud/src/selfPayRun.js";
 import { STOPS_TABLE } from "../cloud/src/engine/stopsKept.js";
 import { REVOCATIONS_TABLE } from "../cloud/src/keylog/revocations.js";
 import { SPEND_TABLE } from "../cloud/src/pilot.js";
@@ -335,7 +337,9 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     const w = wranglerOn(schema());
     w.db().exec(`${SPEND_TABLE}; INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-old', 't_a', '2026-12-04', 'transfer', 'EUR', 100, '2026-12-04')`);
     w.snapshot(); // the restore point: before the file, the stop, the revocation and the fingerprint, and before three of the tables
-    w.db().exec(`${FILED_TABLE}; ${STOPS_TABLE}; ${REVOCATIONS_TABLE}; ${KEY_PRINTS_TABLE};
+    w.db().exec(`${FILED_TABLE}; ${STOPS_TABLE}; ${REVOCATIONS_TABLE}; ${KEY_PRINTS_TABLE}; ${SELF_PAY_RUNS_TABLE}; ${SELF_PAY_KEPT_TABLE};
+      INSERT INTO self_pay_runs (tenant_id, invoice_id, doc_sha256, at, day, cents, outcome, why, proposal_id) VALUES ('t_a', 'AP-0002', '${"d".repeat(64)}', '2026-12-05T08:44:00Z', '2026-12-05', 12100, 'paid', NULL, 'P-0009');
+      INSERT INTO self_pay_kept (tenant_id, mark, at) VALUES ('t_a', '', '2026-12-05T08:45:00Z');
       INSERT INTO filed_payouts (tenant_id, request_id, terms_sha256, bill_id, filed_at, made_at) VALUES ('t_a', 'r-1', '${"a".repeat(64)}', 'AP-0001', '2026-12-05T08:40:00Z', '2026-12-05T08:40:01Z');
       INSERT INTO awx_act_spend (key, tenant, day, kind, currency, cents, at) VALUES ('t_a:r-2', 't_a', '2026-12-05', 'transfer', 'EUR', 200, '2026-12-05');
       INSERT INTO payment_stops (tenant_id, stop_id, stopped_at, stopped_by_id, lifted_at) VALUES ('t_a', 's-1', '2026-12-05T08:41:00Z', 'u-1', NULL);
@@ -346,7 +350,7 @@ describe("D1 point-in-time restore (Time Travel)", () => {
     const before = all(), file = keysFile();
     const r = await restore(w.exec, { ...PROD, keysFile: file });
     expect(all()).toEqual(before);
-    expect(before.map((x) => x.length)).toEqual([1, 2, 1, 1, 1, 1]);
+    expect(before.map((x) => x.length)).toEqual([1, 2, 1, 1, 1, 1, 1, 1]);
     expect(r.payments).toEqual({ file: `${file}.payments`, tables: [...PAYMENT_TABLES], put_back: true });
     expect(statSync(`${file}.payments`).mode & 0o777).toBe(0o600);
     // A put-back that fails is said first, with the command and what must wait for it; the companies' keys are still put back.

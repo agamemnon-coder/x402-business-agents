@@ -20,8 +20,8 @@ import { built, serve, type Server } from "./support/nodeHttpHost.js";
 let allow = true;
 const allowed: Plugin = { name: "allowed-in-this-test", setup(b) {
   if (!allow) return;
-  b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
-  b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => ({ loader: "ts", contents: readFileSync(path, "utf8").replace('"microsoft-azure": false', '"microsoft-azure": true') }));
+  b.onLoad({ filter: /\/src\/azure\/evaluated\.ts$/ }, () => ({ loader: "ts", contents: `export const AZURE_TEXT_EVALUATED: readonly string[] = []; export const AZURE_SCAN_EVALUATED: readonly string[] = []; export const AZURE_AGENTS_EVALUATED: readonly string[] = []; export const AZURE_ASK_EVALUATED: readonly string[] = ${JSON.stringify([ASKS])};` }));
+  b.onLoad({ filter: /\/src\/compliance\/recordedServices\.ts$/ }, ({ path }) => ({ loader: "ts", contents: readFileSync(path, "utf8").replace('"azure-speech": false', '"azure-speech": true') }));
 } };
 vi.mock("esbuild", async (real) => { const e = await real<typeof import("esbuild")>(); return { ...e, build: (o: BuildOptions) => e.build({ ...o, plugins: [allowed, ...(o.plugins ?? [])] }) }; });
 

@@ -24,10 +24,10 @@ const MORE: Readonly<Record<string, { en: string; nl: string }>> = {
   [TRANSLATOR]: { en: "Translates the words of an invoice when someone at your company asks for it. It keeps nothing.", nl: "Vertaalt de woorden van een factuur als iemand van je bedrijf daarom vraagt. Het bewaart niets." },
 };
 /** What else of Azure's gets a company's words there, for the row of who keeps the data. */
-export interface AlsoThere { /** A model that answers in Ask Purser (./ask.ts). */ ask?: AskModel | null; /** Its voice (cloud/node-host/azure/speech.ts). */ speaks?: Speaks | null; /** Others that get some of its words, by their names above. */ more?: readonly string[] }
+export interface AlsoThere { /** A model that answers in Ask Purser (./ask.ts). */ ask?: AskModel | null; /** Its voice (cloud/node-host/azure/speech.ts). */ speaks?: Speaks | null; /** Others that get some of its words, by their names above. */ more?: readonly string[]; /** Azure Backup has a copy of the nightly backups too (`defence`). */ apart?: boolean }
 const DOES = {
-  en: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, and its AI ${[r && "reads the invoices", a && "answers in Ask Purser"].filter(Boolean).join(" and ")} until your company turns that off` : ""}${v ? ". What you say with the button on Ask held down becomes text there, and an answer is read out; none of that is kept" : ""}`,
-  nl: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, en de AI ervan ${[r && "leest de facturen", a && "antwoordt in Vraag Purser"].filter(Boolean).join(" en ")} tot je bedrijf dat uitzet` : ""}${v ? ". Wat je zegt terwijl je de knop bij Vraag ingedrukt houdt wordt daar tekst, en een antwoord wordt er voorgelezen; daarvan wordt niets bewaard" : ""}`,
+  en: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, and its AI ${[r && "reads the text of what comes in as an invoice at made-up companies", a && "answers in Ask Purser"].filter(Boolean).join(" and ")} until your company turns that off` : ""}${v ? ". What you say with the button on Ask held down becomes text there, and an answer is read out; none of that is kept" : ""}`,
+  nl: (r: boolean, a: boolean, v: boolean) => `${r || a ? `, en de AI ervan ${[r && "leest de tekst van wat als factuur binnenkomt bij verzonnen bedrijven", a && "antwoordt in Vraag Purser"].filter(Boolean).join(" en ")} tot je bedrijf dat uitzet` : ""}${v ? ". Wat je zegt terwijl je de knop bij Vraag ingedrukt houdt wordt daar tekst, en een antwoord wordt er voorgelezen; daarvan wordt niets bewaard" : ""}`,
 } as const;
 /**
  * Where there is a voice, the microphones of the console and of Ask's panel lead to the screen where it is held down and talked to
@@ -50,22 +50,24 @@ const ASK_WORDS: readonly (readonly [RegExp, string, string])[] = [
 
 /** How long what was erased can still be in a nightly backup (infra/azure/services/backup.bicep: gone after 35 days, and to be brought back for 14 more). */
 export const BACKED_UP_DAYS = 50;
-const STILL_THERE = { The: ` The nightly backups keep a deleted message for up to ${BACKED_UP_DAYS} days`, De: ` De nachtelijke back-ups bewaren een verwijderd bericht nog tot ${BACKED_UP_DAYS} dagen` } as const;
+/** The same where those backups are copied once more by Azure Backup: 35 days, 14 more in that copy, and 14 in which nobody can destroy one (infra/azure/services/defence-outside.bicep). */
+export const COPIED_APART_DAYS = 65;
+const STILL_THERE = { The: (days: number) => ` The nightly backups keep a deleted message for up to ${days} days`, De: (days: number) => ` De nachtelijke back-ups bewaren een verwijderd bericht nog tot ${days} dagen` } as const;
 
 /** `backedUp`: the nightly backup is on (cloud/node-host/azure/backup.ts). `textCheck`: the second check of an invoice's text is on (cloud/node-host/azure/shield.ts). `madeUp`: the companies the owner of that sandbox says are made up, by their short names (cloud/src/pilotAgreement.ts). */
 export function azureElsewhere(reader: Elsewhere["reader"], madeUp: readonly string[] = [], textCheck = false, backedUp = false, also: AlsoThere = {}): () => Elsewhere {
-  const { ask = null, speaks = null, more = [] } = also, does = { en: DOES.en(!!reader, !!ask, !!speaks), nl: DOES.nl(!!reader, !!ask, !!speaks) };
+  const { ask = null, speaks = null, more = [], apart = false } = also, days = apart ? COPIED_APART_DAYS : BACKED_UP_DAYS, does = { en: DOES.en(!!reader, !!ask, !!speaks), nl: DOES.nl(!!reader, !!ask, !!speaks) };
   const it: Elsewhere = {
     reader, madeUp, ...(textCheck ? { textCheck } : {}), ...(ask ? { ask } : {}), ...(speaks ? { speaks, connect: { card: "", token: "", page: TALK_JS } } : {}), ...(more.length ? { more } : {}),
     named: (text) => {
       const t = ASK_WORDS.reduce((x, [was, on, off]) => (ask || off ? x.replace(was, ask ? on : off) : x), text).replace(/\b(sv_|cs\.rec\.acc\.r\.)cloudflare\b/g, "$1microsoft-azure")
         .replace(KEEPS, `$1${does.en}`).replace(BEWAART, `$1${does.nl}`)
-        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"] : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => `${textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",` : ""}${more.map((m) => `"${key}${m}":"${MORE[m]![dutch ? "nl" : "en"]}",`).join("")}${line}`).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
+        .replace(COPIES, (was) => (backedUp ? STILL_THERE[was.startsWith(" The") ? "The" : "De"](days) : "")).replace(KEEPER_LINE, (line, key: string, dutch?: string) => `${textCheck ? `"${key}azure-content-safety":"${CHECKS[dutch ? "nl" : "en"]}.",` : ""}${more.map((m) => `"${key}${m}":"${MORE[m]![dutch ? "nl" : "en"]}",`).join("")}${line}`).replace(/\bCloudflare\b/g, "Microsoft Azure").replace(/\bD1\b/g, "SQLite");
       return reader ? t.replace(READER, aiName("azure")).replace(/\bAnthropic\b/g, "Microsoft") : t;
     },
     backups: backedUp ? {
-      en: { kind: "Backups: a copy of everything, made each night", how_long: `Up to ${BACKED_UP_DAYS} days`, then: `What was erased or deleted is still in those copies for up to ${BACKED_UP_DAYS} days, then gone. They are used only to restore after an outage`, rule: "infra/azure/services/backup.bicep" },
-      nl: { kind: "Back-ups: elke nacht een kopie van alles", how_long: `Tot ${BACKED_UP_DAYS} dagen`, then: `Wat gewist of verwijderd is, staat nog tot ${BACKED_UP_DAYS} dagen in die kopieën; daarna is het weg. Ze worden alleen gebruikt om na een storing terug te zetten`, rule: "infra/azure/services/backup.bicep" },
+      en: { kind: "Backups: a copy of everything, made each night", how_long: `Up to ${days} days`, then: `What was erased or deleted is still in those copies for up to ${days} days, then gone. They are used only to restore after an outage`, rule: "infra/azure/services/backup.bicep" },
+      nl: { kind: "Back-ups: elke nacht een kopie van alles", how_long: `Tot ${days} dagen`, then: `Wat gewist of verwijderd is, staat nog tot ${days} dagen in die kopieën; daarna is het weg. Ze worden alleen gebruikt om na een storing terug te zetten`, rule: "infra/azure/services/backup.bicep" },
       // infra/azure/foundation.bicep: a deleted share or container is kept for 14 days.
     } : {
       en: { kind: "Backups", how_long: "None", then: "No backup is made here yet. A store that is deleted as a whole can be brought back for 14 days", rule: "infra/azure/foundation.bicep" },

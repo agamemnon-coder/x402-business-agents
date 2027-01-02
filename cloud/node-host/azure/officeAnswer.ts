@@ -3,6 +3,7 @@
 // the checks and the reason, as the tab in Teams has them (./teamsPaper.ts). It reads, and decides nothing. What the engine did not
 // say is not here: no step is shown before its event, and no check that did not run.
 import { LIVE_WORDS } from "../../src/consoleLive.js";
+import { WHY } from "../../src/consoleToday.js";
 import type { EngineApi } from "../../src/engine/api.js";
 import type { Sql } from "../../src/store.js";
 import { TenantDb } from "../../src/tenant.js";
@@ -13,7 +14,7 @@ import type { Person } from "./teamsView.js";
 import type { Lang } from "./teamsWords.js";
 
 /** Where a paper lands: ready (or further), waits for this person, stopped for what the checks found, may be paid already (a payment of it is out and nobody knows), or no invoice at all. */
-export type Pile = "ready" | "waits" | "stopped" | "unsure" | "not";
+export type Pile = "ready" | "waits" | "stopped" | "unsure" | "sent_back" | "not";
 export interface OfficeAnswer extends Pick<OneAnswer, "paper" | "checks" | "reason"> {
   id: string; url: string; pile: Pile; head: string; say: string; supplier: string; amount: string; label: string; act: string;
   /** The invoice this one looks like a copy of. */
@@ -33,12 +34,14 @@ export async function officeAnswer(sql: Sql, p: Person, id: string, o: { now: Da
   const holds = (findingsOf(body.findings) ?? [{ code: "unknown", level: "review", detail: "" } satisfies Finding]).filter((f) => !["info", "warn"].includes(f.level) && !f.cleared), has = (c: string) => holds.some((f) => f.code === c);
   const { state } = one.row, held = state === "stopped" && holds.length > 0;
   const none = held && holds.some((f) => NO_BILL.has(f.code)), mine = held && !none && holds.every((f) => THEIRS.has(f.code));
+  // Its day has passed, by the day itself or by what the check said when it came in: then it is not simply ready.
+  const late = one.row.late || (findingsOf(body.findings) ?? []).some((f) => WHY[f.code] === "w_late" && f.level !== "info" && !f.cleared);
   const head: OfficeWord = none ? "v_not" : has("credit_note") && mine ? "v_credit" : mine ? has("came_unseen") || has("came_by_flow") ? "v_look" : "v_new"
-    : { waits: one.row.label && one.paper.sign ? "v_waits" : "v_other", ready: "v_ready", stopped: "v_stop", unsure: "v_unsure", signed: "v_signed", paid: "v_paid", ended: "v_ended" }[state] as OfficeWord;
+    : { waits: one.row.label && one.paper.sign ? "v_waits" : "v_other", ready: late ? "v_late" : "v_ready", stopped: "v_stop", unsure: "v_unsure", sent_back: "v_back", signed: "v_signed", paid: "v_paid", ended: "v_ended" }[state] as OfficeWord;
   const why = one.reason ? [one.reason.why, one.reason.next].filter(Boolean).join(" ") : one.says;
   const tag = none ? { icon: "file-text", label: officeSay(l, "t_not") } : head === "v_credit" ? { icon: "file-text", label: officeSay(l, "t_credit") } : head === "v_look" ? { icon: "clock", label: officeSay(l, "t_look") } : one.paper.tag;
   return {
-    id, url: one.row.url, pile: none ? "not" : mine || state === "waits" ? "waits" : state === "stopped" ? "stopped" : state === "unsure" ? "unsure" : "ready", head: officeSay(l, head),
+    id, url: one.row.url, pile: none ? "not" : mine || state === "waits" ? "waits" : state === "stopped" ? "stopped" : state === "unsure" || state === "sent_back" ? state : "ready", head: officeSay(l, head),
     say: `${o.there ? `${officeSay(l, "s_there")} ` : ""}${none ? officeSay(l, "s_not") : head === "v_look" ? officeSay(l, "s_look") : why || (state === "ready" ? officeSay(l, "s_ok") : "")}`.trim(),
     supplier: one.row.supplier, amount: one.row.amount, label: tag.label, act: one.row.act, copy_of: holds.find((f) => f.code === "duplicate")?.of ?? "",
     // What waits for a look is no mistake: nothing on its paper is red.

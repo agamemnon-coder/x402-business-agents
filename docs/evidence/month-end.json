@@ -1,0 +1,381 @@
+{
+  "what": "A made-up December with planted faults, and what the month-end clerk listed. Code alone; no model was asked.",
+  "month": "2026-12",
+  "looked_on": "2027-01-06",
+  "made_with": "npx tsx scripts/month-end-record.ts",
+  "papers": 35,
+  "planted": 11,
+  "found": 11,
+  "missed": [],
+  "listed_without_a_fault": [],
+  "vat": {
+    "quarter": "2026Q4",
+    "owed_5a_cents": 13440,
+    "input_5b_cents": 79336,
+    "waiting_for_suppliers_cents": 29400
+  },
+  "faults": [
+    {
+      "kind": "vat_back",
+      "papers": [
+        "KW-311"
+      ],
+      "what": "VAT of EUR 210.00 claimed on a bill that was due on 15 December 2025 and is still unpaid"
+    },
+    {
+      "kind": "no_bill",
+      "papers": [
+        "WT-11",
+        "WT-10",
+        "WT-09"
+      ],
+      "what": "The telephone bill of December did not come"
+    },
+    {
+      "kind": "supplier",
+      "papers": [
+        "NB-1",
+        "HD-77",
+        "SF-9"
+      ],
+      "what": "Three bills of suppliers nobody accepted"
+    },
+    {
+      "kind": "held",
+      "papers": [
+        "VL-5"
+      ],
+      "what": "A bill that waits for a person"
+    },
+    {
+      "kind": "no_vat_code",
+      "papers": [
+        "SL-12"
+      ],
+      "what": "VAT at two rates on one line, so in no box"
+    },
+    {
+      "kind": "credit",
+      "papers": [
+        "CN-4"
+      ],
+      "what": "A credit note nobody accepted"
+    },
+    {
+      "kind": "owed_back",
+      "papers": [
+        "CN-8"
+      ],
+      "what": "A credit accepted after its bill was settled: the supplier owes it back"
+    },
+    {
+      "kind": "paid_open",
+      "papers": [
+        "DR-20"
+      ],
+      "what": "Marked as paid, with no payment in the books"
+    },
+    {
+      "kind": "no_vat_id",
+      "papers": [
+        "LX-3"
+      ],
+      "what": "VAT reverse-charged from another EU country, without that supplier's VAT number"
+    },
+    {
+      "kind": "odd",
+      "papers": [
+        "PB-41",
+        "PB-40"
+      ],
+      "what": "The same supplier and amount, three days apart"
+    },
+    {
+      "kind": "odd",
+      "papers": [
+        "EN-12"
+      ],
+      "what": "Four times what this supplier usually asks"
+    }
+  ],
+  "lines": [
+    {
+      "kind": "vat_back",
+      "papers": [
+        "KW-311"
+      ],
+      "sums_cents": {
+        "EUR": 21000
+      },
+      "books": [
+        {
+          "account": "1520",
+          "debit_cents": 21000,
+          "credit_cents": 0
+        },
+        {
+          "account": "1510",
+          "debit_cents": 0,
+          "credit_cents": 21000
+        }
+      ],
+      "rests_on": [
+        {
+          "id": "AP-0024",
+          "no": "KW-311",
+          "total_cents": 121000,
+          "ledger_entries": [
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "no_bill",
+      "papers": [
+        "WT-11",
+        "WT-10",
+        "WT-09"
+      ],
+      "sums_cents": {
+        "EUR": 6000
+      },
+      "books": [
+        {
+          "account": "6100",
+          "debit_cents": 6000,
+          "credit_cents": 0
+        },
+        {
+          "account": "2110",
+          "debit_cents": 0,
+          "credit_cents": 6000
+        }
+      ],
+      "rests_on": [
+        {
+          "id": "AP-0016",
+          "no": "WT-11",
+          "total_cents": 7260,
+          "ledger_entries": [
+            17
+          ]
+        },
+        {
+          "id": "AP-0012",
+          "no": "WT-10",
+          "total_cents": 7260,
+          "ledger_entries": [
+            13
+          ]
+        },
+        {
+          "id": "AP-0008",
+          "no": "WT-09",
+          "total_cents": 7260,
+          "ledger_entries": [
+            9
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "supplier",
+      "papers": [
+        "NB-1",
+        "HD-77",
+        "SF-9"
+      ],
+      "sums_cents": {
+        "EUR": 205100
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0025",
+          "no": "NB-1",
+          "total_cents": 60500,
+          "ledger_entries": []
+        },
+        {
+          "id": "AP-0026",
+          "no": "HD-77",
+          "total_cents": 35700,
+          "ledger_entries": []
+        },
+        {
+          "id": "AP-0027",
+          "no": "SF-9",
+          "total_cents": 108900,
+          "ledger_entries": []
+        }
+      ]
+    },
+    {
+      "kind": "held",
+      "papers": [
+        "VL-5"
+      ],
+      "sums_cents": {
+        "EUR": 88330
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0028",
+          "no": "VL-5",
+          "total_cents": 88330,
+          "ledger_entries": []
+        }
+      ]
+    },
+    {
+      "kind": "no_vat_code",
+      "papers": [
+        "SL-12"
+      ],
+      "sums_cents": {
+        "EUR": 2640
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0029",
+          "no": "SL-12",
+          "total_cents": 22640,
+          "ledger_entries": [
+            27
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "credit",
+      "papers": [
+        "CN-4"
+      ],
+      "sums_cents": {
+        "EUR": 6050
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0030",
+          "no": "CN-4",
+          "total_cents": 6050,
+          "ledger_entries": []
+        }
+      ]
+    },
+    {
+      "kind": "owed_back",
+      "papers": [
+        "CN-8"
+      ],
+      "sums_cents": {
+        "EUR": 8470
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0031",
+          "no": "CN-8",
+          "total_cents": 8470,
+          "ledger_entries": [
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "paid_open",
+      "papers": [
+        "DR-20"
+      ],
+      "sums_cents": {
+        "EUR": 37510
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0032",
+          "no": "DR-20",
+          "total_cents": 37510,
+          "ledger_entries": [
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "no_vat_id",
+      "papers": [
+        "LX-3"
+      ],
+      "sums_cents": {
+        "EUR": 64000
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0033",
+          "no": "LX-3",
+          "total_cents": 64000,
+          "ledger_entries": [
+            29,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "odd",
+      "papers": [
+        "EN-12"
+      ],
+      "sums_cents": {
+        "EUR": 116644
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0019",
+          "no": "EN-12",
+          "total_cents": 116644,
+          "ledger_entries": [
+            30
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "odd",
+      "papers": [
+        "PB-41",
+        "PB-40"
+      ],
+      "sums_cents": {
+        "EUR": 26983
+      },
+      "books": null,
+      "rests_on": [
+        {
+          "id": "AP-0035",
+          "no": "PB-41",
+          "total_cents": 26983,
+          "ledger_entries": [
+            26
+          ]
+        },
+        {
+          "id": "AP-0034",
+          "no": "PB-40",
+          "total_cents": 26983,
+          "ledger_entries": [
+            23
+          ]
+        }
+      ]
+    }
+  ]
+}

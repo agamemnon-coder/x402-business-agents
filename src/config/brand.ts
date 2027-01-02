@@ -108,14 +108,14 @@ export const WORLD_SETUP = "World set-up: the alternative supplier (Ridgeline) i
  */
 export const FOUR_EYES_NOTE = "the second signature from a test passkey, not a second person";
 /** The short form, with its note: how a sentence about what ran says "four eyes". */
-export const FOUR_EYES = `four eyes (${FOUR_EYES_NOTE})`;
+export const FOUR_EYES = /* @__PURE__ */ (() => `four eyes (${FOUR_EYES_NOTE})` as const)();
 /**
  * The same honesty for the separate on-chain run of 30 October (a 2-of-2 Alta account, docs/runs/2026-10-30-four-eyes.md):
  * there both owners' keys were test keys on one machine, so "a test passkey" would not be true of it.
  */
 export const FOUR_EYES_ON_CHAIN_NOTE = "two test keys on one machine, not two people";
 /** Four eyes, in one line, wherever a page names it. */
-export const FOUR_EYES_LINE = `Four eyes on chain: two signatures required (${FOUR_EYES_NOTE})`;
+export const FOUR_EYES_LINE = /* @__PURE__ */ (() => `Four eyes on chain: two signatures required (${FOUR_EYES_NOTE})` as const)();
 
 /**
  * What only Purser has (jury review, 6 Nov, #1): three sentences, word for word and first on every surface (the README's
@@ -158,7 +158,8 @@ export const WHAT_IT_IS = "For CFOs whose AI agents pay suppliers: above its lim
  * "Try it in a minute." Only then the badges and the details. Home says what Purser is and the three sentences under its
  * heading, then its one button and three steps (jury review, 7 Nov, #2). test/first-screen.test.ts checks all three.
  */
-export const FIRST_SCREEN = [WHAT_IT_IS, ...DIFFERENTIATORS, TRY_IT] as const;
+// Marked pure, so a build that shows none of it (/rob) leaves the words out.
+export const FIRST_SCREEN = /* @__PURE__ */ (() => [WHAT_IT_IS, ...DIFFERENTIATORS, TRY_IT] as const)();
 /** The first screen as one paragraph (the form's synopsis). */
 export const FIRST_SCREEN_TEXT = /* @__PURE__ */ FIRST_SCREEN.join(" ");
 

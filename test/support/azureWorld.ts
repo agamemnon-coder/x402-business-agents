@@ -13,6 +13,7 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { COPILOT_NAME } from "../../cloud/node-host/azure/copilotSettings.js";
+import { lookName } from "../../cloud/node-host/azure/defenceRecord.js";
 import { LOOKS_QUEUE } from "../../cloud/node-host/azure/eventsMessage.js";
 import { M365_NAMES } from "../../cloud/node-host/azure/m365Settings.js";
 import { serviceBusQueue } from "../../cloud/node-host/azure/mailBus.js";
@@ -21,7 +22,7 @@ import { sealerFrom } from "../../cloud/node-host/azure/vaultSecrets.js";
 import { MADE_UP, SECRETS } from "../../cloud/node-host/settings.js";
 import { receiver } from "../../infra/azure/functions/events/receive.js";
 import { parseApFallback, type ApReading } from "../../src/ap/reading.js";
-import { accepted, analysed, gone, said, SETTINGS_TEXT } from "../fakes/azure.js";
+import { accepted, analysed, FIELDS, gone, said, SETTINGS_TEXT, spelt } from "../fakes/azure.js";
 import { ASK_SETTINGS } from "../fakes/azureAsk.js";
 import { asManagementWritesIt, FakeAzureVault, IDENTITY } from "../fakes/azureVault.js";
 import { FakeAuditPg } from "./fakeAuditPg.js";
@@ -48,6 +49,8 @@ export type Service = (typeof SERVICES)[number];
 const MONITOR = "https://purser-x.swedencentral.ingest.monitor.azure.com", WORD = Buffer.alloc(32, 7).toString("base64"), SECRET = "a-made-up-client-secret";
 /** The database with the copy of the audit logs, by its name at Azure. */
 const COPY = "purser-copy-x.postgres.database.azure.com";
+/** The container of the looks at Microsoft's findings, and the words of one. */
+export const LOOKS = "https://purserblobstest.blob.core.windows.net/defence", FINDING = "<b>Somebody asked for a key of BTX-</b>";
 type Asked = { own?: boolean; url: string; method: string; headers: Record<string, string>; body: string | null; redirect?: RequestRedirect };
 
 /** Which of them an address belongs to; null: nobody's here. */
@@ -117,6 +120,9 @@ export class AzureWorld {
     await this.ms.init(); await this.tm.init();
     this.ms.now = this.tm.now = () => new Date(this.now());
     this.az.queues[LOOKS_QUEUE] = [];
+    // What the morning's look wrote down, an hour ago: two findings, one of them with words that somebody else chose.
+    const at = new Date(this.now() - 3_600_000).toISOString();
+    this.backups.change(LOOKS, lookName(at), Buffer.from(JSON.stringify({ v: 1, at, open: { defender: 1, policy: 0, sentinel: 1 }, findings: [{ source: "sentinel", name: FINDING, severity: "high", about: null, since: at }] })));
     const listen = async (s: Server): Promise<string> => { this.servers.push(s); await new Promise<void>((ok) => { s.listen(0, "127.0.0.1", ok); }); return `http://127.0.0.1:${(s.address() as AddressInfo).port}/`; };
     // The platform's own address for a token. Each is good for two seconds, so one that is not given any more is soon missed.
     const identity = await listen(createServer((q, r) => {
@@ -164,7 +170,7 @@ export class AzureWorld {
       [TEAMS_NAMES.tenant]: TEAMS_DIRECTORY, [TEAMS_NAMES.client]: TEAMS_APP, [TEAMS_NAMES.secret]: SECRET, [TEAMS_NAMES.notices]: "bot",
       AZURE_SHIELD_ENDPOINT: "https://purser-shield-x.cognitiveservices.azure.com", AZURE_SHIELD_IDENTITY: IDENTITY,
       AZURE_TRANSLATE_RESOURCE: `/subscriptions/${IDENTITY}/resourceGroups/made-up/providers/Microsoft.CognitiveServices/accounts/purser-translate-x`, AZURE_TRANSLATE_IDENTITY: IDENTITY, AZURE_TRANSLATE_CHARACTERS: "200000", AZURE_TRANSLATE_CENTS: "200",
-      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY, ...BACKUP,
+      AZURE_FRAUDLAB_RECORDS: RECORDS, AZURE_FRAUDLAB_IDENTITY: IDENTITY, ...BACKUP, AZURE_DEFENCE_RECORDS: LOOKS, AZURE_DEFENCE_IDENTITY: IDENTITY,
       AZURE_AUDIT_COPY_HOST: COPY, AZURE_AUDIT_COPY_IDENTITY: IDENTITY, COPY_AT: String(this.pg.port), NODE_EXTRA_CA_CERTS: join(this.dir, "ca.pem"),
       AZURE_EVIDENCE_LEDGER: this.proofs.name, AZURE_EVIDENCE_IDENTITY: IDENTITY,
       [MADE_UP]: `bakery-test,${LAB},live-stage`,
@@ -195,7 +201,7 @@ export class AzureWorld {
     switch (s) {
       case "vault": return this.vault.fetch(a.url, init);
       // Files as they are, bytes that are no text.
-      case "storage": if (a.url.startsWith(SETS.replace(/s$/, ""))) return this.backups.fetch(a.url, { ...init, ...(bytes ? { body: bytes as unknown as BodyInit } : {}) });
+      case "storage": if (a.url.startsWith(SETS.replace(/s$/, "")) || a.url.startsWith(LOOKS)) return this.backups.fetch(a.url, { ...init, ...(bytes ? { body: bytes as unknown as BodyInit } : {}) });
         return a.url.startsWith(RECORDS) ? this.nights.fetch(a.url, init) : this.az.fetch(a.url, init);
       // Prompt Shields as its reference has it: one answer for each document, and no reason.
       case "shield": {
@@ -226,14 +232,16 @@ export class AzureWorld {
   private reads(q: { model: string; input: unknown; text: { format: { schema: { properties: object } } } }): Response {
     const has = (k: string) => Object.hasOwn(q.text.format.schema.properties, k), paper = /<document>\n([\s\S]*?)\n<\/document>/.exec((q.input as { content: { text?: string }[] }[])[0]!.content[0]!.text ?? "")?.[1] ?? "";
     if (has("transcription")) return this.scan ? said({ ...this.scan.reading, reference: this.scan.reading.invoice_no, doc_kind: "invoice", boxes: [], transcription: this.scan.text }, { model: q.model }) : new Response("{}", { status: 500 });
+    // The lines cut out of it, letter by letter.
+    if (has("pictures")) { const r = this.scan!.reading; return spelt(r.vendor, r.invoice_no, r.iban); }
     if (has("total")) return said(parseApFallback(paper), { model: q.model });
     return has("kind") ? said({ kind: "invoice" }, { model: q.model }) : new Response("{}", { status: 500 });
   }
   private fields(): Record<string, unknown> {
-    const r = this.scan!.reading, f = (content: string, more: object = {}) => ({ type: "string", content, confidence: 0.9, ...more });
+    const r = this.scan!.reading, f = (content: string, more: object = {}) => ({ type: "string", content, confidence: 0.9, ...more }), at = (x: object) => ({ boundingRegions: (x as { boundingRegions: unknown }).boundingRegions });
     return {
-      VendorName: f(r.vendor, { valueString: r.vendor }), InvoiceTotal: f(`EUR ${r.total}`, { type: "currency", valueCurrency: { amount: Number(r.total), currencyCode: "EUR", currencySymbol: "€" } }),
-      DueDate: f(r.due_date, { type: "date", valueDate: r.due_date }), PaymentDetails: { type: "array", valueArray: [{ type: "object", valueObject: { IBAN: f(r.iban, { valueString: r.iban }) } }] },
+      VendorName: f(r.vendor, { valueString: r.vendor, ...at(FIELDS.VendorName) }), InvoiceId: f(r.invoice_no, at(FIELDS.InvoiceId)), InvoiceTotal: f(`EUR ${r.total}`, { type: "currency", valueCurrency: { amount: Number(r.total), currencyCode: "EUR", currencySymbol: "€" } }),
+      DueDate: f(r.due_date, { type: "date", valueDate: r.due_date }), PaymentDetails: { type: "array", valueArray: [{ type: "object", valueObject: { IBAN: f(r.iban, { valueString: r.iban, ...at(FIELDS.PaymentDetails.valueArray[0]!.valueObject.IBAN) }) } }] },
     };
   }
 }

@@ -6,6 +6,7 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { replacementRequestId } from "../src/executors/replaceFailed.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import type { DB } from "../src/db/open.js";
+import { openExceptions } from "../src/finance/exceptions.js";
 import { keepSent, paymentsWithoutPayout } from "../src/payouts/sentBeforeRestore.js";
 import type { FakeAirwallex } from "../src/redteam/airwallex.js";
 import { proposeInvoicePayment, seedTreasury } from "../src/agents/euroBill.js";
@@ -109,7 +110,7 @@ describe.each([["an invoice payment", plain, false], ["an invoice payment with a
 
   it("exactly this payout is at the bank: adopted after one look-up, nothing is sent", async () => {
     const r = await restored(); await r.run();
-    expect([r.sent, r.exchanged, r.asked.filter((id) => id === r.c.rid).length, r.c.awx.transfers.length, r.status()]).toEqual([[], [], 1, 1, "EXECUTED"]); expect(r.row()).toEqual({ status: "PAID", transfer_id: r.c.awx.transfers[0]!.id });
+    expect([r.sent, r.exchanged, r.asked.filter((id) => id === r.c.rid).length, r.c.awx.transfers.length, r.status(), openExceptions(r.db)]).toEqual([[], [], 1, 1, "EXECUTED", []]); expect(r.row()).toEqual({ status: "PAID", transfer_id: r.c.awx.transfers[0]!.id });
   });
 
   it.each([["another amount", { amountCents: 1 }], ["another payee", { beneficiaryId: "ben-other" }], ["one that failed", { status: "FAILED" }], ["one that was cancelled", { status: "CANCELLED" }]])("%s is there under its id: nothing is sent, now or on a second run, and a person looks", async (_, change) => {
@@ -123,6 +124,8 @@ describe.each([["an invoice payment", plain, false], ["an invoice payment with a
   if (exchange) it("its own exchange is not at the bank: exactly this payout is adopted and nothing is exchanged for it; anything else stops before the exchange", async () => {
     const r = await restored(); r.c.awx.conversions.length = 0; await r.run();
     expect([r.sent, r.exchanged, r.status(), r.held()]).toEqual([[], [], "EXECUTED", 0]); expect(r.row()).toEqual({ status: "PAID", transfer_id: r.c.awx.transfers[0]!.id });
+    // That the exchange is in no book here is an open difference for a person, once.
+    expect(openExceptions(r.db).map((x) => [x.area, x.ref, x.ledger])).toEqual([["airwallex ledger", r.c.awx.transfers[0]!.id, `${r.c.id}: its payout was taken over, and no exchange for it is in the books`]]);
     const o = await restored(); o.c.awx.conversions.length = 0; Object.assign(o.c.awx.transfers[0]!, { amountCents: 1 }); await expect(o.run()).rejects.toThrow(/nothing is converted or sent/);
     expect([o.sent, o.exchanged, o.row(), o.held()]).toEqual([[], [], undefined, 0]); expect(o.db.prepare("SELECT json_extract(payload_json, '$.later') AS l FROM audit_log WHERE event = 'transfer.ledger_behind'").all()).toEqual([{ l: o.c.rid }]);
   });

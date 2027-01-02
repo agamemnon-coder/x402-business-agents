@@ -1,6 +1,6 @@
-// Purser's bot in Teams, as far as it goes: it writes a message to one person, changes that message, and takes it away. It reads
-// nothing, answers nobody and has no address to be written to. It asks no right at Microsoft Graph: Teams lets it write only to
-// somebody who has Purser's app, in the chat between the two.
+// What Purser's bot in Teams writes: a message to one person, in the chat between the two or, in a chat of several, shown to that person
+// alone; a change to one of its own messages, and taking it away. What it is asked comes in through ./teamsDoor.ts. It asks no right at
+// Microsoft Graph: Teams lets it write only to somebody who has Purser's app, and only in a chat it was put in.
 //   https://learn.microsoft.com/en-us/microsoftteams/platform/bots/how-to/conversations/send-proactive-messages (22 December 2026)
 //   https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-api-reference (5 November 2026)
 //
@@ -87,6 +87,15 @@ export class Bot {
     // It went out, and nothing says which one it is: as one whose answer never came.
     if (!a.success) throw new BotRefused("busy", 0, 0, true);
     return a.data.id;
+  }
+  /**
+   * To one person in a chat of several, where nobody else sees it ("Only you can see this message"); Teams takes it away after 24 hours. `about`:
+   * the message of theirs, hidden from the others as well, that it answers. Never sent as an ordinary message instead: whoever calls this
+   * decides what follows when Teams does not take it.
+   *   https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages (12 December 2026)
+   */
+  async whisper(c: Chat, to: string, activity: object, about: string | null): Promise<void> {
+    await this.ask("POST", c.service, `/${encodeURIComponent(c.id)}/activities?isTargetedActivity=true`, { ...activity, recipient: { id: to }, ...(about ? { entities: [{ type: "targetedMessageInfo", messageId: about }] } : {}) });
   }
   async change(c: Chat, id: string, activity: object): Promise<void> { await this.ask("PUT", c.service, `/${encodeURIComponent(c.id)}/activities/${encodeURIComponent(id)}`, activity); }
   async remove(c: Chat, id: string): Promise<void> { await this.ask("DELETE", c.service, `/${encodeURIComponent(c.id)}/activities/${encodeURIComponent(id)}`); }

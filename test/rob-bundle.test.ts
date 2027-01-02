@@ -21,7 +21,9 @@ describe("the built checks of /rob", () => {
   // 29 December 2026, later: 131 KB, was 129. The sentences bills end with and the words before an invoice's fields in more languages (src/policy/ordinaryLines.ts, src/ap/labels.ts).
   // 29 December 2026, evening: 139 KB, was 131. The lines of honest bills that are no order to an AI (src/policy/honestLines.ts), 7,100 bytes.
   // And 141 KB: the makes and models by name that may stand after "Model:", where a list of what may not let orders by.
-  it("are at most 141 KB compressed", () => { expect(brotliCompressSync(ROB_WORKER_JS).length).toBeLessThan(141_000); });
+  // 1 January 2027: 146 KB, was 141. An amount or a line far above all before, the same lines weeks later and a series that is no copy (src/ap/patternChecks.ts), and "already paid" as
+  // more suppliers write it (src/policy/paidClaim.ts): checks of the product, so this page runs them too. Left out instead: how two names on one line are told apart, and VAT that was not expected.
+  it("are at most 146 KB compressed", () => { expect(brotliCompressSync(ROB_WORKER_JS).length).toBeLessThan(146_000); });
   it("make no code from text, open no connection and keep nothing", () => {
     for (const re of [/\beval\(/, /new Function/, /\bfetch\(/, /XMLHttpRequest/, /WebSocket/, /sendBeacon/, /localStorage|sessionStorage|indexedDB/, /importScripts/, /document\.cookie/]) expect(ROB_WORKER_JS).not.toMatch(re);
   });

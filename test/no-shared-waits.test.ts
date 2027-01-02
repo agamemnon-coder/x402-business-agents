@@ -149,6 +149,38 @@ describe("reading PDFs in one isolate (src/ap/pdfText.ts)", () => {
     for (const r of await stuck) expect(String((r as PromiseRejectedResult).reason)).toMatch(/took longer than 10 s/);
   });
 
+  it("two companies that send slow PDFs without end keep no honest one out: the places go round by who used them least, and then by who came first", async () => {
+    vi.useFakeTimers();
+    const pdf = await pdfOf(EN), slow = [{}, {}], started: string[] = [], sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const names = new Map<number, string>();
+    // What is read says whose it is by its length: one byte more behind the file for each.
+    const mark = (n: number, name: string) => { names.set(pdf.length + n, name); return Buffer.concat([pdf, Buffer.alloc(n, 10)]); };
+    usePdfReader(async (b) => { const who = names.get(b.length)!; started.push(who); await sleep(who.startsWith("slow") ? PDF_MAX_MS - 100 : 200); return { text: who, pages: 1 }; }, PDF_MAX_MS, { atOnce: 2 });
+    for (let i = 0; i < 20; i++) for (const k of [0, 1]) void pdfText(mark(k + 1, `slow ${k}`), { ledger: slow[k]! }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(50);
+    const honest = Array.from({ length: 12 }, (_, i) => pdfText(mark(10 + i, `honest ${i}`), { ledger: {} }).then((r) => r.text, (e: Error) => e.message));
+    await vi.advanceTimersByTimeAsync(3 * PDF_MAX_MS + 1_000);
+    expect(await Promise.all(honest)).toEqual(Array.from({ length: 12 }, (_, i) => `honest ${i}`));
+    expect(started.filter((x) => x.startsWith("honest"))).toEqual(Array.from({ length: 12 }, (_, i) => `honest ${i}`));
+    // And the slow ones are still read, each in its turn.
+    expect(started.filter((x) => x.startsWith("slow")).length).toBeGreaterThan(3);
+  });
+
+  it("one that stood in front and whose request ended holds nobody up", async () => {
+    vi.useFakeTimers();
+    const pdf = await pdfOf(EN);
+    let n = 0;
+    usePdfReader(() => (n++ ? Promise.resolve({ text: "read", pages: 1 }) : never()), PDF_MAX_MS, { atOnce: 1 });
+    void pdfText(pdf, { ledger: {} }).catch(() => undefined);
+    await vi.advanceTimersByTimeAsync(10);
+    void pdfText(pdf, { ledger: {} }).catch(() => undefined); // in front of the line, and then its timers are gone
+    await vi.advanceTimersByTimeAsync(10);
+    vi.clearAllTimers();
+    const next = pdfText(pdf, { ledger: {} }).then((r) => r.text, (e: Error) => e.message);
+    await vi.advanceTimersByTimeAsync(PDF_MAX_MS + 3_000);
+    expect(await next).toBe("read");
+  });
+
   it("a request that ended takes its timers with it: its place is free again after PDF_MAX_MS all the same", async () => {
     const pdf = await pdfOf(EN);
     vi.useFakeTimers();

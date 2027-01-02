@@ -35,6 +35,7 @@ import { localLease } from "./localLease.js";
 import { managedIdentity } from "./managedIdentity.js";
 import { migrate } from "./migrations.js";
 import { onlyPublicAddresses } from "./outbound.js";
+import { readPdfsApart } from "./pdf.js";
 import { HttpHost } from "./server.js";
 import { keepOnly, SettingsRefusedHere } from "./settings.js";
 
@@ -88,6 +89,7 @@ async function main(what: string[]): Promise<void> {
   for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, () => { asked.abort(); });
   const gone = (was: string): never => { logEvent("info", "node_host_stopped", { while: was }); process.exit(0); };
 
+  readPdfsApart(here);
   const assets = staticFiles(join(here, "public"));
   if (create) mkdirSync(s.dataDir, { recursive: true, mode: 0o700 });
   else if (!existsSync(s.dataDir)) throw new Error("the data folder is not there; node main.mjs init makes a new one, once");

@@ -762,3 +762,9 @@ d6139d07c6f269141cea1636ddbe86b3fc86899b:test/fixtures/azure-ledger-receipt.json
 # Two more, checked by hand: Azure's public id of the role Key Vault Secrets User again, and a made-up key name that counts up, in a test.
 c7caae901bc9d31789bdeaa5ae22a0166fd15aec:infra/azure/services/load.bicep:generic-api-key:19
 9ddb8cfb2bed3fe8ce23b9e2c34443ded7290699:test/azure-sentinel.test.ts:generic-api-key:150
+# Five more, each checked by hand: public ids of Azure's built-in roles (Microsoft's own list of roles has them), beside the role's name or the word ACCESS.
+fffbc7056a129556a25feec1f051cd7b22d735b5:test/azure-defence.test.ts:generic-api-key:209
+fffbc7056a129556a25feec1f051cd7b22d735b5:test/azure-defence.test.ts:generic-api-key:242
+9472f9c7da61f2e7cd1c4345960ac67962785d06:infra/azure/defence/roles.json:generic-api-key:4
+9472f9c7da61f2e7cd1c4345960ac67962785d06:infra/azure/defence/roles.json:generic-api-key:5
+9472f9c7da61f2e7cd1c4345960ac67962785d06:infra/azure/defence/roles.json:generic-api-key:6

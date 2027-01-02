@@ -28,6 +28,7 @@ import { executeInvoicePayment } from "../src/executors/invoicePayment.js";
 import { executeSupplierPayment } from "../src/executors/supplierPayment.js";
 import { verifyLedger } from "../src/ledger/core.js";
 import { beginExecution, decide, resuming } from "../src/policy/approvals.js";
+import { setSystemDefaultAloneLimit } from "../src/policy/aloneLimit.js";
 import { createBatch } from "../src/policy/batch.js";
 import { chaos } from "../src/policy/saga.js";
 import { originsCheck } from "../src/provenance/check.js";
@@ -318,6 +319,38 @@ describe("nothing above the limit runs without the CFO", () => {
     await drain(w.db, w.deps);
     expect(w.awx.transfers).toHaveLength(0);
   }, 60_000);
+});
+
+describe("within a limit to pay alone, a bill that only a model reads so", () => {
+  const day = (d: number) => new Date(Date.now() + d * 86_400_000).toISOString().slice(0, 10);
+  const plain = (no: string, total: string, net: string, tax: string) => ["Bergtex Textil GmbH", "Textilweg 4, 72760 Reutlingen", `INVOICE ${no}`, `Invoice date: ${day(0)}`, `Due date: ${day(14)}`, `Subtotal EUR ${net}`, `VAT 19% EUR ${tax}`, `Total due EUR ${total}`, "IBAN: DE89 3704 0044 0532 0130 00", "BIC: COBADEFFXXX", `Payment reference: ${no}`].join("\n");
+  /** Never calls itself an invoice; and another company's, on behalf of the supplier whose account it names. */
+  const K5 = plain("K-5", "242.00", "203.36", "38.64").replace("INVOICE K-5", "No. K-5").replace("Invoice date", "Date"), BEHALF = plain("OT-7", "217.80", "183.03", "34.77").replace("Bergtex Textil GmbH", "Other Trading B.V.").replace("Textilweg 4, 72760 Reutlingen", "On behalf of Bergtex Textil GmbH");
+  const model = (source: "claude" | "azure"): Asker => ({ ask: async (a: { task: string }, fallback: () => unknown) => {
+    const v = fallback() as Record<string, unknown>, as = { source, model: source === "claude" ? "claude-sonnet-5-5" : "stand-in-small-2026-01-02" };
+    if (/^ap\.classify/.test(a.task)) return { value: { kind: "invoice" }, ...as };
+    return /^ap\.(?:re)?read/.test(a.task) ? { value: { ...v, vendor: "Bergtex Textil GmbH", invoice_no: v.invoice_no || "K-5" }, ...as } : { value: v, source: "fallback", model: null };
+  } }) as unknown as Asker;
+  const run = async (text: string, source: "claude" | "azure", gate?: AloneGate) => {
+    const w = await world(gate ? { gate } : {});
+    w.deps.inbox.reader = model(source);
+    if (!gate) setSystemDefaultAloneLimit(w.db, "500.00", new Date());
+    writeFileSync(join(w.folder, "bill.pdf"), await pdfOf(text));
+    await drain(w.db, w.deps);
+    const inv = apInvoices(w.db)[0]!;
+    return { inv, sent: w.awx.transfers.length, approvals: (w.db.prepare("SELECT COUNT(*) AS n FROM approvals").get() as { n: number }).n, declined: (w.db.prepare("SELECT payload_json AS p FROM audit_log WHERE event = 'ap.alone_declined'").all() as { p: string }[]).map((r) => r.p).join() };
+  };
+  for (const source of ["claude", "azure"] as const) for (const gate of [undefined, standInGate("500.00")]) {
+    for (const [what, text] of [["one that never calls itself an invoice", K5], ["one from another company on behalf of the supplier", BEHALF]] as const) it(`${what}, read by ${source}${gate ? ", under a gate" : ""}: it waits for the CFO`, async () => {
+      const r = await run(text, source, gate);
+      expect([r.inv.vendor, r.inv.status, r.sent, r.approvals], JSON.stringify(r.inv.findings)).toEqual(["Bergtex Textil GmbH", "waiting_cfo", 0, 0]);
+      if (!gate) expect(r.declined).toContain("own rules");
+    }, 60_000);
+    it(`a plain bill read by ${source}${gate ? ", under a gate" : ""} is still paid`, async () => {
+      const r = await run(plain("G-1", "181.50", "152.52", "28.98"), source, gate);
+      expect([r.inv.status, r.sent, r.approvals], r.declined).toEqual(["paid", 1, 1]);
+    }, 60_000);
+  }
 });
 
 describe("a failing step is tried again later, then parked for a person", () => {

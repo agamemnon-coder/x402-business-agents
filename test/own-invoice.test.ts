@@ -95,7 +95,7 @@ describe("the answer decides nothing", () => {
 interface View { id: string; status: string; payable: boolean; proposal: unknown; own?: { say: string; because?: string; code?: string | null; words: string }; would?: object }
 describe("through Purser Cloud", () => {
   let c: TestCloud, S: TestTenant, T: TestTenant;
-  const bill = (n: number, iban: string, who = "Van Dijk Techniek B.V.") => EN.replaceAll("BTX-2026-21", `BTX-2026-${n}`).replace("1,554.62", `${n * 10}.00`).replace("295.38", (n * 1.9).toFixed(2)).replace("1,850.00", (n * 11.9).toFixed(2)).replace("DE89 3704 0044 0532 0130 00", iban).replaceAll("Bergtex Textil GmbH", who).replace("16 November 2026", "16 January 2027");
+  const bill = (n: number, iban: string, who = "Van Dijk Techniek B.V.") => EN.replace("DE123456789", "NL123456789B01").replaceAll("BTX-2026-21", `BTX-2026-${n}`).replace("1,554.62", `${n * 10}.00`).replace("295.38", (n * 1.9).toFixed(2)).replace("1,850.00", (n * 11.9).toFixed(2)).replace("DE89 3704 0044 0532 0130 00", iban).replaceAll("Bergtex Textil GmbH", who).replace("16 November 2026", "16 January 2027");
   // A supplier Purser does not know, and a bill that is not late (a late one says so first).
   const upload = async (t: TestTenant, text: string) => (await c.req("POST", "/v1/engine/documents", { key: t.session, body: { filename: "b.pdf", base64: Buffer.from(await pdfOf(text)).toString("base64") } })).json.invoice as View;
   const inEngine = async (t: TestTenant, id: string) => ((await c.req("GET", "/v1/engine/invoices", { key: t.session })).json.items as View[]).find((i) => i.id === id)!;

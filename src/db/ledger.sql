@@ -76,3 +76,30 @@ CREATE TRIGGER IF NOT EXISTS ledger_locks_no_update BEFORE UPDATE ON ledger_lock
 CREATE TRIGGER IF NOT EXISTS ledger_locks_no_delete BEFORE DELETE ON ledger_locks BEGIN SELECT RAISE(ABORT, 'month locks are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS stock_moves_no_update BEFORE UPDATE ON stock_moves BEGIN SELECT RAISE(ABORT, 'stock moves are append-only'); END;
 CREATE TRIGGER IF NOT EXISTS stock_moves_no_delete BEFORE DELETE ON stock_moves BEGIN SELECT RAISE(ABORT, 'stock moves are append-only'); END;
+-- What a person answered to a line of the month's end (1 January 2027; src/accounting/monthEnd.ts). 'book': the ledger's feed posts
+-- booking_json for as long as its reason stands (src/ledger/feed.ts); 'leave': the line is right as it is; 'open': taken back. One row a
+-- line, so a second press changes nothing. about: what the line said then (a SHA-256), so a line that says something else is open again.
+CREATE TABLE IF NOT EXISTS month_end_answers (
+  id TEXT PRIMARY KEY,
+  month TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  invoice_id TEXT,
+  answer TEXT NOT NULL CHECK (answer IN ('book', 'leave', 'open')),
+  about TEXT NOT NULL,
+  booking_json TEXT,
+  by_person TEXT NOT NULL,
+  at TEXT NOT NULL
+);
+-- The bills that waited for their supplier when a month was closed: written with the lock and never changed, so that month's pack stays
+-- what it was. A month closed before this table has none.
+CREATE TABLE IF NOT EXISTS month_end_waiting (
+  month TEXT NOT NULL,
+  invoice_id TEXT NOT NULL,
+  vendor TEXT NOT NULL,
+  invoice_no TEXT NOT NULL,
+  currency TEXT NOT NULL,
+  total_cents INTEGER NOT NULL,
+  PRIMARY KEY (month, invoice_id)
+);
+CREATE TRIGGER IF NOT EXISTS month_end_waiting_no_update BEFORE UPDATE ON month_end_waiting BEGIN SELECT RAISE(ABORT, 'a closed month keeps what waited'); END;
+CREATE TRIGGER IF NOT EXISTS month_end_waiting_no_delete BEFORE DELETE ON month_end_waiting BEGIN SELECT RAISE(ABORT, 'a closed month keeps what waited'); END;

@@ -110,7 +110,13 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Post-quantum: the company's public keys to pin (export manifests, security-event checkpoints, webhooks) | `GET /v1/pq/keys` | yes | yes | yes | yes | yes | yes | read |
 | Shadow mode: say what the company did with an invoice in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/marks` | yes | yes | no | no | no | yes | none (session only) |
 | The Finder: say a finding is right or not this one, or take that back (a signed-in person; a key is refused; 24 Dec) | `POST /v1/finder/answers` | yes | yes | no | no | no | yes | none (session only) |
+| The month's end: book a line, leave it or take that back; it books, and pays, files and closes nothing (a signed-in person who does the books; a key is refused; 1 Jan 2027) | `POST /v1/month-end/answers` | yes | yes | no | yes | no | yes | none (session only) |
+| The month's end: ask the Controller agent to look; it posts nothing (the same people; a key is refused; 1 Jan 2027) | `POST /v1/month-end/look` | yes | yes | no | yes | no | yes | none (session only) |
 | A stopped invoice: say that its supplier was asked for a better one, or close that question; Purser writes to nobody, and nothing is released, rejected or paid (a signed-in person; a key is refused; 31 Dec) | `POST /v1/invoices/{id}/question` | yes | yes | no | no | no | yes | none (session only) |
+| Who can be asked for their key in a call, and this person's own open question (a signed-in person of any role; a key is refused; 1 Jan 2027) | `GET /v1/its-me` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Ask a colleague in a call for their key; it approves and pays nothing, and signs nobody in (a signed-in person of any role; a key is refused; the answer is given on a page of its own, with the asked person's own passkey over this one question; 1 Jan 2027) | `POST /v1/its-me` | yes | yes | yes | yes | yes | yes | none (session only) |
+| See how one's own question stands (a signed-in person of any role; a key is refused; 1 Jan 2027) | `GET /v1/its-me/{id}` | yes | yes | yes | yes | yes | yes | none (session only) |
+| Take one's own question back, or say that its end was seen (a signed-in person of any role; a key is refused; 1 Jan 2027) | `POST /v1/its-me/{id}` | yes | yes | yes | yes | yes | yes | none (session only) |
 | Set the company's payment day, the hour of its message and the short message on other working days; it files, approves and pays nothing (a signed-in owner; a key is refused; 31 Dec) | `POST /v1/payday` | yes | yes | no | no | no | no | none (session only) |
 | Shadow mode: import the company's payments file, each row paid in its own process (a signed-in person; a key is refused; 12 Dec) | `POST /v1/shadow/import` | yes | yes | no | no | no | yes | none (session only) |
 | Bring the company's supplier list (never a full IBAN; on the list is not on file: a new supplier still waits for a person's check and the CFO's passkey; a signed-in person; 12 Dec) | `POST /v1/suppliers/import` | yes | yes | no | no | no | yes | none (session only) |
@@ -197,12 +203,16 @@ this table and holds every cell to the code (cloud/src/auth.ts `scopesOf`, the r
 | Record a purchase order (a signed-in person; it pays and approves nothing) | `POST /v1/engine/purchase-orders` | yes | yes | no | no | no | yes | none (session only) |
 | Record what arrived against a purchase order (a bill it lets through is paid as any other: signed above the company's limit) | `POST /v1/engine/purchase-orders/receipt` | yes | yes | no | no | no | yes | none (session only) |
 | Close a purchase order | `POST /v1/engine/purchase-orders/close` | yes | yes | no | no | no | yes | none (session only) |
+| Say which order an invoice is for that names none (it may then ask what came in on it, and no more) | `POST /v1/engine/purchase-orders/link` | yes | yes | no | no | no | yes | none (session only) |
+| Take that back, while nothing of the invoice is filed for payment | `POST /v1/engine/purchase-orders/unlink` | yes | yes | no | no | no | yes | none (session only) |
 | Bring purchase orders as a CSV | `POST /v1/engine/purchase-orders/import` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a held invoice is not paid (final, with a reason, every owner told; no passkey, since it can only stop money; never one that sets another invoice free; 22 Dec) | `POST /v1/engine/invoices/{id}/do-not-pay` | yes | yes | no | no | no | yes | none (session only) |
 | Say that a bill was already paid another way (Purser never pays a closed bill; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere` | yes | yes | no | no | no | yes | none (session only) |
 | Open such a bill again (the CFO then signs its payment whatever its amount; 24 Dec) | `POST /v1/engine/invoices/{id}/paid-elsewhere/reopen` | yes | yes | no | no | no | yes | none (session only) |
 | Accept a credit note that was checked with its supplier (it is booked; nothing is paid and no payment changes; 30 Dec) | `POST /v1/engine/invoices/{id}/accept-credit` | yes | yes | no | no | no | yes | none (session only) |
 | See which mails brought no invoice (24 Dec) | `GET /v1/mail/no-invoice` | yes | yes | no | no | no | yes | none (session only) |
+| See whether the company's mailbox is connected (1 Jan) | `GET /v1/mail/mailbox` | yes | yes | no | no | no | no | admin |
+| Save the mail the card shows, as it came in (1 Jan) | `GET /v1/mail/mailbox/{id}` | yes | yes | no | no | no | no | none (session only) |
 | Read one of those mails: sender, subject, files and links (24 Dec) | `GET /v1/mail/{id}/summary` | yes | yes | no | no | no | yes | none (session only) |
 | Say what such a mail was (24 Dec) | `POST /v1/mail/{id}/settle` | yes | yes | no | no | no | yes | none (session only) |
 | Add a new supplier from an invoice (a payee, then the CFO's passkey) | `POST /v1/engine/invoices/{id}/supplier` | yes | yes | no | no | no | no | admin |

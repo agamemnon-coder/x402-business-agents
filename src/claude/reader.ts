@@ -22,6 +22,7 @@ import { redactSecrets } from "../lib/redact.js";
 import { minimiseForModel } from "../lib/modelMinimise.js";
 import { requestFingerprint, runningCommit } from "./fingerprint.js";
 import type { Budget } from "../engine/budget.js";
+import type { Places } from "../ap/closeUp.js";
 import { worstCaseMicros } from "../engine/budget.js";
 import { promptSize } from "../lib/promptSize.js";
 import { READER_SYSTEM } from "./invoiceReading.js";
@@ -53,6 +54,9 @@ export interface Read<T> {
   held?: "unavailable" | "refused" | "malformed";
   /** What a second reader saw where it gives no value, for the person who checks it ("2 accounts printed"); never a value (src/ap/secondReader.ts). */
   unclear?: Partial<Record<string, string>>;
+  /** How sure a second reader is of the letters of a field, 0 to 1 for the least sure word, and where on the page it stands (src/azure/documentIntelligence.ts). */
+  sure?: Partial<Record<string, number>>;
+  places?: Places;
 }
 
 export function claudeClient(env = process.env): Anthropic | null {
@@ -283,7 +287,7 @@ export class ClaudeReader {
    * answer, and code checks it again. Falls back to `fallback()` on any failure, refusal or empty parse, like ask().
    */
   async askPdf<S extends z.ZodType>(
-    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; pdf: Uint8Array; /** How many pages it has, for a reader that has to have read them all (src/azure/). */ pages?: number; effort?: "low" | "medium" | "high" },
+    a: { task: string; role: Role; actor: Actor; schema: S; instruction: string; pdf: Uint8Array; /** How many pages it has, for a reader that has to have read them all (src/azure/). */ pages?: number; /** Which of a scan's own two readings this is, for a reader with a model for each (src/azure/). */ turn?: "first" | "again"; effort?: "low" | "medium" | "high" },
     fallback: () => z.infer<S>,
   ): Promise<Read<z.infer<S>>> {
     const model = this.models[a.role] ?? MODELS[a.role];

@@ -4,7 +4,7 @@
 // read (src/ap/read.ts), checked (src/ap/checks.ts) and filed with a status and the reasons.
 
 import { sealColumn } from "../db/sealedColumns.js";
-import { linkInvoiceToOrder } from "./purchaseOrders.js";
+import { closedNote, closedWhileHeld, linkInvoiceToOrder, ORDER_CLOSED, waitedBefore } from "./purchaseOrders.js";
 import { avScan } from "./avScanner.js";
 import { scanRefusal as fileRefusal } from "../lib/fileRefusal.js";
 import { isEml } from "../lib/mailFile.js";
@@ -31,6 +31,7 @@ import { outsideRecord } from "../policy/outsideRecord.js";
 import { mayHaveReachedBank } from "../policy/conversions.js";
 import { audit } from "../audit/log.js";
 import { senderDomain } from "../lib/personalData.js";
+import { ownModelOf } from "../claude/models.js";
 import { apAgentsOn } from "../config/agents.js";
 import { COMPANY } from "../config/brand.js";
 import { VENDOR_GL } from "../config/gl.js";
@@ -69,6 +70,7 @@ import { besideInReading } from "./oneAccount.js";
 import { sameInvoiceNo } from "../lib/invoiceKey.js";
 import { fromCents, toCents } from "../lib/money.js";
 import { parseEml } from "../lib/eml.js";
+import { replacesMeta, saysItReplaces } from "../lib/replacesWords.js";
 import { KEPT_LINE, mailAuthOptions, mailAuthRecord, senderAddressOf, type MailAuthOptions } from "../lib/mailAuth.js";
 import { checkWaits, keepCheckAgain, keepNotRead, nextRead, notReadYet, READ_AGAIN_MS } from "./notRead.js";
 import { correctionOf, storeCorrection, firstRead, typedWithThisAccount, wasCorrected, withCorrection } from "./correct.js";
@@ -84,10 +86,12 @@ import { pdfInside } from "./pdfInside.js";
 import { receiveStructured, type StructuredResult } from "./structured.js";
 import { AI_HOLD_CODE, aiHoldFinding, EXPENSE_ACCOUNTS, readDocument, type Asker } from "./read.js";
 import { imageInfo, imageToPdf, readScan, scanFinding, scanFindingAgain, scanRefusal, type ScanResult } from "./scan.js";
+import { boxesJson } from "./scanName.js";
+import { noteOwnReading } from "./ownReading.js";
 import type { ApReading } from "./reading.js";
 import type { ApStatus, Finding } from "./store.js";
 import { apInvoice, apInvoices, nextApId, setStatus, type ApInvoiceRow } from "./store.js";
-import { fewMarks } from "../lib/marks.js";
+import { fewMarks, writtenOut } from "../lib/marks.js";
 import { aiName, readByModel, readerName, readFromScan } from "../lib/readBy.js";
 import { LONG_LINE } from "./eInvoiceText.js";
 import { NOT_IN_FULL, NOT_READ_IN_FULL, notReadInFull, pastBounds, TextNotInFull } from "./textBounds.js";
@@ -151,7 +155,7 @@ interface CodeChecks { c: InvoiceCase | null; findings: Finding[] }
 async function askChecker(db: DB, deps: Pick<InboxDeps, "claude">, docSha: string, first: CodeChecks, invoiceId?: string, askedBy?: AskedBy): Promise<CheckerOutcome | null> {
   if (!first.c) return null;
   // Checked again and nothing changed: what Claude decided on this very case stands, and nothing is asked.
-  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha)) : null;
+  const before = invoiceId ? decidedBefore(db, invoiceId, first.c, first.findings, checkTask(docSha), ownModelOf(deps.claude)?.id) : null;
   if (before) return before;
   return runChecker(db, first.c, first.findings, { task: checkTask(docSha), ...(askedBy ? { askedBy } : {}), ...(deps.claude !== undefined ? { claude: deps.claude } : {}) });
 }
@@ -169,11 +173,12 @@ function enforced(ran: CheckerOutcome, fresh: CodeChecks): { out: CheckerOutcome
 /** The most read of a mail's From line and of its Subject: anyone can write megabytes in either. */
 const MAX_MAIL_LINE = 2_000;
 /** What a mail says: its words, the line in them that says the supplier collects its bill, the numbers and addresses it prints, and what in it a person must look at (./mailWords.ts). */
-export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null }
+export interface MailSays { words: string; claim: string | null; printed: PrintedIn; warning: MailWarning | null; /** It says that another bill is replaced, corrected or over (../lib/replacesWords.ts). */ replaces: boolean }
 /** Reads a mail's own words, once for all the documents it brings (24 Dec 2026: read again for each of 20 attachments, one e-mail held the engine up for minutes). */
 export function mailSays(from: string, subject: string, text: string): MailSays {
-  const words = `${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`;
-  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words) };
+  // As long as it is written out, for every reader of it: past twice what the checks read the mail holds its bill all the same (mailWarning `long`).
+  const words = writtenOut(`${from.slice(0, MAX_MAIL_LINE)}\n\n${subject.slice(0, MAX_MAIL_LINE)}\n\n${text}`, 400_000).text;
+  return { words, claim: directDebitClaim(words), printed: printedIn(words), warning: mailWarning(words), replaces: saysItReplaces([subject, text]) };
 }
 
 export interface IncomingDocument {
@@ -194,7 +199,7 @@ export interface IncomingDocument {
 export type IngestResult =
   | { kind: "invoice"; invoice: ApInvoiceRow }
   | { kind: "duplicate_document"; sha256: string; invoice_id: string | null }
-  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[] };
+  | { kind: "email"; results: IngestResult[]; /** The files of it that were not filed, by their place in the mail. */ left?: LeftOut[]; /** How many other files were attached that are no invoice here: a Word file, a zip, an XML that is none. */ beside?: number };
 
 /** Why a file of an e-mail was not filed, as a code: never the file's name or its words. */
 export type LeftWhy = "too_large" | "not_pdf" | "not_invoice" | "photo" | "email" | "unsafe" | "too_many" | "other";
@@ -416,8 +421,9 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // An e-mail is opened once: an e-mail inside it is not opened again (red team G).
     if (depth > 0) throw new Error(`${doc.filename} is an e-mail inside an e-mail; it is not opened (forward its PDF instead); nothing was filed`);
     const left: LeftOut[] = [];
-    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, { left });
-    return { kind: "email", results, ...(left.length ? { left } : {}) };
+    const seen: { left: LeftOut[]; beside?: number } = { left };
+    const results = await ingestEmail(db, deps, doc.bytes, { ...doc.meta, file: doc.filename }, doc.source === "email" ? "email" : doc.source, seen);
+    return { kind: "email", results, ...(left.length ? { left } : {}), ...(seen.beside ? { beside: seen.beside } : {}) };
   }
   // P11-026: an Office file, an archive, a program or a web page is named by its content and never opened.
   const never = closedFormat(doc.bytes);
@@ -593,7 +599,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }
   if (!known) {
     db.prepare("INSERT INTO ap_documents (sha256, filename, mime, bytes, path, source, meta_json, text_chars, received_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
+      .run(sha, doc.filename.slice(0, 200), peppol ? "application/xml" : "application/pdf", bytes.length, path, doc.source, JSON.stringify({ ...meta, ...(peppol ? { format: peppol.format } : {}), ...collectsMeta(collects), ...printedMeta([text, doc.mail?.printed ?? ""]), ...replacesMeta([text, doc.filename.replace(/[_.-]+/g, " ")], doc.mail?.replaces || peppol?.invoice.typeCode === "384"), ...mailWarningMeta(markedMail(db, doc.mail?.warning)), ...discountMeta(text) }), text.length, now.toISOString());
   } else {
     // A later check reads the text only when there is any (recheck).
     db.prepare("UPDATE ap_documents SET text_chars = ? WHERE sha256 = ?").run(text.length, sha);
@@ -663,6 +669,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
     // P13-011: more than was received against its purchase order, or an order that is not clear, waits for a person.
     const order = c && cls.kind === "invoice" ? orderFinding(c) : null;
     if (order) findings.push(order);
+    const closed = c && cls.kind === "invoice" && !order ? closedNote(db, { id: again ?? null, ...reading }, checkText) : null;
+    if (closed) findings.push(closed);
     if (partly) findings.push(partly);
     // Read again: a credit note that held this bill holds it until an owner's passkey ends that (keptCredits).
     const was = again ? apInvoice(db, again) : null;
@@ -757,6 +765,8 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
       reading.iban.slice(-4), reading.bic, sealColumn(db, "ap_invoices.reading_json", id, JSON.stringify(reading)), readBy, gl.account, gl.rule, AP_COST_CENTRE, status, JSON.stringify(findings), now.toISOString(), now.toISOString(),
       periodOf(checkText), checkText && !partly ? JSON.stringify(itemLines(checkText)) : null, checkText ? parseApFallback(checkText).issue_date : null,
       kind === "credit_note" ? cleanText(peppol?.invoice.credits ?? creditedInvoiceNo(checkText), 80) || null : null);
+  // Whether plain code read the same as what is filed: what is paid by itself has to (./ownReading.ts). A scan has no text of its own, so never.
+  noteOwnReading(db, sha, { ...reading, doc_kind: kind, read_by: readBy, reading }, scan ? "" : text, !!peppol);
   // P13-011: an invoice naming one open purchase order of its supplier draws on what was received, once. In the same
   // synchronous step as the last checks above (no await between them), so two invoices arriving together cannot both
   // be checked against the same receipt: the second is checked after the first has drawn on it.
@@ -773,7 +783,7 @@ async function ingestOnce(db: DB, deps: InboxDeps, doc: IncomingDocument, depth:
   }, now);
   if (scan) {
     db.prepare("INSERT INTO ap_scan_readings (invoice_id, doc_sha256, agreed, differ_json, boxes_json, readings, model, read_at, transcription) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), JSON.stringify(scan.boxes), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
+      .run(id, sha, scan.agreed ? 1 : 0, JSON.stringify(scan.differ), boxesJson(db, sha, scan.boxes, scan.name), scan.readings, scan.model, now.toISOString(), scan.transcription == null ? null : sealLedgerText(db, scan.transcription, transcriptionAad(sha)));
   }
   if (agent) recordChecked(db, id, agent.out, status, now);
   if (said) recordEnded(db, id, said, now);
@@ -970,8 +980,10 @@ async function tellAccount(db: DB, deps: InboxDeps, bill: ApInvoiceRow, e: Struc
  * malware scan refused is thrown once the others are filed: always while the virus check does not answer, so the mail is
  * taken in again later, and otherwise when nothing of the mail was filed, so whoever sent it is told why.
  */
-export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[] } = {}): Promise<IngestResult[]> {
+export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Record<string, string> = {}, source: Source = "email", opts: { mailAuth?: MailAuthOptions; /** Filled with what was not filed. */ left?: LeftOut[]; /** Filled with how many other files were attached. */ beside?: number } = {}): Promise<IngestResult[]> {
   const mail = parseEml(raw);
+  // Files it brought that are no invoice here: what is never opened, and below each e-invoice that is not read as one.
+  opts.beside = mail.beside;
   // Who sent it (src/lib/mailAuth.ts): the receiving server's SPF, DKIM and DMARC results, recorded on each document it
   // files; a fail holds the invoice for a person (senderFinding), a pass lowers nothing. A verdict the caller already
   // read (Purser Cloud's Worker, from Cloudflare's results: sender_auth) is kept as it is.
@@ -1013,10 +1025,11 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
   // stays among the files that are not looked at; an e-invoice that can't be read is on record, and told where nothing was filed.
   const bills = results.map((r) => (r.kind === "invoice" ? r.invoice : r.kind === "duplicate_document" && r.invoice_id ? apInvoice(db, r.invoice_id) : null)).filter((x): x is ApInvoiceRow => !!x);
   for (const [i, a] of mail.xml.entries()) {
-    if (!looksLikeXml(a.bytes)) continue;
+    if (!looksLikeXml(a.bytes)) { opts.beside++; continue; }
     const n = mail.attachments.length + i + 1, name = a.filename;
     const refused = (e: Error, why = whyLeft(e.message, name)) => {
       if (!results.length) opts.left?.push({ n, why });
+      opts.beside = (opts.beside ?? 0) + 1;
       audit(db, "system", "ap.attachment_refused", null, { filename: name.slice(0, 200), reason: e.message.slice(0, 300), from: sender });
     };
     let read: StructuredResult;
@@ -1025,6 +1038,7 @@ export async function ingestEmail(db: DB, deps: InboxDeps, raw: Buffer, meta: Re
       read = receiveStructured(a.bytes, { filed: true });
     } catch (e) {
       if (!(e instanceof PeppolRefused && e.code === "not_structured")) refused(e as Error, e instanceof PeppolRefused ? "not_invoice" : undefined);
+      else opts.beside++;
       continue;
     }
     const same = bills.find((x) => sameBill(x, read));
@@ -1150,7 +1164,12 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
       const inside = peppol?.inside ? pdfInside(db, inv.doc_sha256, peppol.inside, before) : null;
       if (inside && !findings.some((x) => x.code === inside.code && x.of === inside.of)) findings.push(inside);
       const order = inv.doc_kind === "invoice" ? orderFinding(c) : null;
-      if (order && !findings.some((x) => x.code === order.code)) findings.push(order);
+      // 1 Jan 2027: closing an order lets no bill go that waited for it. It is held for that instead, until a person ends it.
+      const stopped = order?.level === "review", waits = stopped || before.some((x) => x.level === "review" && (x.code === "amount_not_expected" || x.code === ORDER_CLOSED));
+      const shut = inv.doc_kind === "invoice" && (waits || waitedBefore(db, inv.id)) ? closedWhileHeld(db, inv, on, { holds: stopped, waits, was: before.find((x) => x.code === ORDER_CLOSED && x.level === "review")?.po_no }) : null;
+      const closed = shut ?? (inv.doc_kind === "invoice" && !order ? closedNote(db, inv, on) : null);
+      if (closed) findings.push(closed);
+      if (order && !(shut && stopped) && !findings.some((x) => x.code === order.code)) findings.push(order);
       if (partly) findings.push(partly);
       if (gone) for (const f of before) if (FROM_WORDS.has(f.code) && !findings.some((x) => x.code === f.code && (x.detail === f.detail || f.code === DIRECT_DEBIT))) findings.push(f);
       if (scanned) findings.push(scanFindingAgain({ agreed: scanned.agreed === 1 && !!scanned.transcription, differ: JSON.parse(scanned.differ_json) as string[], readings: scanned.readings }, before));
@@ -1259,9 +1278,13 @@ export async function recheck(db: DB, deps: Pick<InboxDeps, "now" | "sink" | "cl
     // The status is that of everything on the invoice (24 Dec 2026: a reminder kept its finding and was ready to pay all the same).
     const status = statusOf(kept);
     if (inv.doc_kind === "invoice" && kept.some((x) => x.code === "credit_note")) db.prepare("UPDATE ap_invoices SET doc_kind = 'credit_note' WHERE id = ?").run(inv.id);
-    const next = setStatus(db, inv.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
-    // P13-011: an invoice stored before its order existed draws on it once it is checked again (once only).
-    if (inv.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, inv.id, inv.vendor, scanned ? scanned.transcription ?? "" : text, inv.total, inv.currency, now);
+    // P13-011: an invoice stored before its order existed draws on it once it is checked again. What it may ask and what it draws are about
+    // the same order, so both are written in one step: nobody finds it ready on one order while it draws on another.
+    const about = inv, next = db.transaction(() => {
+      const n = setStatus(db, about.id, status, agent ? "checker" : "system", { findings: kept, reason: "checked again" }, now);
+      if (about.doc_kind === "invoice" && !kept.some((x) => x.code === "credit_note")) linkInvoiceToOrder(db, about.id, about.vendor, scanned ? scanned.transcription ?? "" : text, about.total, about.currency, now);
+      return n;
+    })();
     if (agent) recordChecked(db, inv.id, agent.out, status, now);
     if (said) recordEnded(db, inv.id, said, now);
     if (!wasBookable) await book(db, deps, next, scanned ? scanned.transcription ?? "" : text);

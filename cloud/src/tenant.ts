@@ -65,6 +65,8 @@ const COLUMNS = {
   supplier_questions: ["invoice_id", "n", "codes", "lang", "asked_by", "asked_at", "ask_again_on", "closed_at", "closed_by", "closed_why", "answer_invoice_id", "not_same", "no_other_at", "no_other_by"],
   payday_settings: ["weekday", "hour", "brief", "set_by", "set_at"],
   told_messages: ["key", "at"],
+  // "Ask for the key": whether it is really a colleague in a call (1 Jan 2027; ./askKey.ts).
+  key_checks: ["id", "answer_id", "stage_id", "asked_by", "asked_of", "code", "amount", "currency", "asked_at", "ends_at", "tries", "state", "ended_at", "why", "key_made", "warned", "seen_at", "told", "statement", "credential_id", "signature"],
   shadow_marks: ["id", "source", "invoice_id", "invoice_no", "did", "amount_cents", "paid_on", "by_user", "at"],
   // The pilot's own record (12 Dec; cloud/src/pilotProgram.ts, pilotReads.ts, pilotFigures.ts): read through this layer
   // too, so the company's export, the demo's reset, the hands-on sweep and the purge take them with the rest. Not restored

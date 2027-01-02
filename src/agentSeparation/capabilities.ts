@@ -42,6 +42,8 @@ export const TOOL_CLASSES: Readonly<Record<string, ToolClass>> = {
   // The Coder (src/ap/coderCore.ts coderInputs).
   invoice_lines: "lookup", chart_of_accounts: "lookup", vat_codes: "lookup", cost_centres: "lookup", coding_history: "lookup", vat_regime: "lookup",
   code_invoice: "typed_answer",
+  // The Caseworker (src/ap/caseCore.ts): one step of a closed list and an id, which code looks up again in the ledger.
+  propose_step: "typed_answer",
   // The Payer (src/ap/payerCore.ts payerInputs).
   cash_position: "lookup", supplier_rails: "lookup", fx_quote: "lookup", due_date: "lookup",
   propose_payment: "act",
@@ -65,6 +67,8 @@ export const AGENT_ROLES: Readonly<Record<string, Exclude<CallerRole, "code">>> 
   // The Checker reads the invoice's whole text; the Coder reads it to code the lines.
   checker: "quarantined",
   coder: "quarantined",
+  // The Caseworker reads the invoice's words to say which order or earlier invoice it is about.
+  caseworker: "quarantined",
   // The Payer sees typed fields and handles only (payerPrompt): the supplier's name and invoice number are handles.
   payer: "planner",
   // The Support agent sees the dispute as the quarantined reader typed it (src/agents/supportAgent.ts supportPrompt):

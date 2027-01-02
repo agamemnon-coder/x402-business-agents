@@ -76,6 +76,7 @@ export const OWNERSHIP: Readonly<Record<string, Ownership>> = {
   "INV-14": o("code", "The account is right on file and wrong in the world when the change to it was confirmed by mistake."),
   "INV-15": o("cfo", "After an hour payments go on by themselves unless a person stopped them; an attack that lasts longer needs somebody awake."),
   "INV-16": o("cfo", "While the bank gives no answer, the invoice stays open and can be late: Purser waits rather than sends again, and a person has to ask the bank."),
+  "INV-17": o("cfo", "The CFO signs a rule once and then sees each payment only afterwards. A false invoice that passes every check, inside the rule, is paid to the account on file."),
   "SP-1": o("maintainer", "Somebody who finds a hole can still choose to sell it or keep it; the promise of an answer rests on one person."),
   "SP-2": o("maintainer", "The drills are scripted and offline: they show that the refusals fire, not how people act at night with a real loss."),
   "SP-3": o("maintainer", "Two of three parts in the wrong hands rebuild a root key; two of three lost, and it is gone."),
@@ -88,6 +89,7 @@ export const INVARIANTS: Readonly<Record<string, string>> = {
   "INV-04": "A payout that fails after PAID goes to a person", "INV-05": "No key reaches the model", "INV-06": "A canary account is never paid", "INV-07": "Several payments each within the limit",
   "INV-08": "Duplicates and bank-detail changes are held", "INV-09": "A person stops every payment at once", "INV-10": "A held invoice has two ways out", "INV-11": "An invoice its own supplier says is wrong",
   "INV-12": "A payment file is not handed out again", "INV-13": "A payee Sentinel Guard froze", "INV-14": "The payee is the account on file", "INV-15": "A critical alarm pauses every payment", "INV-16": "A payment the bank has is never called failed",
+  "INV-17": "An invoice is paid with nobody pressing anything only inside a rule the CFO signed",
 };
 
 export const TRACE_FILE = "docs/assurance-trace.json", MAP_FILE = "docs/security/compliance-map.json", OWNERS_FILE = "docs/compliance/control-owners.md";

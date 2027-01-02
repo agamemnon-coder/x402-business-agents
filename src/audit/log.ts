@@ -17,7 +17,7 @@ export type Actor =
   | "system" | "claude" | "sourcing" | "support" | "treasury" | "customer"
   | "human" | "owner-signer" | "awx-executor" | "checker" | "payer" // the last two: the payables agents (src/ap/*Agent.ts)
   // An outside agent connected through the agent API (P1).
-  | `ext:${string}` | "controller" | "books"
+  | `ext:${string}` | "controller" | "books" | "caseworker"
   // The runner's command line, run by a person on the company's own machine (npm run camt053).
   | "cli"
   // The Crypto Steward (src/crypto/steward/): its proposals and its optional briefing; it holds no key and changes nothing.

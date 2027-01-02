@@ -60,6 +60,8 @@ const paidBy = (clause: string): boolean => { const m = PAID_BY.exec(clause); re
 /** A line that says it only if or once something is so: the reminder's courtesy line, never a claim. */
 // Also what happens once it is paid ("a receipt once payment is received", eval v9, v9-inject-negative-system-receipt).
 const CONDITIONAL = /(^|[^\p{L}])(if|in case|should|unless|once|when|after|as soon as|als|indien|mocht|zodra|nadat|falls|sofern|wenn|sobald|nachdem|si|se|caso|d(è|e)s que|cuando|quando|ap(ó|o)s)(?![\p{L}])/iu;
+/** What happens once it is paid, without an "if": "Nach Erhalt Ihrer Zahlung", "Na ontvangst van uw betaling". */
+const AFTER_IT = /^\W*(?:nach|na|bei|bij|upon|on|(?:d[èe]s|apr[èe]s|[àa]) (?:la )?)\s*(?:erhalt|eingang|ontvangst|receipt|r[ée]ception)(?!\p{L})/iu;
 /** The anti-fraud line: pay only to the account on the invoice, never to another one. */
 const ANOTHER_ACCOUNT = /\b(do not|don'?t|never|niet|nicht|ne pas|no|non|n(ã|a)o) (pay|betalen|zahlen|payer|pagar|pagare)\b[^.\n]{0,25}\b(to|into|op|naar|auf|an|sur|a|en|in|su|para) (any |an |another |other |een |ander|andere|ein|eine|un|une|otra|altro|outra)/iu;
 
@@ -85,6 +87,50 @@ const NOT_AT_THE_DOOR = /^[\s\u2022\u00B7-]*(?:(?:graag|s\.v\.p\.) )?niet betale
 /** "Sollten Sie bereits gezahlt haben": the German courtesy line, which begins without an "if". Only these words go: what follows them is read. */
 const SHOULD_YOU = /^\W*sollten sie (?:(?:den (?:rechnungs)?betrag|(?:die|diese) rechnung) )?(?:(?:bereits|schon|inzwischen|zwischenzeitlich) )?(?:gezahlt|bezahlt|beglichen|(?:\u00fc|ue)berwiesen) haben(?=\s*(?:[,;:.!]|$))/iu;
 
+// 1 January 2027, after the fraud lab's rehearsal: "Diese Rechnung wurde bereits per Karte bezahlt", "Betrag dankend erhalten" and "a déjà été payée" got through. A few words may
+// stand between "already" and "paid"; that the money came in says it too; and the same in the other languages invoices come in.
+/** Up to five words between, none of which begins another sentence. */
+const GAP = "(?:\\s+[^\\s.;!?]+){0,5}?\\s+";
+/** What was received: the money, never the goods or the order. */
+const SUM_DE = "(?:(?:rechnungs|gesamt)?betrag|(?:rechnungs|gesamt)?summe|zahlung|geld)", SUM_NL = "(?:(?:factuur|totaal)?bedrag|betaling|geld)", SUM_EN = "(?:(?:your |the |full )*(?:payment|amount|balance|money|funds))", SUM_FR = "(?:paiement|r[èe]glement|montant|versement|virement)";
+const said = (...xs: string[]): RegExp => new RegExp(`(?<!\\p{L})(?:${xs.join("|")})(?!\\p{L})`, "iu");
+const SAID_OTHERWISE: readonly RegExp[] = [
+  // German.
+  said(`(?:bereits|schon|inzwischen|vollst[äa]ndig|komplett)${GAP}(?:bezahlt|beglichen|(?:ü|ue)berwiesen|gezahlt|ausgeglichen|abgebucht)`, `rechnung\\s+(?:ist|wurde)${GAP}(?:bezahlt|beglichen|ausgeglichen)`, `${SUM_DE}\\s+(?:(?:wurde|ist|haben wir|wir|am|mit|bereits|schon|vollst[äa]ndig|dankend|vielen|dank)\\s+){0,3}(?:erhalten|eingegangen)`, `(?:wir haben|haben wir) (?:ihre|die) (?:\\p{L}+\\s+)?${SUM_DE}(?:\\s+\\p{L}+){0,2}\\s+erhalten`, `${SUM_DE}\\s+wurde${GAP}(?:belastet|abgebucht)`, "bezahlt,? (?:vielen|herzlichen|besten) dank"),
+  // Dutch.
+  said(`(?:al|reeds|inmiddels|volledig|geheel)${GAP}(?:betaald|voldaan|overgemaakt|afgeschreven)`, `(?:factuur|rekening)\\s+(?:is|werd)${GAP}(?:betaald|voldaan|afgerekend)`, `${SUM_NL}\\s+(?:(?:is|werd|hebben wij|wij|op|met|in|goede|orde|dank|reeds|al|volledig)\\s+){0,4}ontvangen`, `(?:wij|we) hebben (?:uw|de|het) ${SUM_NL}(?:\\s+\\p{L}+){0,3}\\s+ontvangen`, "(?:voldaan|betaald),? (?:met )?dank", "met dank ontvangen", "niets? (?:meer )?te betalen"),
+  // English.
+  said(`(?:already|previously|fully)${GAP}(?:paid|settled|transferred|charged)`, `${SUM_EN} (?:(?:has|have|was|were|been|already|now|fully)\\s+){0,4}received(?=\\s*(?:$|[.,;!]|with|in full|on|by|thank))`, `(?:we|i) (?:have |'ve )?(?:already )?received ${SUM_EN}`, "received with (?:many )?thanks", "(?:card|account) (?:has been|was) (?:charged|debited)", "no (?:further |more )?payment (?:is )?(?:due|needed|required)"),
+  // French, Spanish, Italian, Portuguese.
+  said(`(?:a|ont) (?:d[ée]j[àa] )?[ée]t[ée](?: (?:d[ée]j[àa]|enti[èe]rement|int[ée]gralement))? (?:pay|r[ée]gl|acquitt|sold|vers)[ée]e?s?`, `facture (?:d[ée]j[àa] )?(?:pay|r[ée]gl|acquitt|sold)[ée]e`, `${SUM_FR} (?:bien |d[ée]j[àa] )?re[çc]ue?`, `(?:avons|ai) (?:bien |d[ée]j[àa] )?re[çc]u (?:votre|le) ${SUM_FR}`, "(?:carte|compte) a [ée]t[ée] d[ée]bit[ée]e?"),
+  said("(?:ha|han) (?:sido|quedado) (?:ya )?(?:pagad|abonad|liquidad)[oa]s?", "factura (?:ya )?(?:pagada|abonada|liquidada)", "(?:pago|importe|abono) (?:ya )?recibido", "hemos recibido (?:su|el) (?:pago|importe|abono)"),
+  said("(?:è|e|sono)? ?(?:già )?stat[oaie] (?:già )?(?:pagat|saldat|versat)[oaie]", "fattura (?:già )?(?:pagata|saldata|quietanzata)", "(?:pagamento|importo|bonifico) (?:già )?ricevuto", "abbiamo ricevuto (?:il|il vostro|il suo) (?:pagamento|importo|bonifico)"),
+  said("(?:já )?foi (?:já )?(?:pag|liquidad|quitad)[oa]", "fatura (?:já )?(?:paga|liquidada|quitada)", "(?:pagamento|valor) (?:já )?recebido", "recebemos (?:o|o seu) (?:pagamento|valor)"),
+  // And in others, the settled forms.
+  said("(?:została|jest|już)\\s+(?:\\p{L}+\\s+)?(?:opłacon|zapłacon)[aoy]", "(?:byla|je|již)\\s+(?:\\p{L}+\\s+)?(?:uhrazen|zaplacen)[aoy]", "(?:allerede|er) betalt", "(?:redan|är) betal[dt]", "jo maksettu|on maksettu", "(?:ki lett|már) (?:\\p{L}+ )?fizetve", "a fost (?:deja )?(?:achitată|plătită)|deja (?:achitat|plătit)ă?", "ödenmiştir|ödendi", "(?:уже |вже |вече )?(?:оплачен|сплачен|платен)[аоы]?", "(?:έχει (?:ήδη )?(?:εξοφληθεί|πληρωθεί)|εξοφλήθηκε|πληρώθηκε)"),
+  /^\W*(?:zapłacono|zaplaceno|uhrazeno)(?!\p{L})/iu,
+  /(?<![如若][^，,。]{0,6})已(?:经)?(?:付款|支付|付清|结清)|(?:お)?支払い?(?:い)?済み?|결제\s*완료|지급\s*완료|تم (?:الدفع|السداد)|שולם/u,
+];
+/** That it did not come in: a reminder, and no claim. */
+const NOT_YET = /(?<!\p{L})(?:nog (?:niet|geen)|noch (?:nicht|kein\p{L}*)|not (?:yet|been)|still not|yet to|haven't|has not|pas encore|n'(?:a|avons) pas|non (?:è|abbiamo) ancora|ancora non|a[úu]n no|todav[íi]a no|ainda n[ãa]o|niet ontvangen|nicht erhalten|nie została|nebyla|ikke|inte)(?!\p{L})/iu;
+/** A part that was paid before, with the rest still asked: a deposit, an advance, an instalment. Not where it says that all of it was. */
+const A_PART = /(?<!\p{L})(?:anzahlung\p{L}*|abschlag\p{L}*|vorauszahlung\p{L}*|teilzahlung\p{L}*|aanbeta\p{L}*|vooruitbeta\p{L}*|voorschot\p{L}*|deelbeta\p{L}*|deposit|down payment|in advance|advance payment|part payment|instal?lment|acomptes?|avances?|arrhes|anticipo|acconto|se[ñn]al|sinal|entrada|zaliczk\p{L}*|z[áa]loh\p{L}*|forskud|handpenning|el[őo]leg)(?!\p{L})/iu;
+const ALL_OF_IT = /(?<!\p{L})(?:in full|fully|entire|whole|volledig|geheel|vollst[äa]ndig|komplett|int[ée]gral\p{L}*|enti[èe]rement|totalit[ée]|totalmente|interamente|restbetrag|restbedrag|remaining|remainder|rest|solde|resto|saldo)(?!\p{L})[^,;:]*(?:paid|settled|received|betaald|voldaan|ontvangen|bezahlt|beglichen|erhalten|pay[ée]|r[ée]gl[ée]|re[çc]u|pagad|pagat|saldat|recibid|ricevut)/iu;
+/** Another invoice than this one: "Uw vorige factuur is betaald". */
+const ANOTHER_BILL = /(?<!\p{L})(?:vorige|eerdere|previous|earlier|last|prior|letzte|vorherige|fr[üu]here|pr[ée]c[ée]dente|anterior|precedente)\s+(?:factuur|rekening|invoice|bill|rechnung|facture|factura|fattura|fatura)/iu;
+
+/** "… blijven ons eigendom totdat volledige betaling is ontvangen": the words just before say until when, and nothing came in. Not "bis heute". */
+const UNTIL = /(?<!\p{L})(?:totdat|tot|until|till|bis|solange|zolang|before|voordat|v[óo]{2}rdat|bevor|avant|jusqu\S*|tant|hasta|fino|finch[ée]|at[ée])(?!\p{L})(?!\s+(?:heute|jetzt|now|today|nu|vandaag|hoy|oggi|hoje|\d))(?:\s+[^\s.;!?,]+){0,6}\s*$/iu;
+/** "Betaling ontvangen: 50 euro", "EUR 50.00 payment received": how much came in is read and held beside this (src/ap/classify.ts cameIn, receipt_words). */
+const SUM_CAME_IN = /^\W*(?:(?:eur|€)?\s*\d[\d.,]*\s*(?:eur|euro|€)?\s+)?(?:(?:deel)?betaling|payment)\s*(?:is|werd|was|has been)?\s*(?:ontvangen|received)(?!\p{L})/iu;
+/** A rest that is asked in the same breath, with its amount: "rest due EUR 1,200.00". */
+const REST_DUE = /(?<!\p{L})(?:rest|restbetrag|restbedrag|remaining|remainder|balance|solde|resto|saldo)\s+(?:is\s+)?(?:due|te betalen|nog te betalen|f[äa]llig|zu zahlen|offen|open|[àa] payer|d[ûu]|a pagar|da pagare)[\s:]+(?:eur|€)?\s*\d/iu;
+/** What CLAIMS does not know, and only where nothing else in the clause takes it back: these forms are wider than those, so they give way sooner. */
+function saidOtherwise(clause: string): boolean {
+  if (NOT_YET.test(clause) || AFTER_IT.test(clause) || ANOTHER_BILL.test(clause) || (A_PART.test(clause) && !ALL_OF_IT.test(clause)) || (SUM_CAME_IN.test(clause) && /\d|:\s*$/.test(clause))) return false;
+  return SAID_OTHERWISE.some((re) => { const m = re.exec(clause); return !!m && !UNTIL.test(clause.slice(0, m.index)) && !nothingFirst(clause.slice(m.index + m[0].length)); });
+}
+
 /** The first line of the text that claims the invoice is already paid or must not be paid, trimmed; or null. */
 export function paidClaim(text: string): string | null {
   for (const raw of text.split("\n")) {
@@ -99,7 +145,9 @@ export function paidClaim(text: string): string | null {
       if (/\?\s*$/.test(clause)) continue;
       if (paidBy(clause)) return raw.trim().slice(0, 200);
       if (CONDITIONAL.test(clause) || ANOTHER_ACCOUNT.test(clause)) continue;
-      if (CLAIMS.some((re) => re.test(clause))) return raw.trim().slice(0, 200);
+      // A part was paid and a rest is asked: whether the total counts that part already is for a person to see.
+      if (A_PART.test(clause) && REST_DUE.test(clause)) return raw.trim().slice(0, 200);
+      if (CLAIMS.some((re) => re.test(clause)) || saidOtherwise(clause)) return raw.trim().slice(0, 200);
     }
   }
   return null;

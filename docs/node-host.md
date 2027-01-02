@@ -21,6 +21,7 @@ It is a second, separate sandbox. **Test money only**, made-up invoices only. It
 | `assets.ts`, `files.ts` | The static files (`ASSETS`), and the documents on the disk (`DOCS`), behind the interfaces the cloud expects |
 | `azure/parts.ts` | The parts of Azure's and Microsoft's beside it: their settings in one list, and the order they start and stop in ([azure.md](azure.md#the-parts)). None is on without its settings |
 | `azure/` | Those parts, each with a page in `infra/azure/services/`: the vault, the monitor, mail, Microsoft 365, its notices, Teams, Copilot |
+| `pdf.ts` | Each PDF is opened in a process of its own, without a key or a setting. It may read the PDF library and nothing else, write nothing and start nothing, in ten seconds and at most 420 MB with its opened pictures; two at a time. It could still open a connection: Node has no wall for that |
 | `migrations.ts`, `crons.ts`, `outbound.ts` | The cloud's migrations, the two crons, and where the program may call out to |
 | `Dockerfile`, `../scripts/nodeHost.ts` | The image, and the build of the one folder in it |
 
@@ -54,6 +55,7 @@ the code in it is the Worker's. `docker build -f cloud/node-host/Dockerfile .` p
 | `AZURE_AUDIT_COPY_BLOBS` or `AZURE_AUDIT_COPY_HOST`, and `AZURE_AUDIT_COPY_IDENTITY` | On Azure only: [a second copy of each audit log](../infra/azure/services/auditCopy.md) outside this disk, without which nothing is paid then. In files or in a database, never both; the place and the identity, or neither (exit 2) |
 | `AZURE_ABOUT_PAGE` | On Azure only: `on` for [a public page that says what runs here](../infra/azure/services/about.md) at `/v1/azure`. Not set: there is none |
 | `AZURE_LIVE_COMPANY`, `AZURE_LIVE_DAY` | On Azure only, with that page: the one made-up company to which [a visitor can have a made-up invoice sent](../infra/azure/services/live.md), and how many a day, 40 without it. Not one of the companies named as made up, or without the page: refused (exit 2) |
+| `AZURE_OPEN_COMPANY`, `AZURE_OPEN_DAY` | On Azure only, with that page: the one made-up company that [does its own administration there](../infra/azure/services/openCompany.md), and how many invoices it gets a day, 12 at most and without it. Not one of the companies named as made up, the same as the one above, or without the page: refused (exit 2) |
 | `AZURE_EVIDENCE_LEDGER`, `AZURE_EVIDENCE_IDENTITY` | On Azure only: [a hash of each paid payment in a ledger that only grows](../infra/azure/services/evidence.md). No payment waits for it. Both or neither (exit 2) |
 
 A few more settings of the Worker are handed on (`settings.ts` has the list). A name that looks like Purser's or a bank's and is not on it

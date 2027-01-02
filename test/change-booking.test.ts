@@ -239,9 +239,9 @@ describe("VAT of another country is never Dutch VAT to reclaim", () => {
     expect(standing(e.db)).toMatchObject([{ d: 10000, code: "PF", vat: 2000 }, { account: "1515", d: 2000 }, { account: "2100", c: 12000 }]);
     expect(vatOverview(e.db, "2026Q4")).toMatchObject({ input_5b_cents: 0, foreign_vat: { lines: 1, base_cents: 10000, vat_cents: 2000 } });
     // Only on a line that has VAT; and German VAT only from a German supplier, or one whose country is not known.
+    const nl = await e.upload(bill({ no: "NL-19", net: "200,00", vat: "38,00", total: "238,00" }));
     const none = await e.upload(bill({ no: "FR-0", net: "50,00", vat: "0,00", total: "50,00", id: "FR40303265045" }));
     expect(await say(e, none, "PF")).toMatchObject({ ok: false, reason: expect.stringMatching(/no VAT on this line/) as string });
-    const nl = await e.upload(bill({ no: "NL-19", net: "200,00", vat: "38,00", total: "238,00" }));
     expect(await say(e, nl, "PF_DE19")).toMatchObject({ ok: false, reason: expect.stringMatching(/VAT id is from NL/) as string });
   });
 });

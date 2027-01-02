@@ -23,7 +23,7 @@ POLL=${POLL_SECONDS:-10}
 TRIES=4
 KEEP_IMAGES=5
 API_ROLES=2022-04-01
-# The role that reads and adds and nothing else, for the files of auditCopy (services/auditCopy-files.bicep). owner.sh makes it.
+# The role that reads and adds and nothing else, for the files of auditCopy (services/auditCopy-files.bicep). owner.sh makes it. The one of `defence` is in parts.json.
 ADDS_ROLE=fd3e5824-fefb-4774-8724-fafb55163baf
 API_LOGS=2025-02-01
 # How often a failed job's own words are asked for: about a quarter of an hour. They come some 7 to 9 minutes late.
@@ -149,7 +149,9 @@ parts_read() {
   jq -n --arg names "${PARTS:-}" --argjson values "$given" --slurpfile list "$PARTS_LIST" '
     def none: . == null or . == "" or . == [];
     # "teams@global": Teams with its bot outside the regions, for a subscription that may make none in West Europe (services/teams.md). No value has to be given anew for it.
-    [$names | splits("[\\s,]+") | select(. != "")] as $said | ($said | map(if . == "teams@global" then "teams" else . end)) as $asked | ($list[0].parts | map(.name)) as $known
+    [$names | splits("[\\s,]+") | select(. != "")] as $said | ($said | map(if . == "teams@global" then "teams" else . end)
+      # One word for all of it: what Defender raises is made an incident by Microsoft Sentinel, so that part comes along.
+      | if index("defence") and (index("sentinel") == null) then . + ["sentinel"] else . end) as $asked | ($list[0].parts | map(.name)) as $known
     | ($values | if ($said | index("teams@global")) and ((.teams // {}) | type == "object") then .teams = ((.teams // {}) + { where: "global" }) else . end) as $values
     | { on: [$known[] | select(. as $n | $asked | index($n))], values: ($values | map_values(if type == "object" then with_entries(select(.value | none | not)) else . end)), unknown: ($asked - $known), twice: (($asked | length) != ($asked | unique | length)) }' > "$WORK/on.json"
   problems=$(jq -r --slurpfile list "$PARTS_LIST" --arg ranges "${ALLOWED_RANGES:-}" '
@@ -175,6 +177,9 @@ parts_read() {
       # The same for the company that gets what a visitor of the page sends. Never the one of the lab: its invoices would be put aside with those of the page.
       (if ($on | index("live")) and ([$v.live | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of live is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
       (if ($on | index("live")) and ($on | index("fraudlab")) and ([$v.live | objects | .company | strings] as $c | $c != [] and $c == [$v.fraudlab | objects | .company | strings]) then "live and fraudlab have the same company: each needs one of its own" else empty end),
+      # And for the company that gets invoices by the clock: nothing of it is ever put aside, so neither of the two others can be it.
+      (if ($on | index("openCompany")) and ([$v.openCompany | objects | .company | strings] as $c | $c != [] and ($c - [$v.companies | arrays | .[]]) != []) then "the company of openCompany is not in companies (AZURE_PARTS_VALUES): the server would not start with it" else empty end),
+      (if ($on | index("openCompany")) and ([$v.openCompany | objects | .company | strings] as $c | $c != [] and ($c - [(if $on | index("live") then $v.live else null end), (if $on | index("fraudlab") then $v.fraudlab else null end) | objects | .company | strings]) != $c) then "openCompany has the company of live or of fraudlab: each needs one of its own" else empty end),
       (if ($v | has("companies")) and ($v.companies | right({ is: "list", like: "^[a-z0-9][a-z0-9-]{1,40}$" }; {}) | not) then "companies in AZURE_PARTS_VALUES is not a list of short names" else empty end),
       ($parts[] | . as $p | ($v[$p.name] // {}) as $mine | select($on | index($p.name))
         | ($p.needs[] | select(. as $n | $on | index($n) == null) | "\($p.name) is on and needs \(.), which is not"),
@@ -182,9 +187,39 @@ parts_read() {
             ($mine | keys[] | select(. as $k | $p.values | has($k) | not) | "\($p.name) was given a value that it does not know"),
             ($p.values | to_entries[] | .key as $k | .value as $r | if $mine | has($k) then (if ($mine[$k] | right($r; $mine)) then empty else "\($p.name).\($k) in AZURE_PARTS_VALUES is not right" end) elif $r.must then "\($p.name) is on and was not given \($k) (AZURE_PARTS_VALUES)" else empty end) end))' "$WORK/on.json") || stop "the list of parts could not be read; nothing was changed"
   [ -z "$problems" ] || { while IFS= read -r line; do echo "::error::$line"; done < <(sort -u <<< "$problems"); stop "the parts are not right, so nothing was changed. infra/azure/parts.json says what each needs"; }
-  parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) } }' "$WORK/on.json")"
+  parameters foundation "$(jq -c '{ wrappingKeys: { value: (if .on | index("vault") then .values.vault.keys // ["settings-1"] else [] end) },
+    outsideCopy: { value: ((.on | index("defence")) != null and (.on | index("backup")) != null and .values.defence.outside != false) } }' "$WORK/on.json")"
   parts_parameters
   if has_job; then setup_image "$(not_pushed)"; fi
+}
+# The copy of the backups at Azure Backup (services/defence-outside.bicep) ends by hand, and before the word that asks for it goes. With one still there the foundation is refused
+# halfway: a store that copies elsewhere cannot be told that it may not. And a server without that word tells each company that its data is gone sooner than it is.
+copy_apart() {
+  local vault store left back=0
+  jq -e '.parameters.outsideCopy.value == false' "$WORK/foundation.parameters.json" > /dev/null || return 0
+  # Ours, by its name: another vault in the group is none of this.
+  vault=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.DataProtection/backupVaults --query "[?name=='purser-outside'].name" -o tsv 2> "$WORK/error") || unclear "the copy of the backups" "Nothing was changed"
+  echo 0 > "$WORK/apart"
+  if [ -n "$vault" ]; then
+    apart_of backupInstances
+    left=$(cat "$WORK/apart")
+    apart_of deletedBackupInstances
+    back=$(cat "$WORK/apart")
+  else left=0; fi
+  store=$(az resource list --resource-group "$GROUP" --resource-type Microsoft.Storage/storageAccounts --query "[?starts_with(name, 'purserblobs')].name" -o tsv 2> "$WORK/error") || unclear "the store of the backups" "Nothing was changed"
+  hide "$store"
+  if [ -n "$store" ]; then ask_all "Microsoft.Storage/storageAccounts/$store/objectReplicationPolicies" 2025-06-01 "$WORK/apart.json" || unclear "the store of the backups" "Nothing was changed"; left=$((left + $(jq '.value | length' "$WORK/apart.json"))); fi
+  [ "$left" = 0 ] || stop "there is still a copy of the backups at Azure Backup, and \`defence\` with its copy is not on in this run. Nothing was changed. Put it back in AZURE_PARTS, or end the copy first, in the portal and in this order: the vault purser-outside, Properties, Immutable vault, off; there, Backup instances, the-backups, Stop backup, with its data deleted; the storage account purserblobs..., Object replication, delete the rule that is left. Then run this again (infra/azure/services/defence.md, Switching it off)"
+  # Of a server with both words each company hears the longer time, so that one may run without a new copy until then.
+  [ "$back" = 0 ] || { is_on defence && is_on backup; } || stop "the copy of the backups was deleted less than 14 days ago, and until then it can be brought back. A server without \`defence\` and \`backup\` would tell each company that its data is gone sooner than it is. Nothing was changed. Keep both words until then, with \"defence\": { \"outside\": false } in AZURE_PARTS_VALUES: so no new copy is made, and a new version can be run (infra/azure/services/defence.md, Switching it off)"
+}
+# How many of these the vault has, into $WORK/apart. A vault that is on the list and not there, as right after it was deleted, has none; any other answer is not known.
+apart_of() { # <which>
+  local code=0
+  ask_all "Microsoft.DataProtection/backupVaults/purser-outside/$1" 2025-07-01 "$WORK/apart.json" || code=$?
+  if [ "$code" = 0 ]; then jq '.value | length' "$WORK/apart.json" > "$WORK/apart"
+  elif [ "$code" = 4 ] || grep -qE '"code" *: *"((Parent)?Resource|[A-Za-z]*Vault)NotFound"' "$WORK/error"; then echo 0 > "$WORK/apart"
+  else unclear "the copy of the backups" "Nothing was changed"; fi
 }
 # What parts.bicep is given, for the parts that are on.
 parts_parameters() {
@@ -192,8 +227,8 @@ parts_parameters() {
   parameters parts "$(jq -c --argjson open "$([ -n "${ALLOWED_RANGES:-}" ] && echo false || echo true)" '. as $p | { on: { value: (.on - ["vault"]) }, open: { value: $open }, tell: { value: (if .on | index("monitor") then .values.monitor.tell else "nobody@mail.invalid" end) },
     values: { value: (.values | with_entries(select(.key as $k | $k == "companies" or ($p.on | index($k)))) | del(.vault, .monitor.tell)) } }' "$WORK/on.json")"
 }
-# Three parts have a job of their own, whose program is in the setup image.
-has_job() { is_on fraudlab || is_on auditCopy || is_on backup; }
+# Four parts have a job of their own, whose program is in the setup image.
+has_job() { is_on fraudlab || is_on auditCopy || is_on backup || is_on defence; }
 # That image, for the jobs among the parts: known only once it is in the registry.
 setup_image() {
   jq --arg image "$1" '.parameters.setupImage = { value: $image }' "$WORK/parts.parameters.json" > "$WORK/parts.parameters.new"
@@ -223,7 +258,7 @@ parts_shown() {
     [ -n "$left" ] || continue
     if is_on "$left"; then continue; fi
     if [ "$left" = vault ]; then say "- \`vault\` is off, and its key is still there and paid for. **The server's keys may still be wrapped by it: delete nothing before infra/azure/services/vault.md, To switch it off**"
-    elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than all other parts together. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
+    elif [ "$left" = evidence ]; then say "- \`evidence\` is off, and its ledger is still there and paid for, more than four times any other part. **Deleting it deletes every proof in it for good: infra/azure/services/evidence.md, Switching it off, comes first**"
     else say "- \`$left\` is off, and pieces of it are still there and paid for. How to take them away: docs/azure.md, Switching a part off"; fi
   done < <(sort -u <<< "$left")
   copy_moves
@@ -265,9 +300,11 @@ part_secrets() {
 # said by its name. In the list, as with the secrets: how Azure says that there is no such role is not relied on.
 copy_in_files() { is_on auditCopy && jq -e '(.values.auditCopy.store // "file") == "file"' "$WORK/on.json" > /dev/null; }
 copy_role() {
-  copy_in_files || return 0
+  copy_in_files || is_on defence || return 0
   group
   ask_at get "$ARM$(cat "$WORK/group")/providers/Microsoft.Authorization/roleDefinitions?api-version=$API_ROLES&\$filter=type%20eq%20'CustomRole'" "$WORK/own-roles.json" && jq -e '.value | type == "array"' "$WORK/own-roles.json" > /dev/null || unclear "the roles that were made here" "The server that runs was not touched"
+  ! is_on defence || jq -e --slurpfile list "$PARTS_LIST" '($list[0].parts[] | select(.name == "defence") | .role) as $r | any(.value[]; .name == $r)' "$WORK/own-roles.json" > /dev/null || stop "defence is switched on by the owner of the subscription first, and that was not done. In the Cloud Shell: bash owner.sh defence (infra/azure/services/defence.md). The server that runs was not touched"
+  copy_in_files || return 0
   jq -e --arg r "$ADDS_ROLE" 'any(.value[]; .name == $r)' "$WORK/own-roles.json" > /dev/null || stop "auditCopy needs a role that only the owner of the subscription can make, and it is not there. In the Cloud Shell: bash owner.sh ready (docs/azure.md, Switching a part on). The server that runs was not touched"
 }
 # The secrets that the parts that are on need: of the two with a proof of who they are, only where that is a secret.
@@ -404,7 +441,7 @@ what_if() {
   parts_read
   echo "parts=$(parts_sum)" >> "$GITHUB_OUTPUT"
   no_parts
-  if [ "$WHAT" != "check the share" ]; then parts_shown; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
+  if [ "$WHAT" != "check the share" ]; then parts_shown; copy_apart; changes foundation "$WORK/foundation.parameters.json" "The foundation: network, storage, vault, registry, logs, identities, environment"; fi
   if [ "$WHAT" != "new version" ]; then
     if [ "$WHAT" = "first start" ]; then keys_fit; fi
     if there "Microsoft.App/managedEnvironments/purser" "$API_APP" "the environment" "Nothing was changed"; then
@@ -441,6 +478,7 @@ what_if() {
 
 foundation() {
   [ -s "$WORK/on.json" ] || stop "which parts are on was not read"
+  copy_apart
   local n
   for ((n = 1; ; n++)); do
     deploy foundation "$WORK/foundation.parameters.json" && break
@@ -534,7 +572,7 @@ remove_old_images() {
   only Microsoft.ContainerRegistry/registries
   registry=$(cat "$WORK/only")
   : > "$WORK/used"
-  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy jobs/purser-backup-drill; do
+  for path in "containerApps/$APP" "containerApps/$APP/revisions" jobs/purser-keys jobs/purser-share-check jobs/purser-first-start jobs/purser-settings-check jobs/purser-fraud-lab jobs/purser-audit-copy jobs/purser-backup-drill jobs/purser-defence-look; do
     code=0
     case "$path" in
       */revisions) ask_all "Microsoft.App/$path" "$API_APP" "$WORK/uses.json" || code=$? ;;

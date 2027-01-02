@@ -13,6 +13,7 @@
 //              the PDF as received; the ledger entries it produced
 // Every figure on these pages is read from the API's answer; nothing is typed in here.
 import { NOT_A_MODEL } from "../../src/lib/readBy.js";
+import { SELF_PAID_CSS, SELF_PAID_JS } from "./selfPayView.js";
 import { WHO_SAID_CSS, WHO_SAID_JS } from "./consoleWhoSaid.js";
 
 export const UI_JS = String.raw`
@@ -183,6 +184,7 @@ async function booksView(){const onPage=running();
   const vat=el('section','flat');const journal=el('section','flat');
   ${/* With an engine, its archive is one link away from the books. */""}
   const arch=(await engineStatus())?(()=>{const a=el('a','btn',[ic('file-text'),t('cs.eng.open_archive')]);a.href='#/archive';return a})():null;
+  const end=arch?(()=>{const a=el('a','btn',[ic('circle-check'),meName()]);a.href='#/month-end';return a})():null;
   const bal=el('section','flat balance',[el('h2','',t('cs.books.balance')),el('p','sub',t('loading'))]);
   ${/* The top of the printed books: whose they are, of which day, and that it is test money. On paper only. */""}
   const paper=el('div','bk-top',[coMark(coName(ME.tenant.name)),el('div','',[el('b','',coName(ME.tenant.name)),el('span','',t('cs.nav.ledger')+', '+day(today)+(inSandbox(ME)||ME.demo?'. '+inLang(['Test money, made-up invoices.','Testgeld, verzonnen facturen.']):''))])]);
@@ -195,7 +197,7 @@ async function booksView(){const onPage=running();
   const charts=el('div','bcharts-slot',[el('div','dgrid g2 chskel',[el('i',''),el('i','')]),el('span','vh',t('loading'))]);charts.setAttribute('aria-busy','true');
   Promise.all([api('/v1/dashboard'),api('/v1/invoices?limit=200')]).then(([D,inv])=>{charts.replaceChildren(booksCharts(D,inv.items||[]));charts.removeAttribute('aria-busy');requestAnimationFrame(()=>{for(const n of charts.querySelectorAll('.rise'))n.classList.add('in')})},(e)=>{charts.removeAttribute('aria-busy');if(!(e instanceof Expired))charts.replaceChildren(note(e.message,'bad'))});
   const second=ME&&ME.demo?recFold(inLang(['Purser\'s own test run, checked by a second ledger','De eigen testrun van Purser, nagekeken door een tweede grootboek']),[t0CloseCard()]):null;
-  if(!onPage())return;view().replaceChildren(...[paper,head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()],'no-print'),ME&&ME.demo?second:null].filter(Boolean));
+  if(!onPage())return;view().replaceChildren(...[paper,head(t('cs.nav.ledger'),ME&&ME.demo?t('cs.books.demo_lede2'):t('cs.books.lede2'),[pdfBtn,end,arch].filter(Boolean)),el('p','fine printhint',t('cs.books.pdf_hint')),bal,recFold(inLang(['Money in and out','Geld erin en eruit']),[charts]),recFold(t('cs.vat_overview'),[vat]),recFold(t('cs.journal'),[journal]),recFold(inLang(['Files for your bookkeeper','Bestanden voor je boekhouder']),[exportsCard()],'no-print'),ME&&ME.demo?second:null].filter(Boolean));
   ${/* Purser's own recorded run and the demo company's ledger check: only in the demo company, never in someone's own books. */""}
   if(second)partnerBooks(second).catch(()=>{}); // "Booked in T:0" and its reconcile check (cloud/src/partnerView.ts)
   ${/* The balance sheet from the ledger (GET /v1/reports/balance), one block per currency: what the company owns, owes
@@ -208,7 +210,9 @@ async function booksView(){const onPage=running();
       blocks.push(el('div','bsc',[el('div','bsh',[el('b','',c),sides.balanced&&v.balanced?el('span','ast active',[ic('circle-check'),t('cs.books.balanced')]):el('span','ast revoked',t('cs.books.not_balanced'))]),
         row('cs.books.assets',v.assets_cents,'k1'),row('cs.books.liabilities',v.liabilities_cents,'k2'),row('cs.books.capital',v.equity_cents,'k3'),row('cs.books.result',v.result_cents,'k4'),
         el('div','bsr tot',[el('span','',t('cs.books.le_total')),el('b','num',mc(c,sides.right))]),bsBars(v,sides)]))}
-    bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')))},
+    bal.replaceChildren(el('h2','',t('cs.books.balance')),el('p','sub',t('cs.books.balance_at',{day:day(b.to)})),blocks.length?el('div','bsheet',blocks):el('p','sub',t('cs.no_entries')));
+    ${/* What is open and in no book (./read.ts insights): beside what is owed, so that the two add up. */""}
+    api('/v1/insights').then((x)=>{const w=x.not_in_books;if(w)bal.append(el('p','bs-wait',[inLang(w.count===1?['1 bill waits for its supplier: ','1 factuur wacht op de leverancier: ']:[w.count+' bills wait for their supplier: ',w.count+' facturen wachten op hun leverancier: '])+Object.entries(w.cents).map(([c,n])=>mc(c,n)).join(' + ')+inLang([', not in the books. ',', niet in de boeken. ']),(()=>{const a=el('a','',inLang(['Open the bills','Open de facturen']));a.href='#/invoices?f=held';return a})()]))}).catch(()=>{})},
     (e)=>{if(!(e instanceof Expired))bal.replaceChildren(el('h2','',t('cs.books.balance')),note(e.message,'bad'))});
   async function drawVat(){
     const of=pick.value,v=await api('/v1/reports/vat?quarter='+encodeURIComponent(of));if(of!==pick.value)return;
@@ -301,7 +305,7 @@ function discountCard(v){const d=v&&v.printed_discount;if(!d)return null;
 ${/* On the copy itself: what it is, and the way back to the invoice it was made of. */""}
 function copyCard(v){const c=v&&v.practice_copy;if(!c||!c.of)return null;const a=el('a','',t('cs.copy.of'));a.href='#/invoices/'+encodeURIComponent(c.of);
   return el('div','card panel copy-of',[el('h2','',t('cs.copy.h')),el('p','',[t('cs.copy.p',{id:c.of})+' ',a]),v.vendor?el('p','fine',t('cs.copy.who',{who:v.vendor})):null])}
-` + WHO_SAID_JS + String.raw`
+` + WHO_SAID_JS + SELF_PAID_JS + String.raw`
 ${/* The thread of its steps (./consoleTrace.ts) stands under the head: read beside the page, put in when the page stands. */""}
 async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const live=running();title(t('cs.invoice'));
@@ -315,7 +319,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   let cur0=i,entries=null;
   const mine=ev&&(ev.items||[]).find((x)=>x.id===id);let req=mine&&mine.proposal||null,evs=null;
   const held=()=>!!(mine&&mine.same_invoice&&mine.same_invoice.held&&['ready','waiting_cfo'].includes(cur0.status));
-  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
+  const isCopy=!!(mine&&mine.practice_copy&&mine.practice_copy.of);let ruled=()=>{},top=detailTop(i,req,held(),bank,engNow,isCopy),paper=invoiceDoc(i,null);
   threadSay(id,{head:()=>{const d=top.querySelector('.dst');if(d)d.textContent=headSays(cur0,req,held(),bank,engNow);const c=$('#pay');if(c&&c.told)c.told()}});
   ${/* What happened goes into the thread, each fact in its own step (./consoleTrace.ts), and in full behind the last line. */""}
   const hap=el('div','hap');const drawHap=async(fresh)=>{if(eng&&(fresh||!evs))evs=await allEvents();if(!live())return;const rows=happenedOf(cur0,evs,{...(mine||{}),proposal:req,bank});hap.replaceChildren(happenedCard(rows));threadSay(id,{rows})};
@@ -323,7 +327,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
     threadSay(id,{signed:y?[y[2]]:[],paid:y?[y[0],y[1]]:[],booked:acc&&cur0.status!=='rejected'&&acc.posting_date?[[t('cs.invoice'),t('cs.inv.booked_since',{day:day(acc.posting_date)})]]:[]})};
   ${/* With an engine, a paid invoice shows its proof (paid, booked, archived) where the payment card was: first. */""}
   let proof=eng&&i.status==='paid'?proofCard(i):null;let stack=null;
-  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),np=invoiceDoc(cur0,entries);top.replaceWith(nt);paper.replaceWith(np);top=nt;paper=np;tellWhy()};
+  const redraw=()=>{const nt=detailTop(cur0,req,held(),bank,engNow,isCopy),np=invoiceDoc(cur0,entries);ruled(nt);top.replaceWith(nt);paper.replaceWith(np);top=nt;paper=np;tellWhy()};
   const jr=el('div','card panel journal-for',[el('h2','',t('cs.books.journal_for')),el('p','sub',t('loading'))]);
   const readJournal=()=>api('/v1/books/invoices/'+encodeURIComponent(id)+'/journal').then((j)=>{entries=j.items||[];jr.replaceChildren(el('h2','',t('cs.books.journal_for')),journalTable(entries,t('cs.books.no_journal')));if(top.isConnected)redraw()},(e)=>{if(!(e instanceof Expired))jr.replaceChildren(el('h2','',t('cs.books.journal_for')),note(e.message,'bad'))});
   ${/* The read model again, once the engine filed or paid it: the head (its status chip), the trail and the proof follow. */""}
@@ -338,6 +342,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const drawNote=async()=>{const pid=eng&&(cur0.proposal_id||(req&&req.id));if(!pid)return;const p=await noteOf(pid);if(!p||!live())return;req=p;if(stuck){stuck.look(p,bank,engNow);if(whyEl)whyEl.hidden=!!p.again&&['unknown','mismatch','at_bank'].includes(p.again.state)}if(p.signed_note){noteAt.replaceChildren(signedNote(p.signed_note));noteAt.hidden=false;if(cur0.status==='paid'||!pay)(cur0.status==='paid'?$('#thread')||top:split).after(noteAt);const z=$('#pay-seal');if(z)z.remove()}};
   ${/* o.write: who files the payment (admin); o.approve: who approves it (approve: the CFO, or an owner of a company with no CFO). */""}
   const who=await me();if(!live())return;
+  ${/* Who paid it, or why it did not pay itself (./selfPayView.ts): in the head, so it is read before the steps. */""}
+  const byRule=(t)=>{const l=selfPaySaid(mine,cur0.status,who.scopes.includes('approve'));if(l)t.append(l)};byRule(top);ruled=byRule;
   const pay=mine?payCard({inv:mine,eng,write:who.scopes.includes('admin'),approve:who.scopes.includes('approve'),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,ownerApproves:who.approves==='owner_without_cfo',moved:again,unsettled:()=>cur0.unsettled,double:()=>cur0.double,two:()=>['ready','waiting_cfo'].includes(mine.status)?askTwo(id,cur0.double,who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),route):null}):null;
   ${/* Signed, and it did not go through (./consolePilotOps.ts): why, and Try again only while nothing of it can have left.
      While nobody knows whether it was paid, "Why it was not paid" stays away. */""}
@@ -350,6 +356,8 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   ${/* A credit note is no bill to pay or to hold: one question of its own (./consoleCredit.ts), in place of the ways out of a hold. */""}
   const credit=mine?creditCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread}):null;
   const ways=mine&&!credit?waysCard(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),owner:who.kind==='session'&&who.role==='owner'&&!who.demo,stopped:stopOn(eng),call,moved:reread,${/* The question to its supplier was asked or closed: whose turn it is moved, in the column beside it and in the menu. */""}asked:()=>{tellSaid();navCountSoon()}}):null;
+  ${/* What was worked out of it before anybody opened it (./consoleCase.ts): on top, and the card of the ways out behind it. */""}
+  const solved=casePart(mine,{may:who.kind==='session'&&!who.demo&&!who.via&&(who.scopes.includes('ap')||who.scopes.includes('admin')),moved:reread},ways);
   const kept=holdSaid(),isOwner=who.kind==='session'&&who.role==='owner'&&!who.demo,twin=mine?holdsCard(mine.same_invoice,{owner:isOwner,also:correctionShown(mine),moved:reread}):null;
   ${/* Its own supplier says it is wrong, or sent it to put another one right (./consoleHolds.ts correctionCard). */""}
   const put=mine?correctionCard(mine,ev.items,{owner:isOwner,moved:reread}):null;
@@ -385,7 +393,7 @@ async function invoiceView(id,step){const thread=invoiceThread(id,step);
   const split=el('div','split inv',[el('div','docs',besides?[doc,paper]:[paper,line,mine?doc:null].filter(Boolean)),stack]);
   ${/* On a phone the column to act in stands first (console.ts, order): there the keyboard and a screen reader meet it first too. */""}
   if(!stack.matches('.later')&&matchMedia('(max-width: 980px)').matches)split.prepend(stack);
-  view().replaceChildren(...[back,kept,top,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
+  view().replaceChildren(...[back,kept,top,solved,denied,pay?null:noteAt,put,besides||fresh?null:ways,ways?null:call,twin,split,rest].filter(Boolean));__MORE_INVOICE__
   ${/* Nobody signed it in its time: the invoice is free again (./everyone.ts ranOut). */""}
   if(mine&&mine.status==='waiting_cfo')ranOut([mine.proposal],()=>top.isConnected,()=>route());
   ${/* From the end of a test to the card with the button (./consoleOwn.ts ownEnd): on a phone it stands below the first screen. */""}
@@ -458,7 +466,7 @@ async function tokensView(){const onPage=running();
 }
 `;
 
-export const UI_CSS = WHO_SAID_CSS + `
+export const UI_CSS = WHO_SAID_CSS + SELF_PAID_CSS + `
 ${/* What Purser would do (18 Dec 2026): one calm card on top of a pilot company's own blocked invoice. */""}
 .would { border-left: 3px solid rgba(240, 179, 84, .7) !important; }
 .would.would-pay_alone { border-left-color: rgba(52, 211, 153, .8) !important; } .would.would-block { border-left-color: rgba(255, 138, 122, .8) !important; }

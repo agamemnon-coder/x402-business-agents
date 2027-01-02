@@ -967,3 +967,8 @@ CREATE TABLE IF NOT EXISTS supplier_questions (tenant_id TEXT NOT NULL, invoice_
 -- 0166_payday.sql; cloud/src/payday.ts). Neither files, approves or pays anything.
 CREATE TABLE IF NOT EXISTS payday_settings (tenant_id TEXT PRIMARY KEY, weekday INTEGER CHECK (weekday BETWEEN 1 AND 5), hour INTEGER NOT NULL CHECK (hour BETWEEN 7 AND 18), brief INTEGER NOT NULL CHECK (brief IN (0, 1)), set_by TEXT NOT NULL, set_at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS told_messages (tenant_id TEXT NOT NULL, key TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY (tenant_id, key));
+-- "Ask for the key": a colleague in a call is asked whether it is really them, and answers with their own passkey and the two digits that
+-- stand in the call (1 Jan 2027, 0171_key_checks.sql; cloud/src/askKey.ts). It approves, signs and pays nothing.
+CREATE TABLE IF NOT EXISTS key_checks (tenant_id TEXT NOT NULL, id TEXT NOT NULL, answer_id TEXT NOT NULL UNIQUE, stage_id TEXT NOT NULL UNIQUE, asked_by TEXT NOT NULL, asked_of TEXT NOT NULL, code TEXT NOT NULL, amount TEXT, currency TEXT, asked_at TEXT NOT NULL, ends_at TEXT NOT NULL, tries INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'here', 'not_me', 'none')), ended_at TEXT, why TEXT CHECK (why IN ('time', 'digits', 'back')), key_made TEXT, warned TEXT, seen_at TEXT, told TEXT NOT NULL DEFAULT '', statement TEXT, credential_id TEXT, signature TEXT, PRIMARY KEY (tenant_id, id), CHECK ((state = 'open') = (ended_at IS NULL)));
+CREATE UNIQUE INDEX IF NOT EXISTS key_checks_open ON key_checks (tenant_id, asked_of) WHERE state = 'open';
+CREATE INDEX IF NOT EXISTS key_checks_ends ON key_checks (tenant_id, state, ends_at);

@@ -37,6 +37,7 @@ import { handledInLedger } from "./ledgerKey.js";
 import { mailFindings, mailWarnedSince, mailWarningOf, type MailWarning } from "./mailWords.js";
 import type { ApReading } from "./reading.js";
 import { READ_FROM_SCAN_SQL, readByModel } from "../lib/readBy.js";
+import { vatOf } from "./vatExpected.js";
 
 export { statusOf } from "./checkerCore.js";
 
@@ -88,8 +89,8 @@ function expectedFor(db: DB, r: ApReading, text: string, selfId: string | null):
 }
 
 /** The account an earlier invoice asked for. Where its reading does not open, that is said: never "it named none". */
-function accountRead(db: DB, id: string, json: string): Pick<HistoryInvoice, "accountKey" | "accountUnread"> {
-  try { return { accountKey: accountOfReading(JSON.parse(openColumn(db, "ap_invoices.reading_json", id, json)) as ApReading) }; } catch (e) {
+function accountRead(db: DB, id: string, json: string): Pick<HistoryInvoice, "accountKey" | "accountUnread" | "vat"> {
+  try { const r = JSON.parse(openColumn(db, "ap_invoices.reading_json", id, json)) as ApReading; return { accountKey: accountOfReading(r), vat: vatOf(r) }; } catch (e) {
     if (!(e instanceof DocUnopenable)) throw e;
     return { accountKey: null, accountUnread: true };
   }
@@ -194,8 +195,8 @@ const clearedPairs = (db: DB, id: string): string[] =>
   (db.prepare("SELECT twin_id FROM ap_duplicate_clearances WHERE invoice_id = ? UNION SELECT invoice_id FROM ap_duplicate_clearances WHERE twin_id = ?").all(id, id) as { twin_id: string }[]).map((x) => x.twin_id);
 
 /** The company a ledger is read under, by its open database: an invoice that is checked again (a copy that came, a correction, a hold that ended) is read as when it came in, whoever asks for it. */
-const READ_UNDER = new WeakMap<DB, string>();
-export const useCompanyName = (db: DB, name: string): void => { READ_UNDER.set(db, name); };
+const READ_UNDER = new WeakMap<DB, { name: string; country?: string }>();
+export const useCompany = (db: DB, company: { name: string; country?: string }): void => { READ_UNDER.set(db, company); };
 
 /**
  * The case the checks run on, and the Checker agent decides on: the reading and the document's text, with everything
@@ -237,7 +238,7 @@ export function invoiceCase(db: DB, r: ApReading, text: string, ctx: CheckContex
       ...(self && (JSON.parse(self.findings_json) as Finding[]).some((f) => f.code === REAL_IBAN_FINDING) ? { ownAccount: true as const } : {}),
       ...(mine?.identityAt ? { comparedAt: mine.identityAt } : {}), ...(mine?.unread ? { typedDate: r.issue_date } : {}),
       ...(mine?.typedReference ? { typedReference: true as const } : {}) },
-    company: { name: ctx.companyName ?? READ_UNDER.get(db) ?? process.env.KIT11_COMPANY ?? COMPANY },
+    company: ((of) => ({ name: ctx.companyName ?? of?.name ?? process.env.KIT11_COMPANY ?? COMPANY, ...(of?.country ? { country: of.country } : {}) }))(READ_UNDER.get(db)),
     policy: {
       // The CFO's limit to pay an invoice alone: none unless the company sets one (a test company of /try: TRY_ALONE_LIMIT),
       // so every payment waits for the CFO's Face ID; within a limit, src/ap/pay.ts lets the agent pay alone (payAlone).

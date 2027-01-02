@@ -21,6 +21,8 @@ interface Row {
   credit_accepted_at: string | null; credit_accepted_by: string | null;
   /** The invoice a credit note credits, by its number; only on one that names it. */
   credits_no?: string | null;
+  /** In the books from before they waited for the supplier (src/ap/books.ts bookable); only on one that is. */
+  booked_before?: number | null;
   received_at: string; updated_at: string; paid_at: string | null;
 }
 
@@ -52,6 +54,7 @@ const shape = (db: DB, r: Row, coding: StoredCoding | null | undefined, fixed: r
   delete (rest as { lines?: unknown }).lines;
   delete (rest as { own_issue_date?: unknown }).own_issue_date;
   if (!rest.credits_no) delete rest.credits_no;
+  if (!rest.booked_before) delete rest.booked_before;
   const row = { ...rest, ...(elsewhere ? { status: "paid_elsewhere" as const } : {}), findings: JSON.parse(findings_json) as Finding[], ...(coding ? { coding } : {}) };
   let text: string;
   try {
@@ -146,6 +149,10 @@ export function closeUnproposedAdds(db: DB, invoiceId: string, by: Actor, reason
   }
 }
 
+/** Whether a bill was ever in the ledger, and so perhaps in a file, or went to a bookkeeping package. */
+const wasBooked = (db: DB, id: string): boolean => !!db.prepare("SELECT 1 FROM ap_sink_events WHERE invoice_id = ? AND event = 'accrual'").get(id)
+  || !!db.prepare("SELECT 1 FROM ledger_entries WHERE source_key = ? OR source_key LIKE ?").get(`ap-accrual|${id}`, `ap-accrual|${id}@v%`);
+
 /** Moves an invoice to a new status (with its findings, if they changed), and says so in the audit log. */
 export function setStatus(db: DB, id: string, status: ApStatus, by: Actor, extra: { findings?: Finding[]; proposal_id?: string | null; paid_at?: string; reason?: string } = {}, now = new Date()): ApInvoiceRow {
   const before = apInvoice(db, id);
@@ -155,6 +162,8 @@ export function setStatus(db: DB, id: string, status: ApStatus, by: Actor, extra
   db.transaction(() => {
     db.prepare("UPDATE ap_invoices SET status = ?, findings_json = COALESCE(?, findings_json), proposal_id = CASE WHEN ? THEN ? ELSE proposal_id END, paid_at = COALESCE(?, paid_at), updated_at = ? WHERE id = ?")
       .run(status, extra.findings ? JSON.stringify(extra.findings) : null, extra.proposal_id !== undefined ? 1 : 0, extra.proposal_id ?? null, extra.paid_at ?? null, now.toISOString(), id);
+    // A bill that stood in the books, or was handed to a bookkeeping package, stays there when its supplier is to be accepted again: the debt is no less.
+    if (status === "needs_vendor" && before.status !== "needs_vendor" && wasBooked(db, id)) db.prepare("UPDATE ap_invoices SET booked_before = 1 WHERE id = ?").run(id);
     // A new supplier asked for from it and not filed yet ends with it: the supplier may be asked for from its next invoice.
     if (status === "rejected" || status === "paid") closeUnproposedAdds(db, id, by, `the invoice it was asked for from is ${status}`, now);
     if (before.status !== status) audit(db, by, "ap.status", id, { from: before.status, to: status, ...(extra.reason ? { reason: extra.reason } : {}), ...(extra.proposal_id ? { proposal_id: extra.proposal_id } : {}) }, now);

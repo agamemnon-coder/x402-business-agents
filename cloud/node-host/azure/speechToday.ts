@@ -5,11 +5,11 @@ import { INVOICES_MOST, waitsNow, type Waiting } from "../../src/ask/own.js";
 import type { TenantDb } from "../../src/tenant.js";
 import type { SpeechLang } from "./speechAzure.js";
 
-export interface TodayItem extends Waiting { /** unsure: it was sent and no answer came, so it may be paid already. Never called held, or not paid. */ state: "sign" | "unsure" | "held" }
+export interface TodayItem extends Waiting { /** unsure: it was sent and no answer came, so it may be paid already. Never called held, or not paid. sent_back: the own bank sent the money back; never called that either. */ state: "sign" | "unsure" | "sent_back" | "held" }
 export interface TodayLine { text: string; item?: TodayItem }
-export interface TodayRead { lines: TodayLine[]; sign: number; unsure: number; held: number; /** There are more invoices than were looked at, so the counts may be too low. */ more: boolean }
+export interface TodayRead { lines: TodayLine[]; sign: number; unsure: number; back: number; held: number; /** There are more invoices than were looked at, so the counts may be too low. */ more: boolean }
 
-const EACH = { sign: 5, unsure: 3, held: 3 };
+const EACH = { sign: 5, unsure: 3, back: 3, held: 3 };
 const day = (iso: string, l: SpeechLang): string => new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString(l === "nl" ? "nl-NL" : "en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 export const money = (cur: string, cents: number, l: SpeechLang): string => `${cur === "EUR" ? "€" : `${cur} `}${(cents / 100).toLocaleString(l === "nl" ? "nl-NL" : "en-GB", { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 })}`;
 const NUMBER = { en: ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"], nl: ["Geen", "Eén", "Twee", "Drie", "Vier", "Vijf", "Zes", "Zeven", "Acht", "Negen", "Tien"] } as const;
@@ -17,7 +17,7 @@ const count = (n: number, l: SpeechLang): string => NUMBER[l][n] ?? String(n);
 
 /** `today`: YYYY-MM-DD, for what is late. */
 export async function readToday(db: TenantDb, l: SpeechLang, today: string): Promise<TodayRead> {
-  const { sign, unsure, held, more } = await waitsNow(db, l), nl = l === "nl", lines: TodayLine[] = [];
+  const { sign, unsure, back, held, more } = await waitsNow(db, l), nl = l === "nl", lines: TodayLine[] = [];
   const most = INVOICES_MOST.toLocaleString(nl ? "nl-NL" : "en-GB"), bound = !more ? "" : nl ? ` Ik keek naar de eerste ${most} facturen, dus het kunnen er meer zijn.` : ` I looked at the first ${most} invoices, so there may be more.`;
   // The one that is due first comes first.
   sign.sort((a, b) => (a.due ?? "9").localeCompare(b.due ?? "9"));
@@ -38,11 +38,17 @@ export async function readToday(db: TenantDb, l: SpeechLang, today: string): Pro
     for (const w of unsure.slice(0, EACH.unsure)) lines.push({ text: `${w.vendor}, ${money(w.currency, w.cents, l)}. ${nl ? "Hij kan al betaald zijn." : "It may have been paid already."}`, item: { ...w, state: "unsure" } });
     if (unsure.length > EACH.unsure) lines.push({ text: nl ? `En nog ${unsure.length - EACH.unsure}.` : `And ${unsure.length - EACH.unsure} more.` });
   }
+  if (back.length) {
+    const one = back.length === 1, n = count(back.length, l).toLowerCase();
+    lines.push({ text: nl ? `Van ${n} ${one ? "betaling" : "betalingen"} stuurde je bank het geld terug.` : `Your bank sent the money of ${n} ${one ? "payment" : "payments"} back.` });
+    for (const w of back.slice(0, EACH.back)) lines.push({ text: `${w.vendor}, ${money(w.currency, w.cents, l)}. ${w.why ?? ""}.`, item: { ...w, state: "sent_back" } });
+    if (back.length > EACH.back) lines.push({ text: nl ? `En nog ${back.length - EACH.back}.` : `And ${back.length - EACH.back} more.` });
+  }
   if (held.length) {
     lines.push({ text: nl ? `${count(held.length, l)} ${held.length === 1 ? "factuur wordt" : "facturen worden"} vastgehouden. Daar wordt niets van betaald.` : `${count(held.length, l)} ${held.length === 1 ? "invoice is" : "invoices are"} held. Nothing of that is paid.` });
     for (const w of held.slice(0, EACH.held)) lines.push({ text: `${w.vendor}, ${money(w.currency, w.cents, l)}. ${w.why ?? ""}`.replace(/\s*\.?\s*$/, "."), item: { ...w, state: "held" } });
     if (held.length > EACH.held) lines.push({ text: nl ? `En nog ${held.length - EACH.held}.` : `And ${held.length - EACH.held} more.` });
   }
   if (sign.length) lines.push({ text: nl ? "Tekenen doe je zelf, in Purser. Met je stem kan dat niet." : "You sign yourself, in Purser. Your voice can't." });
-  return { lines, sign: sign.length, unsure: unsure.length, held: held.length, more };
+  return { lines, sign: sign.length, unsure: unsure.length, back: back.length, held: held.length, more };
 }

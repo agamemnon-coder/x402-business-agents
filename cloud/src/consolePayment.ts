@@ -89,7 +89,7 @@ ${/** Why a signed payment stands still, by the engine (./consoleHeld.ts): 'stop
 function wayOf(p,eng){if(!p||p.status!=='APPROVED')return null;const h=holdFor(eng,p.batch||p.id),w=windowFor(eng,p.batch||p.id); // a batch's line waits with its batch
   return h&&h.state==='held'?'held':!h&&p.blocked?'blocked':goesNever(eng,w&&w.not_before)?'stopped':null}
 ${/** Payable, and a check always sends it to a person whatever the limit (codeRequires in src/ap/checkerCore.ts; test/console-welcome.test.ts holds the two together). Pure. */""}
-const ASK_CODES=['corrected','possible_split','text_not_read','unusual_amount','text_under_picture','unusual_for_supplier','text_not_checked','cleared_by_person','payees_unreadable','instructions_in_document','checker_word_ended','opened_again'];
+const ASK_CODES=['corrected','possible_split','text_not_read','unusual_amount','vat_not_expected','order_closed','text_under_picture','unusual_for_supplier','text_not_checked','cleared_by_person','payees_unreadable','instructions_in_document','checker_word_ended','opened_again'];
 const checkAsks=(x)=>(x.findings||[]).some((f)=>f&&ASK_CODES.includes(f.code));
 ${/** Why a ready invoice is not paid yet: who has to act, and by which rule. x: the engine's view of it; pl: the practice limit in force, which that view never holds (src/ap/pay.ts payAlone); double: that it may be the same bill as another one (./sameBill.ts), from the list. Pure. */ ""}
 function askWhy(x,pl){const r=askRule(x,pl);return r.alone&&x.double&&!x.double.answered?{alone:false,why:pmw('n_check',{why:td('w_two',{id:x.double.id})})}:r}

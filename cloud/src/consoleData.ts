@@ -10,6 +10,7 @@
 
 import { agentName, AGENT_DISPLAY, AP_AGENT_DISPLAY } from "../../src/config/brand.js";
 import { PAPER_ROSTER } from "./agentRoster.js";
+import { TEAM_DAYS, teamOf } from "./agentTeam.js";
 import { agentOf, feedLine } from "./dashboard.js";
 import { casesFromAudit, factsFrom, learningOf, precedentOf } from "./learning.js";
 import type { TenantDb } from "./tenant.js";
@@ -35,14 +36,15 @@ export const AGENT_CAN: Record<string, { may: string[]; may_not: string[] }> = {
 export const AGENT_ROLE: Record<string, string> = { sourcing: "Sourcing", support: "Support", treasury: "Treasury", checker: "Payables (checker)", payer: "Payables (payer)" };
 const KNOWN = new Set([...Object.keys(AGENT_DISPLAY), ...Object.keys(AP_AGENT_DISPLAY)]);
 
-/** What the reader, the second reader and the Coder did, as one line of their record says it: the feed has no line for it. */
-export const PAPER_DID = { reader: "Read an invoice", second_reader: "Read a scan once more", coder: "Chose a ledger account" } as const;
+/** What the reader, the second reader, the Coder and the Caseworker did, as one line of their record says it: the feed has no line for it. */
+export const PAPER_DID = { reader: "Read an invoice", second_reader: "Read a scan once more", coder: "Chose a ledger account", caseworker: "Worked out an invoice that waits" } as const;
 export type PaperAgent = keyof typeof PAPER_DID;
-/** What the three may and may not do; their Dutch is in ./consoleNl.ts PAPER_NL, and comes with the Agents page alone. */
+/** What these may and may not do; their Dutch is in ./consoleNl.ts PAPER_NL, and comes with the Agents page alone. */
 export const PAPER_CAN: Readonly<Record<PaperAgent, { may: string[]; may_not: string[] }>> = {
   reader: { may: ["Read what an invoice says"], may_not: ["Have a reading used that does not match the document", "Pay anything"] },
   second_reader: { may: ["Read a scan once more, without seeing the first reading"], may_not: ["Decide which of two readings is right", "Pay anything"] },
   coder: { may: ["Choose the ledger account and the VAT of an invoice"], may_not: ["Book what does not add up to the invoice", "Pay anything"] },
+  caseworker: { may: ["Say what an invoice that waits needs next: one step, with what it rests on"], may_not: ["Do that step itself: a person presses", "Look at an invoice held for fraud, its account or its sender", "Pay anything"] },
 };
 const READING = /^(?:claude|azure|own)(?:_ai)?\.(read|fallback|asking|capped|model_unexpected)$/;
 /**
@@ -53,6 +55,7 @@ const READING = /^(?:claude|azure|own)(?:_ai)?\.(read|fallback|asking|capped|mod
 export function workerOf(r: Pick<Audit, "event" | "subject" | "payload_json">): PaperAgent | null {
   const s = r.subject ?? "";
   if (/^ap\.code\./.test(s)) return "coder";
+  if (r.event === "ap.case_made" || /^ap\.case\./.test(s)) return "caseworker";
   if (READING.test(r.event)) return /^ap\.scan:second:/.test(s) ? "second_reader" : /^ap\.(?:classify|read|reread|scan):/.test(s) ? "reader" : null;
   if (r.event === "ap.reading_escalated" || r.event === "ap.reading_not_used" || r.event === "ap.scan_read" || r.event === "ap.ai_hold") return "reader";
   if (r.event === "ap.scan_second_read") return "second_reader";
@@ -60,8 +63,10 @@ export function workerOf(r: Pick<Audit, "event" | "subject" | "payload_json">): 
   const p = payload(r as Audit);
   return p["source"] === "claude" || p["overridden_by"] ? "coder" : null;
 }
+/** A case that came to a step: "cannot tell" is a good answer, and nothing that was worked out. */
+export const workedOut = (p: Json): boolean => typeof p["step"] === "string" && p["step"] !== "cannot_tell";
 /** The rows that show what it did: a model's own reading, or a coding that was the agent's. A call that failed or was never sent is none. */
-const did = (r: Audit): boolean => READING.exec(r.event)?.[1] === "read" || r.event === "ap.coded";
+const did = (r: Audit): boolean => READING.exec(r.event)?.[1] === "read" || r.event === "ap.coded" || (r.event === "ap.case_made" && workedOut(payload(r)));
 
 /** The most invoices one kind of disagreement lists. */
 const MONTH_LIST = 10;
@@ -100,7 +105,7 @@ export function outcomeOf(r: Pick<Audit, "event" | "payload_json">): "paid" | "d
 }
 
 /** Each agent the company's records name, newest decisions first. */
-export async function agentsOf(db: TenantDb): Promise<Json> {
+export async function agentsOf(db: TenantDb, now?: Date): Promise<Json> {
   const audit = await db.select<Audit>("audit_rows", {}, { order: ["seq"] });
   const txs = (await db.select<{ body_json: string }>("transactions", {}, { order: ["sort_key"] })).map((r) => JSON.parse(r.body_json) as Tx);
   // The month the records stand at: the newest movement's (the demo company's simulated month ends in November).
@@ -164,7 +169,7 @@ export async function agentsOf(db: TenantDb): Promise<Json> {
       learning: learnMonth ? learningOf(cases, id, learnMonth, issued && perPurchase ? [{ key: `card.${id}.per_tx`, label: `${agentName(id)}'s card: most per purchase`, value: (raised && typeof payload(raised).per_purchase === "string" ? String(payload(raised).per_purchase) : perPurchase) }] : [], agentName) : null,
     };
   });
-  return { agents, month: newestAudit ? monthOf(audit, invoices, newestAudit) : null, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
+  return { agents, team: teamOf(audit, invoices, new Date((now?.getTime() ?? Date.parse(audit.at(-1)?.ts ?? "2000-01-01T00:00:00Z")) - TEAM_DAYS * 86_400_000).toISOString()), team_days: TEAM_DAYS, month: newestAudit ? monthOf(audit, invoices, newestAudit) : null, controls: "Pausing or revoking an agent is the CFO's decision, signed with Face ID on the company's runner; this view shows the state its records report." };
 }
 
 /** Records and their labels, word for word as each record carries them. */

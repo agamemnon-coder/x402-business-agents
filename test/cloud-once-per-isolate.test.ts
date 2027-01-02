@@ -112,6 +112,8 @@ const REVIEWED: Readonly<Record<string, string>> = {
   "src/engine/host.ts notesPaid": COMPANY,
   "src/engine/host.ts making": COMPANY,
   "src/engine/host.ts quiet": COMPANY,
+  "src/engine/host.ts looking": COMPANY, // the Controller's looks at a month, one after the other (docs/month-end.md)
+  "src/engine/host.ts looksAt": COMPANY,
   "src/fhe/seal.ts runtime": NODE,
   "src/finance/awxBadge.ts inFlight": OBJECT,
   "src/fuzz/properties.ts named": NODE,

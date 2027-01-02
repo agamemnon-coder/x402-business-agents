@@ -267,7 +267,7 @@ it("switched on in a process: its tables, its routes, its card and its words, un
     expect(file.prepare("SELECT message_id, to_tell FROM m365_mail").all()).toEqual([{ message_id: "m", to_tell: null }]);
     // Every notice it gives stands in words in the owners' list of what happened, in both languages, and in the page as it is sent.
     const kinds = Object.keys(NOTICE_WORDS).filter((k) => k.startsWith("m365.")), page = consolePage("n", { origin: ORIGIN, rpId: "x", mailDomain: "" });
-    expect(kinds).toHaveLength(10);
+    expect(kinds).toHaveLength(12);
     for (const k of kinds) { const [en, nl] = MORE_IN_CONSOLE.events[k]!; expect(en).toBe(NOTICE_WORDS[k]); expect(nl).not.toBe(en); for (const x of [en, nl]) expect(page).toContain(`"${k}":${JSON.stringify(x)}`); }
     expect(MORE_IN_CONSOLE.connections).toContain("function moreConnections");
     await new Promise((ok) => setTimeout(ok, 30));
@@ -291,7 +291,7 @@ it("stopped as a part of the server, with the notices driving its clock: their r
 });
 
 it("its routes are the Worker's in every way, and gone when the part is off", () => {
-  expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/m365")).length).toBe(9);
+  expect(Object.keys((openApi(ORIGIN) as { paths: object }).paths).filter((p) => p.startsWith("/v1/m365")).length).toBe(12);
   m.off();
   expect(ROUTES.filter((r) => r.path.startsWith("/v1/m365"))).toEqual([]);
   ROUTES.push(...m.routes);

@@ -91,7 +91,7 @@ describe("the area holds existing policy keys only", () => {
     const w = await world();
     for (const key of Object.values(SECURITY_KEYS).flat()) expect(ruleFor(w.db, key), key).toBeDefined();
     const area = await w.host.securitySettings();
-    expect(area.groups.map((g) => g.id)).toEqual(["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount"]);
+    expect(area.groups.map((g) => g.id)).toEqual(["agent_limits", "card_limits", "payee_limits", "four_eyes", "cooling_off", "pq_leg", "callback", "second_person", "name_check", "unusual_amount", "self_pay"]);
     // Co-signers: this company has none, so the bank key that opens only with them is not offered (below).
     expect(area.cosigners).toBeNull();
     for (const g of area.groups) expect(g.settings.length, g.id).toBeGreaterThan(0);

@@ -23,7 +23,7 @@ Code: `infra/azure/functions/events/` (the function), `cloud/node-host/azure/eve
 - Ten mails at once are one look. A notice that never comes costs time and no invoice: at most a quarter of an hour.
 
 With a handful of companies the gain over a look every two minutes is small. It grows with the number of mailboxes.
-Everything else the Microsoft 365 part does in its round, such as filing paid invoices, then happens every 15 minutes, or at the next look at that mailbox.
+A notice also wakes its mailbox: for ten minutes it is then looked at every ten seconds ([m365.md](m365.md)). Everything else the Microsoft 365 part does in its round, such as filing paid invoices, then happens every 15 minutes, or at the next look at that mailbox.
 So does trying a mail again that Microsoft did not give, and the rest when more than 40 mails came at once: one look takes 40.
 
 ## What is held to, and by what

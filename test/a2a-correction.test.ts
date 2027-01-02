@@ -165,7 +165,7 @@ describe("every door for the old invoice", () => {
     const r = await w.person.sign((batch.json.proposal as { id: string }).id);
     expect([r.status, r.json.code]).toEqual([409, "correction_open"]);
     expect(await w.paidCount()).toBe(paid);
-    const c = await wrong("PR-452", "78.00");
+    const c = await wrong("PR-452", "143.00");
     const p = (await w.propose(c.id)).json.proposal as { id: string };
     expect((await w.person.sign(p.id)).json.status).toBe("approved");
   }, 60_000);

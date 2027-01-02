@@ -1,0 +1,33 @@
+{
+ "v": 1,
+ "made": "2027-01-01",
+ "by": "scripts/fraud-lab-unseen.ts 1 --again",
+ "reader": "code",
+ "nights": 28,
+ "layouts": [
+  {
+   "layout": "letterhead on the right",
+   "honest": 139,
+   "held_for_nothing": 3,
+   "by": {
+    "possible_duplicate": 3
+   },
+   "forged": 130,
+   "seen": 121,
+   "other": 5,
+   "passed": 4
+  },
+  {
+   "layout": "billed by and billed to",
+   "honest": 141,
+   "held_for_nothing": 5,
+   "by": {
+    "possible_duplicate": 5
+   },
+   "forged": 150,
+   "seen": 139,
+   "other": 7,
+   "passed": 4
+  }
+ ]
+}

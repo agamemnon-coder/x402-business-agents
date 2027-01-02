@@ -29,6 +29,9 @@ if (line.startsWith("group show")) done(w.groupIs ?? SUB);
 if (line.startsWith("resource list") && line.includes("containerApps")) done(String(w.servers ?? (w.app ? 1 : 0)));
 // What stands there of a part: each piece has the part's name as a tag.
 if (line.startsWith("resource list") && line.includes("tags.part")) done((w.pieces ?? []).join("\n"));
+// The vault of Azure Backup, and the store that the copy comes from (services/defence-outside.bicep).
+if (line.startsWith("resource list") && line.includes("backupVaults")) done(w.apart && (!w.apartIs || !line.includes("name=='purser-outside'")) ? w.apartIs ?? "purser-outside" : "");
+if (line.startsWith("resource list") && line.includes("purserblobs")) done("purserblobstail123");
 if (line.startsWith("resource list")) done(after("--query").startsWith("[?starts_with") ? (w.kek ? "purser-kek-tail123" : "") : after("--resource-type").endsWith("vaults") ? "purser-tail123" : "pursertail123");
 if (line.startsWith("acr repository list")) done((w.repositories ?? []).join("\n"));
 if (line.startsWith("acr repository delete")) { w.repositories = w.repositories.filter((r) => r !== after("--repository")); done(); }
@@ -94,6 +97,10 @@ if (args[0] === "rest") {
   if (path.endsWith("workspaces/purser-logs")) { if (w.noLogs) notFound(); done({ properties: { customerId: "44444444-5555-4666-8777-888888888888" } }); }
   if (path.endsWith("managedEnvironments/purser")) { if (!w.environment) notFound(); done({}); }
   let m;
+  if (w.apartGone && path.includes("backupVaults/purser-outside/")) fail(`ERROR: ${w.apartGone.endsWith("NotFound") ? "Not Found" : "Forbidden"}({"error":{"code":"${w.apartGone}","message":"${SUB}"}})`, 3);
+  if (path.endsWith("backupVaults/purser-outside/backupInstances")) done({ value: w.apart });
+  if (path.endsWith("backupVaults/purser-outside/deletedBackupInstances")) done({ value: w.apartDeleted ?? [] });
+  if (path.endsWith("storageAccounts/purserblobstail123/objectReplicationPolicies")) done({ value: w.replicates ?? [] });
   if (method === "delete" && /roleAssignments\//.test(path)) { const id = after("--url").replace("https://management.azure.com", "").replace(/\?.*$/, ""); w.rights = w.rights.filter((r) => r.id !== id); done(); }
   // Two at a time where the test wants pages, with an address for the next as Azure writes it.
   const list = (all) => { const from = Number(/skip=(\d+)/.exec(after("--url"))?.[1] ?? 0), size = w.pages ?? 1_000; done({ value: all.slice(from, from + size), nextLink: from + size < all.length ? w.nextLink ?? `https://management.azure.com${SUB}/providers/${path}?api-version=x&skip=${from + size}` : null }); };
@@ -123,7 +130,7 @@ if (args[0] === "rest") {
   if (path === "Microsoft.ManagedIdentity/userAssignedIdentities/purser-fraud-lab") { if (!w.lab) notFound(); done({ properties: { principalId: w.lab } }); }
   if (path === "Microsoft.Authorization/roleAssignments") list(w.rights ?? []);
   // The roles somebody made here (owner.sh ready), and never Azure's own when only those are asked for.
-  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf"]).map((name) => ({ name })) : [{ name: "built-in" }]);
+  if (path === "Microsoft.Authorization/roleDefinitions") list(after("--url").includes("$filter=type%20eq%20'CustomRole'") ? (w.ownRoles ?? ["fd3e5824-fefb-4774-8724-fafb55163baf", "6e0c1b52-3f0e-4b57-9a86-5d1c7f2b9a04"]).map((name) => ({ name })) : [{ name: "built-in" }]);
   if ((m = /jobs\/([^/]+)\/start$/.exec(path))) { if (w.refusesStart) fail(`ERROR: Bad Request({"error":{"code":"ContainerAppImageRequired","message":"${SUB}"}})`); w.jobs[m[1]].push({ name: `${m[1]}-${w.jobs[m[1]].length}-new`, properties: { status: "Running" } }); done(); }
   if ((m = /jobs\/([^/]+)\/executions$/.exec(path))) {
     if (!w.jobs?.[m[1]]) notFound();

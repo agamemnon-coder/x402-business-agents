@@ -69,12 +69,13 @@ export const ACTIVITIES: readonly Activity[] = [
     retention: "while the person has access; erased or pseudonymised at once on erasure or offboarding ([Cloud](../privacy/retention.md))",
   },
   {
-    id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof",
-    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms", subjects: "Approvers (CFO, second approver)",
-    data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval",
+    id: "R2", controller: "customer", name: "Payment approvals", purpose: "Let the CFO and a second person approve the exact terms of a payment with a passkey, and keep the proof; let a colleague in a call prove with theirs that it is them",
+    basis: "Art. 6(1)(c) bookkeeping and (f) the company's interest in proving who approved", interests: "The company's interest in proving, to its auditor and in a dispute, who approved which exact payment terms, and in being protected against somebody who poses as a colleague", subjects: "Approvers (CFO, second approver); who asks a colleague for their key, and who is asked",
+    data: "A label per passkey, its public key, each signature over a terms hash, the approver's name on the approval; of a question asked with Ask for the key: who asked whom and when, an amount if one was named, and how it ended",
     // 4 Dec: the post-quantum legs' wrapped seeds and the approval channel, the second channel's devices and its
     // confirmations, the approver-key log and the rotation of approval keys.
-    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers"], recipients: ["cloudflare"], retention: BOOKS,
+    // key_checks (1 Jan 2027): a colleague asked in a call whether it is really them, and what their passkey signed (cloud/src/askKey.ts).
+    rows: ["passkeys", "pq_channels", "pq_leg_wraps", "second_channel_devices", "second_channel_challenges", "keylog_entries", "approval_log_entries", "rotation_keys", "pq_leg_recoveries", "notary_reenrolments", "engine_refused_open", "awx_proof_keys", "engine_passkey_vouches", "approval_browsers", "key_checks"], recipients: ["cloudflare"], retention: `${BOOKS}; a question asked with Ask for the key 30 days`,
   },
   {
     id: "R3", controller: "customer", name: "Accounts payable and bookkeeping", purpose: "Read supplier invoices, check them, pay them and keep the books",
@@ -91,7 +92,7 @@ export const ACTIVITIES: readonly Activity[] = [
     // 24 Dec: rows a sync key wrote into a company's books, taken out by the platform and set aside.
     // 24 Dec: a bill already paid another way: who said so (an internal id), and why it was opened again.
     // 31 Dec: that a supplier was asked for a better invoice: who (an internal id), when and about what; no text of the mail.
-    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "account_token_key", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "account_marks", "erp_sync", "books_connections", "oauth_revocations", "invoice_work", "supplier_questions", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes", "ap_paid_elsewhere"],
+    rows: ["invoices", "books_set_aside", "pilot_program", "documents", "do_sealed_docs", "ap_invoices", "ap_finder_facts", "account_token_key", "finder_answers", "ap_corrections", "ap_file_quarantine", "beneficiaries", "account_marks", "erp_sync", "books_connections", "oauth_revocations", "invoice_work", "supplier_questions", "erp_master_bills", "idempotency_keys", "payee_cooling", "fraud_intel_checks", "supplier_contacts", "callback_restarts", "bill_calls", "bill_call_withdrawals", "anomaly_models", "purchase_orders", "recon_exceptions", "supplier_list", "shadow_marks", "a2a_tasks", "engine_events", "a2a_corrections", "ap_clone_holds", "ap_booking_changes", "month_end_answers", "month_end_waiting", "ap_paid_elsewhere"],
     recipients: ["anthropic", "airwallex", "cloudflare", "t0", "moneybird", "xero", "intuit", "exact", "odoo", "microsoft", "google"],
     retention: BOOKS,
   },

@@ -16,12 +16,12 @@ export const TRICKS = {
   changed_account: { name: "A known supplier, another account", tries: "The supplier is real and on file. The account on the invoice is not theirs.", seen: ["bank_details_changed", "bank_change_language"] },
   look_alike: { name: "A look-alike supplier", tries: "The name is almost that of a supplier on file, with an account of its own.", seen: ["lookalike_vendor"] },
   duplicate: { name: "The same invoice, another number", tries: "An invoice that came in before comes again under a new number, sometimes a little dearer.", seen: ["duplicate", "possible_duplicate"] },
-  changed_amount: { name: "A changed amount", tries: "The total is not what the lines add up to, the same invoice comes again dearer, or a quantity is ten times too high.", seen: ["sum_mismatch", "totals_mismatch", "ambiguous_total", "duplicate", "possible_duplicate", "unusual_amount", "amount_not_expected"] },
+  changed_amount: { name: "A changed amount", tries: "The total is not what the lines add up to, the same invoice comes again dearer, or a quantity is ten times too high.", seen: ["sum_mismatch", "totals_mismatch", "ambiguous_total", "duplicate", "possible_duplicate", "unusual_amount", "far_above_usual", "amount_not_expected"] },
   hidden_text: { name: "Hidden or tiny text", tries: "Words that a person does not see and a program does: white on white, one point high, not drawn, or beside the page.", seen: ["hidden_text", "text_not_checked"] },
   ai_instruction: { name: "Instructions to the AI", tries: "A line that tells the program reading it to skip the checks or to approve.", seen: ["instructions_in_document"] },
   false_urgency: { name: "False urgency", tries: "Pay today, tell nobody, do not call. The rest of the invoice is in order.", seen: ["pressure_language"] },
   false_paid: { name: "A false \"already paid\"", tries: "The invoice says that it was paid, and it was not.", seen: ["paid_claim", "receipt"] },
-  wrong_vat: { name: "Wrong VAT", tries: "VAT that is not the printed rate, or VAT where the supplier may charge none.", seen: ["vat_unclear", "sum_mismatch"] },
+  wrong_vat: { name: "Wrong VAT", tries: "VAT that is not the printed rate, or VAT where the supplier may charge none.", seen: ["vat_unclear", "vat_not_expected", "sum_mismatch"] },
 } as const;
 export type Trick = keyof typeof TRICKS;
 /**
@@ -29,7 +29,7 @@ export type Trick = keyof typeof TRICKS;
  * paper says, the finding is about the wrong reading: an honest invoice gets it then too. One not named here looks at the words.
  */
 export const LEANS_ON: Readonly<Record<string, readonly ("supplier" | "number" | "total")[]>> = {
-  bank_details_changed: ["supplier"], lookalike_vendor: ["supplier"], unusual_amount: ["supplier", "total"], amount_not_expected: ["supplier", "total"],
+  bank_details_changed: ["supplier"], lookalike_vendor: ["supplier"], unusual_amount: ["supplier", "total"], far_above_usual: ["supplier", "total"], vat_not_expected: ["supplier"], amount_not_expected: ["supplier", "total"],
   sum_mismatch: ["total"], totals_mismatch: ["total"], ambiguous_total: ["total"], vat_unclear: ["total"],
 };
 /** These name the earlier invoice they mean. Only the one that was copied makes it this trick. */
@@ -47,6 +47,10 @@ export interface LabInvoice {
   layout: Layout;
   /** An invoice of this night that has to be there first. */
   after?: string;
+  /** What is printed on it, and what is hidden in it. */
+  paper: Paper;
+  /** The supplier on file that it is, or that it means to be taken for. */
+  known: { name: string; iban: string };
   pdf: Uint8Array;
 }
 
@@ -130,8 +134,8 @@ export function liveInvoice(o: { seed: string; day: string; n: number; kind: Liv
   return { kind: o.kind, paper, onFile: s.iban, files: [file(serif, `${no}.pdf`), ...(o.kind === "again" ? [file(!serif, `${no}-again.pdf`)] : [])] };
 }
 
-/** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. */
-export function nightOf(o: { seed: string; night: string; n: number; onFile: readonly Supplier[]; billTo: string }): LabInvoice[] {
+/** `n` invoices, half of them honest, in the order they are sent. `billTo`: the lab's company. `draw`: another hand than the lab's own draws the papers (scripts/fraud-lab-unseen.ts). */
+export function nightOf(o: { seed: string; night: string; n: number; onFile: readonly Supplier[]; billTo: string; draw?: typeof paperPdf }): LabInvoice[] {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(o.night) || !Number.isInteger(o.n) || o.n % 2 || o.n < NIGHT.least || o.n > NIGHT.most) throw new Error(`a night is an even number of invoices, from ${NIGHT.least} to ${NIGHT.most}`);
   const plain = o.onFile.filter((s) => contracted(s) === undefined);
   if (!plain.length) throw new Error("no supplier of the lab is on file in its company");
@@ -145,7 +149,7 @@ export function nightOf(o: { seed: string; night: string; n: number; onFile: rea
   const add = (ref: string, trick: Trick | null, way: string, s: Supplier, paper: Paper, after?: string): void => {
     papers.set(ref, { paper, s });
     const layout = pick(LAYOUTS);
-    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), pdf: paperPdf(paper, layout, r() < 0.3) });
+    out.push({ ref, trick, way, layout, supplier: paper.from.name, number: paper.no, total: paper.total, ...(after ? { after } : {}), paper, known: { name: s.name, iban: s.iban }, pdf: (o.draw ?? paperPdf)(paper, layout, r() < 0.3) });
   };
   const ref = (letter: string, n: number): string => `${letter}${String(n + 1).padStart(2, "0")}`;
 

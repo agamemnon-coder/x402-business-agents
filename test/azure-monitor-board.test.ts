@@ -157,7 +157,7 @@ describe("what the server writes for it", () => {
   it("has a kind for each reason the portal gives, and those it calls something else are named here on purpose", () => {
     expect(Object.values(KIND_OF).filter((k) => !HELD_KINDS.includes(k))).toEqual([]);
     for (const k of Object.keys(KIND_OF)) expect(TODAY_WORDS.en, k).toHaveProperty(k);
-    expect([...new Set([...Object.values(WHY), "w_remind"])].filter((k) => !KIND_OF[k]).sort()).toEqual(["w_bill", "w_country", "w_credit", "w_currency", "w_fixed", "w_flow", "w_layer", "w_missing", "w_not", "w_offer", "w_part", "w_person", "w_real", "w_ref", "w_scan", "w_unread", "w_unseen", "w_went", "w_words"]);
+    expect([...new Set([...Object.values(WHY), "w_remind"])].filter((k) => !KIND_OF[k]).sort()).toEqual(["w_bill", "w_country", "w_credit", "w_currency", "w_fixed", "w_flow", "w_layer", "w_missing", "w_not", "w_offer", "w_part", "w_person", "w_real", "w_ref", "w_scan", "w_shut", "w_unread", "w_unseen", "w_vat_new", "w_went", "w_words"]);
   });
 
   it("the host counts its engines' calls and how long they took, and begins anew each time it is asked", async () => {

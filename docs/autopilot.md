@@ -64,11 +64,13 @@ The autopilot never decides for a person. It never approves a payment or a new s
 account, and never says an invoice is not a duplicate. A blocked invoice, one that needs review, a credit note and a scan
 nobody could read wait as they are.
 
-**Every supplier payment waits for the CFO's Face ID.** This ledger's policy has no limit for paying supplier invoices
-alone, so the command passes no limit at all. The code has room for one (an `AloneGate`: a limit in one currency, and an
-approval of exactly the stored terms), and the tests use a stand-in for it. Even then the executor runs only the terms
-that were approved, and nothing above the limit runs without the CFO. When a payment fails, its invoice's next payment
-waits for the CFO: a gate never sends it again.
+**Every supplier payment waits for the CFO's Face ID, unless a limit to pay alone is in force** (`ap.alone_eur`, which the
+CFO signs). Within it code approves the payment when it is planned, and nobody looks. So it does that only where Purser's
+own rules, without a model, read the same as what was filed: what only an AI says of a bill never pays it here
+([`ownReading.ts`](../src/ap/ownReading.ts)). The code also has room for an `AloneGate` (a limit in one currency, and an
+approval of exactly the stored terms), under the same rule; the command passes none, and the tests use a stand-in for it.
+The executor runs only the terms that were approved, and nothing above the limit runs without the CFO. When a payment
+fails, its invoice's next payment waits for the CFO: a gate never sends it again.
 
 **A task token.** Where the CFO lets the agent pay alone (a limit to pay alone, `ap.alone_eur`) and scopes it with a task
 mandate (`npm run mandates -- grant`, signed with the passkey), `KIT11_TASK_TOKEN` hands the autopilot the agent's task

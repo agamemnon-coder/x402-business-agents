@@ -136,6 +136,21 @@ export const leftOpen = (i: { status?: unknown; proposal_id?: unknown }, unsettl
 /** A line on the bank's statement that looks like a payment of it (src/payouts/unmatchedLines.ts). */
 export const hasBankLine = (i: { unmatched_lines?: unknown }): boolean => Array.isArray(i.unmatched_lines) && i.unmatched_lines.length > 0;
 
+/**
+ * What the company's own bank said of an invoice that is not done yet: of the file it got (src/payouts/ownBank.ts), or with a line on its statement that looks
+ * like a payment of it. booked and confirmed: that bank paid it. A line that asks for a look, one that is still on the statement after an owner said no,
+ * or one nobody matched: it may have been paid, and nobody knows. returned: that bank sent the money back, and may have taken that back again since (./stands.ts sent_back). Null: nothing that changes where it stands.
+ * The one rule for the tab in Teams, Excel, an AI client and Ask Purser.
+ */
+export type BankSaid = "paid" | "unsure" | "came_back";
+export function bankSaid(i: { status?: unknown; own_bank?: unknown; unmatched_lines?: unknown }): BankSaid | null {
+  if (i.status === "paid" || i.status === "paid_elsewhere" || i.status === "rejected") return null;
+  const said = i.own_bank && typeof i.own_bank === "object" ? (i.own_bank as { state?: unknown }).state : null;
+  if (said === "booked" || said === "confirmed") return "paid";
+  if (said === "check" || said === "unpaid" || hasBankLine(i)) return "unsure";
+  return said === "returned" ? "came_back" : null;
+}
+
 /** Invoices as the API answers them, each that is not paid with `unsettled`: of a paid one nobody asks it. And `may_be_out` on a ready one that may be paid already, by the same two questions as ./stands.ts mayBeOut: Home counts it under no "ready to pay". */
 export async function withUnsettled<T extends { id: string }>(db: TenantDb, items: readonly T[]): Promise<(T & { unsettled?: Unsettled[]; may_be_out?: true })[]> {
   const of = (i: T) => i as T & { status?: unknown; proposal_id?: unknown; unmatched_lines?: unknown };

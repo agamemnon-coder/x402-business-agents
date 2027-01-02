@@ -7,6 +7,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ibanSha } from "../src/agents/invoice.js";
 import type { InboxDeps } from "../src/ap/inbox.js";
 import type { Asker } from "../src/ap/read.js";
 import { openDb, type DB } from "../src/db/open.js";
@@ -208,6 +209,11 @@ describe("Sheets export (spreadsheets, the one Google scope that writes)", () =>
   it("appends the journal with RAW input and a header once; a second export appends nothing", async () => {
     const { api, tabs } = sheets();
     const { ingestDocument } = await import("../src/ap/inbox.js");
+    // A bill is in the books once its supplier is accepted (1 Jan 2027, src/ap/books.ts bookable): until then it waits for that, and has no row in the journal.
+    const waits = openDb(":memory:"), none = await ingestDocument(waits, deps, { bytes: await pdfOf(NL), filename: "zv.pdf", source: "upload" });
+    expect(none).toMatchObject({ invoice: { status: "needs_vendor" } });
+    expect((await exportToSheets(waits, { token, spreadsheetId: SHEET, fetch: sheets().api.fetch })).find((x) => x.sheet === "Journal")!.appended).toBe(0);
+    db.prepare("INSERT INTO beneficiaries (beneficiary_id, name, iban_last4, iban_sha256, bic, currency, method) VALUES ('ben_zv', 'Zeeland Verpakkingen B.V.', '4300', ?, 'ABNANL2A', 'EUR', 'SWIFT')").run(ibanSha("NL91ABNA0417164300"));
     await ingestDocument(db, deps, { bytes: await pdfOf(NL), filename: "zv.pdf", source: "upload" });
     const first = await exportToSheets(db, { token, spreadsheetId: SHEET, fetch: api.fetch });
     expect(first.find((x) => x.sheet === "Journal")!.appended).toBeGreaterThan(0);

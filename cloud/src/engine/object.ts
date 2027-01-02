@@ -77,7 +77,7 @@ const STATE_TABLE = "CREATE TABLE IF NOT EXISTS do_state (key TEXT PRIMARY KEY, 
 /** When the engine's resume is due (ms since the epoch): call:<uuid> for an action under way, start, again. */
 const RESUME_TABLE = "CREATE TABLE IF NOT EXISTS do_resume (key TEXT PRIMARY KEY, due INTEGER NOT NULL) WITHOUT ROWID";
 /** The engine's actions that may run a payment's executor (approve, retry, the demo's Pay, propose's payment alone). */
-const MONEY_METHODS: ReadonlySet<string> = new Set(["approve", "retry", "paySigned", "propose"]);
+const MONEY_METHODS: ReadonlySet<string> = new Set(["approve", "retry", "paySigned", "propose", "selfPay"]);
 /** How long an action that may pay is given before the alarm looks at it (one still running is looked at again then). */
 export const WATCH_MS = 2 * 60_000;
 /** After a start that found something stuck: the resume runs this much later, on the alarm, not on the request's time. */
@@ -104,7 +104,7 @@ const READ_AGAIN_PAUSE_MS = 10 * 60_000;
 /** The engine's actions that file a document (src/engine/host.ts: those that hand one to the inbox). */
 const FILING_METHODS: ReadonlySet<string> = new Set(["upload", "uploadSample", "compose", "practiceCopy", "fileSandbox", "readFiled", "readInvoiceAgain", "letFileIn", "agreed", "negotiated"]);
 /** Those after which an invoice may be checked again (a rejection, a release, a supplier added, a payment followed): one whose PDF was not got to then is checked by the alarm too. */
-const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "cancel", "removeLine", "approve", "retry", "sync", "syncBeside", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay", "acceptCredit", "changeBooking", "outside"]);
+const CHECKING_METHODS: ReadonlySet<string> = new Set(["propose", "selfPay", "cancel", "removeLine", "approve", "retry", "sync", "syncBeside", "clearHold", "rejectHold", "rejectInvoice", "releaseCopyMatch", "releaseDebit", "paySigned", "depositIn", "proposeBatch", "correctInvoice", "clearInvoiceHold", "doNotPay", "acceptCredit", "changeBooking", "outside", "monthEndPress"]);
 const backoff = (tries: number) => Math.min(RESUME_BACKOFF_MS * 2 ** Math.max(0, tries - 1), RESUME_BACKOFF_MAX_MS);
 
 export class CompanyEngine extends DurableObject<HostEnv> {

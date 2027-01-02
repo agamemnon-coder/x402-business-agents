@@ -2466,7 +2466,7 @@ paths:
       operationId: getCompanyPages
       tags:
         - Company
-      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Agents and their cards, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
+      summary: "Which pages the console's menu shows: { non_ap, chosen, pages }. non_ap: the pages outside accounts payable (Receivables, Tokenisation); hidden by default for a pilot company, shown for every other; chosen: an owner set it. Only the menu: every route stays."
       security:
         - bearer:
             - read
@@ -2958,7 +2958,7 @@ paths:
       operationId: listAgents
       tags:
         - Company
-      summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided. Read only."
+      summary: "The company's agents from its own records: job, Claude model, what each may and may not do, card limits as issued, rails, status and newest decisions with who decided; `team`: who works for this company, from its own log: what each did in the last 30 days (`did`), where a person decided otherwise (`overruled`) and where Purser's own rules did (`by_code`). Read only."
       security:
         - bearer:
             - read
@@ -3716,6 +3716,59 @@ paths:
         - bearer:
             - admin
       x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox":
+    get:
+      operationId: getMailboxConnection
+      tags:
+        - Company
+      summary: "Whether the company's own mailbox hands its invoices on yet: the company's address, when the first mail came in, and of the last one how far it is, whether its sender could be shown, and, where a Microsoft mailbox handed it on, what Microsoft had written of the sender (told, never gone by). No sender, no subject."
+      security:
+        - bearer:
+            - admin
+      x-purser-needs: admin
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/mail/mailbox/{id}":
+    get:
+      operationId: saveMailboxMail
+      tags:
+        - Company
+      summary: "The e-mail that the card \"Connect your mailbox\" shows, as the mail server handed it over (RFC 822), for a signed-in owner who wants to see what a mailbox did to it; never for a key."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - admin
+      x-purser-needs: admin
+      x-purser-session-only: true
       responses:
         "200":
           description: OK
@@ -6002,7 +6055,7 @@ paths:
       operationId: recordGoodsReceipt
       tags:
         - Engine (payments)
-      summary: "Record what arrived against an open order: { po_no, amount }, never more than was ordered. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      summary: "Record what arrived against an open order: { po_no, amount, seen? }, never more than was ordered. seen: what was noted as received when you looked; another sum by now is refused, so the same goods are not noted twice. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
       requestBody:
         required: true
         content:
@@ -6016,6 +6069,11 @@ paths:
                   maxLength: 200
                   pattern: "^[^\\p{Cc}]*$"
                 amount:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                seen:
                   type: string
                   minLength: 1
                   maxLength: 200
@@ -6062,6 +6120,90 @@ paths:
                   pattern: "^[^\\p{Cc}]*$"
               required:
                 - po_no
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/link":
+    post:
+      operationId: linkInvoiceToOrder
+      tags:
+        - Engine (payments)
+      summary: "Say which order an invoice is for that names none, or several (docs/casework.md): { invoice_id, po_no }, an open order of that very supplier, in the invoice's currency. The invoice may then ask what came in on it, and no more: refused when it asks more than is left of the order, names an order itself, or its words cannot be read. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                invoice_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+                po_no:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - invoice_id
+                - po_no
+              additionalProperties: false
+      security:
+        - session:
+            - ap
+      x-purser-needs: ap
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/engine/purchase-orders/unlink":
+    post:
+      operationId: unlinkInvoiceFromOrder
+      tags:
+        - Engine (payments)
+      summary: "Take back which order a person said an invoice is for: { invoice_id }, while nothing of it is filed for payment. It then waits again. A session only (an owner or the AP clerk). Pays and approves nothing; the supplier's open bills are checked again. Answers { checked_again: [{ id, status }] }; 409 with the reason."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                invoice_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 200
+                  pattern: "^[^\\p{Cc}]*$"
+              required:
+                - invoice_id
               additionalProperties: false
       security:
         - session:
@@ -7721,7 +7863,7 @@ paths:
       operationId: listPayableInvoices
       tags:
         - Engine (payments)
-      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; { items }."
+      summary: "The engine's invoices: status, whether it can be paid, what the checks found, its payment proposal if one was filed, and same_invoice where another supplier's invoice has the same number and total: held, and both side by side; correction where the supplier's own agent said an invoice is wrong and nobody decided yet: { id, side (old or new), other (the other invoice, or null: it has not come in), other_status, reason (the supplier's words, to a signed-in person only) }; unsettled as on GET /v1/invoices, for each that is not paid; own on a sandbox company's own invoice (a real bank account, never paid here): say pay (every check passed and the whole account is on the company's supplier list: pay it at your own bank), check or hold; self_paid on one that the CFO's own rule paid with nobody pressing anything: { at, signed_at }, and self_pay where that rule was on and it waits all the same: { outcome (waits or started), why, at }; { items }."
       security:
         - bearer:
             - read
@@ -7748,7 +7890,7 @@ paths:
       operationId: proposePayment
       tags:
         - Engine (payments)
-      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file."
+      summary: "File the invoice's payment for approval: answers { proposal } with the exact terms' hash and what the passkey signs; 409 with the engine's reason when it will not (the invoice is held, waiting or paid). Nothing is paid before the approval, except within the company's limit to pay alone when a signed-in person files it (never for a key: what a key files always waits for the CFO): when the agents and code's checks say pay, code approves the exact terms and the agent pays at once, and the answer adds { alone: { limit, by, why }, settled, airwallex_payout (the Airwallex sandbox transfer of the policy-approved terms, or why the simulated bank alone paid) }. Needs the propose scope (an admin key or an owner covers it); no key approves. Optional body { from: \"own_bank\" }: the payment is planned as a SEPA file for the company's own bank instead, always for a person's Face ID; refused when no own account is set, for a bill agreed by negotiation and for a payee with no BIC on file. Optional { pressed: true }: a signed-in person pressed a button that says it pays; without it, and for every key, nothing is paid alone that only an AI read and Purser's own rules did not read the same."
       parameters:
         - name: id
           in: path
@@ -7775,6 +7917,9 @@ paths:
                   type: string
                   enum:
                     - own_bank
+                pressed:
+                  type: boolean
+                  const: true
               additionalProperties: false
       security:
         - bearer:
@@ -9044,7 +9189,7 @@ paths:
       operationId: getSecuritySettingsArea
       tags:
         - Engine (payments)
-      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
+      summary: "The company's Security settings area (X-PLAN-098, X-PLAN-099): its limits per agent, card and payee, four eyes, cooling-off, the post-quantum leg, the call-back, the second person for a loosening, the name check at the payee's bank and an unusual amount, and (only for a company that has co-signers) the bank key that opens only with them, and the rule by which invoices that come by mail are paid by themselves (ap.self_pay, with self_pay: on, when it was signed and how much of today is used; own_mail: the mail domains Purser takes for the company's own), each an existing CFO policy key with its label, unit, bounds and value as it stands. { groups: [{ id, settings: [{ key, label, unit, kind, choices?, min?, max?, value }] }], second_person_eur, cosigners: { count, currency, tiers: [{ above, sign }], stands } | null }."
       security:
         - bearer:
             - read
@@ -10847,6 +10992,178 @@ paths:
           $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
+  "/v1/month-end":
+    get:
+      operationId: getMonthEnd
+      tags:
+        - Company
+      summary: "The month-end clerk's list for a month that is over (?month=2026-12; without it the month before this one): { on (false: no engine), month, ready_from (the third bank day after it), closed, read (false: documents are still read, ask again), lines: [{ id, about, kind, vendor, sums (cents per currency), papers, booking (what a press posts, or null), pick, booked and booked_sums (bills a person booked as owed at the year's end; sums is then the rest), facts (vat_back: again, what came back since with a payment, a credit note or because the bill was turned down; moved: how, month, into, vat), by (code or model), said, state, answered }], open, worked_out, vat (the quarter's overview up to that month's end, a preparation and no return), waiting (bills of suppliers nobody accepted, not in the books), looked }. Code works out every amount. 409 not_over. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/answers":
+    post:
+      operationId: answerMonthEnd
+      tags:
+        - Company
+      summary: "A signed-in person who does the books answers one line of the list (a key is refused, 403): { month, id, about, answer, invoices? }. book: the engine posts what it works out now, once, and keeps it in step with the bill after that; leave: right as it is; open: taken back, and its entry with it, on the entry's own day. about: the line's own hash, so one that changed since is refused (409 changed). invoices: for the bills of suppliers not accepted, at the year's end: all the ones that were delivered, so one that is not named any more is taken back, and leave takes all of them back. 409 not_booked: the books do not take the bill; 409 month_closed: what put a month right stays once that month is closed; nothing was changed. It pays nothing, files no VAT return and closes no month. Answers with the list as it is then."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+                id:
+                  type: string
+                  minLength: 3
+                  maxLength: 200
+                about:
+                  type: string
+                  pattern: "^[0-9a-f]{64}$"
+                answer:
+                  type: string
+                  enum:
+                    - book
+                    - leave
+                    - open
+                invoices:
+                  minItems: 1
+                  maxItems: 200
+                  type: array
+                  items:
+                    type: string
+                    pattern: "^[A-Za-z0-9_.:-]{1,40}$"
+              required:
+                - month
+                - id
+                - about
+                - answer
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/look":
+    post:
+      operationId: lookAtMonthEnd
+      tags:
+        - Company
+      summary: "Lets the Controller agent look at a month (a signed-in person who does the books; a key is refused, 403): { month }. It reads the ledger and may say why a bill is odd; it sets no amount and posts nothing. On the company's own AI budget, at most USD 0.40 and three minutes, and not again for the same bills. Off or over the budget: code's list stands. Answers with the list."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                month:
+                  type: string
+                  pattern: "^\\d{4}-(0[1-9]|1[0-2])$"
+              required:
+                - month
+              additionalProperties: false
+      security:
+        - session:
+            - books
+      x-purser-needs: books
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/month-end/{month}/package":
+    get:
+      operationId: getMonthEndPackage
+      tags:
+        - Company
+      summary: "The month for the accountant as one ZIP, made from the ledger each time: the month's pack as a PDF (trial balance, profit and loss, balance sheet, the quarter's VAT so far, what is owed and what waits), its journal as CSV and JSON, and the clerk's list with who answered what. ?lang= nl or en. 409 not_over. Reads only."
+      parameters:
+        - name: month
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/night":
+    get:
+      operationId: getLastNight
+      tags:
+        - Company
+      summary: "Home's line in the morning, from the company's own rows: bills that came in between six in the evening and eight in the morning (Amsterdam) and were read, how many of those are ready or past it, and how many lines of the month's end have a booking worked out and wait for a person: { from, read, ready, worked_out, month_end: { month, open } or null }. Reads only."
+      security:
+        - bearer:
+            - read
+      x-purser-needs: read
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   "/v1/questions":
     get:
       operationId: listSupplierQuestions
@@ -11014,6 +11331,270 @@ paths:
             - admin
       x-purser-needs: admin
       x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me":
+    get:
+      operationId: getKeyCheckPeople
+      tags:
+        - Company
+      summary: "Ask for the key: { people: the colleagues who can be asked (id, name, role; same: another one has that name, and since when this one is here), amount: whether one may be named, asks: this person's own question: one that ended as not_me until they say they saw it, else the open one, or null, asked: who asks this person now, or null, with the page to answer on }. A signed-in person of any role; no key may call it."
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: askForKey
+      tags:
+        - Company
+      summary: "Ask a colleague for their key: { person, amount?, currency? }. Answers the two digits to say or show in the call, how long it stands (three minutes), on what the other one was told, the page for the meeting, and for an amount what the records say of it. One question at a time for one person; 3 an hour from the same asker, 6 from everybody, and 6 by one asker in all. It approves and pays nothing. A signed-in person of any role; no key may call it."
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                person:
+                  type: string
+                  pattern: "^[A-Za-z0-9_-]{1,80}$"
+                amount:
+                  type: string
+                  pattern: "^\\d{1,9}(?:\\.\\d{1,2})?$"
+                currency:
+                  default: EUR
+                  type: string
+                  pattern: "^[A-Z]{3}$"
+              required:
+                - person
+                - currency
+              additionalProperties: false
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/{id}":
+    get:
+      operationId: getKeyCheck
+      tags:
+        - Company
+      summary: "One's own question: { state: open, here, not_me or none, ... } as POST /v1/its-me answers it. none: nobody answered in time, or the digits were wrong three times; that proves nothing. Anybody else gets 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: closeKeyCheck
+      tags:
+        - Company
+      summary: "Of one's own question: { do: back } takes it back while it is open (the other one can still say \"not me\" for a day, and it counts as asked), { do: seen } says that one saw a \"not me\", which GET /v1/its-me answers until then. 409 where there is nothing to take back or to see; anybody else gets 404."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                do:
+                  type: string
+                  enum:
+                    - seen
+                    - back
+              required:
+                - do
+              additionalProperties: false
+      security:
+        - session:
+            - read
+      x-purser-needs: read
+      x-purser-session-only: true
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/stage/{id}":
+    get:
+      operationId: getKeyCheckStage
+      tags:
+        - Company
+      summary: "What everybody in the meeting may see of one question, by its own address: { state, name (a first name), code while it is open, left_ms, ended_at }. No company, no amount and nobody else's name. Ten minutes after the end only { state: over, ended_at }: how a question ended says nothing in another call."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  "/v1/its-me/answer/{id}":
+    get:
+      operationId: getKeyCheckToAnswer
+      tags:
+        - Company
+      summary: "What the person who is asked sees, by the address only they were sent: who asks, how long it stands, and the facts that go into what they sign; not_me: whether \"that is not me\" is still heard, which it is for a day after no key came. Never the digits. It answers nothing by itself: that takes their passkey."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      security: []
+      x-purser-needs: public
+      responses:
+        "200":
+          description: OK
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+    post:
+      operationId: answerKeyCheck
+      tags:
+        - Company
+      summary: "Answer it: { answer: here with the two digits of the call, or not_me; credential_id, assertion }, the asked person's own sign-in passkey over SHA-256(\"purser/its-me/v1\" || SHA-256 of the statement). \"not_me\" tells every owner, the CFO and the asker, answers in warned how far that went, and is heard for a day after no key came. 401 for any other passkey, 409 once it is answered, 410 when its time is over (for \"here\" after three minutes), 422 for other digits than those of the call. It signs nobody in, and approves and pays nothing."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              type: object
+              properties:
+                answer:
+                  type: string
+                  enum:
+                    - here
+                    - not_me
+                code:
+                  type: string
+                  pattern: "^(?:\\d{2})?$"
+                credential_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 400
+                assertion:
+                  type: object
+                  properties:
+                    authenticatorData:
+                      type: string
+                      maxLength: 4000
+                    clientDataJSON:
+                      type: string
+                      maxLength: 8000
+                    signature:
+                      type: string
+                      maxLength: 400
+                  required:
+                    - authenticatorData
+                    - clientDataJSON
+                    - signature
+                  additionalProperties: false
+              required:
+                - answer
+                - code
+                - credential_id
+                - assertion
+              additionalProperties: false
+      security: []
+      x-purser-needs: public
       responses:
         "200":
           description: OK

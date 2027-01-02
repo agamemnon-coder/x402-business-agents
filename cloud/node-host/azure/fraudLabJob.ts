@@ -7,15 +7,15 @@ import { logEvent } from "../../src/log.js";
 import { managedIdentity, type TokenSource } from "../managedIdentity.js";
 import { SettingsRefusedHere } from "../settings.js";
 import { blobNights, type Fetch } from "./fraudLabRecord.js";
-import { runNight } from "./fraudLabRun.js";
+import { runNight, type RunDeps } from "./fraudLabRun.js";
 import { readFraudLabJobSettings } from "./fraudLabSettings.js";
 
-export async function fraudLabJob(env: Record<string, string | undefined>, o: { token?: TokenSource; fetch?: Fetch; now?: () => Date; wait?: (ms: number) => Promise<void>; seed?: string; say?: (s: string) => void } = {}): Promise<0 | 1 | 2> {
+export async function fraudLabJob(env: Record<string, string | undefined>, o: { token?: TokenSource; fetch?: Fetch; now?: () => Date; wait?: (ms: number) => Promise<void>; seed?: string; draw?: RunDeps["draw"]; say?: (s: string) => void } = {}): Promise<0 | 1 | 2> {
   const say = o.say ?? ((s: string) => { process.stderr.write(s); });
   try {
     const settings = readFraudLabJobSettings(env), more = o.fetch ? { fetch: o.fetch } : {};
     const token = o.token ?? managedIdentity({ resource: "https://storage.azure.com/", clientId: settings.identity, env });
-    const r = await runNight({ settings, store: blobNights({ url: settings.records, token, ...more }), seed: () => o.seed ?? randomBytes(8).toString("hex"), ...more, ...(o.now ? { now: o.now } : {}), ...(o.wait ? { wait: o.wait } : {}) });
+    const r = await runNight({ settings, store: blobNights({ url: settings.records, token, ...more }), seed: () => o.seed ?? randomBytes(8).toString("hex"), ...(o.draw ? { draw: o.draw } : {}), ...more, ...(o.now ? { now: o.now } : {}), ...(o.wait ? { wait: o.wait } : {}) });
     if (!r.ran) logEvent("warn", "fraud_lab_night_there", { night: r.night });
     else {
       const n = (trick: boolean, outcome: string): number => r.end.sent.filter((x) => (x.trick !== null) === trick && x.outcome === outcome).length;

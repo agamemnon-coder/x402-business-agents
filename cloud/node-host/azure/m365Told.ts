@@ -4,6 +4,7 @@ import { bump } from "../../src/auth.js";
 import { logEvent } from "../../src/log.js";
 import { tellEveryOwner, type OwnerNoticeEnv } from "../../src/ownerNotice.js";
 import type { Sql } from "../../src/store.js";
+import { laterColumn } from "./laterColumn.js";
 
 /** What passes at Microsoft is waited for this many times more, once an hour: two weeks. */
 export const HOURLY_TRIES = 14 * 24;
@@ -12,11 +13,7 @@ export const HOURLY_TRIES = 14 * 24;
 export const TO_TELL = "to_tell TEXT";
 export type ToTell = "waits" | "given_up";
 /** A server that made these tables before gets the column, once. */
-export async function toTellColumn(sql: Sql, table: Told["table"]): Promise<void> {
-  if (await sql.first("SELECT 1 AS x FROM pragma_table_info(?) WHERE name = 'to_tell'", [table])) return;
-  // Two servers at once: the second finds it there.
-  try { await sql.run(`ALTER TABLE ${table} ADD COLUMN ${TO_TELL}`); } catch (e) { if (!/duplicate column/i.test(e instanceof Error ? e.message : "")) throw e; }
-}
+export const toTellColumn = (sql: Sql, table: Told["table"]): Promise<void> => laterColumn(sql, table, "to_tell", "TEXT");
 
 /** Which rows a notice is about: `where` is the program's own words, `params` its values. */
 export interface Told { table: "m365_mail" | "m365_files"; where: string; params: string[] }

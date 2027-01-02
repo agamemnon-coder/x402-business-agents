@@ -12,8 +12,8 @@ import { audit } from "../audit/log.js";
 import { claudeClient, MODELS } from "../claude/reader.js";
 import type { DB } from "../db/open.js";
 import { FOREIGN_VAT, INPUT_VAT, PAYABLES, accountType } from "../ledger/accounts.js";
+import { ACCRUAL, correctionKey, corrections, vatFixLines, vatSaid } from "../ledger/billHistory.js";
 import { postEntry, reverseEntry } from "../ledger/core.js";
-import { VAT_CODES } from "../ledger/vat.js";
 import { fromCents } from "../lib/money.js";
 import { controllerAgentOn } from "../config/ledgerAgents.js";
 import {
@@ -160,7 +160,9 @@ function store(db: DB, month: string, proposals: Proposal[], source: "claude" | 
 
 /**
  * A person decides on a proposal. Approving posts code's correction: a duplicate is reversed, a VAT difference is moved
- * between the expense account and input VAT; an unusual amount posts nothing (the person asks the supplier). Rejecting
+ * between the expense account and input VAT, in the VAT overview too; an unusual amount posts nothing (the person asks the
+ * supplier). A reversed duplicate stays out of the books at every later sync, and a VAT correction goes once its bill is
+ * corrected itself (src/ledger/feed.ts). Rejecting
  * posts nothing. The agent has no path here: `by` must name a person, and the CLI asks for it.
  */
 export function decideProposal(db: DB, id: string, decision: "approve" | "reject", by: string, now = new Date()): StoredProposal {
@@ -177,19 +179,20 @@ export function decideProposal(db: DB, id: string, decision: "approve" | "reject
   }
   if (decision === "approve") {
     const k = p.correction;
-    if (k.action === "reverse_entry") posted = reverseEntry(db, k.entry_id, `duplicate of entry ${k.duplicate_of} (controller proposal ${id}, approved by ${by})`, by, now).entry_id;
+    if (k.action === "reverse_entry") {
+      // On the bill's own day, so its month counts it once; in the first open month when that one is closed (src/ledger/core.ts postingDay).
+      const own = (db.prepare("SELECT doc_date FROM ledger_entries WHERE entry_id = ?").get(k.entry_id) as { doc_date: string }).doc_date;
+      posted = reverseEntry(db, k.entry_id, `duplicate of entry ${k.duplicate_of} (controller proposal ${id}, approved by ${by})`, by, now, own).entry_id;
+    }
     else if (k.action === "adjust_vat") {
-      const d = Math.abs(k.difference_cents);
-      const over = k.difference_cents > 0;
-      // A foreign code's VAT sits on 1515 (src/ap/books.ts), so its correction moves 1515, never Dutch input VAT.
-      const vatAccount = VAT_CODES[k.vat_code]?.foreign ? FOREIGN_VAT : INPUT_VAT;
+      const lines = db.prepare("SELECT account, debit_cents AS debit, credit_cents AS credit, vat_code, vat_cents FROM ledger_lines WHERE entry_id = ?").all(k.entry_id) as { account: string; debit: number; credit: number; vat_code: string | null; vat_cents: number | null }[];
+      // A bill that was held and let go again has a new entry, and the correction of its earlier one with it: the same VAT is not put right twice.
+      const key = (db.prepare("SELECT source_key FROM ledger_entries WHERE entry_id = ?").get(k.entry_id) as { source_key: string | null }).source_key ?? "";
+      const had = key.startsWith(ACCRUAL) ? corrections(db).find((c) => c.stands && c.bill === key.slice(ACCRUAL.length).replace(/@v\d+$/, "") && c.said === vatSaid(lines)) : undefined;
+      if (had) throw new Error(`${id}: the VAT of this bill is already corrected by ${had.id}; reject this one`);
       posted = postEntry(db, {
         date: now.toISOString().slice(0, 10), description: `VAT correction on entry ${k.entry_id}: ${k.vat_code} is ${fromCents(k.expected_vat_cents)}, posted ${fromCents(k.posted_vat_cents)} (controller proposal ${id}, approved by ${by})`,
-        created_by: by, source_key: `controller:${id}`,
-        lines: [
-          { account: over ? k.account : vatAccount, debit: d, currency: k.currency, memo: `controller ${id}` },
-          { account: over ? vatAccount : k.account, credit: d, currency: k.currency, memo: `controller ${id}` },
-        ],
+        created_by: by, source_key: correctionKey(id), lines: vatFixLines(id, k, lines.reduce((n, l) => n + (l.vat_code === k.vat_code ? l.vat_cents ?? 0 : 0), 0)),
       }, now).entry_id;
     }
   }

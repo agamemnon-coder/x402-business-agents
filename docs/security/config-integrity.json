@@ -67,7 +67,7 @@
   "scripts/pr-threat-model.ts": "3198a2aca5f0a9490d82de0e6926b5d79081101f2c04d31a1f95b154ddffff1b",
   "scripts/pr-change-ticket.ts": "51e1beb8e5f7781fb72cdab9da48cdd38577b97aa96c2c7f5a0c96cb69a37cd2",
   "scripts/deploy.ts": "1cd2e2089940864983fcfc52acead0130fbd4333b084c83053f0b3031e26c1cb",
-  "docs/security/code-scan.json": "0f601aa00922f70b6dc4239c069678ee1da71bd5cca87669ab5043956b625f8e",
+  "docs/security/code-scan.json": "cd40be577df982fc5327fe3ef50213c705a2f065e57b90bcc28103177cf02102",
   "CLAUDE.md": "eb3d7b4fa323360e4f1eeadfbcf161ddc21d9921597ae3be9e70d4268db0a4a4",
   "AGENTS.md": "db71e2952b8effec693459acac310890965a8f798afb8bbbfc792172f6dbfa35",
   ".claude/agents/money-path-reviewer.md": "755794199c5fe121f7670de3d65ad20f697c0f37a0b3883704d80176920addeb",

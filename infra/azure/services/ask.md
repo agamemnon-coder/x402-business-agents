@@ -19,8 +19,8 @@ Code: `src/azure/ask.ts`, `cloud/node-host/azure/ask.ts` and `talk*.ts`. Templat
 
 ## What stands in the way
 
-As with [`readers`](readers.md#what-stands-in-the-way), a model is asked only when Microsoft's row in the register of third parties is complete and an evaluation measured that very model **in this job**: reading an invoice and answering a person are two different ones.
-Neither is so on 31 December 2026. The server starts, says `azure_ask_off` with the reason in its log, and code answers.
+As with [`readers`](readers.md#what-is-on-and-what-stands-in-the-way), a model is asked only when Microsoft's row in the register of third parties is complete and an evaluation measured that very model **in this job**: reading an invoice and answering a person are two different ones.
+The row has been whole since 1 January 2027, and no model was measured in this job yet. So the server starts, says `azure_ask_off` with the reason in its log, and code answers.
 
 1. `bash owner.sh values` proposes the first model of `readers` for it. Put what it prints in `AZURE_PARTS_VALUES`, `ask` in `AZURE_PARTS`, and run `new version`.
 2. `bash owner.sh measure ask` says what it would cost, asks for the most it may spend and a typed yes, lets that one shell in, asks 30 questions and shuts the door again. With `gpt-5.4-mini` the estimate is about 0.58 US dollars and never more than 3.00. It leaves `azure-ask.json` to download. `bash owner.sh measure` does this after the two readers.

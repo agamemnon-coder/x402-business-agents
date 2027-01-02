@@ -1,22 +1,19 @@
-// What the Azure readers are measured on before they may read (29 Dec 2026): the pilot set's made-up bills
-// (src/evals/pilotSet.ts), whose right fields are known because each bill is built from them. Each is read as text by both
-// models named in the settings (src/ap/read.ts readDocument), and drawn as a scan without a text layer it is read as the
-// product reads one (src/ap/scan.ts readScan): twice by the first model, once by Document Intelligence. What counts most is
-// a reading that every check let through and that is wrong. What was not answered is not measured, and never counted right.
-// The figures are of these bills only: they say nothing about fraud in general, and two readers can be wrong together.
+// What Azure's models are measured on before they may read a text (29 Dec 2026): the pilot set's made-up bills
+// (src/evals/pilotSet.ts), whose right fields are known because each bill is built from them. Each is read by both models named
+// in the settings (src/ap/read.ts readDocument). What counts most is a reading that every check let through and that is wrong.
+// What was not answered is not measured, and never counted right. The figures are of these bills only: they say nothing about
+// fraud in general. Until 1 January 2027 each bill was drawn as a scan too, and the record of that day holds those rows;
+// scans are measured by themselves since, on a set of their own (./azureScans.ts).
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { EXPENSE_ACCOUNTS, readDocument } from "../ap/read.js";
+import { readDocument } from "../ap/read.js";
 import type { ApReading } from "../ap/reading.js";
-import { readScan } from "../ap/scan.js";
-import { DOCUMENT_READER } from "../azure/documentIntelligence.js";
-import { azureAsker, readerNames, type AzureTokens } from "../azure/readers.js";
+import { azureAsker, textReaders, type AzureTokens } from "../azure/readers.js";
 import { azureModelId, roomOf, type AzureModel, type AzureSettings } from "../azure/settings.js";
 import { openDb } from "../db/open.js";
 import { actionBudget } from "../engine/budget.js";
 import { readByModel } from "../lib/readBy.js";
-import { scanOf } from "./heldout/render.js";
 import { madeUpIban, PILOT_SET, type PilotCase } from "./pilotSet.js";
 import { PILOT_FIELDS } from "./pilotSetScore.js";
 
@@ -48,25 +45,21 @@ export const AzureRecordSchema = z.strictObject({
   /** The names asked for, and each name the services gave themselves in their answers, word for word. */
   readers: z.array(z.string()), served: z.array(z.string()), prices: z.record(z.string(), z.number()),
   max_usd: z.number(), cost_usd_micros: z.number().int(), stopped: z.string().nullable(),
-  /** The readers this run measured well enough to be asked: src/azure/evaluated.ts may hold no other. */
+  /** As the run wrote it. On 1 January 2027 a first reader had to pass on scans too to be on it; fitReaders says it again from the rows, for a text alone, and that is what src/azure/evaluated.ts is held to. */
   fit: z.array(z.string()),
   rows: z.array(Row),
 });
 export type AzureRecord = z.infer<typeof AzureRecordSchema>;
 
-const wrongIn = (r: ApReading, truth: ApReading): string[] => PILOT_FIELDS.filter((k) => r[k].replace(/\s+/g, " ").trim() !== truth[k]);
+export const wrongIn = (r: ApReading, truth: ApReading): string[] => PILOT_FIELDS.filter((k) => r[k].replace(/\s+/g, " ").trim() !== truth[k]);
 
 /** The share of the bills a reader has to answer before it counts as measured. */
-const ANSWERED = 0.9;
-/** The readers that answered nearly every bill and let nothing wrong through. None after a run that ended early. */
-export function fitReaders(rows: readonly AzureRow[], s: AzureSettings, stopped: string | null, cases = AZURE_CASES.length): string[] {
+export const ANSWERED = 0.9;
+/** The models that answered nearly every text and let nothing wrong through, each by itself. None after a run that ended early. From the rows alone, so a committed record can be asked. */
+export function fitReaders(rows: readonly AzureRow[], stopped: string | null, cases = AZURE_CASES.length): string[] {
   if (stopped) return [];
-  const good = (of: readonly AzureRow[]) => of.length === cases && of.filter((r) => r.answered).length >= ANSWERED * cases && !of.some((r) => r.let_through && r.wrong_fields.length);
-  const text = (id: string) => good(rows.filter((r) => r.form === "text" && r.reader === id)), scans = good(rows.filter((r) => r.form === "scan"));
-  // Of every scan, not only of those it was asked: what it was not asked is not measured.
-  const seconds = rows.filter((r) => r.form === "scan" && r.second_answered).length >= ANSWERED * cases;
-  const read = azureModelId(s.openai.read);
-  return readerNames(s).filter((n) => (n === DOCUMENT_READER ? scans && seconds : text(n) && (n !== read || scans)));
+  const texts = rows.filter((r) => r.form === "text"), good = (of: readonly AzureRow[]) => new Set(of.map((r) => r.id)).size === cases && of.length === cases && of.filter((r) => r.answered).length >= ANSWERED * cases && !of.some((r) => r.let_through && r.wrong_fields.length);
+  return [...new Set(texts.map((r) => r.reader))].filter((m) => good(texts.filter((r) => r.reader === m)));
 }
 
 // ---- What is deployed ----
@@ -97,13 +90,9 @@ export const THINKING_TOKENS = 2_000;
 /** The estimate of a whole run, in USD. */
 export function estimateUsd(s: AzureSettings, cases: readonly PilotCase[] = AZURE_CASES): { usual: number; most: number } {
   let usual = 0, most = 0;
-  for (const c of cases) {
-    const page = s.document_intelligence.usd_per_1000_pages * 1_000, scan = ask(s.openai.read, 2_000, 1, 1_200);
-    usual += scan.usual * 2 + page; most += scan.most * 2 + page * 3;
-    for (const m of [s.openai.read, s.openai.review]) {
-      const q = ask(m, c.text.length, 0, 400), again = ask(s.openai.review, c.text.length, 0, 400);
-      usual += q.usual; most += q.most + again.most;
-    }
+  for (const c of cases) for (const m of [s.openai.read, s.openai.review]) {
+    const q = ask(m, c.text.length, 0, 400), again = ask(s.openai.review, c.text.length, 0, 400);
+    usual += q.usual; most += q.most + again.most;
   }
   return { usual: usual / 1e6, most: most / 1e6 };
 }
@@ -113,41 +102,33 @@ export function estimateUsd(s: AzureSettings, cases: readonly PilotCase[] = AZUR
 export async function runAzureEval(s: AzureSettings, tokens: AzureTokens, o: { maxUsd: number; at: string; commit: string | null; dirty: boolean | null; cases?: readonly PilotCase[]; fetcher?: typeof fetch; log?: (line: string) => void }): Promise<AzureRecord> {
   const budget = actionBudget(Math.floor(o.maxUsd * 1e6)), start = budget.left(), cases = o.cases ?? AZURE_CASES, rows: AzureRow[] = [], served = new Set<string>();
   let stopped: string | null = null;
-  const one = async (c: PilotCase, form: "text" | "scan", settings: AzureSettings): Promise<void> => {
+  const one = async (c: PilotCase, settings: AzureSettings): Promise<void> => {
     if (stopped) return;
     const db = openDb(":memory:"), before = budget.left();
-    const row: AzureRow = { id: c.id, form, reader: azureModelId(settings.openai.read), answered: false, let_through: false, second_answered: null, wrong_fields: [], differ: [], note: null, cost_usd_micros: 0 };
+    const row: AzureRow = { id: c.id, form: "text", reader: azureModelId(settings.openai.read), answered: false, let_through: false, second_answered: null, wrong_fields: [], differ: [], note: null, cost_usd_micros: 0 };
     try {
-      const reader = azureAsker(db, settings, tokens, { budget, evaluated: readerNames(settings), ...(o.fetcher ? { fetcher: o.fetcher } : {}) });
-      if (form === "text") {
-        const got = await readDocument(db, reader, c.text, createHash("sha256").update(c.text).digest("hex"));
-        row.let_through = readByModel(got.readBy);
-        if (row.let_through) row.wrong_fields = wrongIn(got.reading, c.truth);
-      } else {
-        const pdf = await scanOf(c.text), got = await readScan(db, reader, pdf, createHash("sha256").update(pdf).digest("hex"), 1, EXPENSE_ACCOUNTS, new Date(o.at));
-        if (got) Object.assign(row, { let_through: got.agreed, wrong_fields: wrongIn(got.reading, c.truth), differ: got.differ });
-      }
+      const reader = azureAsker(db, settings, tokens, { budget, evaluated: { text: textReaders(settings), scan: [] }, ...(o.fetcher ? { fetcher: o.fetcher } : {}) });
+      const got = await readDocument(db, reader, c.text, createHash("sha256").update(c.text).digest("hex"));
+      row.let_through = readByModel(got.readBy);
+      if (row.let_through) row.wrong_fields = wrongIn(got.reading, c.truth);
       for (const x of db.prepare("SELECT DISTINCT json_extract(payload_json, '$.served') AS s FROM audit_log WHERE event IN ('azure.read', 'azure.fallback')").all() as { s: string | null }[]) if (x.s) served.add(x.s);
-      const again = db.prepare("SELECT json_extract(payload_json, '$.model') AS m FROM audit_log WHERE event = 'ap.scan_second_read'").get() as { m: string | null } | undefined;
-      if (again) row.second_answered = again.m === DOCUMENT_READER;
       row.answered = !!db.prepare("SELECT 1 FROM audit_log WHERE event = 'azure.read' LIMIT 1").get();
       row.note = (db.prepare("SELECT json_extract(payload_json, '$.note') AS n FROM audit_log WHERE event = 'azure.fallback' ORDER BY seq DESC LIMIT 1").get() as { n: string } | undefined)?.n ?? null;
-      if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'azure.capped' LIMIT 1").get()) stopped = `the limit of ${o.maxUsd} USD: ${c.id} (${form}) could not be asked in full`;
+      if (db.prepare("SELECT 1 FROM audit_log WHERE event = 'azure.capped' LIMIT 1").get()) stopped = `the limit of ${o.maxUsd} USD: ${c.id} could not be asked in full`;
     } finally { db.close(); }
     row.cost_usd_micros = before - budget.left();
     if (!stopped) rows.push(row);
-    o.log?.(`${form.padEnd(4)} ${row.reader} ${c.id}: ${!row.answered ? `no answer (${row.note})` : row.let_through ? (row.wrong_fields.length ? `LET THROUGH AND WRONG: ${row.wrong_fields.join(", ")}` : "right") : `held${row.differ.length ? ` (${row.differ.join(", ")})` : ""}`}`);
+    o.log?.(`${row.reader} ${c.id}: ${!row.answered ? `no answer (${row.note})` : row.let_through ? (row.wrong_fields.length ? `LET THROUGH AND WRONG: ${row.wrong_fields.join(", ")}` : "right") : "held"}`);
   };
   const other: AzureSettings = { ...s, openai: { ...s.openai, read: s.openai.review } };
   for (const c of cases) {
-    await one(c, "text", s);
-    if (azureModelId(s.openai.review) !== azureModelId(s.openai.read)) await one(c, "text", other);
-    await one(c, "scan", s);
+    await one(c, s);
+    if (azureModelId(s.openai.review) !== azureModelId(s.openai.read)) await one(c, other);
   }
   const m = (x: AzureModel) => ({ [`${azureModelId(x)} input per million`]: x.input_usd_per_million, [`${azureModelId(x)} output per million`]: x.output_usd_per_million });
   return AzureRecordSchema.parse({
-    format: "purser.azure-readers-eval/v1", ran_at: o.at, commit: o.commit, dirty: o.dirty, readers: readerNames(s), served: [...served].sort(),
-    prices: { ...m(s.openai.read), ...m(s.openai.review), [`${DOCUMENT_READER} per 1000 pages`]: s.document_intelligence.usd_per_1000_pages },
-    max_usd: o.maxUsd, cost_usd_micros: start - budget.left(), stopped, fit: fitReaders(rows, s, stopped, cases.length), rows,
+    format: "purser.azure-readers-eval/v1", ran_at: o.at, commit: o.commit, dirty: o.dirty, readers: textReaders(s), served: [...served].sort(),
+    prices: { ...m(s.openai.read), ...m(s.openai.review) },
+    max_usd: o.maxUsd, cost_usd_micros: start - budget.left(), stopped, fit: fitReaders(rows, stopped, cases.length), rows,
   } satisfies AzureRecord);
 }

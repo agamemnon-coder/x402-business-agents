@@ -207,7 +207,7 @@ ${/** An invoice's page (#/invoices/AP-…, and /<step> of its thread; a step no
  *  late (docs/portal-parts.md); the thread stands under its head and carries what happened, each fact in its own step. */""}
 function invoiceThread(id,step){const live=running();TH=null;TH_SAID={id};askContext('/invoices/'+encodeURIComponent(id));
   const got=threadCard({id},step).catch(()=>null);return async()=>{const c=await got;if(!live())return;if(!c){threadSay(id,{look:{x:null,o:{}}});return}
-  const v=view(),head=[...v.children].find((n)=>n.classList.contains('dhead'));if(!head)return;head.after(c);TH=c;c.tell();
+  const v=view(),head=[...v.children].find((n)=>n.classList.contains('dhead'));if(!head)return;const first=head.nextElementSibling;${/* Under what was worked out of it, where that stands (./consoleCase.ts). */""}(first&&first.id==='case'?first:head).after(c);TH=c;c.tell();
   ${/* One lifted sheet on a page: the payment that waits for this person. */""}
   const lift=()=>{const b=$('#pay'),on=b&&(b.classList.contains('next')||b.querySelector('.btn.sign'));if(b)b.classList.toggle('lift',!!on)};lift();
   ${/* The page draws its head again when something happened; only another state is worth reading the records again. */""}

@@ -45,7 +45,7 @@ export async function talkRig(o: { voice: boolean; model: boolean; port?: number
     headers.set("cf-connecting-ip", `203.0.113.${visitor}`);
     const a = await c.fetch(u.href, { method: q.method!, headers, ...(body.length ? { body: Buffer.concat(body) } : {}) });
     r.writeHead(a.status, Object.fromEntries(a.headers)); if (a.body) for await (const p of a.body as unknown as AsyncIterable<Uint8Array>) r.write(p); r.end();
-  })().catch((e: unknown) => { r.writeHead(500); r.end(String(e)); }); }).listen(o.port ?? 0, "127.0.0.1");
+  })().catch((e: unknown) => { console.error(e); r.writeHead(500); r.end("the test server failed: see its output"); }); }).listen(o.port ?? 0, "127.0.0.1");
   await new Promise((ok) => http.once("listening", ok));
   const url = `http://127.0.0.1:${(http.address() as AddressInfo).port}`;
   c.env.origin = url;

@@ -1,7 +1,7 @@
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.7",
-  "serialNumber": "urn:uuid:b5bc5d8c-ef91-5a92-bee9-578325eeac26",
+  "serialNumber": "urn:uuid:3d95ebf5-3b99-5d5a-b8cd-cf23312e0a50",
   "version": 1,
   "metadata": {
     "component": {
@@ -99,6 +99,9 @@
             "location": "src/ap/autopilot.ts"
           },
           {
+            "location": "src/ap/caseLedger.ts"
+          },
+          {
             "location": "src/ap/checkerAgent.ts"
           },
           {
@@ -115,6 +118,9 @@
           },
           {
             "location": "src/ap/letInSigned.ts"
+          },
+          {
+            "location": "src/ap/ownReading.ts"
           },
           {
             "location": "src/ap/payerAgent.ts"
@@ -345,6 +351,9 @@
             "location": "src/evals/azureReaders.ts"
           },
           {
+            "location": "src/evals/azureScans.ts"
+          },
+          {
             "location": "src/evals/heldout/generate.ts"
           },
           {
@@ -358,6 +367,9 @@
           },
           {
             "location": "src/evals/packageBench.ts"
+          },
+          {
+            "location": "src/evals/scanSet.ts"
           },
           {
             "location": "src/evals/series.ts"
@@ -814,6 +826,12 @@
           },
           {
             "location": "cloud/src/approveView.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
+          },
+          {
+            "location": "cloud/src/askKeyPage.ts"
           },
           {
             "location": "cloud/src/blobSweep.ts"
@@ -1816,6 +1834,9 @@
           },
           {
             "location": "src/passkey/pqClient.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
           },
           {
             "location": "cloud/src/engine/fileKey.ts"
@@ -4321,6 +4342,9 @@
             "location": "src/evals/packageBench.ts"
           },
           {
+            "location": "src/evals/scanSet.ts"
+          },
+          {
             "location": "src/evidence/intent.ts"
           },
           {
@@ -4550,6 +4574,9 @@
           },
           {
             "location": "cloud/src/ask/page.ts"
+          },
+          {
+            "location": "cloud/src/askKey.ts"
           },
           {
             "location": "cloud/src/awxPlatform.ts"

@@ -17,6 +17,7 @@ import { ownBankState } from "../payouts/ownBank.js";
 import { openBatchOf } from "../policy/batchLines.js";
 import { accountTokens, withAccountToken } from "../ap/accountToken.js";
 import { strayLines } from "../ap/strayLines.js";
+import { caseOf } from "../ap/caseLedger.js";
 import { publicInvoice } from "../ap/public.js";
 import { ledgerHistory } from "../ap/checks.js";
 import { isOwnBill, ownCheckStands, ownDebit } from "../ap/ownBills.js";
@@ -177,7 +178,7 @@ export function batchesFor(db: DB, state: CloudState, opts: { now?: Date; maxDoc
     return {
       id: i.id, vendor: i.vendor, invoice_no: i.invoice_no, due_date: i.due_date, currency: i.currency, total: i.total, status, doc_sha256: i.doc_sha256,
       // The reading masked (last four and the account's token or mark): neither the full account nor its hash leaves the runner (seam review L2).
-      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...((l) => (l.length ? { unmatched_lines: l } : {}))(lines(i)), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
+      received_at: i.received_at, updated_at: i.updated_at, body: { ...accountSent(publicInvoice(i)), ...(batch ? { in_batch: batch } : {}), ...((c) => (c ? { case: { step: c.step, by: c.by, says: c.says } } : {}))(caseOf(db, i, "")), ...((l) => (l.length ? { unmatched_lines: l } : {}))(lines(i)), ...(isOwnBill(i) ? { own_checked: ownCheckStands(db, i, new Date(now), history), ...((d) => (d === undefined ? {} : { own_debit: d }))(ownDebit(db, i, debits)) } : {}), ...(own ? { status, status_words: ownBankWords(own, "en"), review_note: `${ownBankWords(own, "en")}: the CFO signed it, and it became a file for the company's own bank.`, own_bank: own } : {}) } as unknown as Record<string, unknown>,
     };
   });
   const billOf = billOfPayout(db, invoices);

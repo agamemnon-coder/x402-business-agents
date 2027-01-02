@@ -16,7 +16,7 @@ param values object
 param tell string
 @description('Whether the whole internet may reach the server. Only then does Azure Monitor look at it from outside.')
 param open bool
-@description('The setup image, by its digest, for the jobs of the fraud lab, of the audit logs\' copy and of the backup. Empty while all of them are off.')
+@description('The setup image, by its digest, for the jobs of the fraud lab, of the audit logs\' copy, of the backup and of the look at Microsoft\'s findings. Empty while all of them are off.')
 param setupImage string = ''
 param location string = resourceGroup().location
 
@@ -80,6 +80,25 @@ module backup 'services/backup.bicep' = if (contains(on, 'backup')) {
   }
 }
 
+module defence 'services/defence.bicep' = if (contains(on, 'defence')) {
+  name: 'part-defence'
+  dependsOn: [sentinel, backup] // its rules stand on the first, and what it copies is the second's
+  params: {
+    location: location
+    tags: union(tags, { part: 'defence' })
+    blobsAccount: names.blobs
+    registryName: names.registry
+    workspaceName: names.logs
+    serverIdentity: names.server
+    image: setupImage
+    environmentName: names.environment
+    outside: values.?defence.?outside ?? true
+    backups: contains(on, 'backup')
+    outsideVault: names.outside
+    site: 'https://${names.app}.${environment.properties.defaultDomain}'
+  }
+}
+
 module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
   name: 'part-readers'
   params: {
@@ -88,6 +107,7 @@ module readers 'services/readers.bicep' = if (contains(on, 'readers')) {
     read: values.?readers.?read ?? {}
     review: values.?readers.?review ?? {}
     usdPer1000Pages: values.?readers.?usdPer1000Pages ?? 1
+    scan: values.?readers.?scan ?? 'review review'
     deploymentType: values.?readers.?deploymentType ?? 'DataZoneStandard'
     appsSubnetId: network::apps.id
     from: values.?readers.?from ?? []
@@ -191,6 +211,7 @@ module teams 'services/teams.bicep' = if (contains(on, 'teams')) {
     messages: values.?teams.?messages ?? true
     botLocation: values.?teams.?where ?? 'westeurope'
     botName: 'purser-${uniqueString(resourceGroup().id)}'
+    host: '${names.app}.${environment.properties.defaultDomain}'
     serverId: server.id
     serverClientId: server.properties.clientId
     serverPrincipalId: server.properties.principalId
@@ -257,6 +278,7 @@ output settings array = concat(
   empty(intersection(on, ['sentinel', 'load'])) ? [] : [{ name: 'AZURE_BESIDE', value: join(intersection(on, ['sentinel', 'load']), ' ') }],
   monitor.?outputs.settings ?? [],
   backup.?outputs.settings ?? [],
+  defence.?outputs.settings ?? [],
   readers.?outputs.settings ?? [],
   ask.?outputs.settings ?? [],
   speech.?outputs.settings ?? [],
@@ -283,13 +305,19 @@ output settings array = concat(
   events.?outputs.settings ?? [],
   contains(on, 'events') ? [{ name: 'AZURE_EVENTS_STATE', secretRef: 'azure-events-state' }] : [],
   teams.?outputs.env ?? [],
-  // No service of Azure's: these three are a switch in the server.
+  // No service of Azure's: these four are a switch in the server.
   contains(on, 'copilot') ? [{ name: 'PURSER_AZURE_COPILOT', value: 'on' }] : [],
   contains(on, 'about') ? [{ name: 'AZURE_ABOUT_PAGE', value: 'on' }] : [],
   contains(on, 'live')
     ? [
         { name: 'AZURE_LIVE_COMPANY', value: values.?live.?company ?? '' }
         { name: 'AZURE_LIVE_DAY', value: string(values.?live.?day ?? 40) }
+      ]
+    : [],
+  contains(on, 'openCompany')
+    ? [
+        { name: 'AZURE_OPEN_COMPANY', value: values.?openCompany.?company ?? '' }
+        { name: 'AZURE_OPEN_DAY', value: string(values.?openCompany.?day ?? 12) }
       ]
     : [],
   empty(values.?companies ?? []) ? [] : [{ name: 'PURSER_AZURE_MADE_UP_COMPANIES', value: join(values.companies, ',') }]

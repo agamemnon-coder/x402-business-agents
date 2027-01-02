@@ -74,6 +74,8 @@ export const FREEZE_THROUGH: ReadonlySet<string> = new Set([
   "POST /v1/company/own-read/withdraw",
   // The CFO's own no (./cfoStop.ts): a new key's waiting time does not stand still while the freeze does.
   "POST /v1/auth/cfo-stop/challenge", "POST /v1/auth/cfo-stop",
+  // Asking a colleague in a call for their key, and their answer (./askKey.ts): no money, no access, and never more needed than then.
+  "POST /v1/its-me", "POST /v1/its-me/{id}", "POST /v1/its-me/answer/{id}",
   "POST /v1/security/devices/lost/challenge", "POST /v1/security/devices/lost",
   "POST /v1/agents/passports/{id}/revoke", "POST /v1/agents/delegations/{sha256}/revoke", "POST /v1/headless/delegations/{id}/revoke", "POST /v1/headless/auditor-links/{id}/revoke",
   "POST /v1/cards/actions", "POST /v1/cards/actions/{id}/sign",

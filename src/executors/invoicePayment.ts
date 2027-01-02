@@ -48,7 +48,7 @@ import { guardHoldRefusal } from "../policy/guardHold.js";
 import { answered, billOf, conversionUnanswered, unansweredRefusal } from "../policy/conversions.js";
 import { invoiceRefusal } from "../policy/letGo.js";
 import { askedFirst, asksFirst } from "./beforeCreate.js";
-import { convertOnce, sentBeforeExchange } from "./convertOnce.js";
+import { convertOnce, noteExchangeMissing, sentBeforeExchange } from "./convertOnce.js";
 import { sanctionsCreateHold } from "../compliance/sanctions/gate.js";
 import { SUBMIT_SEAL, submitSealRefusal, windowOver } from "../policy/submitSeal.js";
 import { payeeAtBankRefusal } from "../policy/payeeAtBank.js";
@@ -228,6 +228,7 @@ async function runInvoicePayment(db: DB, rail: AirwallexRail, sim: SandboxSim | 
     }
     // Step 2: the payout, under its own request_id (the transfers row is its outbox entry). Step 3: its settlement.
     const transfer = await step(db, proposalId, 2, "transfer", terms.transfer_request_id, () => submitTransfer(db, rail, terms, sha, now, feeRetry, there), now);
+    if (unconverted) noteExchangeMissing(db, terms, transfer.id, now());
     // The answer to the create, or to a look-up, is this payment and no other before anything is settled or booked. One that
     // waits for a person at Airwallex moves nothing; the follow-up (src/payouts/follow.ts) compares it each time it reads it.
     if (transfer.status !== "IN_APPROVAL") refuseOtherTransfer(db, proposalId, transfer);

@@ -1365,7 +1365,8 @@ function drawResult(box,r,ms){
     if(inv.total)ul.append(el('li','next',[icon('arrow-right',15),el('span','',fill(alone?C.work.aloneNeeded:C.work.signNeeded,{money:cash(inv.currency,inv.total)}))]));
     if(ul.children.length)box.append(ul);
     ${/* The terms are prepared while the visitor reads this answer (try-fixes, 13 Nov: 4 to 6 s on the next screen
-       before anything could be signed): filing them for approval moves no money; only the passkey's signature does. */""}
+       before anything could be signed): filing them for approval moves no money; only the passkey's signature does.
+       Nobody pressed anything here, so it does not say so: what only a model read waits for that signature (src/ap/pay.ts). */""}
     if(!(inv.proposal&&inv.proposal.status==='PENDING_APPROVAL')&&!PREP.has(inv.id))PREP.set(inv.id,api('POST','/v1/engine/invoices/'+encodeURIComponent(inv.id)+'/pay'));
     ${/* 16 Nov (review): within the limit, the agents may still decline to pay alone (the answer has no alone): then the
        screen says what happens next, the CFO's signature, before the button is pressed. */""}
@@ -1377,7 +1378,7 @@ function drawResult(box,r,ms){
          request filed above (PREP); its answer goes straight to the books. Anything else: the approve screen, as before. */""}
       if(main.classList.contains('asking'))return;
       main.textContent=C.pay.paying;main.classList.add('asking');
-      const req=PREP.get(inv.id)||api('POST','/v1/engine/invoices/'+encodeURIComponent(inv.id)+'/pay');PREP.delete(inv.id);
+      const req=PREP.get(inv.id)||api('POST','/v1/engine/invoices/'+encodeURIComponent(inv.id)+'/pay',{pressed:true});PREP.delete(inv.id);
       req.then((r)=>{
         if(S.screen!=='work')return;
         const p=r&&r.status===200&&r.json&&r.json.proposal;

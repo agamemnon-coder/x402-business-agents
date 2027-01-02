@@ -98,6 +98,8 @@ async function look(name: string, o: View): Promise<void> {
     const at = tab.locator(`.row[data-id="${o.one}"]`);
     if (!(await at.isVisible())) await tab.locator("summary").click();
     await at.click();
+    // The pointer now lies on whatever opened under it: a button halfway to its hover colour is measured as neither.
+    await page.mouse.move(1, 1); await tab.waitForTimeout(300);
     await tab.waitForFunction(() => !!document.querySelector(".one .of-pi"), undefined, { timeout: 15_000 });
     const lit = await tab.evaluate(() => [...document.querySelectorAll<HTMLElement>("[aria-current=true]")].map((e) => e.dataset.id));
     ok(lit.join() === o.one, `${name}: one row is the chosen one`, lit.join());
@@ -188,6 +190,12 @@ for (const e of ["proposal.created", "proposal.approved", "proposal.executing", 
 for (const [name, o] of [["may-be-paid-desktop", { width: 1366, height: 860 }], ["may-be-paid-phone-dark", { width: 390, height: 844, phone: true, theme: "dark" as const }]] as const) await look(name, { ...o, token, one: "AP-1011", then: async (_page, tab) => {
   const says = await tab.locator(".one").innerText(), red = await tab.evaluate(() => { const no = getComputedStyle(document.documentElement).getPropertyValue("--red").trim(), p = document.createElement("i"); p.style.color = no; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return [...document.querySelectorAll(".one .so,.one .of-tag,.row.unsure *")].filter((e) => getComputedStyle(e).color === c).length; });
   ok(/Misschien al betaald/.test(says) && /Kijk eerst bij de bank/.test(says) && !/Tegengehouden/.test(says) && !red, `${name}: what may be paid already says so, and nothing of it is red`, says.slice(0, 300));
+} });
+// The own bank sent the money back: what is known, with its day, and what to do. Not red, not called stopped, and no date that asks to pay it.
+await invoice(c, A.id, "AP-1012", { status: "bank_file", vendor: "Houtzagerij Van Gelder", total: "860.00", due: "2026-11-03", doc: "d1", reading: { invoice_no: "VG-311", issue_date: "2026-10-20", subtotal: "710.74", tax: "149.26", iban: "…4417" }, more: { read_by: "parser", own_bank: { state: "returned", on: "2026-11-06" } } });
+for (const [name, o] of [["sent-back-desktop", { width: 1366, height: 860 }], ["sent-back-phone-dark", { width: 390, height: 844, phone: true, theme: "dark" as const }]] as const) await look(name, { ...o, token, one: "AP-1012", then: async (_page, tab) => {
+  const says = await tab.locator(".one").innerText(), red = await tab.evaluate(() => { const no = getComputedStyle(document.documentElement).getPropertyValue("--red").trim(), p = document.createElement("i"); p.style.color = no; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return [...document.querySelectorAll(".one .so,.one .of-tag,.row.sent_back *")].filter((e) => getComputedStyle(e).color === c).length; });
+  ok(/Teruggestuurd door je bank/.test(says) && /op 6 nov 2026\. Kijk bij je bank voordat je hem opnieuw betaalt/.test(says) && !/Tegengehouden|niet betaald|verviel/i.test(says) && !red, `${name}: what the bank sent back says so, and nothing of it is red`, says.slice(0, 300));
 } });
 await browser.close(); t.off(); c.close();
 console.log(failed ? `${failed} failed` : "all well");

@@ -376,6 +376,8 @@
     "breach:drill": "tsx --require ./test/support/no-network.cjs scripts/breach-drill.ts",
     "azure:exercise": "tsx scripts/azure-exercise.ts",
     "eval:azure-readers": "tsx src/cli/azureReadersEval.ts",
+    "eval:azure-scans": "tsx src/cli/azureScansEval.ts",
+    "eval:azure-agents": "tsx src/cli/azureAgentsEval.ts",
     "eval:azure-ask": "tsx src/cli/azureAskEval.ts",
     "evals:series": "tsx scripts/evals-series.ts",
     "evals:manifest": "tsx --require ./test/support/no-network.cjs scripts/evals-manifest.ts",

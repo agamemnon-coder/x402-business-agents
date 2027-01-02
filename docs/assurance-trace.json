@@ -459,7 +459,7 @@
         },
         {
           "file": "src/payouts/openBatches.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "e839d6fc4eb9944cf7eed7320ff57bcd8f0904c6",
           "release": null
         },
         {
@@ -505,7 +505,7 @@
       "files": [
         {
           "file": "src/claude/reader.ts",
-          "last_commit": "c4100cb9cf3774bea075201a6b4e89d5b788d338",
+          "last_commit": "aeaa2e8ffcc938e09c417e592df406f6361ab898",
           "release": null
         },
         {
@@ -586,12 +586,12 @@
       "files": [
         {
           "file": "src/agents/loop.ts",
-          "last_commit": "33e396e3d2cfc2cdf53b1be758d72c7ddee41552",
+          "last_commit": "affe193d8ffa52046c8bb9ef571943b85718e1db",
           "release": null
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "a44c60fb0a9e4c083521f4ffdce181198d9c7d4d",
+          "last_commit": "819662b798cd22d375d816bf42aca9b39b0e347f",
           "release": null
         },
         {
@@ -601,7 +601,7 @@
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "b68791c3ea026fa7184dc002578a4e6a39a2e02b",
           "release": null
         },
         {
@@ -817,12 +817,12 @@
         },
         {
           "file": "src/ap/checkerCore.ts",
-          "last_commit": "a44c60fb0a9e4c083521f4ffdce181198d9c7d4d",
+          "last_commit": "819662b798cd22d375d816bf42aca9b39b0e347f",
           "release": null
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "fb34d5f8cbf359eb34bb8471f74d71d88d2e353b",
+          "last_commit": "98f40ba296f5b0e93e59e4912481c91ece14e199",
           "release": null
         },
         {
@@ -913,8 +913,8 @@
       "files": [
         {
           "file": "src/executors/policyChange.ts",
-          "last_commit": "5d21ec4ada6aaf7ff6e1b1afbbebe94d03486029",
-          "release": "v2.1.0"
+          "last_commit": "1def366fab32b966187b8377b32f4b53a6cbe55b",
+          "release": null
         },
         {
           "file": "src/policy/personStop.ts",
@@ -923,11 +923,11 @@
         },
         {
           "file": "src/policy/rules.ts",
-          "last_commit": "b39eb44c49a723926737177342327897c67ca1f8",
-          "release": "v2.1.0"
+          "last_commit": "13cb86ff11e61112dc6bf21d3ad44556a3be7f99",
+          "release": null
         }
       ],
-      "shipped": true
+      "shipped": false
     },
     {
       "invariant": "A held invoice has two ways out, and carrying on only ends the hold.",
@@ -964,12 +964,12 @@
         },
         {
           "file": "src/ap/inbox.ts",
-          "last_commit": "fb34d5f8cbf359eb34bb8471f74d71d88d2e353b",
+          "last_commit": "98f40ba296f5b0e93e59e4912481c91ece14e199",
           "release": null
         },
         {
           "file": "src/lib/holdClear.ts",
-          "last_commit": "82bef794dc081b5644cfc12ee4af800f33fe19e8",
+          "last_commit": "a8545330d4467719c6fbd2fd132c2239eb056efc",
           "release": null
         }
       ],
@@ -1011,7 +1011,7 @@
         },
         {
           "file": "cloud/src/engine/routes.ts",
-          "last_commit": "c13109f3b1fe0917af57803f8192f2d903b2fa7f",
+          "last_commit": "34d2e8558bbd6cb7944aa7982a82bf7349d0e675",
           "release": null
         }
       ],
@@ -1118,7 +1118,7 @@
         },
         {
           "file": "src/executors/replaceFailed.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "76f7f1ee31ddf83d6faacaf5b490b271860ff5de",
           "release": null
         },
         {
@@ -1187,27 +1187,27 @@
       "files": [
         {
           "file": "src/ap/pay.ts",
-          "last_commit": "0042b7e987012be425a97f581ef104ce90958ca1",
+          "last_commit": "34d2e8558bbd6cb7944aa7982a82bf7349d0e675",
           "release": null
         },
         {
           "file": "src/executors/airwallexBatch.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "b68791c3ea026fa7184dc002578a4e6a39a2e02b",
           "release": null
         },
         {
           "file": "src/executors/invoicePayment.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "0b7572369d5b0e2153bb763a93e8e04301b8ac35",
           "release": null
         },
         {
           "file": "src/executors/replaceFailed.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "76f7f1ee31ddf83d6faacaf5b490b271860ff5de",
           "release": null
         },
         {
           "file": "src/executors/supplierPayment.ts",
-          "last_commit": "973d875dd893dc14ba0b197acdddce05b319f380",
+          "last_commit": "0b7572369d5b0e2153bb763a93e8e04301b8ac35",
           "release": null
         },
         {
@@ -1284,8 +1284,8 @@
       "files": [
         {
           "file": "src/executors/policyChange.ts",
-          "last_commit": "5d21ec4ada6aaf7ff6e1b1afbbebe94d03486029",
-          "release": "v2.1.0"
+          "last_commit": "1def366fab32b966187b8377b32f4b53a6cbe55b",
+          "release": null
         },
         {
           "file": "src/guard/guard.ts",
@@ -1319,11 +1319,66 @@
         },
         {
           "file": "src/policy/rules.ts",
-          "last_commit": "b39eb44c49a723926737177342327897c67ca1f8",
-          "release": "v2.1.0"
+          "last_commit": "13cb86ff11e61112dc6bf21d3ad44556a3be7f99",
+          "release": null
         }
       ],
-      "shipped": true
+      "shipped": false
+    },
+    {
+      "invariant": "An invoice is paid with nobody pressing anything only inside a rule the CFO signed, and it goes round nothing.",
+      "enforced": [
+        {
+          "fn": "selfPayInForce",
+          "file": "src/policy/selfPayInForce.ts"
+        },
+        {
+          "fn": "selfPayRefusal",
+          "file": "src/engine/selfPay.ts"
+        },
+        {
+          "fn": "afterFiled",
+          "file": "cloud/src/selfPayRun.ts"
+        },
+        {
+          "fn": "keptSelfPay",
+          "file": "cloud/src/engine/selfPayKept.ts"
+        }
+      ],
+      "tests": [
+        "test/self-pay-rule.test.ts",
+        "test/self-pay.test.ts",
+        "test/self-pay-strict.test.ts",
+        "test/self-pay-sandbox.test.ts",
+        "test/self-pay-own-reading.test.ts"
+      ],
+      "ci_jobs": [
+        "test"
+      ],
+      "records": [],
+      "files": [
+        {
+          "file": "cloud/src/engine/selfPayKept.ts",
+          "last_commit": "26cc3d470f0c17b8efb07a4c40c59283da466603",
+          "release": null
+        },
+        {
+          "file": "cloud/src/selfPayRun.ts",
+          "last_commit": "13cb86ff11e61112dc6bf21d3ad44556a3be7f99",
+          "release": null
+        },
+        {
+          "file": "src/engine/selfPay.ts",
+          "last_commit": "a9bb56dbec4218bc09e252be568b83f8d4cc821a",
+          "release": null
+        },
+        {
+          "file": "src/policy/selfPayInForce.ts",
+          "last_commit": "1def366fab32b966187b8377b32f4b53a6cbe55b",
+          "release": null
+        }
+      ],
+      "shipped": false
     }
   ]
 }

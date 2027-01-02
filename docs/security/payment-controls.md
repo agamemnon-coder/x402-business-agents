@@ -2,15 +2,15 @@
 
 <a href="../../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../assets/brand/purser-mark-dark.svg"><img src="../assets/brand/purser-mark.svg" alt="Purser" width="64" height="64"></picture></a>
 
-# Payment controls: secure time, a second channel, payee cooling-off
+# Payment controls: secure time, a second channel, payee cooling-off, and paid by itself
 
 **Three controls at the execution guard, each against an attack that a valid passkey signature does not stop: a clock set back, a page that showed other terms, and a fraudster's new bank account.**
 
-[Secure time](#1-secure-time-roughtime) · [Second channel](#2-a-second-channel-for-large-payments) · [Payee cooling-off](#3-new-payee-cooling-off) · [Where the time is measured](#where-the-time-is-measured) · [A bill the supplier collects](#a-bill-the-supplier-collects-itself) · [Policy keys](#policy-keys) · [Residual risks](#residual-risks)
+[Secure time](#1-secure-time-roughtime) · [Second channel](#2-a-second-channel-for-large-payments) · [Payee cooling-off](#3-new-payee-cooling-off) · [Where the time is measured](#where-the-time-is-measured) · [Paid by itself](#5-paid-by-itself-by-a-rule-the-cfo-signed) · [A bill the supplier collects](#a-bill-the-supplier-collects-itself) · [Policy keys](#policy-keys) · [Residual risks](#residual-risks)
 
 </div>
 
-All three sit in the same place: `beginExecution` in [`src/policy/approvals.ts`](../../src/policy/approvals.ts), the
+The first three sit in the same place: `beginExecution` in [`src/policy/approvals.ts`](../../src/policy/approvals.ts), the
 execution guard every executor calls before money moves, after the hash, the signature and the window are checked
 again (CLAUDE.md, invariants 1 and 2). None of them approves anything; each can only refuse. Each is a CFO policy key
 (changed through a policy change; switching one off or weakening it loosens the policy and needs the CFO's Face ID,
@@ -113,6 +113,12 @@ measured live here either: this build's sandbox has no UDP and no TCP route to t
 
 ## 2. A second channel for large payments
 
+**Built and tested, not connected.** No page or command registers a second device or takes the second confirmation yet, so
+since 1 January 2027 a change that switches this on, or lowers its amount, is refused with that reason
+([`neverCompleted`](../../src/policy/paymentControlsRule.ts), asked by `checkChanges` of
+[`policyChange.ts`](../../src/executors/policyChange.ts); [self-pay-rule.test.ts](../../test/self-pay-rule.test.ts)). Who has it
+on keeps it, and may raise it or switch it off. The guard below still holds every payment it covers.
+
 **What it stops.** The passkey proves the CFO's device signed the exact terms; it does not prove the CFO saw them.
 A relay or Cloudflare account that serves a swapped script can show one payment and get the signature for another
 ([security.md, accepted risks](../security.md#accepted-risks-and-what-is-out-of-scope)). Above a per-company
@@ -163,7 +169,8 @@ this adds what banks do after a change: no large payment to the new account at o
   `payee.cooling_hours`. Until then no payment above `payee.cooling_small_eur` (default 0.00) goes to it, on the secure
   clock's waiting time. The period recorded at the change and the policy's now: the longer counts, so lowering the
   policy shortens nothing already started.
-- **Micro-verification** (optional, `payee.micro_verify`): one cent to the new account with a code in its reference,
+- **Micro-verification** (optional, `payee.micro_verify`; built and tested, not connected: nothing sends the cent or takes
+  its code yet, so switching it on is refused since 1 January 2027, as the second channel is): one cent to the new account with a code in its reference,
   sent with a request id derived from the company's key, the row written SUBMITTING before the bank is called and only
   exactly that payment adopted after a lost answer (invariant 3). The payee reads the code on their statement and tells
   it back on a contact the company already had; a person enters it. Five wrong codes lock the account until a new
@@ -210,6 +217,74 @@ Tests: [`payout-corridor.test.ts`](../../test/payout-corridor.test.ts) (the rule
 [`payouts-plan-refusals.test.ts`](../../test/payouts-plan-refusals.test.ts) (the plan),
 [`supplier-payment-holds.test.ts`](../../test/supplier-payment-holds.test.ts) and
 [`euroBill.test.ts`](../../test/euroBill.test.ts) (the execution, with nothing sent to Airwallex).
+
+## 5. Paid by itself, by a rule the CFO signed
+
+Since 1 January 2027. An invoice that came in by mail can be paid with nobody pressing "Pay". **Off by default.** The CFO
+switches it on with the passkey over one sentence, which is the whole rule and exactly what is signed:
+
+> EUR 250.00 each, 5 a day, EUR 1000.00 a day
+
+**It goes round nothing.** It calls the same [`propose`](../../src/engine/host.ts) as the "Pay" button, with everything that
+one asks; the payment is made by code only where code would have paid it alone for a person too
+(`payAlone` in [`pay.ts`](../../src/ap/pay.ts), not changed), and the execution guard is not changed. So
+[`selfPayRefusal`](../../src/engine/selfPay.ts) and [`afterFiled`](../../cloud/src/selfPayRun.ts) can only say no more often.
+What cannot be read is a no.
+
+```mermaid
+flowchart LR
+  M["Mail filed, one new invoice"] --> C{"afterFiled<br/>stop, guard, pilot,<br/>same bill, the day"}
+  C --> E{"selfPay in the engine<br/>rule, sender, supplier,<br/>checks, limits, the day"}
+  E --> P["propose, as Pay does,<br/>and payAlone"]
+  P -->|"code says pay"| B["Paid once.<br/>The page says by which rule"]
+  C & E & P -.->|"any doubt"| W["It waits.<br/>The page says why, in one sentence"]
+```
+
+| It is not paid by itself when | Enforced in | Test |
+|---|---|---|
+| the rule is off, was written into the ledger by hand, stands on a signature that does not verify, or the key that signed it was stopped | [`selfPayInForce`](../../src/policy/selfPayInForce.ts) | [self-pay-rule.test.ts](../../test/self-pay-rule.test.ts) |
+| somebody without the CFO's passkey made the rule less strict; stricter, and off, hold at once | [`selfPayLoosens`](../../src/policy/selfPayRule.ts), `changeSecuritySettings` in [securitySettings.ts](../../src/policy/securitySettings.ts) | the same |
+| an agent or a model asked for the rule | `proposePolicyChange` in [policyChange.ts](../../src/executors/policyChange.ts) | the same |
+| the engine was put back from a backup that holds another rule than the one kept outside it | [`keptSelfPay`](../../cloud/src/engine/selfPayKept.ts) | [self-pay.test.ts](../../test/self-pay.test.ts) |
+| the mail server did not show who sent it, or the mail brought another invoice or another file | `cameByMail` in [selfPay.ts](../../src/engine/selfPay.ts), `afterFiled` | the same |
+| the mail was handed on by a mailbox at the sender's own mail service or domain: what passed speaks for the service, for a forged mail too | `onlyHandedOn` in [mailAuth.ts](../../src/lib/mailAuth.ts), which holds the invoice for a person | [mail-redirected.test.ts](../../test/mail-redirected.test.ts), [cloud-mailbox.test.ts](../../test/cloud-mailbox.test.ts) |
+| the From line is not plainly one address, or the address is the company's own: a member's, or at the company's domain | [`senderAddressOf`](../../src/lib/mailAuth.ts), `whoseMail` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [mail-new-senders.test.ts](../../test/mail-new-senders.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| the bill, its file's name, or the subject or words of its mail say that another bill is replaced, corrected or cancelled; in seven languages, and not every way to say it | `refusal`, by the words in [replacesWords.ts](../../src/lib/replacesWords.ts) | [replaces-words.test.ts](../../test/replaces-words.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| no mail domain of the company's own is known: no member at one, no identity check, and none named in the signed rule. In a sandbox company too | `whoseMail`, `ownMail` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts) | [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| it did not come by the mail's own way in: a mail somebody saved and handed in is none, whatever it says of itself | `refusal` in [selfPay.ts](../../src/engine/selfPay.ts) | [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| the mail came before the rule was signed, or more than an hour ago, however late it is filed | `refusal` | the same |
+| this address never mailed an invoice of this very supplier and account that was paid, its sender shown | `cameByMail` | the same |
+| the supplier is not on file with exactly this account, waits for its call-back or cooling-off, or is frozen | `onFile` in [selfPay.ts](../../src/engine/selfPay.ts), `mayPay` in [host.ts](../../src/engine/host.ts) | the same |
+| a check left any word on it, also a warning; it was read from a picture | `selfPayRefusal` | the same |
+| it is a credit note, a reminder, in another currency, waiting, in a batch, paid | `selfPayRefusal` | the same |
+| it may be another invoice's bill, its supplier corrected it, or the bank's statement may show it paid | `asked` in [selfPayRun.ts](../../cloud/src/selfPayRun.ts), `selfPayAsk` in [host.ts](../../src/engine/host.ts) | [self-pay-sandbox.test.ts](../../test/self-pay-sandbox.test.ts) |
+| only a model says it: that it is an invoice, whose it is, its number, its days, its currency, its amounts or its account. Purser's own rules, without any model, have to read each of them the same, whoever's model read it; the account is compared with the supplier's on file as well. A model's reading is still what is filed, and a person can pay it | [`notByCode`](../../src/ap/ownReading.ts), kept when it is filed, `readByCodeToo` in `refusal`. Within a limit to pay alone, whoever does not say that a person pressed Pay is held to the same, the runner's autopilot too (`pressed` in [pay.ts](../../src/ap/pay.ts)). Only the button that says it pays sends that word, in the console and the demo; a page that files by itself does not ([pay-press-pages.test.ts](../../test/pay-press-pages.test.ts)) | [self-pay-own-reading.test.ts](../../test/self-pay-own-reading.test.ts), [ap-autopilot.test.ts](../../test/ap-autopilot.test.ts) |
+| it is one cent above the rule, or above the CFO's own signed limit to pay without a signature | `selfPayRefusal` | [self-pay.test.ts](../../test/self-pay.test.ts) |
+| the day's number or sum is used, also by two at once; a day is the one in Amsterdam | `selfPayRefusal` with [`startSelfPay`](../../src/engine/selfPay.ts), and the row in `self_pay_runs` | the same |
+| payments are stopped, an agent is paused, Sentinel Guard asks for a person, a pilot is over, or Purser stands still | `selfPayRefusal`, `asked` | both |
+| it was tried before: the same mail twice, a stop half way, an engine that did not answer, the same document under another number | `startSelfPay`, the row in `self_pay_runs`, `resumeHold` in [host.ts](../../src/engine/host.ts) | [self-pay.test.ts](../../test/self-pay.test.ts), [self-pay-strict.test.ts](../../test/self-pay-strict.test.ts) |
+| code would not pay it alone: an unusual amount, the company's caps, sanctions, the agents | `payAlone`, `approveWithinLimit`, as for a person | the same |
+
+- **One try.** An invoice is tried once in its life. A stop half way leaves it waiting; no night job, restart or later mail
+  takes it up. One that code approved and that was cut off before it began is not resumed either: it runs out, and a person pays.
+  Who started it is written in the transaction that approves it, and while it may still pay it keeps its place in the day.
+- **Its place in the day is taken last.** Everything else is asked first, so what a stranger mails takes nobody's place.
+- **After this was built, each supplier is known from its next mail on.** Mail filed before has no time of its own, so it proves
+  nothing: the first bill that comes by mail is paid by a person, and the one after it can be paid by itself.
+- **Only one door.** [`selfPayRun.ts`](../../cloud/src/selfPayRun.ts) is the only caller, after a mail was filed. No route, key,
+  agent, tool or chat starts it; a test reads the source.
+- **A sandbox company** pays by it also what Purser made itself, by Purser's own record and the document's hash, and then under
+  the practice limit where its CFO never decided about a limit. That record is worth nothing in any other company.
+- **What it is not against.** A supplier's own mailbox in other hands can send an invoice for the supplier's own account on file:
+  the amounts of the rule are the bound. A fixed monthly amount is held as a possible copy within 45 days, as always, so it
+  waits. An invoice from Outlook waits too, until the sender check there is shown to be right. A mailbox outside the company that
+  forwards for it, such as an accountant's, is not known to be the company's: it counts as the sender it is, so once a bill from
+  there was paid, the next one of that same supplier and account can be paid by itself. Who wants none of those to be keeps the rule off.
+- **Mail services it does not know.** Which services are for everybody is a list ([freeMail.ts](../../src/compliance/freeMail.ts)). Between two addresses at one that is
+  missing there, a mail that was handed on without a mark on the envelope is taken for a company's own, and its service's signature for the sender's. The same goes for two mailboxes in a row where the first one was at
+  the sender's service and left neither a mark on the envelope nor its name in the mail: only the last one shows.
+- **What always waits, though it is honest.** A supplier whose name in the From line has brackets, and a mail with a digital
+  signature (S/MIME, PGP), which is another file in it. The invoice's own page says so.
 
 ## A bill the supplier collects itself
 
@@ -260,11 +335,12 @@ Refusals first: [`direct-debit-hold.test.ts`](../../test/direct-debit-hold.test.
 | `approval.second_channel_eur` | off (empty) | set, or lower | off, or higher |
 | `payee.cooling_hours` | 0 (off) | longer | shorter, off |
 | `payee.cooling_small_eur` | 0.00 | lower | higher |
-| `payee.micro_verify` | off | `on` | off |
+| `payee.micro_verify` | off | `on` (refused: not connected) | off |
+| `ap.self_pay` | off (empty) | a lower amount or number, off | on, any number higher, or another own mail domain |
 
 All off by default, like the cancel window on the runner, so a company that has not chosen them pays as before.
-Recommended for a real company: `payee.cooling_hours` 72 with `payee.micro_verify` on, `approval.second_channel_eur`
-at the four-eyes threshold, and `time.secure_required` on on the runner. None is yet among Purser Cloud's defaults
+Recommended for a real company: `payee.cooling_hours` 72, and `time.secure_required` on on the runner; `payee.micro_verify` and
+`approval.second_channel_eur` once they can be completed. None is yet among Purser Cloud's defaults
 ([`companyDefaults.ts`](../../src/policy/companyDefaults.ts)); that is the owner's decision.
 
 ## Residual risks

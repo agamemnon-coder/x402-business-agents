@@ -6,5 +6,8 @@
   "extensions[0].ribbons[0].tabs[0].groups[0].controls[0].supertip.description": "Lever de factuur van deze mail aan, of een stapel die je hierheen sleept, en zie wat de controles zeggen. Het betaalt niets.",
   "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].label": "Naar Purser",
   "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].supertip.title": "Dit document naar Purser",
-  "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].supertip.description": "Lever dit document aan als factuur, of een stapel die je hierheen sleept, en zie wat de controles zeggen. Het betaalt niets."
+  "extensions[0].ribbons[1].tabs[0].groups[0].controls[0].supertip.description": "Lever dit document aan als factuur, of een stapel die je hierheen sleept, en zie wat de controles zeggen. Het betaalt niets.",
+  "extensions[0].ribbons[2].tabs[0].groups[0].controls[0].label": "Purser",
+  "extensions[0].ribbons[2].tabs[0].groups[0].controls[0].supertip.title": "Je boeken in deze werkmap",
+  "extensions[0].ribbons[2].tabs[0].groups[0].controls[0].supertip.description": "Cijfers die blijven kloppen (=PURSER.DUE()), wat er openstaat, en een rekeningoverzicht naast je boeken. Het betaalt niets."
 }

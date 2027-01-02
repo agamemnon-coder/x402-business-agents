@@ -21,7 +21,7 @@ param serverIdentity string
 @maxValue(28)
 param keepDays int = 14
 // After how many days Azure itself deletes a backup; it can be brought back for 14 more (foundation.bicep). Longer than keepDays: before
-// that it could not. No setting: the page Your data tells every company "up to 50 days" (src/azure/elsewhere.ts).
+// that it could not. No setting: the page Your data tells every company "up to 50 days", and 65 with the copy of `defence` (src/azure/elsewhere.ts).
 var goneAfterDays = 35
 @description('The setup image, by its digest: the drill\'s program is in it.')
 param image string

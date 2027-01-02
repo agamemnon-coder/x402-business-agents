@@ -29,7 +29,7 @@
 
 import { createCipheriv, createDecipheriv, createHash, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import type { DocStore } from "../../../src/ap/docStore.js";
-import { DocUnopenable, LEDGER_SEALED, transcriptionAad, type LedgerSeal } from "../../../src/db/ledgerSeal.js";
+import { cutAad, DocUnopenable, isCut, LEDGER_SEALED, transcriptionAad, type LedgerSeal } from "../../../src/db/ledgerSeal.js";
 import type { DoStorage } from "../../../src/db/doSql.js";
 import { fromB64, toB64u } from "../crypto.js";
 import { logEvent } from "../log.js";
@@ -259,6 +259,9 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
   };
   const noteGood = (sha: string) => { if (db.exec("SELECT 1 AS x FROM do_unopenable WHERE sha256 = ?", sha).toArray().length) { db.exec("DELETE FROM do_unopenable WHERE sha256 = ?", sha); changed = true; } };
 
+  /** The scans with a line cut out of them, for one document or after one invoice. */
+  const cutsWhere = (which: "doc_sha256 = ?" | "invoice_id > ?", v: string) => db.exec(`SELECT invoice_id, doc_sha256, boxes_json FROM ap_scan_readings WHERE ${which} AND instr(boxes_json, '"cut":"name"') > 0 ORDER BY invoice_id LIMIT ${RESEAL_TEXTS}`, v).toArray() as { invoice_id: string; doc_sha256: string; boxes_json: string }[];
+
   const docs: DocStore = {
     put(sha, bytes) {
       if (key.is === "off" && !has("do_sealed_docs", sha)) return plain.put(sha, bytes);
@@ -303,6 +306,8 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
       db.exec("DELETE FROM do_sealed_docs WHERE sha256 = ?", sha);
       db.exec("DELETE FROM do_unopenable WHERE sha256 = ?", sha);
       plain.drop!(path);
+      // What was cut out of its page goes with it; the places alone stay (src/ap/scanName.ts).
+      for (const r of cutsWhere("doc_sha256 = ?", sha)) db.exec("UPDATE ap_scan_readings SET boxes_json = ? WHERE invoice_id = ?", JSON.stringify((JSON.parse(r.boxes_json) as unknown[]).filter((x) => !isCut(x))), r.invoice_id);
       changed = true;
     },
   };
@@ -341,11 +346,13 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
       try {
         return withKeys("a text read from a document", (raw) => openText(raw, sealed, aad), (text) => {
           // A transcription, only where it still stands as it was read; the keys beside the audit chain are never written again.
-          const was = LEDGER_SEALED + sealed;
-          if (!db.exec("SELECT 1 AS x FROM ap_scan_readings WHERE transcription = ? LIMIT 1", was).toArray().length) return;
+          // A line cut out of its page likewise, in its place beside the others.
+          const was = LEDGER_SEALED + sealed, cut = db.exec("SELECT invoice_id, boxes_json FROM ap_scan_readings WHERE instr(boxes_json, ?) > 0 LIMIT 1", sealed).toArray()[0] as { invoice_id: string; boxes_json: string } | undefined;
+          if (!cut && !db.exec("SELECT 1 AS x FROM ap_scan_readings WHERE transcription = ? LIMIT 1", was).toArray().length) return;
           const next = seal.seal(text, aad);
           if (openText(need("a text read from a document"), next, aad) !== text) throw new Error("a transcription did not read back; it is as it was");
-          db.exec("UPDATE ap_scan_readings SET transcription = ? WHERE transcription = ?", LEDGER_SEALED + next, was);
+          if (cut) db.exec("UPDATE ap_scan_readings SET boxes_json = ? WHERE invoice_id = ?", cut.boxes_json.replace(sealed, next), cut.invoice_id);
+          else db.exec("UPDATE ap_scan_readings SET transcription = ? WHERE transcription = ?", LEDGER_SEALED + next, was);
         });
       } catch { throw new DocUnopenable("a text kept encrypted does not open (changed, moved, or another company's): it is not used"); }
     },
@@ -353,6 +360,7 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
 
   // --- Those from before ----------------------------------------------------------------------------------------------------
 
+  let cuts = { keys: 0, at: "" };
   /** A small batch encrypted, each read back in the same transaction before its plain bytes go. */
   function resealSome(): void {
     if (key.is !== "on") return;
@@ -375,6 +383,12 @@ export function engineFiles(o: EngineFileKeyOptions): EngineFiles {
       const aad = transcriptionAad(t.doc_sha256), sealed = seal.seal(t.transcription, aad);
       if (seal.open(sealed, aad) !== t.transcription) throw new Error("a transcription did not read back; it is as it was");
       db.exec("UPDATE ap_scan_readings SET transcription = ? WHERE invoice_id = ? AND transcription = ?", LEDGER_SEALED + sealed, t.invoice_id, t.transcription);
+    }
+    // The lines cut out of scans, where an older key opens again: nobody may look at one before that key goes. Each once for as long as this object lives.
+    if (key.older.length !== cuts.keys) cuts = { keys: key.older.length, at: "" };
+    for (const r of cuts.keys ? cutsWhere("invoice_id > ?", cuts.at) : []) {
+      cuts.at = r.invoice_id;
+      for (const c of (JSON.parse(r.boxes_json) as unknown[]).filter(isCut)) try { seal.open(c.sealed.slice(LEDGER_SEALED.length), cutAad(r.doc_sha256)); } catch (e) { if (!(e instanceof DocUnopenable)) throw e; }
     }
     if (!state.get(NO_PLAIN_TEXT) && texts.length < RESEAL_TEXTS) state.set(NO_PLAIN_TEXT, now().toISOString());
     if (!state.get(NO_PLAIN) && !db.exec("SELECT 1 AS x FROM do_doc_chunks LIMIT 1").toArray().length) state.set(NO_PLAIN, now().toISOString());

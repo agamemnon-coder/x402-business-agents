@@ -100,6 +100,8 @@ describe("the case the checks run on, built from the ledger", () => {
     expect(c.history).toEqual([{
       id: "AP-0001", vendor: "Bergtex Textil GmbH", invoiceNo: "BTX-2026-21", total: "1850.00", currency: "EUR", issueDate: "2026-11-02", ownIssueDate: "2026-11-02", receivedAt: first.received_at,
       state: "ready", accountKey: BERGTEX_IBAN, blockedAsDuplicate: false, rejectedWhy: null,
+      // 1 Jan 2027: whether it charged VAT (src/ap/vatExpected.ts).
+      vat: "charged",
       // 19 Nov: the months it printed that it bills for (src/ap/period.ts); this one prints none.
       period: null,
       // 19 Nov, third round: the lines it printed that it bills (src/ap/period.ts itemLines); this one prints none.

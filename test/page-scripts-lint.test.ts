@@ -39,7 +39,7 @@ const PAGES: { name: string; html: () => string; least: number; known: string[] 
     // wants the public key as JSON. A change of the page, so it waits for the next one.
     "no-dupe-keys agent_key",
     // Left over, harmless, to go with the next change of each page.
-    ...unused("D askView kpi l live liveView m out reader saidView signedByMe sorted strokeRings timeline tn"),
+    ...unused("D askView caseView kpi l live liveView m out reader saidView signedByMe sorted strokeRings timeline tn"),
   ] },
   { name: "/try", least: 100_000, html: () => tryPage("n", CONFIG), known: [...TRY, ...unused("retryCall")] },
   { name: "/try, one slip", least: 100_000, html: () => tryPage("n", CONFIG, undefined, undefined, "en"), known: [...TRY, ...unused("stampOf strokeRings")] },

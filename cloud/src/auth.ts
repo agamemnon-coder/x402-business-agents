@@ -177,6 +177,8 @@ export interface Caller {
   role?: Role;
   /** The person behind the call: the signed-in user, or the person a key was made for (inherited down a chain of keys). */
   user: string | null;
+  /** An account in Teams that is tied to ask for a key only (./askKey.ts; cloud/node-host/azure/teamsTies.ts): no amount goes to it. */
+  asksOnly?: true;
   /** 'first-owner': a new company's starter key, good only for the first owner's passkey (red team round 5). */
   purpose?: string | null;
   /**

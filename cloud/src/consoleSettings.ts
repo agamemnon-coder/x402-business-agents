@@ -16,6 +16,7 @@
 // the keyboard and a screen reader get it for free. Motion stops under prefers-reduced-motion. Words in src/ui/i18n.ts
 // (cs.set.*), English and Dutch.
 
+import { MAILBOX_CSS } from "./mailboxCard.js";
 import { SETTINGS } from "./settingsList.js";
 
 const LIST = JSON.stringify(SETTINGS.map((s) => ({ ...s, cards: s.cards.map(({ id, h, see, ask, row, find }) => ({ id, h, see, ask, row, f: find?.toLowerCase() })) }))).replace(/</g, "\\u003c");
@@ -247,4 +248,4 @@ ${/* The larger cards (people, keys, recovery, the key log, offboarding) keep th
 }
 @media (prefers-reduced-motion: reduce) {
 }
-`;
+` + MAILBOX_CSS;

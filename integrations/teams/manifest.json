@@ -12,7 +12,7 @@
   "name": { "short": "Purser (sandbox)", "full": "Purser, sandbox with test money" },
   "description": {
     "short": "See which supplier invoices wait for you. You sign in Purser.",
-    "full": "Purser reads and checks your supplier invoices. This app shows you in Teams what waits for you: the supplier, the amount, the due date, what the checks said, and whether it waits, is stopped, signed or paid. If you want, you also get one message for each payment, which changes along with it, and a short summary in the morning.\n\nNothing in Teams approves, pays or changes anything. Each row and each message opens the invoice in Purser, in your own browser, and there you sign with your passkey.\n\nBefore you start: tie your Teams account once in Purser, under Connections. This is a sandbox: test money and made-up invoices only."
+    "full": "Purser reads and checks your supplier invoices. This app shows you in Teams what waits for you: the supplier, the amount, the due date, what the checks said, and whether it waits, is stopped, signed or paid. If you want, you also get one message for each payment, which changes along with it, and a short summary in the morning. Ask it what is due, what was stopped or how one invoice stands: also in a chat with others, and then only you see the answer.\n\nNothing in Teams approves, pays or changes anything. Each row and each message opens the invoice in Purser, in your own browser, and there you sign with your passkey.\n\nBefore you start: tie your Teams account once in Purser, under Connections. This is a sandbox: test money and made-up invoices only."
   },
   "icons": { "color": "color.png", "outline": "outline.png" },
   "accentColor": "#0B1220",
@@ -24,9 +24,38 @@
       "contentUrl": "https://{{HOST}}/v1/teams/tab?theme={app.theme}&lang={app.locale}",
       "websiteUrl": "https://{{HOST}}/",
       "scopes": ["personal"]
+    },
+    {
+      "entityId": "key",
+      "name": "Ask for the key",
+      "contentUrl": "https://{{HOST}}/v1/teams/call?theme={app.theme}&lang={app.locale}",
+      "websiteUrl": "https://{{HOST}}/key",
+      "scopes": ["personal", "groupChat"],
+      "context": ["personalTab", "privateChatTab", "meetingChatTab", "meetingSidePanel", "meetingStage"]
     }
   ],
-  "bots": [{ "botId": "{{CLIENT_ID}}", "scopes": ["personal"], "isNotificationOnly": true, "supportsFiles": false }],
+  "authorization": { "permissions": { "resourceSpecific": [{ "name": "MeetingStage.Write.Chat", "type": "Delegated" }] } },
+  "meetingExtensionDefinition": { "supportsCustomShareToStage": true },
+  "bots": [{ "botId": "{{CLIENT_ID}}", "scopes": ["personal", "groupChat"], "supportsFiles": false, "supportsTargetedMessages": true, "commandLists": [
+    {
+      "scopes": ["personal"],
+      "triggers": ["mention"],
+      "commands": [
+        { "title": "due", "description": "What you still have to pay" },
+        { "title": "stopped", "description": "What was stopped, and why" },
+        { "title": "why", "description": "How one invoice stands: why and its number, like why NK-88120" }
+      ]
+    },
+    {
+      "scopes": ["groupChat"],
+      "triggers": ["slash", "mention"],
+      "commands": [
+        { "title": "due", "description": "What you still have to pay. Only you see the answer" },
+        { "title": "stopped", "description": "What was stopped, and why. Only you see the answer" },
+        { "title": "why", "description": "How one invoice stands: why and its number, like why NK-88120. Only you see the answer" }
+      ]
+    }
+  ] }],
   "permissions": ["identity"],
   "validDomains": ["{{HOST}}"],
   "webApplicationInfo": { "id": "{{CLIENT_ID}}", "resource": "{{RESOURCE}}" },

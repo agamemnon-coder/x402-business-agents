@@ -12,6 +12,7 @@ import type { z } from "zod";
 import { sentPromptOf, runAgent, type AgentRun, type AgentTool } from "../agents/loop.js";
 import { audit } from "../audit/log.js";
 import { claudeClient } from "../claude/reader.js";
+import { ownModelOf } from "../claude/models.js";
 import type { DB } from "../db/open.js";
 import { runProvenance, type RunProvenance } from "./agentRun.js";
 import { parseOrigin } from "../provenance/origin.js";
@@ -125,7 +126,7 @@ export async function runChecker(db: DB, c: InvoiceCase, findings: Finding[], op
   const enforced = enforce(c, decision, findings);
   const provenance = runProvenance(db, CHECKER_AGENT, opts.task, run, source === "claude", "the payables checks decide alone (the Checker agent was unavailable or did not decide)");
   const need = codeRequires(c, findings);
-  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model), askedAfter, ...(opts.askedBy ? { askedBy: opts.askedBy } : {}), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
+  return { source, decision, enforced, overridden: source === "claude" && enforced.overridden_by !== null, required: { action: need.action, by: need.by, why: need.why }, run, task: opts.task, provenance, precedents: (c.precedents ?? []).map((p) => p.case.ref), caseSha256: caseSha256(c, opts.model ?? ownModelOf(opts.claude)?.id), askedAfter, ...(opts.askedBy ? { askedBy: opts.askedBy } : {}), script: scriptOn(c, findings), promptSha256: createHash("sha256").update(sentPromptOf(prompt)).digest("hex") };
 }
 
 /** The Checker's lookups: every tool but its answer. */
@@ -154,10 +155,10 @@ const strings = (x: unknown): string[] => (Array.isArray(x) ? x.filter((v): v is
  * Claude's decision on this invoice when it was made on exactly this case, so nothing is asked again (24 Dec 2026:
  * every later check asked, and a hold could become "fine" on the second try). Of two made at the same time the stricter
  * one. Enforced on code's findings as they are now, like any other. Null when the case changed, or when Claude has not
- * decided: code's stand-in is never reused.
+ * decided: code's stand-in is never reused. `model`: the one that would be asked now, where it is not Claude's.
  */
-export function decidedBefore(db: DB, invoiceId: string, c: InvoiceCase, findings: Finding[], task: string): CheckerOutcome | null {
-  const sha = caseSha256(c);
+export function decidedBefore(db: DB, invoiceId: string, c: InvoiceCase, findings: Finding[], task: string, model?: string): CheckerOutcome | null {
+  const sha = caseSha256(c, model);
   const p = decisionRows(db, invoiceId).filter((r) => r.source === "claude" && !r.reused && r.case_sha256 === sha && typeof r.action === "string" && typeof r.reason === "string")
     .reduce<DecisionRow | null>((best, r) => (best && strictness(best.action) > strictness(r.action) ? best : r), null);
   if (!p) return null;

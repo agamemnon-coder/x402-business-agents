@@ -191,8 +191,8 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   sentence hidden in a document only that it is there: words of somebody else's are not brought into a chat, where they would stay. Schema 1.5; Teams takes up to 1.6, on a phone too, and three columns at most
   ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/task-modules-and-cards/cards/cards-reference), 22 December 2026). A picture of the invoice is not in it: Teams takes a picture from a public address only. Teams gives the
   colours itself, by day and by night; Purser asks for none of Teams' purple.
-- **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything, and the bot reads nothing: the app is marked
-  as one that only writes, and the Azure Bot has no address to be written to.
+- **A message only tells.** One link, to the invoice in Purser. No button, reply, word or code does anything. What somebody types to the bot picks one of three
+  questions, and nothing else ([below](#asking-in-teams)).
 - **A phone's locked screen shows that something waits**, not to whom or how much. In the chat itself the supplier and the amount stand.
 - **Quiet hours** (19:00 to 07:30 unless the person chooses others): nothing is sent or changed; after them each message says how it stands then.
 - **A short summary at 08:00**, Monday to Friday, when something waits: how many, how much together, what is past its date, what may have been paid already, what is stopped.
@@ -201,6 +201,87 @@ No page of Microsoft says that a passkey works in a tab. So it is not relied on.
   quiet hours). When the 90 days are over the owners and the CFO are told, by e-mail where the server sends e-mail, and in the security log.
 - **At most 12 new messages an hour for one person**, so a heap of false invoices does not ring all day. The rest follow, and the tab has them all.
 - **Words from an invoice are words.** Links, markup and hidden characters are taken out, and what is left stands in a piece of text in which Teams reads no markup.
+
+## Asking in Teams
+
+Built on 1 January 2027, and not yet run in a real Teams. `due`, `stopped`, and `why` with an invoice's number, in the chat with Purser; in a chat or meeting chat with others `/due`, `/stopped`, `/why NK-88120`, and then
+**only the asker sees the answer** ([targeted messages](https://learn.microsoft.com/en-us/microsoftteams/platform/agents-in-teams/targeted-messages), 12 December 2026; Teams takes it away after 24 hours). Where Teams does not take it for one person
+it goes to the chat between the two, and never to everybody. An answer is a figure, a line, the time and where it comes from, with one link. `due` is the same sum as `=PURSER.DUE()` in Excel. No model reads the question.
+
+**"Pay", "approve", "ok" get one fixed sentence**: nothing in Teams can approve or pay. There is no route behind it; `test/teams-ask.test.ts` types seventeen of them and looks that nothing was called and nothing changed.
+
+Teams brings a question to `POST /v1/teams/bot` ([teamsDoor.ts](../../../cloud/node-host/azure/teamsDoor.ts)). Refused there, each with a test, is everything that is not all of this:
+
+| Microsoft's page asks ([1 September 2026](https://learn.microsoft.com/en-us/azure/bot-service/rest-api/bot-framework-rest-connector-authentication)) | Purser asks besides |
+|---|---|
+| a token in the `Authorization` header, a valid JWT, issued by `https://api.botframework.com`, for this bot, within its time, signed (RS256) by a key of Microsoft's list | 100 kB at most, and each message once: what was taken is remembered for three days, longer than a token may be good |
+| the token's service address is the message's | and that address is Teams' own, or Purser's token for Teams would go wherever a message says |
+| the key is endorsed for Teams | our directory, our bot, zod, twenty questions a minute for one person |
+
+Who asks is known by the tie (owner or CFO). Somebody else hears how to tie an account and nothing of any company. A platform freeze stops the door too: then the bot is silent.
+
+## Payment day in a chat
+
+Built on 1 January 2027, and not yet run in a real Teams. One card in the group chat of whoever does the payments, posted on the company's payment day at its hour ([payday.md](../../../docs/payday.md)) and then changed where it stands: so many
+are ready and how much, so many wait for a passkey, signed, so many of so many paid, and what stays behind. Everybody there sees the same card, so it has **counts and totals, and no supplier, number or account**. One link, into Purser.
+
+- **Which chat** comes from Teams itself: an owner whose account is tied puts Purser in it. Only that owner then gets a message, and nothing is shown.
+- **The yes** is that owner's in Purser, under Connections, with the passkey, within a day. Every owner is told. One chat for a company.
+- **The end**: an owner or the CFO presses "Stop showing it" (no passkey; the last card goes too), Purser is taken out of the chat, or that owner's tie ends or goes to another account. The last card goes too, where Teams lets it.
+- A card is never posted twice. Where nobody knows whether Teams took it, or Purser could not note which one it is, that day has none. An invoice that comes in after the card is for the next one. A changed card makes no sound.
+- **Whoever is in the chat reads it**, also who comes in later, and it stays there under the rules of that Microsoft 365.
+
+## Ask for the key, beside a meeting
+
+Built on 1 January 2027, and not yet run in a real Teams. What it is and what it does not stop: [ask-for-the-key.md](../../../docs/ask-for-the-key.md). Here is only how it stands in Teams ([teamsCall.ts](../../../cloud/node-host/azure/teamsCall.ts)):
+
+- **A panel beside the meeting**, and the same page as a tab in the app and in a chat. Whoever asks is known by the token Teams gives the page.
+- **The meeting's stage**: "Show it to everybody" puts the digits there, and the page changes by itself. A presenter or organiser may ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/apps-in-teams-meetings/build-apps-for-teams-meeting-stage), 13 July 2026). Where Teams does not do it, the page opens in the browser, to share by hand.
+- **Answering is never in Teams.** A frame there may not ask for a passkey. The message from Purser's bot opens the person's own browser; it comes only to somebody who has the messages on, also in their quiet hours.
+- **A tie "to ask only"** for who is no owner and no CFO, made in Purser under Connections with their passkey. **It shows the names and roles of the colleagues who can be asked**, and nothing else: no amount (none is asked there, and none is read), no list, no invoice, no message, no question of the bot's. Every owner is told so when it is made. When that person becomes an owner or the CFO it still opens nothing more.
+- **One right**: `MeetingStage.Write.Chat`, to put a page of its own on the stage. It reads no chat, hears nothing and sees nobody.
+- On a desktop; in a browser only in Microsoft's developer preview. In a call with another organisation there is no panel ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/apps-in-teams-meetings/build-tabs-for-meeting), 13 October 2026): use Purser itself.
+
+**To see it**: a package with a higher `--version`, uploaded; a meeting of your own with a second account; in the meeting **Apps**, **Purser**, **Add**; the panel opens. Not known until it ran: whether an app with this tab, a bot and the pane installs in a meeting; whether the page opens as a panel and not only as a tab; how the stage looks.
+
+## Figures in Excel that stay true
+
+Built on 1 January 2027, and not yet run in a real Excel. Purser's own functions, in any cell ([officeCellsJs.ts](../../../cloud/node-host/azure/officeCellsJs.ts)):
+
+| In a cell | What it is | Where it comes from |
+|---|---|---|
+| `=PURSER.DUE("EUR")`, `=PURSER.DUE("EUR",TODAY()+7)` | still to pay: waiting for a signature, ready, or signed and not paid yet; all of it or up to a day | the tab's own list |
+| `=PURSER.STOPPED("EUR")` | what was stopped, together | the same |
+| `=PURSER.PAID("2026-12")`, `"2026Q4"`, `2026` | what was paid, by the day it was paid, by your own bank too; not what you closed as paid another way | the reading of the monthly report; above 5,000 invoices the same from the database |
+| `=PURSER.VAT("2026Q4")`, and `"owed"` or `"balance"` | VAT on what was bought, by default. An overview, no return | the books |
+| `=PURSER.INVOICE("AP-0012","due")` | one thing of one invoice | the tab's list |
+| `=PURSER.OPEN()` | all that is open, as a list | the same |
+| `=PURSER.ASOF()` | when Purser last answered | Purser's answer |
+
+- **A number that adds up.** A click on it opens a card: how many, the largest three, what is **not** in it, and where it comes from.
+- **Never an old figure as if it were new.** The whole workbook asks once a minute. Without an answer for two and a half minutes every cell shows `#N/A` with the reason. The block that the pane sets ends in a line of Excel's own arithmetic, which says "Old" an hour after the last answer, also for a colleague who has no Purser.
+- **What may have been paid is never "to pay".** A bill your own bank paid is paid. One whose line on the statement asks for a look is in no sum, and the card names it. What was paid is read once a minute for a company, so that figure can be two minutes old.
+- **No sum that leaves something out.** More than can be read at once, an amount that does not read, two currencies without saying which: a word, and no figure.
+- The figures travel with the file, and the pane says so. No account number is in any of them.
+- Microsoft's limits: not on an iPad, not in Office 2021 or older; who opens the file needs the app too; the first load can take minutes.
+
+## Try the four in one sitting
+
+For the owner, in a tenant of your own, after steps 1 to 8 below. Made-up invoices. Was the app there already: make the package with a higher `--version` and upload it once; run `new version`, so that the Azure Bot gets its address.
+
+1. **Purser**, **Connections**, **Purser in Teams**: switch the messages on. **Invoices**: put in one that is right and one whose amounts do not add up. *See in Teams:* the stopped one, in red, the two sums side by side.
+2. In Teams, open the chat with **Purser** and type `due`. *See:* one sum, what it is made of, the time.
+3. Type `why` and the number of the stopped one. *See:* the same two sums. Type `approve`. *See:* "Nothing in Teams can approve or pay."
+4. Make a group chat with a second account. The plus sign at the top, **Add apps**, **Purser**, **Add**. *See:* a message that only you can read.
+5. In that chat type `/`, pick **due**. *See:* "Only you can see this message". Look with the second account: nothing is there.
+6. **Purser**, **Connections**: **Show it there**, and your passkey.
+7. **Purser**, **Payment day**: today's weekday, an hour that has passed. *See in the group chat, within a minute:* the card.
+8. File what is ready, and sign it with your passkey. *See:* the same card changes, to "wait for a passkey", to "signed", to "paid".
+9. In Excel in a browser, a new workbook: **Home**, **Purser**, **Figures that stay true**. *See:* seven lines; click the first figure, and its card opens. It may take two minutes the first time.
+10. In Purser, turn one invoice down. *See in Excel, within a minute:* the sum changes. Then type `=PURSER.VAT("2026Q4")` in a cell of your own.
+
+**Write down what did not go so**, with the program and its version. Most likely to need a repair: whether Excel gives a function the person's sign-in when the pane was never opened; whether the pane's strict policy lets Excel's function loader run; whether
+a function may give a number and a card in one (if the cells stay empty, `localStorage.setItem('purser.plain','1')` in the pane's console makes them bare numbers); how the slash menu shows the three; whether the install event names who did it.
 
 ## When Azure refuses the bot in West Europe
 
@@ -230,7 +311,7 @@ is no loss; for a real company, use a subscription that takes West Europe.
 - **Only this directory.** A person of another directory needs the app and the registration there. An Azure Bot for all directories cannot be made any more
   ([since 31 July 2025](https://learn.microsoft.com/en-us/azure/bot-service/bot-service-quickstart-registration)).
 - **One Teams account, one company.** Whoever owns two companies in Purser ties the account to one of them.
-- **No "Send to Purser" on a message in Teams.** Such a command needs an address the bot can be written to, which it does not have now, and it gives only the place of the file in the sender's OneDrive or SharePoint
+- **No "Send to Purser" on a message in Teams.** Such a command gives only the place of the file in the sender's OneDrive or SharePoint
   ([page](https://learn.microsoft.com/en-us/microsoftteams/platform/messaging-extensions/how-to/action-commands/create-task-module)); to fetch it Purser would have to be able to read files of others through Microsoft Graph. This app has no right there at all, and keeps none.
 - Its rows are not in the company's export. They go with the tie, and within a minute after the company closes or the person leaves; while the part is switched off they stay.
 
@@ -252,7 +333,7 @@ package with a tab, a bot and four programs installs in each; what a browser's O
 
 Once, by Purser's owner. In a tenant of Purser's own, never a school's, an employer's or a customer's. Made-up names and test money only.
 It takes an administrator of that tenant for steps 1 to 4 and 7. When it is the directory the Azure subscription is in, `bash owner.sh register teams` in the portal's Cloud Shell does steps 1 to 4, without a secret, and
-`bash owner.sh values` prints what step 5 has to be told ([azure.md](../../../docs/azure.md#switching-a-part-on)). Tried on a stand-in only (`test/azure-owner.test.ts`).
+`bash owner.sh values` prints what step 5 has to be told ([azure.md](../../../docs/azure.md#switching-a-part-on)). Tried on a stand-in only (`test/azure-owner-values.test.ts`).
 
 **1. The registration.** At [entra.microsoft.com](https://entra.microsoft.com), top right: check that it is the right directory. **App registrations**, **New registration**. Name:
 `Purser for Teams`. Accounts: **Single tenant only**. Register. Write down **Application (client) ID** and **Directory (tenant) ID**. Do not use the
@@ -284,7 +365,7 @@ registration of Microsoft 365 (m365.md) again: this one has no right at all to m
 **4. How the server proves it is this application.** The same two ways as in [m365.md](m365.md), step 5: a federated credential for the server's managed identity when the
 registration is in the subscription's own directory, else a client secret in the vault as `teams-client-secret` (its value, not its id), and its last day in the calendar.
 
-**5. The bot and the settings.** Add `teams` to `AZURE_PARTS`, with `directory`, `clientId` and `proof` in `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel, and gives the settings out:
+**5. The bot and the settings.** Add `teams` to `AZURE_PARTS`, with `directory`, `clientId` and `proof` in `AZURE_PARTS_VALUES`, and run `new version` ([azure.md](../../../docs/azure.md#the-parts)). [teams.bicep](teams.bicep) makes the Azure Bot with the Teams channel and the address where Teams brings questions (`https://<server>/v1/teams/bot`), and gives the settings out:
 `PURSER_AZURE_TEAMS_TENANT`, `PURSER_AZURE_TEAMS_CLIENT_ID`, `PURSER_AZURE_TEAMS_CLIENT_SECRET` or `PURSER_AZURE_TEAMS_IDENTITY`, and `PURSER_AZURE_TEAMS_NOTICES=bot`.
 The subscription needs the provider `Microsoft.BotService`, and applying it accepts Microsoft's terms for the Teams channel. Some settings and not all: the server does not start, and names what is missing. Without the last one there is the
 tab alone.

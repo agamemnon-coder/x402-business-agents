@@ -3,7 +3,7 @@
 The files of the app: what it is, its two icons, its Dutch words, and Microsoft's own schema to check them against. Microsoft hosts nothing of it: the tab, the
 pane and the messages come from a Purser server of your own (`cloud/node-host/azure/teams*.ts`). A sandbox: test money and made-up invoices only.
 
-It shows an owner or CFO what waits for them, in Teams, Outlook and the Microsoft 365 app, and sends one message in Teams for each payment that changes along with it. With
+It shows an owner or CFO what waits for them, in Teams, Outlook and the Microsoft 365 app, and sends one message in Teams for each payment that changes along with it. It answers `due`, `stopped` and `why <number>` to the asker alone, can show payment day in a group chat, asks a colleague for their key beside a meeting, and brings `=PURSER.DUE()` and others to Excel (the last four not yet run at Microsoft). With
 `--office` it also has a button in Outlook, Word, Excel and PowerPoint that hands in the invoice that is open, or a whole pile. **Nothing in it approves or pays.** You sign in Purser, in your own browser, with your passkey.
 
 ```sh

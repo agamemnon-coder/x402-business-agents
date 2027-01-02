@@ -18,7 +18,7 @@ interface Part { name: string; not_yet?: string; what: string; euro: [number, nu
 const text = (f: string) => readFileSync(`infra/azure/${f}`, "utf8"), LIST = JSON.parse(text("parts.json")) as { read_on: string; server: { euro: [number, number]; providers: string[] }; parts: Part[] };
 const names = LIST.parts.map((p) => p.name), part = (n: string) => LIST.parts.find((p) => p.name === n)!;
 /** Three are a switch in the server and no service of Azure's, so they have no template. */
-const SWITCHES = ["copilot", "about", "live"];
+const SWITCHES = ["copilot", "about", "live", "openCompany"];
 /** The parts that can be on now, and each one's template in services/. */
 const CAN = LIST.parts.filter((p) => !p.not_yet), can = CAN.map((p) => p.name), template = (p: Part) => p.page.replace(/md$/, "bicep");
 /** A part's template and the ones it is made of. */
@@ -31,7 +31,7 @@ const price = (p: Part) => `${p.euro[0] === p.euro[1] ? p.euro[0] : p.euro.join(
 
 const GUID = "44444444-4444-4444-8444-444444444444", OTHER = "55555555-5555-4555-8555-555555555555";
 const VALUES = {
-  companies: ["bakery-test", "fraud-lab", "live-stage"],
+  companies: ["bakery-test", "fraud-lab", "live-stage", "open-company"],
   monitor: { tell: "owner@made-up.example, second@made-up.example", budgetAMonth: 150, budgetFrom: "2027-01-01" },
   mail: { droppers: [OTHER], dropFrom: ["203.0.113.7"] },
   m365: { directory: GUID, clientId: OTHER, proof: "secret" },
@@ -41,6 +41,7 @@ const VALUES = {
   ask: { model: { model: "made-up", version: "2026-01-02", reasoning: false, input_usd_per_million: 1, output_usd_per_million: 4 } },
   fraudlab: { company: "fraud-lab" },
   live: { company: "live-stage" },
+  openCompany: { company: "open-company" },
   evidence: { administrator: OTHER },
 };
 const all = (over: Record<string, unknown> = {}, on = can.join(" ")) => ({ PARTS: on, PARTS_VALUES: JSON.stringify({ ...VALUES, ...over }) });
@@ -56,7 +57,7 @@ describe("none on, as it is until the owner says otherwise", { timeout: 60_000 }
     expect(w.said).not.toMatch(/\*\*on\*\*|### The parts/);
     for (const s of ["parts_same", "foundation", "push_server", "parts", "app_valid", "stop_old", "app", "healthy", "rights"]) { const o = r.run(s, { SHOWN: shown(r) }); expect(o.status, `${s}: ${o.said}`).toBe(0); }
     const made = r.world();
-    expect([made.foundationGiven, made.partsGiven]).toEqual([{ wrappingKeys: { value: [] } }, undefined]);
+    expect([made.foundationGiven, made.partsGiven]).toEqual([{ wrappingKeys: { value: [] }, outsideCopy: { value: false } }, undefined]);
     expect(made.app!.given).toMatchObject({ partSettings: { value: [] }, partSecrets: { value: [] } });
     expect(r.calls()).not.toContain("purser-parts-");
   });
@@ -99,7 +100,7 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect(r.world().app!.revisions["purser--r11-1"]!.active).toBe(true);
     for (const s of ["app_valid", "stop_old", "app", "healthy", "rights"]) go(s);
     const { foundationGiven, partsGiven, app } = r.world() as World & { partsGiven: Record<string, { value: unknown }> };
-    expect(foundationGiven).toEqual({ wrappingKeys: { value: ["settings-1"] } });
+    expect(foundationGiven).toEqual({ wrappingKeys: { value: ["settings-1"] }, outsideCopy: { value: true } });
     expect(partsGiven.on!.value).toEqual(can.filter((n) => n !== "vault"));
     expect([partsGiven.tell!.value, partsGiven.open!.value]).toEqual([VALUES.monitor.tell, true]);
     expect(app!.given).toMatchObject({ partSettings: { value: outputs.settings.value }, partSecrets: { value: outputs.secrets.value } });
@@ -127,11 +128,11 @@ describe("switched on, in one place", { timeout: 60_000 }, () => {
     expect((none.world().partsGiven as { on: unknown; values: { value: object } }).values.value).toEqual({ companies: VALUES.companies });
   });
 
-  it("the ledger of proofs is the last in the order, and costs more than all the others at their dearest: the what-if says so where it is approved", () => {
-    const others = LIST.parts.filter((p) => p.name !== "evidence").reduce((n, p) => n + p.euro[1], 0);
+  it("the ledger of proofs is the last in the order, and costs more than four times any other at its dearest: the what-if says so where it is approved", () => {
+    const dearest = Math.max(...LIST.parts.filter((p) => p.name !== "evidence").map((p) => p.euro[1]));
     expect(names.at(-1)).toBe("evidence");
-    expect(part("evidence").euro[0]).toBeGreaterThan(others);
-    expect(rig(there(), { fresh: true }).run("what_if", all({}, "evidence")).said).toMatch(/\| \*\*on\*\* \| `evidence` \| [^|]*It costs more than all the other parts together \| 107 to 108 \|/);
+    expect(part("evidence").euro[0]).toBeGreaterThan(4 * dearest);
+    expect(rig(there(), { fresh: true }).run("what_if", all({}, "evidence")).said).toMatch(/\| \*\*on\*\* \| `evidence` \| [^|]*It costs more than four times any other part \| 107 to 108 \|/);
   });
 
   it("the look from outside only where the internet reaches the server", () => {
@@ -230,6 +231,11 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     ["the stage's company, not named as made up", all({ companies: ["bakery-test", "fraud-lab"] }, "about live"), "the company of live is not in companies"],
     ["the stage in the lab's company", all({ live: { company: "fraud-lab" } }, "about live fraudlab"), "live and fraudlab have the same company"],
     ["the stage without its page", all({}, "live"), "live is on and needs about, which is not"],
+    ["the open company, not named as made up", all({ companies: ["bakery-test", "fraud-lab", "live-stage"] }, "about openCompany"), "the company of openCompany is not in companies"],
+    ["the open company in the stage's", all({ openCompany: { company: "live-stage" } }, "about live openCompany"), "openCompany has the company of live or of fraudlab"],
+    ["the open company in the lab's", all({ openCompany: { company: "fraud-lab" } }, "about fraudlab openCompany"), "openCompany has the company of live or of fraudlab"],
+    ["the open company without its page", all({}, "openCompany"), "openCompany is on and needs about, which is not"],
+    ["more than twelve a day", all({ openCompany: { company: "open-company", day: 13 } }, "about openCompany"), "openCompany.day in AZURE_PARTS_VALUES is not right"],
     ["more a day than there can be", all({ live: { company: "live-stage", day: 201 } }, "about live"), "live.day in AZURE_PARTS_VALUES is not right"],
     ["the lab without its company", all({ fraudlab: {} }, "fraudlab"), "fraudlab is on and was not given company"],
     ["half a night", all({ fraudlab: { company: "fraud-lab", invoices: 19 } }, "fraudlab"), "fraudlab.invoices in AZURE_PARTS_VALUES is not right"],
@@ -277,7 +283,7 @@ describe("what is not right changes nothing", { timeout: 60_000 }, () => {
     const r = rig(there({ failing: { mail: true, auditCopy: true } }), { fresh: true });
     r.run("parts_same", { ...all(), SHOWN: "x" });
     const o = r.run("parts"), given = (r.world().partsGiven as { on: { value: string[] } }).on.value;
-    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, sentinel, backup, m365, /)]);
+    expect([o.status, visible(o.said)]).toEqual([0, expect.stringMatching(/Not made, and left out: auditCopy, events, mail\*\* \(.*LocationIsOfferRestricted.*\)[\s\S]*Parts in place: monitor, sentinel, backup, defence, m365, /)]);
     // Which part, what kind of thing and Azure's code for it; no name and no id of ours, for the log is public.
     expect(o.said).toMatch(/ {2}part-audit-copy: LocationIsOfferRestricted\n {4}Microsoft\.Resources\/deployments: InvalidTemplateDeployment\n {6}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n {6}Microsoft\.Web\/serverfarms: RequestDisallowedByAzure\n {2}part-mail: LocationIsOfferRestricted\n {4}Microsoft\.Authorization\/roleAssignments: RoleAssignmentExists\n/);
     expect(o.said).not.toMatch(/purser-secret-name|subscriptions\/|Resource '/);
@@ -437,8 +443,62 @@ describe("the copy of the audit logs: its tables are there before a server asks 
 
   it("the image of its job is kept among the old ones: it is what lets a company go on after a restore", () => {
     const used = text("deploy.sh").match(/for path in ([^;]+); do/)![1]!.split(" "), jobs = readdirSync("infra/azure/services").filter((f) => f.endsWith("-job.bicep")).map((f) => /name: '(purser-[a-z-]+)'/.exec(text(`services/${f}`))![1]!);
-    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-backup-drill", "purser-fraud-lab"]);
+    expect(jobs.sort()).toEqual(["purser-audit-copy", "purser-backup-drill", "purser-defence-look", "purser-fraud-lab"]);
     for (const j of jobs) expect(used).toContain(`jobs/${j}`);
+  });
+});
+
+describe("Microsoft's own security, one word", { timeout: 60_000 }, () => {
+  const ready = (on: string, values = {}, more = {}) => { const r = rig(there({ ...more }), { fresh: true }); r.run("parts_same", { ...all(values, on), SHOWN: "x" }); return r; };
+  it("without what only the owner can switch on, nothing is made, in the what-if already, and it says with which command", () => {
+    for (const step of ["what_if", "parts"]) {
+      const r = ready("monitor defence", {}, { ownRoles: ["fd3e5824-fefb-4774-8724-fafb55163baf"] }), o = r.run(step, all({}, "monitor defence"));
+      expect([o.status, o.said], step).toEqual([1, expect.stringMatching(/defence is switched on by the owner of the subscription first[^\n]*bash owner\.sh defence/)]);
+      expect(r.calls()).not.toMatch(/deployment group create/);
+    }
+  });
+  it("it brings sentinel, which is shown with its price; it still needs the alarms; and the image with its job's program is there first", () => {
+    const r = ready("monitor defence"), w = r.run("what_if", all({}, "monitor defence"));
+    expect([w.status, w.said]).toEqual([0, expect.stringMatching(/\| \*\*on\*\* \| `sentinel` \|[\s\S]*\| \*\*on\*\* \| `defence` \|/)]);
+    expect(r.run("parts").status).toBe(0);
+    expect((r.world().partsGiven as { on: { value: string[] } }).on.value).toEqual(["monitor", "sentinel", "defence"]);
+    expect((r.world().partsGiven as { setupImage: { value: string } }).setupImage.value).toMatch(/purser-setup-r12-1@sha256/);
+    expect(ready("monitor sentinel defence").run("what_if", all({}, "monitor sentinel defence")).status).toBe(0);
+    const alone = rig(there(), { fresh: true }).run("what_if", all({}, "defence"));
+    expect([alone.status, alone.said]).toEqual([1, expect.stringContaining("defence is on and needs monitor, which is not")]);
+  });
+  it("dropped, or without its copy, while there still is one: refused before anything is changed, with the order of the steps, since a company is told how long its data stays there", () => {
+    const INSTANCE = [{ name: "the-backups", properties: { currentProtectionState: "ProtectionStopped" } }], REPLICATES = [{ name: "x" }];
+    for (const [on, values] of [["monitor backup", {}], ["monitor defence", {}], ["monitor backup defence", { defence: { outside: false } }]] as const) for (const more of [{ apart: INSTANCE }, { apart: [], replicates: REPLICATES }]) for (const step of ["what_if", "foundation"]) {
+      const r = ready(on, values, more), o = r.run(step, all(values, on));
+      expect([o.status, o.said], step).toEqual([1, expect.stringMatching(/there is still a copy of the backups at Azure Backup[\s\S]*Immutable vault[\s\S]*Stop backup[\s\S]*Object replication/)]);
+      expect(r.calls()).not.toMatch(/deployment group (?:create|what-if)/);
+      expect(visible(o.said)).not.toMatch(SECRETLY);
+    }
+    // Not known is no "there is none".
+    const dumb = ready("monitor", {}, { apart: INSTANCE, down: "backupInstances" }).run("foundation");
+    expect([dumb.status, dumb.said]).toEqual([1, expect.stringContaining("did not answer as expected about the copy of the backups")]);
+    // A vault that is on Azure's list and not there any more, or somebody else's, holds no copy of ours; any other failure is still no answer.
+    for (const more of [{ apart: INSTANCE, apartGone: "ResourceNotFound" }, { apart: INSTANCE, apartGone: "ParentResourceNotFound" }, { apart: INSTANCE, apartIs: "somebody-elses" }]) expect([more, ready("monitor", {}, more).run("foundation").status]).toEqual([more, 0]);
+    for (const apartGone of ["ResourceGroupNotFound", "AuthorizationFailed"]) expect([apartGone, ready("monitor", {}, { apart: INSTANCE, apartGone }).run("foundation").status]).toEqual([apartGone, 1]);
+    // Kept on, taken down in the right order, or never there: it goes on.
+    for (const [on, more] of [["monitor backup defence", { apart: INSTANCE, replicates: REPLICATES }], ["monitor backup", { apart: [] }], ["monitor", {}]] as const) expect([on, ready(on, {}, more).run("foundation").status]).toEqual([on, 0]);
+  });
+  it("deleted less than 14 days ago it can still be brought back: the word stays until then, for the server with it tells the right number of days; without the copy a run goes on", () => {
+    const more = { apart: [], apartDeleted: [{ name: "the-backups" }] };
+    for (const on of ["monitor backup", "monitor defence", "monitor"]) for (const step of ["what_if", "foundation"]) {
+      const r = ready(on, {}, more), o = r.run(step, all({}, on));
+      expect([on, o.status, o.said]).toEqual([on, 1, expect.stringMatching(/was deleted less than 14 days ago[\s\S]*"outside": false/)]);
+      expect(r.calls()).not.toMatch(/deployment group (?:create|what-if)/);
+    }
+    expect(ready("monitor backup defence", { defence: { outside: false } }, more).run("foundation").status).toBe(0);
+  });
+  it("the copy of the backups apart only where there are backups, and not where it was left out", () => {
+    for (const [on, values, is] of [["monitor defence", {}, false], ["monitor backup", {}, false], ["monitor backup defence", {}, true], ["monitor backup defence", { defence: { outside: true } }, true], ["monitor backup defence", { defence: { outside: false } }, false]] as const) {
+      const r = ready(on, values);
+      expect(r.run("foundation").status).toBe(0);
+      expect([on, values, (r.world().foundationGiven as { outsideCopy: { value: boolean } }).outsideCopy.value]).toEqual([on, values, is]);
+    }
   });
 });
 
@@ -539,8 +599,8 @@ describe("switched off again", { timeout: 60_000 }, () => {
 describe("one list for the deployment, the server and the page", { timeout: 60_000 }, () => {
   it("the settings the templates give out are the ones the server reads, whole", () => {
     const given = new Set([...["parts.bicep", ...LIST.parts.filter((p) => p.page.endsWith(".md") && !SWITCHES.includes(p.name)).flatMap(templates)].flatMap((f) => [...text(f).split("\noutput ").slice(1).join("\n").matchAll(/name: '([A-Z][A-Z0-9_]+)'/g)].map((m) => m[1]!))]);
-    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "liveSettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
-    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_/.test(n));
+    const code = ["mail", "events", "monitor", "shield", "auditCopy", "evidenceSettings", "backupSettings", "defenceSettings", "liveSettings", "openCompanySettings", "speechAzure", "translateSettings", "parts"].map((f) => readFileSync(`cloud/node-host/azure/${f}.ts`, "utf8")).join("\n");
+    const wanted = [...new Set(code.match(/\bAZURE_(?:ABOUT|LIVE|OPEN|MAIL|EVENTS|MONITOR|SHIELD|AUDIT_COPY|EVIDENCE|BACKUP|DEFENCE|SPEECH|TRANSLATE)_[A-Z]+(?:_[A-Z]+)*\b|\bAZURE_(?:READERS|ASK)(?:_IDENTITY)?\b|\bAZURE_BESIDE\b/g))].filter((n) => !/_MIAL_|^AZURE_DEFENCE_(?:GROUP|LOGS)$/.test(n)); // The last two are its job's alone.
     expect([...given].sort()).toEqual([...wanted, "AZURE_FRAUDLAB_RECORDS", "AZURE_FRAUDLAB_IDENTITY", ...Object.values(M365_NAMES), ...Object.values(TEAMS_NAMES), COPILOT_NAME, MADE_UP].sort());
   });
 

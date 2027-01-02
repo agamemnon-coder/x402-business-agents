@@ -355,17 +355,60 @@
     {
       "id": "microsoft-azure",
       "name": "Microsoft (Azure)",
-      "service": "A second, separate sandbox with made-up invoices: it runs there, and once switched on Azure's AI reads them. No company uses it",
-      "functions": ["Would run and keep that sandbox, and read its invoices; never approves or pays"],
+      "service": "Runs Purser's second sandbox and keeps its data (Container Apps, storage), and Azure OpenAI reads the text of what comes in as an invoice at made-up companies there. Test money only",
+      "functions": [
+        "Runs that sandbox and keeps everything in it",
+        "Azure OpenAI reads the text of what comes in as an invoice at a company that the sandbox's owner named as made up into typed data, and says what kind of paper it is; code checks it",
+        "Off, each until it has passed a measurement of its own: reading a scan or a photo (with Document Intelligence as a second reader), proposing as the Checker, the Coder and the Payer, and answering in Ask Purser",
+        "Off until the owner says yes to it apart: Azure AI Speech, a voice as text and an answer read out loud",
+        "Never approves, pays or holds a payment key"
+      ],
       "criticality": "optional",
-      "hosts": ["vault.azure.net"],
-      "configured_hosts": "The owner's own Azure resources",
-      "data_shared": [{ "level": "Restricted", "what": "No company's data: what that sandbox keeps is made up" }],
-      "location": "The region of the owner's resources (Sweden Central is planned)",
-      "contract": "none recorded",
-      "substitutes": "Leave it off",
-      "transfer": { "contracting_entity": "not recorded", "entity_country": "not recorded", "data_country": "not recorded", "dpf_checked": "not checked", "mechanism": "none recorded" },
-      "code": ["src/azure/", "src/crypto/kek/azureVaultKek.ts"]
+      "hosts": [
+        "vault.azure.net"
+      ],
+      "configured_hosts": "The owner's own Azure resources: the sandbox's address, its storage, <resource>.openai.azure.com and <resource>.cognitiveservices.azure.com",
+      "data_shared": [
+        {
+          "level": "Restricted",
+          "what": "Everything that sandbox keeps: made-up suppliers, accounts and amounts, and the names and passkeys of the people who try it"
+        },
+        {
+          "level": "Restricted",
+          "what": "To Azure OpenAI: the text of what comes in as an invoice at a made-up company, the (test) account numbers on it included. A paper that turns out to be none was sent too, to ask what it is"
+        }
+      ],
+      "location": "Sweden Central for what is kept. Azure OpenAI is deployed as DataZoneStandard, so a question can be processed anywhere in the EU, unless the owner chose Standard, which is Sweden Central alone. Not used yet: Document Intelligence, which would keep a document and its result for 24 hours in the region of its resource unless they are deleted, as Purser asks at once; and Speech, in the region of its resource",
+      "contract": "none negotiated: Azure's standard terms on the owner's subscription",
+      "substitutes": "The live product on Cloudflare; Purser's parser, or Claude, as the reader",
+      "transfer": {
+        "contracting_entity": "Microsoft Ireland Operations Limited",
+        "entity_country": "IE",
+        "data_country": "SE",
+        "dpf_checked": "2027-01-01: listed",
+        "mechanism": "The EU standard contractual clauses of 2021 between Microsoft Ireland Operations Limited and Microsoft Corporation, for what still leaves the EU Data Boundary (Microsoft's Products and Services Data Protection Addendum)",
+        "links": [
+          "https://azure.microsoft.com/is-is/support/legal/subscription-agreement",
+          "https://aka.ms/DPA",
+          "https://go.microsoft.com/fwlink/p?LinkID=2184913",
+          "https://learn.microsoft.com/en-us/privacy/eudb/eu-data-boundary-learn",
+          "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/openai/data-privacy",
+          "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/document-intelligence/data-privacy-security",
+          "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/speech-to-text/data-privacy-security",
+          "https://learn.microsoft.com/en-us/azure/ai-foundry/responsible-ai/speech-service/text-to-speech/data-privacy-security"
+        ],
+        "not_verified": [
+          "the company on Purser's own subscription: the one named here is what the subscription agreement for a customer in Europe says; the invoice of the subscription names it",
+          "the text of the Data Protection Addendum itself: its page did not open for the tool that prepared this; the clauses are from Microsoft's own document about them",
+          "whether Microsoft keeps questions to Azure OpenAI for its abuse monitoring: its page says that a sample can be looked at by people, unless Microsoft approved otherwise"
+        ],
+        "checked": "2027-01-01",
+        "read_by": "software, on the owner's instruction, who accepted the open points on 2027-01-01"
+      },
+      "code": [
+        "src/azure/",
+        "src/crypto/kek/azureVaultKek.ts"
+      ]
     },
     {
       "id": "google",

@@ -1,0 +1,14 @@
+{
+  "alert": {
+    "title": "Microsoft Defender raised an alert (Microsoft Defender sloeg alarm)",
+    "severity": "High", "tactics": ["InitialAccess"], "techniques": ["T1078"], "every": "PT15M", "back": "P1D"
+  },
+  "management": {
+    "title": "somebody did in Azure what is seldom done (iemand deed in Azure wat zelden gebeurt)",
+    "severity": "High", "tactics": ["CredentialAccess"], "techniques": ["T1552"], "every": "PT15M", "back": "P1D"
+  },
+  "image": {
+    "title": "an image from somebody who never put one there (een image van iemand die er nooit een neerzette)",
+    "severity": "High", "tactics": ["Persistence"], "techniques": ["T1525"], "every": "PT15M", "back": "P14D"
+  }
+}

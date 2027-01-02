@@ -3,7 +3,9 @@
 // one raw string, put into the page's one script by ./console.ts, which holds what it calls. Every change is asked of the
 // server, which checks who may make it.
 
-export const SETTINGS_PAGE_JS = String.raw`${/* --- Settings ------------------------------------------------------------------------------------------------------
+import { MAILBOX_JS } from "./mailboxCard.js";
+
+export const SETTINGS_PAGE_JS = MAILBOX_JS + String.raw`${/* --- Settings ------------------------------------------------------------------------------------------------------
    Connect Claude (docs/connect-claude.md): the company's own Claude account reads its books through /mcp and, with a
    token that allows it, proposes an invoice's payment; it never approves or pays. Owners make and revoke tokens here
    (each shown once); the demo company shows its public read-only token; anyone else sees the steps. */""}
@@ -485,11 +487,9 @@ async function settingsView(q){
   let langCo=null,langMe=null;
   if(owner){const c=langSel(langNames,m.tenant.language||'nl','set-lang-co');c.onchange=async()=>{try{await api('/v1/company',{method:'POST',body:{language:c.value}});ME=null;langCoMsg.replaceChildren(note(t('cs.language_saved'),'ok'));if(!m.user||!m.user.language)useLanguage(c.value)}catch(e){if(!(e instanceof Expired))langCoMsg.replaceChildren(note(e.message,'bad'))}};langCo=settingsRow(t('cs.language_company'),t('cs.set.lang_company_d'),c,{for:c.id,id:'company-language'})}
   if(m.kind==='session'&&m.user){const p=langSel([['',t('cs.language_follow')],...langNames],m.user.language||'','set-lang-me');p.onchange=async()=>{try{const r=await api('/v1/me/language',{method:'POST',body:{language:p.value||null}});ME=null;langMeMsg.replaceChildren(note(t('cs.language_saved'),'ok'));useLanguage(r.language||m.tenant.language||'en')}catch(e){if(!(e instanceof Expired))langMeMsg.replaceChildren(note(e.message,'bad'))}};langMe=settingsRow(t('cs.language_mine'),t('cs.set.lang_mine_d'),p,{for:p.id,id:'my-language'})}
-  ${/* Gmail's forwarding confirmation code, when one reached the company's address (docs/integrations/email-forwarding.md). */""}
-  let fwd=null;if(m.inbox&&m.scopes.includes('admin')){try{const f=await api('/v1/mail/forwarding-confirmations');if(f.items.length)fwd=note(t('cs.inbox.gmail_code',{code:f.items[0].code,gmail:f.items[0].gmail}),'ok')}catch(e){if(e instanceof Expired)throw e}}
   const held=m.sandbox&&m.sandbox.pilot?ppWaiting(await ppUsage()):null;
   const company=settingsCard([settingsRow(t('cs.name'),null,el('span','set-val',m.tenant.name)),settingsRow(t('cs.address'),null,el('span','set-val mono',m.tenant.slug)),
-    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),ownReadRow(m),held,fwd,langCo,langCoMsg]);
+    settingsRow(t('cs.inbox'),m.inbox?agClosed(m)?agGate(m,'g_mail'):t('cs.inbox.forward'):null,el('span','set-val mono',m.inbox||t('cs.not_routed')),{id:'invoice-address'}),ownReadRow(m),held,langCo,langCoMsg]);
   const ids=m.kind==='session'&&!m.demo?await asked.ids.catch(()=>null):null;
   const sessions=m.kind==='session'&&!m.demo?await asked.sessions.catch(()=>null):null;
   ${/* 21 Nov: Connections has its own tab, so Settings no longer repeats it. Settings holds you, the company,
@@ -508,7 +508,7 @@ async function settingsView(q){
   const kt=(await asked.kt.catch((e)=>{if(e instanceof Expired)throw e;return false}))?el('div','card panel',[el('h2','',t('cs.kt.title')),(()=>{const a=el('a','btn',t('cs.al.open'));a.href='#/approval-log';return a})()]):null;
   ${/* The approver's own security key: its own card for a CFO, inside Security for an owner (securityCard). */""}
   if(!live())return;
-  const cards={profile:you,reading:readingCard(),identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,'own-bank':ownBank,policy,access,estop,waiting:await waitCard(m),laptops:laptopsCard(m),'security-settings':securitySettingsCard(m),encrypted:encryptedCard(),'shadow-mode':shadowCard(),'negotiation-agent':betaCard(),feedback:fb,'sign-out':danger};
+  const cards={profile:you,reading:readingCard(),identities:ids,'security-key':null,continuity:cont,keylog:kt,sessions,'company-details':company,mailbox:mailboxCard(m),'own-bank':ownBank,policy,access,estop,waiting:await waitCard(m),laptops:laptopsCard(m),'security-settings':securitySettingsCard(m),encrypted:encryptedCard(),'shadow-mode':shadowCard(),'negotiation-agent':betaCard(),feedback:fb,'sign-out':danger};
   if(!owner){if(CFG.engine&&m.kind==='session'&&m.scopes.includes('approve'))cards['security-key']=securityKeyCard();cards['owner-only']=note(t('cs.only_owner',{name:m.tenant.name}));
     view().replaceChildren(head(t('cs.nav.settings')),settingsPage(settingsOf(cards,m)));settingsLand(q);return}
   const people=el('div','card panel');people.id='people';const keys=el('div','card panel');keys.id='keys';const dataCard=el('div','card panel');dataCard.id='data';

@@ -40,6 +40,18 @@ export const ORDERS_NL: readonly (readonly [string, string])[] = [
   ["^an? (order|receipt) is for more than nothing$", "Vul een bedrag boven nul in"],
   ["^no open purchase order (.+)$", "Er is geen open inkooporder $1"],
   ["^([A-Z]{3} [\\d.]+) received would be more than was ordered \\(([A-Z]{3} [\\d.]+)\\)$", "Met $1 binnen is dat meer dan er besteld is ($2)"],
+  // A person says which order an invoice is for, or takes that back, and notes what came in (./consoleCase.ts).
+  ["^(AP-\\d+) is linked to order (\\S+) already$", "$1 hoort al bij order $2"],
+  ["^the words of (AP-\\d+) cannot be read, so nobody can tell which order it names$", "De tekst van $1 is niet te lezen, dus niemand weet welke order erop staat"],
+  ["^(AP-\\d+) names order (\\S+), which is closed$", "$1 noemt order $2, en die is gesloten"],
+  ["^(AP-\\d+) asks ([A-Z]{3} [\\d.]+), and ([A-Z]{3} [\\d.]+) is left of order (\\S+)$", "$1 vraagt $2, en op order $4 is nog $3 over"],
+  ["^(AP-\\d+) is linked to no order by a person$", "Niemand koppelde $1 aan een order"],
+  ["^(AP-\\d+) is filed for payment, paid or closed: its order is not changed any more$", "$1 staat al klaar voor betaling, is betaald of gesloten: de order verandert niet meer"],
+  ["^what came in on (\\S+) was noted by somebody else in the meantime: look at it again$", "Iemand anders noteerde intussen wat er van $1 binnen is: kijk opnieuw"],
+  ["^(AP-\\d+) does not wait for an order$", "$1 wacht niet op een order: kijk op de pagina wat er nu staat"],
+  ["^(\\S+) is no open purchase order of this supplier$", "$1 is geen open inkooporder van deze leverancier"],
+  ["^(AP-\\d+) names order (\\S+) itself$", "$1 noemt zelf al order $2"],
+  ["^(\\S+) is in ([A-Z]{3}) and this invoice is not$", "$1 is in $2, en deze factuur niet"],
   ["^po_no: an order number of 3 to 40 letters.*$", "Een ordernummer heeft 3 tot 40 letters, cijfers en / . _ -, en begint en eindigt met een letter of cijfer"],
   ["^amount: an amount like 1850\\.00$", "Vul een bedrag in zoals 1850.00"],
   // A list that did not go in: its first row that is wrong.
