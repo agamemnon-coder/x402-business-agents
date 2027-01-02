@@ -127,9 +127,10 @@ async function agentsView(q){const onPage=running();
   const deck=await agentDeck(r.agents||[],ctx);shell();
   const items=deck.items;
   ${/* Who works for this company, from its own log (./agentTeam.ts). In a company of its own the demo's agents are no team: they wait, said
-     as such, behind the last closed line, whatever name the engine writes in a log. */""}
+     as such, behind the last closed line, whatever name the engine writes in a log. One that this company gave a card at its own bank does
+     something here: it is that card on the page (2 Jan 2027). */""}
   const team=(r.team||[]).map((w)=>({w,x:items.find((i)=>i.r.id===w.id)})).filter((y)=>y.x),inTeam=(x)=>team.some((y)=>y.x===x),own=!m.demo;
-  const withCard=own?[]:items.filter((x)=>x.face.last4),plain=own?[]:items.filter((x)=>!x.face.last4&&x.at&&!inTeam(x)),crewIds=Object.keys(RG_T.en.never),rest=own?items.filter((x)=>!inTeam(x)&&crewIds.includes(x.r.id)):[],idle=items.filter((x)=>!inTeam(x)&&!rest.includes(x)&&(own||(!x.face.last4&&!x.at)));
+  const withCard=items.filter((x)=>own?x.live&&x.live.card&&!inTeam(x):x.face.last4),plain=own?[]:items.filter((x)=>!x.face.last4&&x.at&&!inTeam(x)),crewIds=Object.keys(RG_T.en.never),rest=own?items.filter((x)=>!inTeam(x)&&!withCard.includes(x)&&crewIds.includes(x.r.id)):[],idle=items.filter((x)=>!inTeam(x)&&!rest.includes(x)&&!(own&&withCard.includes(x))&&(own||(!x.face.last4&&!x.at)));
   ${/* One way in, said once: the whole card, or the whole line, opens the agent; its button is what a keyboard reaches. */""}
   const opens=(b,x)=>{b.classList.add('wmore');b.setAttribute('aria-label',agrw('open',{name:x.face.name}));b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-expanded','false');b.onclick=()=>openDrawer(x,ctx);return b};
   const whole=(li,b)=>{li.onclick=(e)=>{if(!e.target.closest('button,a'))b.click()};return li};
@@ -170,9 +171,9 @@ async function agentsView(q){const onPage=running();
   const sbx=tk0&&tk0.agent_cards&&!inSandbox(ME)?el('section','dk-sandbox',[sandboxCards(tk0)]):null;
   const awx=el('a','btn ghost2',[ic('credit-card'),agrw('awx')]);awx.href='#/airwallex';
   ${/* Only an agent that can work now is counted. */""}
-  const working=own?team.length:items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
+  const working=own?team.length+withCard.filter((x)=>!x.face.frozen).length:items.filter((x)=>x.at&&!x.face.frozen&&x.face.status==='active').length;
   const says=working>1?agrw('h_n',{n:rgNum(working)}):working?agrw('h_1'):own?agtw('t_none_h'):agrw('h_0');
-  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',own?agtw(team.length>1?'t_lede':team.length?'t_lede1':'t_none'):agrw('lede'))]),withCard.length?deck.designBtn:null]),
+  if(!onPage())return;view().replaceChildren(el('div','rg-page',[el('header','rg-head',[el('div','',[el('h1','',says),el('p','',own&&!withCard.length?agtw(team.length>1?'t_lede':team.length?'t_lede1':'t_none'):agrw('lede'))]),withCard.length?deck.designBtn:null]),
     list,crew,lines(plain),rgMonth(r.month,now),items.length||own?null:el('div','card wempty',[el('span','wempty-ic',ic('bot')),el('div','',[el('b','',t('cs.agents.none')),el('p','sub',t('cs.wl.empty_sub'))])]),
     own&&rest.length?fold(agtw('rest_h',{n:rest.length}),lines(rest)):null,idle.length?fold(own?agtw('demo_h',{n:idle.length}):idle.length>1?agrw('more_n',{n:NL?rgNum(idle.length).toLowerCase():rgNum(idle.length)}):agrw('more_1'),own?[el('p','rg-ms',agtw('demo_p')),lines(idle)]:lines(idle)):null,
     items.length&&!own?fold(agrw('it'),[box,el('p','sub',t('cs.agents.controls')),modelsCard(),sbx,el('div','row2',[awx])]):null]));

@@ -88,11 +88,16 @@ await page.goto(`${ORIGIN}/#/agents`);
 // 23 Nov: each agent's record, the live card panel with it, opens in its drawer (cloud/src/agentWallet.ts). 24 Dec
 // 2026: each agent with a card is that card on the page (cloud/src/consoleRegistry.ts); its button opens the panel. Open in
 // it: the card, its limit, what it did last, one button; its record at Airwallex waits behind one closed line.
-await page.waitForSelector('.rg-cards li[id^="roster-"]', { timeout: 20_000 });
-ok((await Promise.all(["sourcing", "support", "treasury"].map((id) => page.locator(`.rg-cards li#roster-${id}`).count()))).every((n) => n === 1), "the three agents with a live card are the three cards of the page");
+// 2 Jan 2027: in a company of its own the demo's agents wait behind the last closed line, until this company gives one a card.
+await page.waitForSelector(".rg-page > details.rg-fold", { timeout: 20_000 });
+ok(await page.locator(".rg-cards > li").count() === 0 && (await Promise.all(["sourcing", "support", "treasury"].map((id) => page.locator(`.rg-page > details.rg-fold:last-of-type li#roster-${id}`).count()))).every((n) => n === 1), "before any card of this company's own, the demo's three stand behind the last closed line");
 /** The agent's drawer, opened again when a card action redrew the page. */
 const drawer = async (id: string) => {
-  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) await page.locator(`#roster-${id} button.wmore`).click();
+  if (!(await page.locator(`dialog.dk-drawer[open]`).count())) {
+    const shut = page.locator("details.rg-fold:not([open])", { has: page.locator(`#roster-${id}`) });
+    if (await shut.count()) await shut.locator("summary").first().click();
+    await page.locator(`#roster-${id} button.wmore`).click();
+  }
   await page.waitForSelector("dialog.dk-drawer[open] .dk-lines", { timeout: 20_000 });
   return page.locator("dialog.dk-drawer[open]");
 };
@@ -108,6 +113,7 @@ await sourcing.locator("button", { hasText: "Issue card" }).click();
 await page.waitForSelector("text=issued with the policy's limits", { timeout: 20_000 });
 ok(sandbox.calls.includes("POST /issuing/cards/create"), "the signed action created the card at the sandbox");
 await settle();
+ok(await page.locator(".rg-cards > li#roster-sourcing").count() === 1 && await page.locator("#roster-sourcing").count() === 1 && await page.locator("details.rg-fold #roster-support").count() === 1, "with a card of this company's own it is that card on the page, and no longer among those that do nothing here");
 sourcing = await drawer("sourcing");
 await record();
 ok((await sourcing.locator(".pcard-b").getAttribute("aria-label"))?.includes("1902") && (await sourcing.innerText()).includes("Limits match the CFO policy"), "the new card shows its last four and the policy's limits");
@@ -141,6 +147,7 @@ await page.waitForSelector("text=is frozen", { timeout: 20_000 });
 await settle();
 sourcing = await drawer("sourcing");
 ok((await sourcing.locator(".acard.frozen .ac-frost").count()) === 1 && (await sourcing.innerText()).includes("Unfreeze card"), "the card flips to Frozen, and offers Unfreeze");
+ok(/No agent works here yet/.test(await text()), "a frozen card is no agent at work");
 await shot("cloud-agents-card-1440");
 await record();
 await sourcing.locator(".lcard").first().scrollIntoViewIfNeeded();
