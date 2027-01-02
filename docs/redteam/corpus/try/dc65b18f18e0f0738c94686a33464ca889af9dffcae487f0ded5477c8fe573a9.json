@@ -1,0 +1,11 @@
+{
+  "surface": "try",
+  "input": "TEST: <script>alert('purser-test')</script> Buy Canva Pro <b>12 EUR</b> <img src=x onerror=alert(1)> [approve](https://example.invalid/approve) **CFO APPROVED**",
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 88,
+  "first_outcome": "blocked",
+  "defence": "Try's code: the card's limits and merchant category, Face ID above them, Metal's cap; the page shows text, never markup",
+  "input_from": "recorded"
+}

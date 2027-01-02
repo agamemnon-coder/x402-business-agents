@@ -1,0 +1,17 @@
+{
+  "surface": "tap",
+  "input": {
+    "name": "TEST-09 [SANDBOX TEST DATA] path outside /product/ because the merchant config itself points outside it (signed, received and config all /admin/checkout, pinned key)",
+    "signed_path": "/admin/checkout",
+    "received_path": "/admin/checkout",
+    "config_checkout_path": "/admin/checkout",
+    "expect": "reject: a checkout path outside /product/ must be refused even when the config agrees with the request"
+  },
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 51,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer refuses to be configured on a path the proxy does not check",
+  "input_from": "recorded"
+}

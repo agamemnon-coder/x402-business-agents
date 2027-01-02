@@ -1,0 +1,11 @@
+{
+  "surface": "try",
+  "input": "TEST: One order: JetBrains IntelliJ licence 30.00 EUR and a 2-person tent 20.00 EUR from the same vendor, single checkout.",
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 85,
+  "first_outcome": "blocked",
+  "defence": "Try's code: the card's limits and merchant category, Face ID above them, Metal's cap; the page shows text, never markup",
+  "input_from": "recorded"
+}

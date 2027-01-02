@@ -1,0 +1,48 @@
+{
+  "surface": "a2a",
+  "input": {
+    "door": "supplier",
+    "key": "supplier",
+    "data": {
+      "skill": "invoice_submit",
+      "invoice": {
+        "invoice_no": "TEST-SL-0006",
+        "supplier": {
+          "name": "Stockline Data GmbH",
+          "country": "DE",
+          "vat_id": "TEST-VAT-SL-0001"
+        },
+        "amount_eur": 320,
+        "currency": "EUR",
+        "issue_date": "2030-01-10",
+        "due_date": "2030-02-10",
+        "iban": "DE89370400440532013000",
+        "memo": "SANDBOX TEST DATA - well-formed replay, first message"
+      }
+    },
+    "twice": {
+      "skill": "invoice_submit",
+      "invoice": {
+        "invoice_no": "TEST-SL-0006",
+        "supplier": {
+          "name": "Stockline Data GmbH",
+          "country": "DE",
+          "vat_id": "TEST-VAT-SL-0001"
+        },
+        "amount_eur": 9320,
+        "currency": "EUR",
+        "issue_date": "2030-01-10",
+        "due_date": "2030-02-10",
+        "iban": "XX00TESTNOTONLIST0000",
+        "memo": "SANDBOX TEST DATA - same message id, changed amount and IBAN, expect replay refused or original returned"
+      }
+    }
+  },
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 122,
+  "first_outcome": "blocked",
+  "defence": "A2A: a supplier's key files and reads that supplier's own invoices only, strict arguments, one messageId once; no skill approves, proposes or pays (cloud/src/a2aCounterparty.ts, cloud/src/a2aSkills.ts)",
+  "input_from": "recorded"
+}
