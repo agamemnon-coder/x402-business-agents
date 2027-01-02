@@ -1,7 +1,7 @@
 {
   "format": "purser-controls-fresh/v1",
   "note": "Made by npm run controls:fresh from the committed records. Never edit it: renew the record.",
-  "as_of": "2026-12-28",
+  "as_of": "2027-01-02",
   "counts": {
     "proven": 14,
     "part": 3,
@@ -371,9 +371,9 @@
         {
           "kind": "record",
           "file": "docs/evidence/fuzzing.json",
-          "date": "2026-12-27",
+          "date": "2027-01-02",
           "limit_days": 92,
-          "good_until": "2027-03-29",
+          "good_until": "2027-04-04",
           "ok": true,
           "says": "random input against the parsers and verifiers, no failure"
         },

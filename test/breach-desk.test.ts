@@ -403,7 +403,9 @@ describe("what a company sees", () => {
     expect(p.json.nl.customer.text).toContain("alder test company");
     expect(JSON.stringify(p.json)).not.toMatch(/birch/i);
     // The customer decides about its own report: no hours of ours are promised anywhere.
-    expect(JSON.stringify(p.json)).not.toMatch(/48/);
+    // Its own id stands in the answer too, and is drawn at random: a 48 in it is no promise.
+    expect(JSON.stringify(p.json)).toContain(a.id);
+    expect(JSON.stringify(p.json).replaceAll(a.id, "")).not.toMatch(/48/);
     expect((await admin.call("GET", `/v1/admin/breach/${r.id}/papers`)).json.code).toBe("breach_not_ours");
   });
 });

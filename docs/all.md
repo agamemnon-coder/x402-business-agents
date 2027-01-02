@@ -276,7 +276,7 @@ the longer list.
 - [local.md](local.md): Purser on your own computer, with a company of your own and made-up money; how to connect a local AI.
 - [run-it.md](run-it.md): running it live, with sandbox keys and an Alta RPC.
 - [runbook.md](runbook.md): incidents, the emergency stop, key rotation, recovery.
-- [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the newest release notes are [releases/v2.1.1.md](releases/v2.1.1.md); all of them are in [releases/](releases/).
+- [releasing.md](releasing.md): version numbers (SemVer from v1.2.0), signed tags, the attested release artefacts, how to verify them and how to upgrade; the newest release notes are [releases/v2.2.0.md](releases/v2.2.0.md); all of them are in [releases/](releases/).
 - [dependencies.md](dependencies.md): every override in package.json, why it is there and when to look at it again.
 - [ops/migrations.md](ops/migrations.md): how the database changes: forward only, one numbered file for each change.
 - [repo-structure.md](repo-structure.md): the repository's folders, one line each.

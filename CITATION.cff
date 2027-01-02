@@ -1,6 +1,6 @@
 # Citation metadata (Citation File Format 1.2.0, https://citation-file-format.github.io). GitHub shows it as
 # "Cite this repository". The version is package.json's; date-released is the day that version's tag is published
-# (v2.1.1: 27 December 2026, set in its release pull request for the day it is to be tagged; v2.0.0's was 13 December).
+# (v2.2.0: 2 January 2027, set in its release pull request for the day it is to be tagged; v2.1.1's was 27 December 2026).
 # A release pull request sets both together (docs/releasing.md, "Making a release").
 cff-version: 1.2.0
 message: "If you use or refer to Purser, please cite it as below."
@@ -15,8 +15,8 @@ authors:
 repository-code: "https://github.com/agamemnon-coder/x402-business-agents"
 url: "https://kit11.max-31b.workers.dev"
 license: MIT
-version: 2.1.1
-date-released: 2026-12-27
+version: 2.2.0
+date-released: 2027-01-02
 keywords:
   - ai-agents
   - agentic-payments

@@ -43,7 +43,8 @@ timeline
   5 Dec 2026 : v1.8.1, the first published release of v1.8.0's work
   12 Dec 2026 : v1.9.0, post-quantum Cloud and OS, the pilot for real companies, Purser OS Brain
   13 Dec 2026 : v2.0.0 notes, Headless Purser, voice, the dry run and agent files
-  27 Dec 2026 : v2.1.1 notes, the first pilot, one thread per invoice, Dutch bills, Purser OS Workstation
+  27 Dec 2026 : v2.1.1, the first pilot, one thread per invoice, Dutch bills, Purser OS Workstation
+  2 Jan 2027 : v2.2.0 notes, Ask for the key, the Caseworker, the month's end, Microsoft 365, a second home on Azure
 ```
 
 | Release | Date | What it brought | Notes |
@@ -65,7 +66,8 @@ timeline
 | ✅ `v1.9.0` | 12 Dec 2026 | Post-quantum in Purser Cloud (hybrid X-Wing data-key wraps, Ed25519 + ML-DSA-65 signed exports, webhooks and security checkpoints, the Post-quantum page) and on Purser OS (a post-quantum VPN key, TPM records, Brain, Office, Files, Print, VPS, radios); the pilot for real companies (Shadow mode, the supplier list, the sandbox, onboarding); Sentinel's 14 layers; security round 4 (card authorisation once per window, restorable exports, redirect and relay hardening); the master checklist tracked; most of it built and tested offline, not yet deployed; the notes are written, the maintainer signs the tag | [notes](docs/releases/v1.9.0.md) |
 | ✅ `v2.0.0` | 13 Dec 2026 | Headless Purser: an AI, a chat, an e-mail or your voice asks; only the CFO approves with Face ID. A dry run ("would this payment pass?"), agent files built from records, talk in English and Dutch, ask and talk in the TypeScript and Python clients, the purseragent.com domain | [notes](docs/releases/v2.0.0.md) |
 | ⛔ `v2.1.0` | 27 Dec 2026 | Tagged, never published: the release scan stopped on made-up keys in new tests that were not on its list. Its work ships in v2.1.1 | none |
-| 📝 `v2.1.1` | 27 Dec 2026 | Ready for the first pilot (v2.1.0's work, and the owner's page, the pilot pass by e-mail and a log-in code): one key and a company is in, one thread per invoice, own invoices by upload and e-mail, Dutch bills read as small firms write them, a bank gateway that checks the signed terms itself, encrypted invoice files, named administrators, terms and privacy in plain words, and Purser OS Workstation. Test money only | [notes](docs/releases/v2.1.1.md) |
+| ✅ `v2.1.1` | 27 Dec 2026 | Ready for the first pilot (v2.1.0's work, and the owner's page, the pilot pass by e-mail and a log-in code): one key and a company is in, one thread per invoice, own invoices by upload and e-mail, Dutch bills read as small firms write them, a bank gateway that checks the signed terms itself, encrypted invoice files, named administrators, terms and privacy in plain words, and Purser OS Workstation. Test money only | [notes](docs/releases/v2.1.1.md) |
+| 📝 `v2.2.0` | 2 Jan 2027 | Fewer invoices wait for a person, and a caller can be asked for their key: Ask for the key, the Caseworker, a rule the CFO signs for paying by itself (off until signed), a payment day, the month's end, statements beside the books, Purser in Outlook, Word, Excel, PowerPoint and Teams, a second home on Microsoft Azure with a nightly backup, and Purser on one's own computer. Test money only | [notes](docs/releases/v2.2.0.md) |
 
 ## What the project intends to do
 

@@ -138,13 +138,27 @@ export const accountsMasked = (s: string): string => hideAccounts(s, lastFour);
 /** A field that names an account (iban, new_iban, old_iban): its value as the last four, whatever its shape. */
 const ACCOUNT_KEY = /(?:^|_)iban$/i;
 
-/** The same over every string inside a JSON value, and every account field by its name. */
+/**
+ * A signature, a public key or what a passkey signed, by the name of its field. Random signs look like an account now and then: of the
+ * ML-DSA-65 signatures one in some 120 held a run that reads as one, and with that run taken out a genuine record no longer verifies (found
+ * on 2 January 2027).
+ */
+const SEALED_KEY = /(?:^|_|[a-z])(?:sigs?|signatures?|public_?keys?|credential_?ids?|authenticator_?data|client_?data(?:_?json)?|attestation(?:_?object)?|jws|spki|proof|protected)$|^[xy]$/i;
+/** Its value: one unbroken run, longer than any account is (an IBAN has at most 34 signs), of base64, base64url or hex. Anything else is read as text. */
+const SEALED = /^[A-Za-z0-9_+/-]{43,}={0,2}$/;
+
+/** The same over every string inside a JSON value, and every account field by its name. A signature and a key stay as they were made. */
 export function accountsMaskedJson<T>(value: T): T {
-  if (typeof value === "string") return accountsMasked(value) as T;
-  if (Array.isArray(value)) return value.map((v) => accountsMaskedJson(v)) as T;
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ACCOUNT_KEY.test(k) && typeof v === "string" && v.replace(/[^A-Za-z0-9]/g, "").length > 4 ? lastFour(v) : accountsMaskedJson(v)])) as T;
+  return maskedUnder("", value) as T;
+}
+function maskedUnder(key: string, value: unknown): unknown {
+  if (typeof value === "string") {
+    if (ACCOUNT_KEY.test(key) && value.replace(/[^A-Za-z0-9]/g, "").length > 4) return lastFour(value);
+    return SEALED_KEY.test(key) && SEALED.test(value) ? value : accountsMasked(value);
   }
+  // A list of signatures or keys carries the name of its field; an account field's list is text, as it was.
+  if (Array.isArray(value)) return value.map((v) => maskedUnder(ACCOUNT_KEY.test(key) ? "" : key, v));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, maskedUnder(k, v)]));
   return value;
 }
 

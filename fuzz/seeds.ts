@@ -129,6 +129,8 @@ const rpc = (data: unknown) => JSON.stringify({ jsonrpc: "2.0", id: 1, method: "
 for (const s of SKILL_LIST) write("agent-messages", s.name, rpc({ skill: s.name, ...s.example }));
 write("agent-messages", "wrong-field", rpc({ skill: "invoice_status", invoice_no: "INV-1", iban: "DE02120300000000202051" }));
 write("agent-messages", "no-request", '{"jsonrpc":"1.0","id":"abc","method":7}');
+// 200 characters, of which one is two of a string's length (the night of 2 January 2027).
+write("agent-messages", "long-id", JSON.stringify({ jsonrpc: "1.0", id: `\u{1F9FE}${"a".repeat(199)}`, method: 7 }));
 
 // forwarded-mail: two addresses, Gmail's code, and Cloudflare's answers.
 write("forwarded-mail", "address", pick(0, "acme-bv@in.purser.example"));
