@@ -110,7 +110,7 @@ const attrsOf = (tag: string) => Object.fromEntries([...tag.matchAll(/\s([a-zA-Z
  * A label the old pictures set in spaced capitals ("AGENTIC BANKING · BUILT"), in the site's quiet way: a capital at the
  * start and in the names it holds, no spacing. Names and abbreviations keep their own spelling.
  */
-const KEEP = ["AI", "MCP", "CFO", "CI", "API", "OWASP", "ASVS", "SOC", "TLA+", "TLC", "V8", "FIPS", "SLSA", "L3", "PR", "MD", "OAuth", "WebAuthn", "UTC", "SDKs", "TypeScript", "Python", "Node", "Purser", "Claude", "Opus", "Airwallex", "Airwallex's", "Alta", "Visa", "Airi", "Cloudflare", "Vitest", "Stryker", "OpenSSF", "Nov", "Dec", "November", "December", "Workers", "Covenant", "STRIDE", "KYA", "A2A", "GitHub", "T:0"];
+const KEEP = ["AI", "MCP", "CFO", "CI", "API", "OWASP", "ASVS", "SOC", "TLA+", "TLC", "V8", "FIPS", "SLSA", "L3", "PR", "MD", "OAuth", "WebAuthn", "UTC", "SDKs", "TypeScript", "Python", "Node", "Purser", "Claude", "Opus", "Airwallex", "Airwallex's", "Alta", "Visa", "Airi", "Cloudflare", "Vitest", "Stryker", "OpenSSF", "Nov", "Dec", "January", "November", "December", "Workers", "Covenant", "STRIDE", "KYA", "A2A", "GitHub", "T:0"];
 const KEPT = new Map(KEEP.map((w) => [w.toUpperCase(), w]));
 export function calm(s: string): string {
   if (/[a-z]/.test(s.replace(/\b[a-z]\w*\.[a-z]+\b/g, ""))) return s; // not spaced capitals

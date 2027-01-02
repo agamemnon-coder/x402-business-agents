@@ -1,6 +1,6 @@
 {
   "schema": "purser.agent-facts/v1",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "about": {
     "name": "Purser",
     "alternate_names": [
@@ -38,9 +38,9 @@
     {
       "id": "version",
       "claim": "The latest version of Purser in the repository",
-      "value": "2.1.1",
+      "value": "2.2.0",
       "record": "package.json",
-      "record_sha256": "a5d5f3dec4bd6a258a221422669d5ef1ddccc6ae2eb65d25811aebba67f91d68"
+      "record_sha256": "c5ca655cf26bfc87ac613d5d0cb03c95808f81f3e650ff8d17a0afbddc562609"
     },
     {
       "id": "attacks-stopped",
@@ -134,5 +134,5 @@
       "record_sha256": "37bf4cbd27d9aba2ce4ad3f88d788e5045f090146943cb320419f9422f847dbb"
     }
   ],
-  "bundle_sha256": "151be4db61aff8dfe0f89c246dce2bb0f95e9c9af78a3452289d5fc0a32bbd54"
+  "bundle_sha256": "a01181ac9e80ab48ef10a80214c9ae028cd81321d5f269fe00d1314927d4b3f0"
 }

@@ -128,7 +128,7 @@ ${foot(c, p + 238, `Anyone proposes; only the maintainer merges. AI drafts, neve
 
 /** A release's chip text: "v1.3.0 – v1.3.2", and its date without the year: "26–27 Nov". */
 export const chipVersion = (v: readonly string[]) => v.join(" – ");
-export const chipDate = (d: string) => d.replace(/ 2026$/, "").replace(/^(\d+) (?:and|to) (\d+)/, "$1–$2");
+export const chipDate = (d: string) => d.replace(/ 202[67]$/, "").replace(/^(\d+) (?:and|to) (\d+)/, "$1–$2");
 
 /** Under each intent: what it is, then its status as ROADMAP.md marks it (next, ongoing with every release, or needs a second person). */
 export const INTENT_LINES = ["docs/go-live.md, then accepted risks · next", "a Merkle log with offline proofs · next", "SemVer · attested artefacts · every release", "a second maintainer · needs a second person", "every figure from a run record · every release"];
@@ -151,13 +151,13 @@ export function roadmapSvg(theme: Theme): string {
   const nb = r.end + 16;
   const body = `
 ${eyebrow(c, "ROADMAP · INTENT, NOT DATES", "Shipped so far, and what comes next")}
-${label(c, top - 10, "SHIPPED · NOVEMBER 2026")}
+${label(c, top - 10, "SHIPPED · NOVEMBER 2026 TO JANUARY 2027")}
 ${chips}
 ${label(c, gridEnd + 34, "NEXT · FROM NOW TO THE END OF 2027")}
 ${halo((gridEnd + r.end) / 2, 260)}
 ${r.svg}
 ${note(c, nb, "bank", "Only then: real customer money", "after the go-live list and an outside security audit", "red")}`;
-  return pframe(c, 640, nb + 92, `Shipped so far, and what comes next. In 2026: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
+  return pframe(c, 640, nb + 92, `Shipped so far, and what comes next. From November 2026 to January 2027: ${rm.releases.map((x) => `${chipVersion(x.versions)} (${chipDate(x.date)})`).join(", ")}; today, test money only. Next, intent and not dates: ${rm.intents.map((t, i) => `${i + 1}, ${t.toLowerCase()} (${INTENT_LINES[i]!.replace(/ · /g, ", ")})`).join("; ")}. Only then real customer money: after the go-live list and an outside security audit.`, body);
 }
 
 // ---------------------------------------------------------------- SECURITY.md
