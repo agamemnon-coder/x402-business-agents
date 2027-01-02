@@ -6,7 +6,7 @@
 //   agent), the seven money-path invariants as each file words them, the checks before a push, and that a person
 //   reviews and merges. Both files are read as instructions by agents, so only a compact header (the mark, badges, jump
 //   links; no second title) and the picture go above their first heading; every line below is left as it was.
-// - CHANGELOG.md: the releases from v1.2.0 to v2.1.1, their dates (ROADMAP.md's table) and the pull requests each
+// - CHANGELOG.md: the releases from v1.2.0 to v2.2.0, their dates (ROADMAP.md's table) and the pull requests each
 //   release's notes count. Its header is scripts/changelog.ts's, which puts the picture under it.
 // - CONTRIBUTING.md: from a branch to main (checks, CI's required checks, the AI review where it runs, a person merges),
 //   money as integer cents and the refusal test rule.
@@ -62,6 +62,7 @@ export const RELEASES: readonly { versions: readonly string[]; date: string; prs
   { versions: ["v1.9.0"], date: "12 Dec 2026", prs: 35, since: "v1.8.1" },
   { versions: ["v2.0.0"], date: "13 Dec 2026", prs: 11, since: "v1.9.0" },
   { versions: ["v2.1.1"], date: "27 Dec 2026", prs: 53, since: "v2.0.0" },
+  { versions: ["v2.2.0"], date: "2 Jan 2027", prs: 26, since: "v2.1.1" },
 ];
 
 /** The seven money-path invariants as each page words them: what the picture says, and words of that item in the page. */
@@ -196,7 +197,7 @@ export function changelogSvg(theme: Theme): string {
   }).join("");
   const end = y(RELEASES.length - 1) + h, nb = end + 18;
   const body = `
-${eyebrow(c, "RELEASES · NOVEMBER TO DECEMBER 2026", "The pull requests in each release")}
+${eyebrow(c, "RELEASES · NOVEMBER 2026 TO JANUARY 2027", "The pull requests in each release")}
 ${halo((top + end) / 2, 300)}
 <text x="596" y="${top - 7}" text-anchor="end" font-family="${MONO}" font-size="11" font-weight="700" letter-spacing="1.5" fill="${c.faint}">PULL REQUESTS</text>
 <path d="M${X} ${r0} V${r1}" stroke="url(#rl)" stroke-width="2.4" opacity=".35"/>

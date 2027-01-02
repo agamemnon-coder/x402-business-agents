@@ -27,7 +27,7 @@ import urllib.request
 from typing import Any, Dict, Iterator, List, Optional
 
 __all__ = ["Purser", "PurserError", "OPERATIONS", "verify_webhook"]
-__version__ = "2.1.1"
+__version__ = "2.2.0"
 
 #: The operations this client calls, by OpenAPI operationId: (method, path).
 OPERATIONS: Dict[str, tuple] = {

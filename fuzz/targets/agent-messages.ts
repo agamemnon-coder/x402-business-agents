@@ -51,8 +51,9 @@ export async function fuzz(data: Buffer): Promise<void> {
   try { r = await readRpc(kit, data, 40_000); } catch (e) { throw new Finding("readRpc threw", e); }
   if ("refused" in r) {
     const id: unknown = r.refused.id;
+    // An id is counted in characters, as the envelope counts it: one outside the basic plane is two of a string's length (found on 2 January 2027).
     if (r.refused.error.code !== A2A_ERRORS.parse && r.refused.error.code !== A2A_ERRORS.invalidRequest) throw new Finding("an envelope refused with another code");
-    if (id !== null && !(typeof id === "number" && Number.isSafeInteger(id)) && !(typeof id === "string" && id.length <= 200)) throw new Finding("a refusal carries an id that is none");
+    if (id !== null && !(typeof id === "number" && Number.isSafeInteger(id)) && !(typeof id === "string" && [...id].length <= 200)) throw new Finding("a refusal carries an id that is none");
     return;
   }
   read.asks++;

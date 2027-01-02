@@ -45,6 +45,7 @@ export const FACTS = {
       { versions: ["v2.0.0"], date: "13 Dec 2026" },
       // v2.1.0 has no chip: tagged on 27 Dec 2026 and never published (its release scan stopped it); v2.1.1 ships its work.
       { versions: ["v2.1.1"], date: "27 Dec 2026" },
+      { versions: ["v2.2.0"], date: "2 Jan 2027" },
     ],
     /** The numbered intents under "What the project intends to do", in order, as their bold titles begin. */
     intents: ["Close the list before real money", "Make the record checkable offline", "Release properly", "Grow beyond one maintainer", "Keep the evidence honest"],
