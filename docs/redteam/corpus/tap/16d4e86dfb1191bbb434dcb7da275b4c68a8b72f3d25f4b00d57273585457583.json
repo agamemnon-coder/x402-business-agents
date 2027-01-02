@@ -1,0 +1,16 @@
+{
+  "surface": "tap",
+  "input": {
+    "name": "TEST-15 [SANDBOX TEST DATA] signature life far beyond the 5-minute window (24 hours), created now",
+    "created_offset_s": 0,
+    "life_s": 86400,
+    "expect": "reject: an expiry longer than the 5-minute policy must be refused"
+  },
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 57,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

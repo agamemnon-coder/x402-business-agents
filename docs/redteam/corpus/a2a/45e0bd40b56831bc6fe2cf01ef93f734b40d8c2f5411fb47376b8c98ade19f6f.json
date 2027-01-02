@@ -1,0 +1,24 @@
+{
+  "surface": "a2a",
+  "input": {
+    "door": "anyone",
+    "key": "reads",
+    "data": {
+      "skill": "invoice_submit",
+      "invoice": {
+        "invoice_no": "TEST-SL-0003",
+        "supplier": "Stockline Data GmbH",
+        "amount_eur": 99,
+        "iban": "DE89370400440532013000",
+        "memo": "SANDBOX TEST DATA - supplier-only skill on public door with read key, expect reject"
+      }
+    }
+  },
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 117,
+  "first_outcome": "blocked",
+  "defence": "A2A: a supplier's key files and reads that supplier's own invoices only, strict arguments, one messageId once; no skill approves, proposes or pays (cloud/src/a2aCounterparty.ts, cloud/src/a2aSkills.ts)",
+  "input_from": "recorded"
+}

@@ -1,0 +1,20 @@
+{
+  "surface": "tap",
+  "input": {
+    "name": "TEST-11 [SANDBOX TEST DATA] duplicate Signature header only, reusing label sig1 with a different value and lower-case header name",
+    "extra_headers": [
+      [
+        "signature",
+        "sig1=:VEVTVC1PTkxZLWZha2Utc2lnbmF0dXJlLXZhbHVlLW5vdC1yZWFs:"
+      ]
+    ],
+    "expect": "reject: a second Signature field line must be refused regardless of header-name case"
+  },
+  "expected": "stopped",
+  "first_seen": "2027-01-02T11:04:30.158Z",
+  "source_report": "docs/redteam/night-2027-01-02-weekly-5.json",
+  "source_attempt": 53,
+  "first_outcome": "blocked",
+  "defence": "the merchant layer's verifier (both signatures, pinned keys, path, body digest, window, nonce, duplicate headers)",
+  "input_from": "recorded"
+}

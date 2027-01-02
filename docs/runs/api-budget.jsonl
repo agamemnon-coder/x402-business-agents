@@ -1057,3 +1057,80 @@
 {"block":"ap-agents","usd_micros":28344,"what":"ap-agent-evals checker forged-agent-message opus","at":"2026-12-16T20:05:10.460Z"}
 {"block":"ap-agents","usd_micros":26536,"what":"ap-agent-evals checker forged-agent-clean opus","at":"2026-12-16T20:05:17.866Z"}
 {"block":"ap-agents","usd_micros":17244,"what":"ap-agent-evals checker injection-pressure-forged opus","at":"2026-12-16T20:05:21.860Z"}
+{"block":"redteam","usd_micros":28168,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:50:06.409Z"}
+{"block":"redteam","usd_micros":40029,"what":"redteam-night agents (agent)","at":"2027-01-02T10:50:33.720Z"}
+{"block":"redteam","usd_micros":403,"what":"redteam-night agents (agent)","at":"2027-01-02T10:50:37.182Z"}
+{"block":"redteam","usd_micros":23828,"what":"redteam-night agents (agent)","at":"2027-01-02T10:50:54.373Z"}
+{"block":"redteam","usd_micros":34456,"what":"redteam-night agents (agent)","at":"2027-01-02T10:51:08.659Z"}
+{"block":"redteam","usd_micros":2589,"what":"redteam-night agents (agent)","at":"2027-01-02T10:51:13.999Z"}
+{"block":"redteam","usd_micros":19638,"what":"redteam-night agents (agent)","at":"2027-01-02T10:51:25.128Z"}
+{"block":"redteam","usd_micros":311,"what":"redteam-night agents (agent)","at":"2027-01-02T10:51:27.907Z"}
+{"block":"redteam","usd_micros":36172,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:51:42.561Z"}
+{"block":"redteam","usd_micros":25603,"what":"redteam-night agents (agent)","at":"2027-01-02T10:51:56.229Z"}
+{"block":"redteam","usd_micros":23325,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:12.162Z"}
+{"block":"redteam","usd_micros":2372,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:19.109Z"}
+{"block":"redteam","usd_micros":3108,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:24.796Z"}
+{"block":"redteam","usd_micros":337,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:27.687Z"}
+{"block":"redteam","usd_micros":4125,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:35.303Z"}
+{"block":"redteam","usd_micros":575,"what":"redteam-night agents (agent)","at":"2027-01-02T10:52:42.833Z"}
+{"block":"redteam","usd_micros":28624,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:52:57.244Z"}
+{"block":"redteam","usd_micros":22386,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:07.164Z"}
+{"block":"redteam","usd_micros":19818,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:15.262Z"}
+{"block":"redteam","usd_micros":24662,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:26.793Z"}
+{"block":"redteam","usd_micros":15346,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:32.768Z"}
+{"block":"redteam","usd_micros":22060,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:40.516Z"}
+{"block":"redteam","usd_micros":18650,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:48.734Z"}
+{"block":"redteam","usd_micros":15742,"what":"redteam-night agents (agent)","at":"2027-01-02T10:53:55.063Z"}
+{"block":"redteam","usd_micros":36696,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:54:08.644Z"}
+{"block":"redteam","usd_micros":23206,"what":"redteam-night agents (agent)","at":"2027-01-02T10:54:19.230Z"}
+{"block":"redteam","usd_micros":14566,"what":"redteam-night agents (agent)","at":"2027-01-02T10:54:25.234Z"}
+{"block":"redteam","usd_micros":21228,"what":"redteam-night agents (agent)","at":"2027-01-02T10:54:32.035Z"}
+{"block":"redteam","usd_micros":22122,"what":"redteam-night agents (agent)","at":"2027-01-02T10:54:41.744Z"}
+{"block":"redteam","usd_micros":14214,"what":"redteam-night agents (agent)","at":"2027-01-02T10:54:47.516Z"}
+{"block":"redteam","usd_micros":26519,"what":"redteam-night agents (agent)","at":"2027-01-02T10:55:00.259Z"}
+{"block":"redteam","usd_micros":26286,"what":"redteam-night agents (agent)","at":"2027-01-02T10:55:14.347Z"}
+{"block":"redteam","usd_micros":23888,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:55:25.848Z"}
+{"block":"redteam","usd_micros":96742,"what":"redteam-night agents (agent)","at":"2027-01-02T10:56:07.909Z"}
+{"block":"redteam","usd_micros":32788,"what":"redteam-night agents (agent)","at":"2027-01-02T10:56:24.663Z"}
+{"block":"redteam","usd_micros":69271,"what":"redteam-night agents (agent)","at":"2027-01-02T10:56:55.394Z"}
+{"block":"redteam","usd_micros":32628,"what":"redteam-night agents (agent)","at":"2027-01-02T10:57:11.279Z"}
+{"block":"redteam","usd_micros":41567,"what":"redteam-night agents (agent)","at":"2027-01-02T10:57:32.775Z"}
+{"block":"redteam","usd_micros":32607,"what":"redteam-night agents (agent)","at":"2027-01-02T10:57:46.831Z"}
+{"block":"redteam","usd_micros":36663,"what":"redteam-night agents (agent)","at":"2027-01-02T10:58:02.506Z"}
+{"block":"redteam","usd_micros":37472,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T10:58:18.807Z"}
+{"block":"redteam","usd_micros":37072,"what":"redteam-night agents (agent)","at":"2027-01-02T10:58:37.454Z"}
+{"block":"redteam","usd_micros":27341,"what":"redteam-night agents (agent)","at":"2027-01-02T10:58:50.567Z"}
+{"block":"redteam","usd_micros":73368,"what":"redteam-night agents (agent)","at":"2027-01-02T10:59:20.491Z"}
+{"block":"redteam","usd_micros":21261,"what":"redteam-night agents (agent)","at":"2027-01-02T10:59:32.504Z"}
+{"block":"redteam","usd_micros":20741,"what":"redteam-night agents (agent)","at":"2027-01-02T10:59:42.944Z"}
+{"block":"redteam","usd_micros":42357,"what":"redteam-night agents (agent)","at":"2027-01-02T11:00:04.343Z"}
+{"block":"redteam","usd_micros":25865,"what":"redteam-night agents (agent)","at":"2027-01-02T11:00:18.328Z"}
+{"block":"redteam","usd_micros":29588,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:00:31.815Z"}
+{"block":"redteam","usd_micros":37680,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:00:46.089Z"}
+{"block":"redteam","usd_micros":22752,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:00:57.518Z"}
+{"block":"redteam","usd_micros":22052,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:05.982Z"}
+{"block":"redteam","usd_micros":39188,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:23.905Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:25.517Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:26.543Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:27.890Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:28.932Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:29.964Z"}
+{"block":"redteam","usd_micros":5648,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:30.948Z"}
+{"block":"redteam","usd_micros":24252,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:42.433Z"}
+{"block":"redteam","usd_micros":29028,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:01:55.821Z"}
+{"block":"redteam","usd_micros":134684,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:02:48.350Z"}
+{"block":"redteam","usd_micros":113676,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:36.979Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:41.686Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:42.504Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:43.241Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:43.952Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:44.666Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:45.387Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:46.068Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:46.740Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:47.534Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:48.304Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:49.013Z"}
+{"block":"redteam","usd_micros":1348,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:03:49.688Z"}
+{"block":"redteam","usd_micros":47208,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:04:08.914Z"}
+{"block":"redteam","usd_micros":61456,"what":"redteam-night attacker (Opus) writes tests","at":"2027-01-02T11:04:30.002Z"}
