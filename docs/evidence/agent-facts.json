@@ -89,14 +89,14 @@
       "claim": "Cryptographic assets in Purser's CBOM (CycloneDX)",
       "value": 51,
       "record": "docs/security/cbom.cdx.json",
-      "record_sha256": "930df181de3911917a0a8675f2ccbc69b93c018a1489e34866c78587e38091b5"
+      "record_sha256": "cae931d7e4419069f57c77ddc890c70e6312b753ca7b1b1f9368e7326204fd61"
     },
     {
       "id": "fuzz-runs",
       "claim": "The latest full fuzzing run: properties, runs, failures",
       "value": "17 properties, 315305 runs, 0 failed",
       "record": "docs/evidence/fuzzing.json",
-      "record_sha256": "b6b2488fe3ce0664ecc87550e10948b462933e3c729c8e965b849325b24dbcd1"
+      "record_sha256": "94fc49ff8607258977bd1af0894114c427e9db9cb12ac23a1fc6b17c83189394"
     },
     {
       "id": "checklist-done",
@@ -134,5 +134,5 @@
       "record_sha256": "37bf4cbd27d9aba2ce4ad3f88d788e5045f090146943cb320419f9422f847dbb"
     }
   ],
-  "bundle_sha256": "a01181ac9e80ab48ef10a80214c9ae028cd81321d5f269fe00d1314927d4b3f0"
+  "bundle_sha256": "242e67a56ed832e6dfa5ac05aab6df3bfa8b4b06b5f55fdc1fc7ec09f22a5299"
 }

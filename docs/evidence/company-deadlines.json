@@ -172,17 +172,6 @@
       "source": "docs/compliance/nis2.md"
     },
     {
-      "id": "proof:fuzzing",
-      "kind": "proof",
-      "title": {
-        "en": "Run the random-input tests again",
-        "nl": "Draai de tests met willekeurige invoer opnieuw"
-      },
-      "due": "2027-03-29",
-      "when": "Last on 2026-12-27; good for 92 days; npm run fuzz",
-      "source": "docs/evidence/fuzzing.json"
-    },
-    {
       "id": "proof:redteam-api",
       "kind": "proof",
       "title": {
@@ -192,6 +181,17 @@
       "due": "2027-03-29",
       "when": "Last on 2026-12-27; good for 92 days; npm run redteam:api",
       "source": "docs/evidence/redteam-api.json"
+    },
+    {
+      "id": "proof:fuzzing",
+      "kind": "proof",
+      "title": {
+        "en": "Run the random-input tests again",
+        "nl": "Draai de tests met willekeurige invoer opnieuw"
+      },
+      "due": "2027-04-04",
+      "when": "Last on 2027-01-02; good for 92 days; npm run fuzz",
+      "source": "docs/evidence/fuzzing.json"
     },
     {
       "id": "proof:four-eyes",
